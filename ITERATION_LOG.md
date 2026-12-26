@@ -24,3 +24,11 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 18 | Device tour | A dinner "split 3 ways" looked like a full 18,000 expense until saved | The sharing sat under More options | The form says how many share it and what your part is |
 | 19 | Emulator tests | Once: `Detected multithreaded access to SnapshotStateObserver` | Most likely the Compose test rule, which resumes effects on the thread that woke them. The same flow in the release build never failed | First try, a different test dispatcher, hung. The smoke test now drives the app from outside with UI Automator |
 | 20 | Benchmark module | Did not compile | Arguments in the wrong order, and CI never compiled that module | Named arguments, and CI compiles it on every push |
+| 21 | Code review | A typed transfer rate was used the wrong way round when the money left the main currency, and "1,310" was saved as 1.31 | The rate box and the ledger meant different directions, and the comma was read as a decimal point | A typed rate always means one unit of the foreign currency; tested both ways |
+| 22 | Code review | An entry could be saved without its receipt, shares or rule | Five separate writes | One transaction for all of it, and the photo file is deleted when it fails |
+| 23 | Code review | Losing the Keystore key looked like a broken app | Decrypting quietly made a new key that could never open the old data | Only sealing may create a key, and a recovery screen explains what happened |
+| 24 | Family test with three phones | The father could not read his child's entries | The child's key was made after he had joined and was only given to the child | Adults receive every new child key |
+| 25 | Migration test | Schema file not found | Unit tests read the assets of the debug build, not of the test source set | Schemas are added to the debug assets |
+| 26 | Screenshots | The bucket warning in Quick Add was below 20 category chips | It followed the picker | It sits under the amount now |
+| 27 | Device tour | Save was behind the keyboard in long forms | The button scrolled with the form | The button stays above the keyboard |
+| 28 | Code review | "Undo import" kept the entries in the trash, so importing the same file again skipped all of it | The bank's fingerprints were still known | Undo removes the imported rows completely |

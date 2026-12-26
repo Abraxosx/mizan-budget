@@ -311,8 +311,16 @@ def data():
         problems.append("the right PIN did not open the app")
 
 
-def setting(row):
+def home():
+    for _ in range(6):
+        if find("#tab_home") is not None:
+            break
+        back()
     tap("#tab_home")
+
+
+def setting(row):
+    home()
     for _ in range(3):
         shell("input swipe 540 800 540 1900 150")
     tap("#open_settings")
@@ -352,8 +360,7 @@ def modules():
     time.sleep(2)
     if find("Tomatoes") is None:
         problems.append("the shared sentence did not reach the list")
-    back()
-    back()
+    home()
 
     tap("#tab_budgets")
     tap("#mode_buckets")
@@ -379,8 +386,6 @@ def modules():
     shot("savings")
     swipe_up(2)
     shot("savings_projection")
-    back()
-    back()
 
     setting("Family budget")
     shot("family_welcome")

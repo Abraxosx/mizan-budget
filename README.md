@@ -6,6 +6,10 @@ An offline-first personal budgeting app for Android 8 and newer. Free, with no a
 
 - **Ledger:** accounts in any currency, transfers, splits, shared bills, pending entries, receipts, tags, trash, audit log and an integrity check.
 - **Budgets:** periods that follow your payday, rollover, sinking funds, goals, debts (snowball and avalanche), bills, and comparisons with 50/30/20, zero-based and pay-yourself-first.
+- **Shopping lists:** for the bazaar or the supermarket, with prices checked against the money that is left, and one tap to turn them into an expense.
+- **Buckets:** divide money across categories and subcategories. Every expense shows which bucket it comes out of, and a short one can be covered from another.
+- **Savings:** the total, what was saved each month, and where that leads in 1 and 5 years, with a what-if slider.
+- **Family budget:** a separate, end-to-end encrypted space with roles, contributions, shared budgets and goals. Personal data never enters it unless its owner shares it.
 - **Getting data in:** Quick Add, one typed or spoken sentence, receipt scan, CSV/OFX/QIF import, text shared from other apps, and optional reading of bank notifications or SMS on the phone.
 - **Getting data out:** Excel, CSV, PDF and an encrypted backup file. Google Drive is optional.
 - **Assistant:** works offline from exact calculations and a built-in help library. A language model can be downloaded, but it only rewords answers.
@@ -39,6 +43,7 @@ Signing uses four repository secrets: `MIZAN_KEYSTORE_BASE64`, `MIZAN_KEYSTORE_P
 ## Optional setup
 
 - **Google Drive backup** needs a free OAuth client. In Google Cloud, enable the Drive API and create an Android client for the package `app.mizan.budget` with your signing key's SHA-1. Until then, the app says that Drive is not set up. Backup files work without it.
+- **Family sync** works with encrypted update files and needs no setup. For automatic sync, create a free Supabase project, run [`docs/supabase.sql`](docs/supabase.sql) in its SQL editor, turn on anonymous sign-ins, and enter the address and public key in the app under Family budget, Members, Automatic sync. A free project pauses after a week without use.
 - **Crash reports** are off unless you add your own `app/google-services.json`, and then only with the user's consent.
 
 ## Good to know
@@ -66,5 +71,7 @@ The `core` modules use no Android classes, so an iOS or desktop app can share th
 **Another language:** add `app/src/main/assets/i18n/<code>.json` with the English sentences as keys, list it in `Strings.LANGUAGES`, and add `kb/<code>.md` and `res/values-<code>/strings.xml`. `python3 tools/i18n_keys.py` lists what is missing. Right-to-left layout is automatic.
 
 **Database changes:** raise `MizanDatabase.VERSION`, add a migration to `MIGRATIONS`, and commit the new schema file. A test fails if the migration is missing.
+
+More for developers: [architecture](docs/ARCHITECTURE.md), [privacy policy](docs/PRIVACY.md), [Drive setup](docs/DRIVE_SETUP.md), [Google Play notes](docs/PLAY_STORE.md).
 
 `ITERATION_LOG.md` records what broke while building this and why.
