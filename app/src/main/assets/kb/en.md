@@ -110,9 +110,9 @@ Tap the scan button in Quick Add and take a photo or choose one. Reading happens
 tags: voice, speak, microphone, sentence, natural language
 Tap the microphone in Quick Add and say something like: paid 18,000 for dinner, split 3 ways. Mizan fills in the form and you check it before saving. Amounts such as 25k and 1.5 million work too.
 
-## templates | One-tap templates
-tags: template, preset, speed dial, frequent, coffee
-Save something you buy often from More options, Save as template. Pinned templates appear on Home and in the home-screen widget.
+## templates | Templates and pinned favorites
+tags: pin, favorite, saved filter, template, preset, speed dial, frequent, coffee
+Save something you buy often from More options, Save as template. Pinned templates appear on Home and in the home-screen widget. The same bar on Home shows accounts and categories with Pin to the front turned on, and filters you save from the Transactions filter.
 
 ## surfaces | Widget, quick tile and automation
 tags: widget, tile, shortcut, tasker, nfc, quick settings, automation

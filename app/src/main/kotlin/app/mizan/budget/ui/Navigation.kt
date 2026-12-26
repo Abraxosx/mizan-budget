@@ -1,5 +1,8 @@
 package app.mizan.budget.ui
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -8,11 +11,11 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +34,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +99,8 @@ import app.mizan.budget.ui.screens.TransactionsViewModel
 import app.mizan.budget.ui.screens.TrashScreen
 import app.mizan.budget.ui.screens.WhatIfScreen
 import app.mizan.core.domain.Copilot
+import app.mizan.core.domain.TxStatus
+import app.mizan.core.domain.TxType
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Period
 import org.koin.androidx.compose.koinViewModel
@@ -122,7 +128,17 @@ object MizanNavigation {
         return TransactionFilter(
             accountId = q("account")?.toLongOrNull(), categoryId = category?.takeIf { it > 0 }, uncategorized = category == 0L, payee = q("payee"),
             period = if (from != null && to != null && from <= to) Period(from, to) else null, taxOnly = q("tax") == "1", businessOnly = q("business") == "1",
+            type = TxType.entries.firstOrNull { it.name == q("type") }, status = TxStatus.entries.firstOrNull { it.name == q("status") }, tagId = q("tag")?.toLongOrNull(), text = q("text").orEmpty(),
         )
+    }
+
+    /** The reverse of [filterFrom], used to keep a filter for the pinned bar. */
+    fun routeFor(f: TransactionFilter): String {
+        val parts = listOf(
+            "account" to f.accountId, "category" to (if (f.uncategorized) 0L else f.categoryId), "payee" to f.payee, "from" to f.period?.start, "to" to f.period?.end, "type" to f.type?.name, "status" to f.status?.name,
+            "tag" to f.tagId, "text" to f.text.ifBlank { null }, "tax" to (if (f.taxOnly) 1 else null), "business" to (if (f.businessOnly) 1 else null),
+        )
+        return "transactions?" + parts.filter { it.second != null }.joinToString("&") { (k, v) -> "$k=" + android.net.Uri.encode("$v") }
     }
 
     @Composable
@@ -197,7 +213,7 @@ private fun Graph(
     // Slides follow the reading direction.
     val sign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     val isTab = remember { { route: String? -> tabs.any { it.route == route } } }
-    NavHost(
+    SharedTransitionLayout { NavHost(
         nav, "home", Modifier.fillMaxSize(),
         enterTransition = { if (isTab(targetState.destination.route)) fadeIn(tween(Motion.ENTER)) else slideInHorizontally(tween(Motion.ENTER)) { sign * it / 8 } + fadeIn(tween(Motion.ENTER)) },
         exitTransition = { fadeOut(tween(Motion.EXIT)) },
@@ -205,11 +221,11 @@ private fun Graph(
         popExitTransition = { slideOutHorizontally(tween(Motion.EXIT)) { sign * it / 8 } + fadeOut(tween(Motion.EXIT)) },
     ) {
         composable("home") { HomeScreen(s, app, plan, quick, padding, go) }
-        composable("transactions") { TransactionsScreen(s, ledger, quick, padding, wide, null, go) }
-        composable("entries") { TransactionsScreen(s, ledger, quick, padding, wide, back, go) }
+        composable("transactions") { Shared(this) { TransactionsScreen(s, ledger, quick, padding, wide, null, go) } }
+        composable("entries") { Shared(this) { TransactionsScreen(s, ledger, quick, padding, wide, back, go) } }
         composable("budgets") { BudgetsScreen(s, plan, padding, go) }
         composable("insights") { InsightsScreen(s, padding, go) }
-        composable("tx/{id}") { e -> TransactionScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, ledger, quick, back) }
+        composable("tx/{id}") { e -> Shared(this) { TransactionScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, ledger, quick, back) } }
         composable("accounts") { AccountsScreen(s, plan, back, go) }
         composable("categories") { CategoriesScreen(s, plan, back) }
         composable("goals") { GoalsScreen(s, plan, back) }
@@ -236,5 +252,9 @@ private fun Graph(
         composable("alerts") { AlertsScreen(s, app, tools, back, go) }
         composable("assistant") { AssistantScreen(s, app, tools, back) }
         composable("rates") { RatesScreen(s, app, tools, back) }
-    }
+    } }
 }
+
+@Composable
+private fun SharedTransitionScope.Shared(scope: AnimatedVisibilityScope, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalSharedScope provides SharedScope(this, scope), content = content)

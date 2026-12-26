@@ -22,6 +22,10 @@ enum class Digest { OFF, DAILY, WEEKLY }
 
 enum class HomeCard { SAFE, ALERTS, TEMPLATES, ACCOUNTS, PACE, BUDGETS, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT }
 
+/** A filter kept for the pinned bar on Home, stored as the route that opens it. */
+@Immutable
+data class SavedFilter(val name: String, val route: String)
+
 @Immutable
 data class AppSettings(
     val onboarded: Boolean = false,
@@ -43,6 +47,7 @@ data class AppSettings(
     val firstWeekday: Weekday = Weekday.SATURDAY,
     val homeCards: List<HomeCard> = HomeCard.entries.toList(),
     val hiddenCards: Set<HomeCard> = emptySet(),
+    val savedFilters: List<SavedFilter> = emptyList(),
     val pinHash: String = "",
     val biometric: Boolean = false,
     val lockTimeoutSeconds: Int = 30,
@@ -105,6 +110,7 @@ class SettingsStore(private val context: Context) {
             p[WEEKDAY] = s.firstWeekday.name
             p[CARDS] = s.homeCards.joinToString(",") { it.name }
             p[HIDDEN_CARDS] = s.hiddenCards.joinToString(",") { it.name }
+            p[FILTERS] = s.savedFilters.joinToString("\n") { it.name.replace(Regex("[\\n\\t]"), " ") + "\t" + it.route }
             p[PIN] = s.pinHash
             p[BIOMETRIC] = s.biometric
             p[TIMEOUT] = s.lockTimeoutSeconds
@@ -169,6 +175,7 @@ class SettingsStore(private val context: Context) {
             // Cards added in an update appear at the end of a customised order.
             homeCards = order + HomeCard.entries.filter { it !in order },
             hiddenCards = p[HIDDEN_CARDS]?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet() ?: d.hiddenCards,
+            savedFilters = p[FILTERS].orEmpty().split('\n').filter { '\t' in it }.map { SavedFilter(it.substringBefore('\t'), it.substringAfter('\t')) },
             pinHash = p[PIN] ?: d.pinHash,
             biometric = p[BIOMETRIC] ?: d.biometric,
             lockTimeoutSeconds = p[TIMEOUT] ?: d.lockTimeoutSeconds,
@@ -220,6 +227,7 @@ class SettingsStore(private val context: Context) {
         val CARDS = stringPreferencesKey("cards")
         val HIDDEN_CARDS = stringPreferencesKey("hidden_cards")
         val PIN = stringPreferencesKey("pin")
+        val FILTERS = stringPreferencesKey("saved_filters")
         val BIOMETRIC = booleanPreferencesKey("biometric")
         val TIMEOUT = intPreferencesKey("timeout")
         val SECURE = booleanPreferencesKey("secure")

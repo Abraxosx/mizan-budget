@@ -1,1 +1,70 @@
-# mizan-budget
+# Mizan
+
+An offline-first personal budgeting app for Android 8 and newer. Free, with no ads, account, server or limits. It answers one question first: **how much can I safely spend today?**
+
+## What it does
+
+- **Ledger:** accounts in any currency, transfers, splits, shared bills, pending entries, receipts, tags, trash, audit log and an integrity check.
+- **Budgets:** periods that follow your payday, rollover, sinking funds, goals, debts (snowball and avalanche), bills, and comparisons with 50/30/20, zero-based and pay-yourself-first.
+- **Getting data in:** Quick Add, one typed or spoken sentence, receipt scan, CSV/OFX/QIF import, text shared from other apps, and optional reading of bank notifications or SMS on the phone.
+- **Getting data out:** Excel, CSV, PDF and an encrypted backup file. Google Drive is optional.
+- **Assistant:** works offline from exact calculations and a built-in help library. A language model can be downloaded, but it only rewords answers.
+
+There is no live bank connection, on purpose.
+
+## Install
+
+Take the APK from [Releases](../../releases). Most phones need `arm64-v8a`; `universal` runs everywhere.
+
+## Build
+
+Open the folder in Android Studio and press Run, or:
+
+```
+./gradlew coreTest                  # calculations, parsers, rules
+./gradlew :app:testDebugUnitTest    # database, backup, screens
+./gradlew :app:connectedDebugAndroidTest   # needs a phone or emulator
+./gradlew :app:assembleRelease
+```
+
+Every push to `main` runs all of this on GitHub Actions.
+
+### Release
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`.
+2. On GitHub, open Releases, Draft a new release, type a new tag such as `v1.0.1`, and publish. The build attaches the APKs.
+
+Signing uses four repository secrets: `MIZAN_KEYSTORE_BASE64`, `MIZAN_KEYSTORE_PASSWORD`, `MIZAN_KEY_ALIAS`, `MIZAN_KEY_PASSWORD`. Without them the build signs with a temporary key, and such an APK cannot update an installed one. **Back up the key file.** It cannot be recreated.
+
+## Optional setup
+
+- **Google Drive backup** needs a free OAuth client. In Google Cloud, enable the Drive API and create an Android client for the package `app.mizan.budget` with your signing key's SHA-1. Until then, the app says that Drive is not set up. Backup files work without it.
+- **Crash reports** are off unless you add your own `app/google-services.json`, and then only with the user's consent.
+
+## Good to know
+
+- Receipt scanning reads Latin letters and digits only. Google's free on-device scanner has no Arabic.
+- Google Play allows `READ_SMS` only after a declaration, and often refuses it. For a Play build, remove that permission; notification reading and sharing still work.
+- F-Droid's main repository does not accept ML Kit, Play Services or Firebase, so it would need a separate build without them.
+- A forgotten PIN or backup password cannot be recovered.
+
+## Layout
+
+| Module | Holds |
+| --- | --- |
+| `core/math` | Money, currencies, dates, budget cycles, recurrence, debt and budget formulas |
+| `core/parsing` | Amounts, dates, sentences, CSV/OFX/QIF, receipts, bank messages, Excel writer |
+| `core/domain` | Models, rules, analytics, assistant |
+| `core/data` | Repository contracts and import planning |
+| `app` | Room and SQLCipher, security, backup, Android integrations, Compose UI |
+| `benchmark` | Baseline profile and start-up and scrolling benchmarks |
+
+The `core` modules use no Android classes, so an iOS or desktop app can share them.
+
+**Money rules:** amounts are whole minor units (`Long`), never floating point. A transfer is two linked entries saved together. Each entry keeps the exchange rate it was saved with.
+
+**Another language:** add `app/src/main/assets/i18n/<code>.json` with the English sentences as keys, list it in `Strings.LANGUAGES`, and add `kb/<code>.md` and `res/values-<code>/strings.xml`. `python3 tools/i18n_keys.py` lists what is missing. Right-to-left layout is automatic.
+
+**Database changes:** raise `MizanDatabase.VERSION`, add a migration to `MIGRATIONS`, and commit the new schema file. A test fails if the migration is missing.
+
+`ITERATION_LOG.md` records what broke while building this and why.

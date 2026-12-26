@@ -1,6 +1,8 @@
 package app.mizan.budget.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -78,6 +80,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -462,6 +465,35 @@ fun SwipeRow(startIcon: ImageVector, endIcon: ImageVector, onStart: () -> Unit, 
             },
             content = content,
         )
+    }
+}
+
+class SharedScope(val layout: SharedTransitionScope, val visibility: AnimatedVisibilityScope)
+
+/** Set by the navigation graph for screens whose rows glide into the screen they open. */
+val LocalSharedScope = compositionLocalOf<SharedScope?> { null }
+
+@Composable
+fun Modifier.shared(key: String): Modifier {
+    val s = LocalSharedScope.current ?: return this
+    return with(s.layout) { this@shared.sharedElement(rememberSharedContentState(key), s.visibility) }
+}
+
+/** A sideways swipe steps through periods, following the reading direction. */
+@Composable
+fun Modifier.swipePeriods(onEarlier: () -> Unit, onLater: () -> Unit): Modifier {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val earlier by rememberUpdatedState(onEarlier)
+    val later by rememberUpdatedState(onLater)
+    return pointerInput(rtl) {
+        var moved = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { moved = 0f },
+            onDragEnd = {
+                val v = if (rtl) -moved else moved
+                if (v > 56.dp.toPx()) earlier() else if (v < -56.dp.toPx()) later()
+            },
+        ) { change, amount -> change.consume(); moved += amount }
     }
 }
 

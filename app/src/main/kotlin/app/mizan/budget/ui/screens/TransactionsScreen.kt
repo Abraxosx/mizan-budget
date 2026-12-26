@@ -72,6 +72,8 @@ import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.data.SavedFilter
+import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.TransactionFilter
 import app.mizan.budget.data.toDomain
 import app.mizan.budget.ui.CardTitle
@@ -96,6 +98,8 @@ import app.mizan.budget.ui.SwipeRow
 import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
+import app.mizan.budget.ui.shared
+import app.mizan.budget.ui.swipePeriods
 import app.mizan.budget.ui.t
 import app.mizan.core.data.BulkEdit
 import app.mizan.core.domain.ScheduleBuilder
@@ -288,7 +292,7 @@ fun TransactionLine(x: Transaction, s: FinanceState, f: Formatter, modifier: Mod
             .heightIn(min = LocalDensityMode.current.rowHeight).padding(vertical = 6.dp, horizontal = 4.dp).semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = selected },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (x.type == TxType.TRANSFER) Icon(Icons.Rounded.SwapHoriz, null, Modifier.padding(8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) else CategoryDot(category?.icon, category?.color ?: 0)
+        if (x.type == TxType.TRANSFER) Icon(Icons.Rounded.SwapHoriz, null, Modifier.padding(8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) else CategoryDot(category?.icon, category?.color ?: 0, Modifier.shared("entry-${x.id}"))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -313,12 +317,14 @@ private fun CalendarView(s: FinanceState, bottom: androidx.compose.ui.unit.Dp, o
     val picked = day?.let(::CalendarDate)?.takeIf { it in month }
     LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(), contentPadding = PaddingValues(ScreenPadding, 4.dp, ScreenPadding, bottom + 96.dp)) {
         item {
+            Column(Modifier.swipePeriods({ anchor = month.start.plusDays(-1).epochDay }, { anchor = month.end.plusDays(1).epochDay })) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ anchor = month.start.plusDays(-1).epochDay }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, t("Previous month")) }
                 Text(f.month(month.start), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 IconButton({ anchor = month.end.plusDays(1).epochDay }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, t("Next month")) }
             }
             MonthGrid(month, s.settings.firstWeekday, s.today, s.analytics.perDay(month), income = s.analytics.incomePerDay(month), upcoming = bills, selected = picked, detailed = true) { day = it.epochDay }
+            }
         }
         if (picked != null) {
             item { Text(f.dayHeading(picked, s.today), Modifier.padding(top = 18.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -334,6 +340,7 @@ private fun CalendarView(s: FinanceState, bottom: androidx.compose.ui.unit.Dp, o
 @Composable
 private fun FilterSheet(f: TransactionFilter, s: FinanceState, vm: TransactionsViewModel, onDismiss: () -> Unit) {
     val x = fmt
+    val settings = org.koin.compose.koinInject<SettingsStore>()
     FormSheet(t("Filter"), onDismiss) {
         ChoiceChips(listOf(null, TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER), f.type, { v -> if (v == null) x.t("All types") else x.t(x.typeName(v)) }) { v -> vm.setFilter { it.copy(type = v) } }
         ChoiceChips(listOf(null, TxStatus.CLEARED, TxStatus.PENDING), f.status, { v -> x.t(when (v) { null -> "Any status"; TxStatus.CLEARED -> "Cleared"; TxStatus.PENDING -> "Pending" }) }) { v -> vm.setFilter { it.copy(status = v) } }
@@ -345,6 +352,22 @@ private fun FilterSheet(f: TransactionFilter, s: FinanceState, vm: TransactionsV
         SwitchRow(t("Uncategorized"), f.uncategorized) { v -> vm.setFilter { it.copy(uncategorized = v) } }
         SwitchRow(t("Tax-deductible"), f.taxOnly) { v -> vm.setFilter { it.copy(taxOnly = v) } }
         SwitchRow(t("Business or freelance"), f.businessOnly) { v -> vm.setFilter { it.copy(businessOnly = v) } }
+        if (f.activeCount > 0) {
+            var name by rememberSaveable { mutableStateOf("") }
+            val scope = rememberCoroutineScope()
+            val route = app.mizan.budget.ui.MizanNavigation.routeFor(f)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it.take(30) }, Modifier.weight(1f), label = { Text(t("Name this filter")) }, singleLine = true, shape = MaterialTheme.shapes.medium)
+                TextButton({ scope.launch { settings.update { it.copy(savedFilters = it.savedFilters.filter { x -> x.route != route } + SavedFilter(name.trim(), route)) }; onDismiss() } }, enabled = name.isNotBlank()) { Text(t("Pin to Home")) }
+            }
+        }
+        s.settings.savedFilters.forEach { saved ->
+            val scope = rememberCoroutineScope()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ vm.setFilter { app.mizan.budget.ui.MizanNavigation.filterFrom(saved.route) }; onDismiss() }, Modifier.weight(1f)) { Text(saved.name, Modifier.fillMaxWidth()) }
+                IconButton({ scope.launch { settings.update { it.copy(savedFilters = it.savedFilters - saved) } } }) { Icon(Icons.Rounded.Close, t("Remove %1", saved.name)) }
+            }
+        }
         TextButton({ vm.setFilter { TransactionFilter(text = it.text) } }) { Text(t("Clear filters")) }
     }
 }
@@ -381,6 +404,7 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         item {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                if (x.type != TxType.TRANSFER) s.category(x.categoryId).let { c -> CategoryDot(c?.icon, c?.color ?: 0, Modifier.shared("entry-${x.id}"), size = 56.dp); app.mizan.budget.ui.VSpace(10.dp) }
                 app.mizan.budget.ui.BigMoney(x.amount, currency = x.currency, color = if (x.type == TxType.INCOME) moneyColors.income else MaterialTheme.colorScheme.onSurface)
                 Text(x.payee.ifBlank { f.t(s.category(x.categoryId)?.name ?: f.typeName(x.type)) }, style = MaterialTheme.typography.titleLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

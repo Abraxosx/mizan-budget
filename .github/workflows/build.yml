@@ -34,6 +34,9 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Text file is up to date
+        run: python3 tools/i18n_keys.py --check
+
       - name: Core unit tests
         run: ./gradlew coreTest --stacktrace
 
@@ -50,10 +53,16 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           KEYSTORE_BASE64: ${{ secrets.MIZAN_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.MIZAN_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          [ -n "$KEYSTORE_BASE64" ] || { echo "::notice::No signing key set. Using a temporary one."; exit 0; }
+          printf %s "$KEYSTORE_BASE64" | tr -cd 'A-Za-z0-9+/=' | base64 -d > "$RUNNER_TEMP/release.jks" 2>/dev/null || true
+          if keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass:env KEYSTORE_PASSWORD >/dev/null 2>&1; then
             echo "MIZAN_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "Key text: $(printf %s "$KEYSTORE_BASE64" | wc -c) characters, password: $(printf %s "$KEYSTORE_PASSWORD" | wc -c) characters."
+            echo "::error::The signing key secrets do not open. Paste MIZAN_KEYSTORE_BASE64 and MIZAN_KEYSTORE_PASSWORD again."
+            case "$GITHUB_REF" in refs/tags/*) exit 1;; esac
           fi
 
       - name: Release APK and bundle (R8)
@@ -93,9 +102,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" app/build/outputs/apk/release/*.apk \
-            --title "Mizan ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md --verify-tag \
-            $(case "$GITHUB_REF_NAME" in *-*) echo --prerelease;; esac)
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Mizan ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
+          gh release upload "$GITHUB_REF_NAME" app/build/outputs/apk/release/*.apk --clobber
 
   device:
     needs: build

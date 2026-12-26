@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -119,7 +120,7 @@ private fun LazyItemScope.HomeCardContent(card: HomeCard, s: FinanceState, app: 
         when (card) {
             HomeCard.SAFE -> SafeCard(s, go)
             HomeCard.ALERTS -> AlertsCard(plan, go)
-            HomeCard.TEMPLATES -> TemplatesCard(plan, quick, go)
+            HomeCard.TEMPLATES -> PinnedBar(s, plan, quick, go)
             HomeCard.ACCOUNTS -> AccountsCard(s, go)
             HomeCard.PACE -> PaceCard(s, go)
             HomeCard.BUDGETS -> BudgetsCard(s, go)
@@ -187,13 +188,20 @@ private fun AlertsCard(plan: PlanViewModel, go: (String) -> Unit) {
 }
 
 @Composable
-private fun TemplatesCard(plan: PlanViewModel, quick: QuickAddViewModel, go: (String) -> Unit) {
+private fun PinnedBar(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel, go: (String) -> Unit) {
+    val f = fmt
+    val p = s.context.period
     val templates by plan.templates.collectAsStateWithLifecycle()
     val pinned = templates.filter { it.pinned }
-    if (pinned.isEmpty()) return
+    val accounts = s.activeAccounts.filter { it.pinned }
+    val categories = s.activeCategories.filter { it.pinned }
+    if (pinned.isEmpty() && accounts.isEmpty() && categories.isEmpty() && s.settings.savedFilters.isEmpty()) return
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         pinned.forEach { x -> Chip(x.name) { quick.openTemplate(x) } }
-        Chip(t("Edit")) { go("templates") }
+        accounts.forEach { x -> Chip(x.name, icon = CategoryIcons.account(x.type)) { go("transactions?account=${x.id}") } }
+        categories.forEach { x -> Chip(f.t(x.name), icon = CategoryIcons.of(x.icon)) { go("transactions?category=${x.id}&from=${p.start}&to=${p.end}") } }
+        s.settings.savedFilters.forEach { x -> Chip(x.name, icon = Icons.Rounded.FilterList) { go(x.route) } }
+        if (pinned.isNotEmpty()) Chip(t("Edit")) { go("templates") }
     }
 }
 
@@ -339,7 +347,7 @@ private fun RecentCard(s: FinanceState, go: (String) -> Unit) {
 private fun ArrangeCards(s: FinanceState, app: AppViewModel, onDismiss: () -> Unit) {
     val f = fmt
     val names = mapOf(
-        HomeCard.SAFE to "Safe to spend", HomeCard.ALERTS to "Bank alerts", HomeCard.TEMPLATES to "Templates", HomeCard.ACCOUNTS to "Accounts", HomeCard.PACE to "Spending pace", HomeCard.BUDGETS to "Budgets",
+        HomeCard.SAFE to "Safe to spend", HomeCard.ALERTS to "Bank alerts", HomeCard.TEMPLATES to "Pinned favorites", HomeCard.ACCOUNTS to "Accounts", HomeCard.PACE to "Spending pace", HomeCard.BUDGETS to "Budgets",
         HomeCard.UPCOMING to "Coming up", HomeCard.CATEGORIES to "Top categories", HomeCard.GOALS to "Goals", HomeCard.NARRATIVE to "Last period in three lines", HomeCard.STREAK to "No-spend days", HomeCard.RECENT to "Recent",
     )
     val order by rememberUpdatedState(s.settings.homeCards)

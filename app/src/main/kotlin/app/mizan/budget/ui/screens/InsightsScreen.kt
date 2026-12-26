@@ -61,6 +61,7 @@ import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.chartColor
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
+import app.mizan.budget.ui.swipePeriods
 import app.mizan.budget.ui.t
 import app.mizan.core.domain.AnomalyDetector
 import app.mizan.core.domain.CategoryTotal
@@ -147,7 +148,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
                     ChoiceChips(RangeKind.entries.toList(), kind, { f.t(rangeName(it)) }) { k ->
                         if (k == RangeKind.CUSTOM) picking = 1 else { kind = k; start = null; end = null }
                     }
-                    if (kind != RangeKind.ALL) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (kind != RangeKind.ALL) Row(Modifier.swipePeriods({ show(TimeRanges.shift(kind, period, s.context.cycle, false)) }, { if (period.end < s.today) show(TimeRanges.shift(kind, period, s.context.cycle, true)) }), verticalAlignment = Alignment.CenterVertically) {
                         IconButton({ show(TimeRanges.shift(kind, period, s.context.cycle, false)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, t("Earlier")) }
                         Text("${f.date(period.start)} – ${f.date(period.end)}", Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
                         IconButton({ show(TimeRanges.shift(kind, period, s.context.cycle, true)) }, enabled = period.end < s.today) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, t("Later")) }
