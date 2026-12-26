@@ -36,11 +36,12 @@ object Starter {
     private val gifts = want("Gifts", "gift", 0xFFC0587E)
     private val travel = want("Travel", "flight", 0xFF3B8EA5)
     private val savings = StarterCategory("Savings", CategoryKind.EXPENSE, Bucket.SAVINGS, "savings", 0xFF2A9D8F.toInt())
-    private val debt = StarterCategory("Debt payments", CategoryKind.EXPENSE, Bucket.SAVINGS, "bank", 0xFF577590.toInt())
+    private val debt = need("Debt payments", "bank", 0xFF577590)
+    private val extraDebt = StarterCategory("Extra debt payments", CategoryKind.EXPENSE, Bucket.SAVINGS, "bank", 0xFF43708A.toInt())
     private val salary = income("Salary", "work", 0xFF2A9D6F)
     private val otherIncome = income("Other income", "add_card", 0xFF5DA271)
 
-    private val full = listOf(groceries, rent, utilities, transport, fuel, health, household, education, dining, coffee, shopping, entertainment, fitness, gifts, travel, savings, debt, salary, otherIncome)
+    private val full = listOf(groceries, rent, utilities, transport, fuel, health, household, education, dining, coffee, shopping, entertainment, fitness, gifts, travel, savings, debt, extraDebt, salary, otherIncome)
 
     fun setup(t: StarterTemplate): StarterSetup = when (t) {
         StarterTemplate.BLANK -> StarterSetup(emptyList())

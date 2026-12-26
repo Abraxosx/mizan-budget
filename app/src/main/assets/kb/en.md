@@ -1,34 +1,34 @@
 # Mizan help
 
-Format: `## id | Title`, then an optional `tags:` line, then the text. Used offline by the assistant.
+Format: `## id | Title`, then optional `tags:` and `open: route | Label` lines, then the text. Used offline by the assistant.
 
 ## start | First steps
-tags: begin, setup, new, onboarding, get started
+tags: begin, setup, new, onboarding, get started, how does this work, how to use, tutorial, guide, beginner
 Tap + on any tab, type an amount, pick a category and save. Add your real accounts under Settings, Accounts, each with its opening balance. After a few entries, open Blueprints to get a first budget worked out from your own numbers.
 
 ## safe-to-spend | How Safe to spend works
-tags: safe to spend, formula, allowance, daily, hero
-Safe to spend = income this period − upcoming bills − goals − sinking funds − what you already spent. Income counts money received and income that is scheduled before the period ends. The daily allowance divides the result by the days left, counting today. Tap the info button on the card to see today's figures in the formula.
+tags: safe to spend, formula, allowance, daily, hero, why is safe to spend, what is safe to spend, how is it calculated
+Safe to spend = income this period − upcoming bills − goals − sinking funds − what you already spent. Income counts money received and income that is scheduled before the period ends. The daily allowance adds back what you spent today, then divides by the days left, counting today. Tap the info button on the card to see today's figures in the formula.
 
 ## budgets | Budgets and the today marker
-tags: budget, limit, bar, pace, marker, overspent
-A budget is a limit for one or more categories per period. The thin line on the bar marks today: if the colour is past the line, you are spending faster than an even pace. Green is fine, amber means 75% or more is used, red means the limit is passed. The most urgent budgets come first.
+tags: budget, limit, bar, pace, marker, overspent, add budget, set a budget, set budget, delete budget, change budget, edit budget, budget limit
+Open Budgets and tap + to set a limit. A budget is a limit for one or more categories per period. The thin line on the bar marks today: if the color is past the line, you are spending faster than an even pace. Green is fine, amber means 75% or more is used, red means the limit is passed. The most urgent budgets come first.
 
 ## rollover | Carry money to the next period
 tags: rollover, carry, unused, overspent, envelope
-Each budget has three choices for the end of the period. Start fresh resets it. Carry unused money adds what is left to the next period. Carry unused and overspent also takes away what you overspent, which works like a real envelope.
+Each budget has three choices for the end of the period. Start fresh resets it. Carry unused money adds what is left to the next period. Carry unused and overspent also takes away what you overspent. A strict envelope is simpler: when it is empty, stop, or move money from another one.
 
 ## cycle | Budget from payday to payday
-tags: payday, cycle, period, start date, biweekly, salary day, month
+tags: payday, cycle, period, start date, biweekly, salary day, change payday, start of month, monthly start, weekly budget
 Open Settings, Appearance and formats, Budget period. You can start on any day of the month, every week, every two weeks, or on a list of your actual paydays. Day 31 falls back to the last day in shorter months.
 
 ## 503020 | The 50/30/20 rule
 tags: 50/30/20, needs, wants, savings, framework
-Aim for about 50% of income on needs, 30% on wants and 20% on savings and debt. It is a starting point, not a law: rent alone can pass 50% in expensive cities. Mark each category as Needs, Wants or Savings and debt, then open Blueprints to compare your real split and create matching budgets.
+Aim for about 50% of your take-home income (after tax) on needs, 30% on wants and 20% on savings and extra debt payments. Minimum debt payments count as needs. It is a starting point, not a law: rent alone can pass 50% in expensive cities. Mark each category as Needs, Wants or Savings and debt, then open Blueprints to compare your real split and create matching budgets.
 
 ## zero-based | Zero-based and envelope budgeting
 tags: zero-based, envelope, unassigned, assign, every dollar
-Give every unit of income a job until Unassigned shows zero. Assign money to budgets, goals and sinking funds. If Unassigned is negative, you promised more than you earn, so lower a limit somewhere. This method suits people who want full control and check the app often.
+Give every unit of income a purpose, including savings and debt payments, until Unassigned shows zero. Envelope budgeting is the same idea with one pot per category: when a pot is empty, stop or refill it from another. If Unassigned is negative, you promised more than you earn, so lower a limit somewhere. This method suits people who want full control and check the app often.
 
 ## pay-first | Pay yourself first
 tags: pay yourself first, saving, reserve, automatic
@@ -36,50 +36,50 @@ Decide on a share of income and set it aside before anything else. In Mizan, cre
 
 ## emergency | Emergency fund and runway
 tags: emergency fund, runway, cushion, months, safety
-Runway = cash you can reach ÷ essential spending a month. Only categories marked as Needs count as essential. A common target is three to six months, and more if your income is irregular. Set your target in Blueprints.
+Runway is the money available now divided by your essential spending a month. Only categories marked as Needs count as essential, so mark rent, food, utilities, medicine, insurance and minimum debt payments as Needs. A common target is three to six months, and more if your income is irregular. A smaller first target is still useful. Set your target in Blueprints.
 
 ## sinking | Sinking funds for yearly bills
 tags: sinking fund, annual, irregular, yearly, insurance, car
-A sinking fund spreads a big, irregular cost over the months before it is due: target minus saved, divided by the months left. It lowers Safe to spend a little each month, so the bill itself is no surprise. Goals, Sinking funds from your bills, creates one for every bill that repeats less than once a month.
+A sinking fund spreads a big, irregular cost over the months before it is due: target minus saved, divided by the months left. It lowers Safe to spend a little each month. Record the money in the fund as you set it aside, otherwise the monthly share grows. In the period the bill is due, the fund pays for it, so only the uncovered rest lowers Safe to spend. Keep the fund and the bill under the same name. Goals, Sinking funds from your bills, creates one for every bill that repeats less than once a month.
 
 ## debts | Snowball or avalanche
-tags: debt, loan, snowball, avalanche, payoff, interest, credit
-Both plans pay every minimum and put the extra money on one debt. Snowball takes the smallest debt first, so you finish one sooner. Avalanche takes the highest interest rate first and never costs more interest. When a debt is cleared, its payment moves to the next one. Settings, Debts, shows both with your numbers.
+tags: debt, loan, snowball, avalanche, payoff, interest, credit, get out of debt, pay off, credit card debt, add debt, add loan, murabaha, profit rate
+Both plans pay every minimum and put the extra money on one debt. Snowball takes the smallest debt first, so you often finish one sooner. Avalanche takes the highest rate first and costs the least interest in this calculation. When a debt is paid off, its payment moves to the next one. For a loan with a fixed profit or a flat rate, such as murabaha, enter the full amount still to pay and a rate of 0; ask the lender whether paying early reduces it. The result is an estimate: it uses the yearly rate divided by 12 and leaves out fees and new purchases. Settings, Debts, shows both with your numbers.
 
 ## cooling | The cooling-off list
 tags: impulse, cooling off, 24 hours, 72 hours, want, wait
-Add something you want but do not need and wait 24, 48 or 72 hours. When the time is over, Mizan asks again and shows what the purchase would do to this period. Set the amount that triggers the suggestion under Settings, Bank alerts, Impulse limit.
+Add something you want but do not need and wait 24, 48 or 72 hours. When the time is over, Mizan asks again and shows what the purchase would do to this period. This is a personal waiting habit, not a legal right to return something. Set the amount that triggers the suggestion under Settings, Bank alerts, Impulse limit.
 
 ## import | Import a bank statement
 tags: csv, ofx, qif, import, statement, excel, bank file, columns
 Download a CSV, OFX or QIF file from your bank, then open Settings, Import, Choose file. For CSV, check the columns and the date order; the layout is remembered for that bank. Rows that are already in Mizan are skipped, so overlapping months are safe. Rows that cannot be read are listed with the reason. Undo is offered right after the import.
 
 ## duplicates | Why was a row skipped?
-tags: duplicate, skipped, fingerprint, missing row
+tags: duplicate, skipped, fingerprint, missing row, imported twice, double entries
 Every imported row gets a fingerprint made from its date, amount and description. A row with a known fingerprint is skipped. Two identical purchases on the same day in one file are both kept. If you deleted an entry on purpose, importing the same file again does not bring it back; restore it from the trash instead.
 
 ## export | Export to Excel, CSV or PDF
-tags: export, excel, xlsx, csv, pdf, report, print
+tags: export, excel, xlsx, csv, pdf, report, print, accountant, send data, share report
 Open Settings, Export, choose the format and the dates. These files are not encrypted, so keep them somewhere safe. You can also let Mizan save a PDF to a folder of your choice whenever a period ends.
 
 ## backup | Backups and moving to a new phone
-tags: backup, restore, new phone, transfer, password, drive, bak
+tags: backup, restore, new phone, transfer, password, drive, bak, back up, back up my data, save my data, move data, change phone, lost phone, cloud
 Open Settings, Backup and restore, choose a password and save the file. On the new phone, choose I have a backup on the first screen. Nobody can open the file without the password, not even you, so write it down. Google Drive is optional and only ever receives the encrypted file.
 
 ## rollback | Undo a bad import or restore
 tags: rollback, snapshot, undo, mistake, revert
-Before every import, bulk change, restore and currency change, Mizan saves a rollback point. Open Backup and restore, find it under Rollback points and tap Go back. The newest five are kept. Receipt photos are not part of a rollback point.
+Before every import, bulk change, restore and currency change, Mizan saves a safety copy. Open Backup and restore, find it under Safety copies and tap Go back. The newest five are kept. Receipt photos are not part of a safety copy.
 
 ## transfers | Move money between accounts
-tags: transfer, move, atm, withdraw, credit card payment
+tags: transfer, move, atm, withdraw, credit card payment, transfer counted, counted as expense, counted twice, own accounts, between accounts, cash withdrawal, pay credit card
 Choose Transfer in Quick Add. A transfer changes two balances but is never income or spending, so taking cash from an ATM or paying a credit card does not distort your charts. If the accounts use different currencies, enter the amount that arrived.
 
 ## reconcile | My balance does not match
-tags: reconcile, adjust, wrong balance, difference, cash, mismatch
+tags: reconcile, adjust, wrong balance, difference, cash, mismatch, balance is wrong, balance wrong, wrong total, does not match, does not add up
 Open Settings, Accounts, Adjust balance, and type what you really have. Mizan adds an adjustment for the difference that does not count as spending. To make sure nothing inside the app is broken, run Check the ledger in Settings.
 
 ## pending | Pending and cleared
-tags: pending, cleared, projected, cheque, refund
+tags: pending, cleared, projected, cheque
 Mark an entry as pending when the money has not moved yet, such as an expected refund. Accounts then show both the current balance and the balance after pending entries. Turn Pending off on the entry when it clears.
 
 ## split | Split a purchase
@@ -87,15 +87,15 @@ tags: split, categories, supermarket, parts, allocate
 In Quick Add open More options, Split across categories. You can only save when Remaining to allocate is zero. Scanning a receipt can fill in the parts for you.
 
 ## shared | Shared bills and IOUs
-tags: iou, friends, share, owe, reimbursement, lend, borrow
+tags: iou, friends, share, owe, reimbursement, lend, borrow, split a bill, split bill, owes me, lent, borrowed, roommate
 In Quick Add open More options, Share this bill, and choose how many people paid together. Only your share counts as spending; the rest appears under Shared bills and IOUs. When someone pays you back, tap Settle. Repayments change your balance but are not income.
 
 ## currencies | Currencies and your own rate
-tags: currency, exchange rate, street rate, fx, dollar, dinar, convert
+tags: currency, exchange rate, street rate, fx, dollar, dinar, convert, exchange rate wrong, wrong rate, update rates, second currency, no rate
 Every account has its own currency. Open Settings, Exchange rates, to download rates or type your own, such as the street rate; your own rate always wins. Each entry keeps the rate it was saved with, so old entries never change when rates move.
 
 ## alerts | Bank notifications and SMS
-tags: notification, sms, bank alert, automatic, permission
+tags: notification, sms, bank alert, automatic, permission, alerts, bank alerts
 Settings, Bank alerts, lets Mizan read payment notifications on this phone and suggest entries. Nothing is saved until you confirm it, and messages that are not about payments are dropped at once. Without giving any permission, you can share a single bank message to Mizan from your messages app.
 
 ## rules | Automatic rules
@@ -104,14 +104,14 @@ Rules set the category, tag, name or a split when a payee or amount matches. Whe
 
 ## scan | Scan a receipt
 tags: receipt, scan, ocr, photo, camera, warranty
-Tap the scan button in Quick Add and take a photo or choose one. Reading happens on this phone. Flat, well-lit paper works best, and only Latin letters and digits are recognised. The photo is stored encrypted with the entry, where you can also note a warranty date.
+Tap the scan button in Quick Add and take a photo or choose one. Reading happens on this phone. Flat, well-lit paper works best, and only Latin letters and digits are recognized. The photo is stored encrypted with the entry, where you can also note a warranty date.
 
 ## voice | Add by voice or sentence
 tags: voice, speak, microphone, sentence, natural language
 Tap the microphone in Quick Add and say something like: paid 18,000 for dinner, split 3 ways. Mizan fills in the form and you check it before saving. Amounts such as 25k and 1.5 million work too.
 
 ## templates | Templates and pinned favorites
-tags: pin, favorite, saved filter, template, preset, speed dial, frequent, coffee
+tags: favorite, saved filter, template, preset, speed dial, frequent, coffee
 Save something you buy often from More options, Save as template. Pinned templates appear on Home and in the home-screen widget. The same bar on Home shows accounts and categories with Pin to the front turned on, and filters you save from the Transactions filter.
 
 ## surfaces | Widget, quick tile and automation
@@ -119,7 +119,7 @@ tags: widget, tile, shortcut, tasker, nfc, quick settings, automation
 Add the Mizan widget from your home screen, and the Add expense tile from the quick settings editor. Long-press the app icon for shortcuts. Tasker or an NFC tag can open a filled-in form with a link such as mizan://add?amount=5000&payee=Coffee. You always confirm before it is saved.
 
 ## privacy | Privacy and the app lock
-tags: privacy, pin, fingerprint, lock, encryption, data, hide
+tags: privacy, pin, fingerprint, lock, encryption, data, hide, is it safe, safe to use, secure, security, hacked, private, who can see, steal, sell my data, tracking
 The database is encrypted with a key held in the phone's secure hardware. Mizan has no server, no account and no ads. Settings, Security and privacy, offers a PIN, fingerprint unlock, blocked screenshots and a button that erases everything. A forgotten PIN cannot be recovered, so keep an encrypted backup.
 
 ## assistant | What the assistant can do
@@ -132,4 +132,175 @@ Deleted entries, accounts, budgets, goals and categories stay in Settings, Trash
 
 ## networth | How net worth is counted
 tags: net worth, wealth, assets, liabilities, mortgage
-Net worth adds every account that is set to count, converted to your main currency. Enter loans and mortgages as accounts with a negative balance. Update the value of property or investments with Adjust balance.
+Net worth is what you own minus what you owe: every account that is set to count, converted to your main currency. Debts listed only under Settings, Debts are not included. Enter loans and mortgages as accounts with a negative balance. Update the value of property or investments with Adjust balance.
+
+## add-entry | Add an expense or income
+tags: add expense, add income, record, log entry, enter spending, new entry, my salary, add my salary, wage, log again, calculator
+open: home | Home
+Tap + at the bottom. Choose Expense, Income or Transfer, type the amount, pick the account and category, then tap Save. You can type a sum such as 12000+3500. For another day, tap Yesterday or Other date. More options has notes, tags, pending, sharing and splitting. To repeat an old entry, open it and tap Log again. For a salary that comes regularly, add it once under Bills and subscriptions.
+
+## edit-entry | Change, delete or undo an entry
+tags: edit entry, delete entry, delete transaction, remove, change entry, fix mistake, wrong amount, wrong category, undo, bulk
+open: transactions | Transactions
+Open Transactions and tap the entry. Choose Edit or Delete. You can also swipe an entry left to delete it or right to copy it. To change many at once, press and hold one entry, tap the others, then tap the pencil or the bin. An Undo button appears right after a delete. Later, deleted entries are in Settings, Trash for 30 days.
+
+## find | Find old entries and the calendar
+tags: search, find, filter, calendar, history, old entries, list, missing transaction, disappeared
+open: transactions | Transactions
+Open Transactions. The magnifier searches the shop name and the note. The filter button narrows by account, category, tag, date and more. The calendar button shows each day's income, spending and coming bills. If an entry seems to be missing, clear the filters first, then look in Settings, Trash.
+
+## accounts | Add or change an account
+tags: add account, bank account, wallet, cash, savings account, credit card, opening balance, archive account, delete account, card
+open: accounts | Accounts
+Open Settings, Accounts and tap +. Enter a name, the type, the currency and the balance it has today. For a credit card or loan, enter what you owe as a negative number. The currency cannot change once the account has entries. Tap Archive to hide an old account and keep its history. Delete is inside Edit.
+
+## categories | Add or change categories
+tags: category, categories, subcategory, needs or wants, rename, icon, uncategorized
+open: categories | Categories
+Open Settings, Categories and tap +. Give it a name and choose Needs, Wants or Savings and debt. Tap Add subcategory for smaller groups, such as Internet under Utilities. Tap a category to rename, archive or delete it. Archive hides it but keeps old entries and charts as they are.
+
+## bills | Bills, subscriptions and regular income
+tags: bill, add bill, subscription, recurring, rent, salary, repeat, due date, cancel subscription, regular income, pay bill
+open: recurring | Bills and subscriptions
+Open Settings, Bills and subscriptions, Add bill. Choose expense or income, the amount, how often it repeats and the next date. Turn on Add it automatically, or leave it off to confirm each time. Bills are taken from Safe to spend before they are due. Mizan only keeps track: it cannot pay a bill or cancel a subscription for you. To stop tracking one, open it and turn Active off.
+
+## goals | Savings goals
+tags: goal, savings goal, add goal, save for, target, car, house, wedding, trip, add money
+open: goals | Goals
+Open Budgets, Goals and sinking funds, then tap +. Enter what you are saving for, the target and a monthly amount or a due date. The monthly amount is kept out of Safe to spend. Tap Add money when you put something aside. This only marks the money; your account balances do not change. The card shows when you will reach the goal at this speed.
+
+## spend-less | Ways to spend less
+tags: save money, spend less, cut spending, reduce, tips, overspending, spending too much, stop spending, lower costs
+open: insights | Insights
+Start with what repeats: open Bills and subscriptions and ask yourself which ones you still use. Then open Insights and look at Top merchants and the biggest category. Set one budget slightly below your usual amount, for that category only. Put bigger wants on the cooling-off list before buying. Change one thing at a time; small cuts you can keep up work better than a strict month.
+
+## settings | Where to find settings
+tags: settings, menu, options, find settings, version, what is new, changelog, update
+open: settings | Settings
+Open Home and tap the gear at the top right. Accounts, categories, bills, goals and debts come first. Bank alerts, automatic rules, templates, exchange rates and the assistant are under Automation. Appearance, security, backup, import, export and trash are at the end. The version number at the very bottom shows what is new.
+
+## look | Colors, digits and date format
+tags: theme, dark mode, night mode, light, black, color, colour, accent, digits, decimals, date format, currency symbol, first day of week, compact, appearance, text size, bigger text, font
+open: appearance | Appearance and formats
+Open Settings, Appearance and formats. Choose System, Light, Dark or OLED black, and an accent color. The same page changes the digits, decimals, separators, the place of the currency symbol, the date order and the first day of the week. Text size follows your phone's own display settings.
+
+## language | Language
+tags: change language, language, arabic, kurdish, english, translate, translation
+open: appearance | Appearance and formats
+Mizan is available in English for now. You can still type names, notes and amounts in Arabic or Kurdish, including ٠١٢٣ digits. To show amounts in those digits too, open Settings, Appearance and formats, and turn on Eastern Arabic digits.
+
+## hide | Hide amounts on the screen
+tags: cant see my balance, can't see, hide balance, hide balances, hide amounts, show balances, dots, eye, stars, screenshot, screenshots
+open: security | Security and privacy
+Tap the eye at the top of Home. Every amount turns into dots until you tap it again. If your amounts show as dots and you did not want that, tap the eye once. To stop screenshots and hide Mizan in the list of recent apps, open Settings, Security and privacy, and turn on Block screenshots.
+
+## home-cards | Arrange the Home screen
+tags: home screen, arrange cards, reorder, move card, remove card, customize, customise, dashboard
+open: home | Home
+On Home, tap the arrange button at the top, next to the gear. Press and hold a card's handle and drag it, or use the arrows, to change the order, and switch off the cards you do not need. Compact layout in Settings, Appearance and formats fits more on the screen.
+
+## forgot-pin | I forgot my PIN
+tags: forgot pin, forgotten pin, pin, change pin, locked out, unlock, reset pin, fingerprint
+open: security | Security and privacy
+If fingerprint or face unlock is on, use it, then open Settings, Security and privacy, Change PIN. Without it, nobody can open the data on this phone. You can only start again: in the phone's settings open Apps, Mizan, Storage, and clear the storage. This erases everything in Mizan. Then open Mizan, tap I have a backup and choose your backup file. Without a backup the entries are gone.
+
+## forgot-password | I forgot the backup password
+tags: forgot password, backup password, wrong password, lost password, reset password
+open: backup | Backup and restore
+The backup password cannot be recovered or reset, because Mizan never stores it with the file. If the old phone still works, open Settings, Backup and restore there and save a new backup with a new password. If the password is refused, check capital letters and the keyboard language, and that you picked the right file.
+
+## drive | Google Drive problems
+tags: google drive, drive not working, cloud, connect drive, drive error, not set up
+open: backup | Backup and restore
+Check the internet connection, then open Settings, Backup and restore and connect again. Choose the same Google account and accept the request. Uploads happen about once a day, so a new backup may not appear at once. If Mizan says Drive is not set up for this build, this copy of the app cannot use Drive. Save a backup file instead and put it in any cloud folder yourself; the file is encrypted.
+
+## sync | Use Mizan on two phones
+tags: sync, synchronize, two phones, second phone, family, wife, husband, partner, share account, tablet, computer, iphone
+open: backup | Backup and restore
+Mizan keeps one person's data on one phone. It does not sync between phones and has no iPhone or web version. To move everything, save a backup on the first phone and restore it on the other. Restoring replaces what is there; it does not merge. To track money shared with someone, use Shared bills and IOUs.
+
+## connect-bank | Can Mizan connect to my bank?
+tags: connect bank, link bank, bank sync, bank login, automatic bank, online banking, card payments
+open: alerts | Bank alerts
+No. Mizan never asks for a bank login and cannot see your account. There are three easy ways instead. Turn on Bank alerts so payment notifications become suggestions you confirm. Share a single bank message to Mizan. Or import a statement file from your bank. You can also adjust an account's balance at any time.
+
+## free | Price, internet and accounts
+tags: free, price, cost of app, premium, subscription fee, ads, offline, without internet, wifi, sign up, login, register
+Mizan is free. There are no ads, no paid version, no limits and no sign-up. It works without internet. A connection is only used if you turn on exchange rate downloads or Google Drive backup, or download the optional language model.
+
+## import-problems | Import problems
+tags: import not working, import error, import failed, csv error, file error, wrong date, wrong amount, wrong column, plus minus, excel file, xlsx, cannot read
+open: import | Import
+Mizan reads CSV, OFX and QIF. An Excel or PDF statement must first be saved as CSV. If dates are wrong, change the date order under Columns. If spending appears as income, turn on Spending is written as positive. If amounts are empty, choose the right Amount column, or two columns for money out and money in. Sample CSV shows a layout that works. To take back an import, use Backup and restore, Safety copies.
+
+## alert-problems | Bank alerts do not appear
+tags: notifications not working, alert not working, sms not detected, bank message not detected, no alerts, restricted setting, notification access, permission denied
+open: alerts | Bank alerts
+Open Settings, Bank alerts and check that Read bank notifications is on. If the phone blocks the switch as a restricted setting, open the phone's settings, Apps, Mizan, tap the three dots and allow restricted settings, then try again. Your bank app must show the amount in its notification. Some phones stop background apps, so allow Mizan to run without battery limits. Codes, ads and declined payments are skipped on purpose. You can always share the message to Mizan.
+
+## reminders | Reminders and summaries
+tags: reminder, reminders, stop notifications, too many notifications, daily summary, weekly summary, quiet, digest, turn off
+open: alerts | Bank alerts
+Open Settings, Bank alerts and find Reminders. Quiet mode stops single messages. Choose No summary, Daily or Weekly, and the hour. The backup reminder has its own switch. If you get nothing at all, allow notifications for Mizan in the phone's settings. The phone may deliver a reminder a few hours late to save battery.
+
+## capture-problems | Scanning or voice does not work
+tags: scan not working, receipt not read, camera not working, voice not working, microphone not working, wrong scan, blurry
+For scanning, use a flat, bright, printed receipt and hold the phone still. Only Latin letters and digits are read, so type Arabic or handwritten receipts yourself. For voice, allow the microphone for Mizan in the phone's settings. Voice uses the phone's own speech service; if the phone has none, or your language is not installed there, type the entry instead. Always check the form before saving.
+
+## widget-problems | Widget problems
+tags: widget not updating, widget dots, widget old, widget missing, widget empty
+If the app lock is on, the widget shows dots instead of your amount, so nobody can read it on the home screen. The figure refreshes by itself a few times a day. If it looks old, open Mizan once, or remove the widget and add it again. Only templates marked Show on Home and in the widget appear there, up to three.
+
+## slow | Mizan is slow, freezes or closes
+tags: slow, lag, crash, crashing, crashes, freeze, frozen, stuck, closes, bug, problem, not opening, not working, broken
+open: integrity | Check the ledger
+Close Mizan, restart the phone and try again. Check that the phone has free storage, and install the newest version over the old one. Do not uninstall, because that erases your entries. If you use the language model, turn it off in Settings, Assistant; it needs a lot of memory. Then save a backup and run Check the ledger in Settings. If that finds a problem, go back to a safety copy.
+
+## model-problems | The language model does not download
+tags: model download failed, download stuck, waiting for wifi, model not working, ai not working, remove model
+open: assistant | Assistant
+The model is optional; answers work without it. The download needs Wi-Fi and about 1.6 GB of free space. If it stops, it continues from the same place. If it fails, free some space and tap Download on Wi-Fi again. On phones with little memory it can be slow or fail to start. Then remove it in Settings, Assistant.
+
+## erase | Uninstalling and deleting all data
+tags: uninstall, lose data, delete all data, erase, wipe, reset app, start over, delete everything, start again
+open: security | Security and privacy
+Uninstalling Mizan erases all entries on the phone. Save a backup first and keep the file outside the app. To start again without uninstalling, open Settings, Security and privacy, Delete all data. This cannot be undone. Files you exported and backups in Google Drive are not deleted.
+
+## support | Getting help
+tags: support, contact, help, human, agent, email, complaint, report, feedback, call, phone number
+There is no support team; this assistant is the help desk and works offline. Ask one thing at a time in a few words, such as "scan not working" or "add a bill". For most problems these steps help: save a backup, restart the phone, update Mizan, then run Check the ledger in Settings. If something went wrong after an import or a bulk change, use a safety copy.
+
+## refund | Record a refund
+tags: refund, got a refund, money back, returned item, cashback, reimbursed
+open: home | Home
+Tap +, choose Income, type the amount and pick the account it arrived in. It then counts as income. If you do not want it in your income, turn on Leave out of statistics under More options; your balance still changes. If the whole purchase was returned, you can delete the original expense instead of adding income. For money that has not arrived yet, turn on Pending. When a friend pays you back, use Shared bills and IOUs instead.
+
+## negative | Why is Safe to spend negative?
+tags: safe to spend negative, minus, below zero, over, red, safe to spend wrong, safe to spend zero
+open: home | Home
+It means this period's bills, goals, sinking funds and spending are more than its income. Often the salary is simply not in Mizan yet: add it as income, or as a regular income under Bills and subscriptions. Next, check that the budget period starts on your payday. If it is still below zero, lower a goal's monthly amount or spend less until the period ends. Tap the info button on the card to see every part.
+
+## business | Business, tax, mileage and invoices
+tags: business, freelance, tax, taxes, deductible, mileage, km, trip, invoice, client
+open: business | Business and tax
+In Quick Add, More options, mark an entry as Business or freelance, or as Tax-deductible. Settings, Business and tax, adds these up for the year. The same page keeps a list of trips with a rate per km, and invoices with due and paid dates. To list the entries, use the Transactions filter. These are totals of what you marked, not tax advice.
+
+## insights | Charts and statistics
+tags: chart, charts, graph, graphs, statistics, report, heatmap, insights, trend, no spend days, streak
+open: insights | Insights
+Open Insights and choose a range at the top, such as a week, month or year. You see where the money went, your busiest days, top merchants, needs and wants, and net worth. Tap a part of a chart to see its entries. If a chart is empty, that range has no entries. Transfers between your own accounts are left out. No-spend days are counted here and on Home.
+
+## main-currency | Change the main currency
+tags: change currency, main currency, base currency, default currency
+open: appearance | Appearance and formats
+Open Settings, Appearance and formats, Main currency. Your history is converted with the saved exchange rates, and a safety copy is saved first. If Mizan asks for a rate, add it in Settings, Exchange rates. To use a second currency next to the first, do not change this; add another account in that currency.
+
+## savings-rate | Savings rate
+tags: savings rate, percent saved, kept
+open: insights | Insights
+Savings rate = (take-home income − spending) ÷ take-home income. Money you put in a savings category or move to a savings account counts as saved, not spent. One month can mislead, so look at several.
+
+## creep | Lifestyle creep
+tags: lifestyle creep, spending grows, raise, inflation
+open: insights | Insights
+Lifestyle creep means your regular spending rises when your income rises. Mizan warns you when spending grows clearly faster than income. Spending that rises in step with income is also creep, so check your savings rate after a raise.

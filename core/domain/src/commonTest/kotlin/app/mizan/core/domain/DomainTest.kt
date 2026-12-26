@@ -259,6 +259,35 @@ class CopilotTest {
         assertEquals(Arg.Money(700_000), a.messages[0].args[2])
     }
 
+    /** One realistic question per line, with what it must be understood as. */
+    @Test fun assistantUnderstandsEverydayQuestions() {
+        val cases = mapOf(
+            "how much did I spend today" to Copilot.Intent.SPENDING, "how much can i spend today" to Copilot.Intent.SAFE, "my balance is wrong" to Copilot.Intent.HELP,
+            "move data to new phone" to Copilot.Intent.HELP, "does it work without internet" to Copilot.Intent.HELP, "learn budgeting" to Copilot.Intent.BUDGET_STATUS,
+            "should i buy tesla stock for 500 dollars" to Copilot.Intent.ADVICE, "paid 18000 for dinner" to Copilot.Intent.ENTRY, "how is my savings goal going" to Copilot.Intent.GOALS,
+            "what bills are due this week" to Copilot.Intent.DUE, "who owes me money" to Copilot.Intent.IOU, "biggest expense last month" to Copilot.Intent.BIGGEST,
+            "move unused dining to emergency fund" to Copilot.Intent.MOVE, "transfer counted as expense" to Copilot.Intent.HELP, "hello" to Copilot.Intent.HELLO,
+            "when is my rent due" to Copilot.Intent.DUE, "how much will I have next year" to Copilot.Intent.FORECAST, "whats my balance" to Copilot.Intent.BALANCE,
+            "did i get paid" to Copilot.Intent.INCOME, "how much do I spend every month" to Copilot.Intent.SPENDING,
+        )
+        val wrong = cases.filter { (q, intent) -> copilot.classify(q, categories) != intent }.map { "${it.key}: ${copilot.classify(it.key, categories)}, expected ${it.value}" }
+        assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
+    }
+
+    @Test fun assistantDoesNotAnswerWithTheWrongTotal() {
+        val unknown = copilot.answer("how much did I spend at zanzibar", context(*sample))
+        assertEquals("I found no category or shop called %1 in your entries.", unknown.messages.single().key)
+        assertTrue(copilot.answer("weather today", context(*sample)).articles.isEmpty())
+        assertTrue(copilot.answer("should i invest my salary", context(*sample)).proposals.isEmpty())
+    }
+
+    @Test fun learnedRulesKeepToWholeWordsAndTheirType() {
+        val rule = Rule(id = 1, name = "Ali", learned = true, payeeContains = "Ali", type = TxType.EXPENSE, setCategoryId = 7)
+        assertFalse(RulesEngine.matches(rule, EntryDraft(type = TxType.EXPENSE, accountId = 1, amount = 100, date = CalendarDate(0), utcMillis = 0, payee = "Khalid Pharmacy")))
+        assertTrue(RulesEngine.matches(rule, EntryDraft(type = TxType.EXPENSE, accountId = 1, amount = 100, date = CalendarDate(0), utcMillis = 0, payee = "Ali market")))
+        assertFalse(RulesEngine.matches(rule, EntryDraft(type = TxType.INCOME, accountId = 1, amount = 100, date = CalendarDate(0), utcMillis = 0, payee = "Ali")))
+    }
+
     @Test fun helpComesFromTheKnowledgeBase() {
         assertEquals("csv", copilot.answer("how do I import my bank statement", context()).articles.first().id)
         assertEquals("sinking", copilot.answer("explain annual bills", context()).articles.first().id)

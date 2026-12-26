@@ -9,6 +9,7 @@ import app.mizan.core.math.Frequency
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Period
 import app.mizan.core.math.Recurrence
+import app.mizan.core.math.RolloverMode
 import app.mizan.core.math.SafeToSpend
 import app.mizan.core.math.SafeToSpendInput
 import app.mizan.core.math.SafeToSpendMath
@@ -44,6 +45,14 @@ data class Flow(val from: String, val to: String, val amount: Long, val color: I
 /** Money in, on the left; where it went, on the right. Both sides always add up to the same total. */
 data class Sankey(val sources: List<Flow>, val targets: List<Flow>, val total: Long)
 
+/** The entries of a list sorted newest first that fall in [p]. A binary search; nothing is copied. */
+fun <T> List<T>.newestFirstIn(p: Period, date: (T) -> CalendarDate): List<T> {
+    // The comparison never returns 0, so the search always ends at -(position + 1).
+    val from = -binarySearch { if (date(it) > p.end) -1 else 1 } - 1
+    val to = -binarySearch(from) { if (date(it) >= p.start) -1 else 1 } - 1
+    return subList(from, to)
+}
+
 /** Pure analytics over a set of transactions. Build one per data change, off the main thread. */
 class Analytics(
     accounts: List<Account>,
@@ -52,79 +61,127 @@ class Analytics(
 ) {
     private val accountById = accounts.associateBy { it.id }
     private val categoryById = categories.associateBy { it.id }
+    private val topLevelOf = categories.associate { it.id to (it.parentId ?: it.id) }
 
-    /** Everything that counts as real income or spending; transfers, adjustments and money paid for others are gone. */
-    val lines: List<Line> = transactions.flatMap(::toLines)
+    /** Real income and spending, also from accounts and categories that are left out of the statistics. */
+    private val everything: List<Line> = ArrayList<Line>(transactions.size).also { out -> transactions.forEach { addLines(it, out) } }
+
+    /** Everything that counts in the statistics; transfers, adjustments and money paid for others are gone. */
+    val lines: List<Line> = everything.filter { inStats(it) }
     val earliest: CalendarDate? = lines.minOfOrNull { it.date }
+
+    /** True for a ledger read from the database. A period is then one block of [lines] and nothing else is visited. */
+    private val newestFirst = (1 until lines.size).all { lines[it - 1].date >= lines[it].date }
 
     fun category(id: Long?): Category? = id?.let(categoryById::get)
 
     /** Subcategories report under their parent. */
-    fun topLevel(id: Long?): Long? = category(id)?.let { it.parentId ?: it.id }
+    fun topLevel(id: Long?): Long? = id?.let(topLevelOf::get)
 
-    private fun toLines(t: Transaction): List<Line> {
-        if (t.type == TxType.TRANSFER || t.type == TxType.ADJUSTMENT || t.excludeFromStats) return emptyList()
-        if (accountById[t.accountId]?.includeInStats == false) return emptyList()
-        fun line(categoryId: Long?, amount: Long) = Line(
-            t.id, t.date, t.utcMillis, t.accountId, categoryId, t.payee, amount,
-            t.status == TxStatus.PENDING, t.type == TxType.INCOME,
-        )
-        val raw = if (t.splits.isEmpty()) listOf(line(t.categoryId, t.baseAmount)) else {
+    private fun addLines(t: Transaction, out: MutableList<Line>) {
+        if (t.type == TxType.TRANSFER || t.type == TxType.ADJUSTMENT || t.excludeFromStats) return
+        fun add(categoryId: Long?, amount: Long) {
+            out += Line(
+                t.id, t.date, t.utcMillis, t.accountId, categoryId, t.payee, amount,
+                t.status == TxStatus.PENDING, t.type == TxType.INCOME,
+            )
+        }
+        if (t.splits.isEmpty()) add(t.categoryId, t.baseAmount) else {
             // Convert the parts together so rounding never creates or loses money.
             val base = MoneyMath.splitByWeights(t.baseAmount, t.splits.map { MoneyMath.abs(it.amount) })
-            t.splits.mapIndexedNotNull { i, s -> if (s.excluded) null else line(s.categoryId, base[i]) }
+            t.splits.forEachIndexed { i, s -> if (!s.excluded) add(s.categoryId, base[i]) }
         }
-        return raw.filter { category(it.categoryId)?.includeInStats != false }
     }
 
-    fun linesIn(p: Period, includePending: Boolean = false): List<Line> = lines.filter { it.date in p && (includePending || !it.pending) }
+    private fun inStats(l: Line) = accountById[l.accountId]?.includeInStats != false && category(l.categoryId)?.includeInStats != false
 
-    fun spend(p: Period): Long = MoneyMath.sum(linesIn(p).map { it.spend })
-    fun income(p: Period): Long = MoneyMath.sum(linesIn(p).map { it.income })
-    fun savingsRateBps(p: Period): Long? = income(p).let { i -> if (i <= 0) null else MoneyMath.ratioBps(i - spend(p), i) }
+    /** The statistics and Safe to spend have separate switches, so this keeps what the statistics leave out. */
+    fun forSafeToSpend(p: Period): List<Line> = everything.filter {
+        it.date in p && accountById[it.accountId]?.includeInSafeToSpend != false && category(it.categoryId)?.includeInSafeToSpend != false
+    }
+
+    private fun allIn(p: Period): List<Line> = if (newestFirst) lines.newestFirstIn(p) { it.date } else lines.filter { it.date in p }
+    fun linesIn(p: Period, includePending: Boolean = false): List<Line> = allIn(p).let { l -> if (includePending) l else l.filter { !it.pending } }
+
+    /** Adds up [value] over the cleared lines of the period without building a list first. */
+    private inline fun total(p: Period, value: (Line) -> Long): Long {
+        var sum = 0L
+        for (l in allIn(p)) if (!l.pending) sum = MoneyMath.add(sum, value(l))
+        return sum
+    }
+
+    private class Sum(var value: Long = 0L)
+
+    /** [total] per key, for income or for spending. Keys keep the order in which they first appear. */
+    private inline fun <K> totals(p: Period, income: Boolean, key: (Line) -> K): Map<K, Long> {
+        val out = LinkedHashMap<K, Sum>()
+        for (l in allIn(p)) if (!l.pending && l.isIncome == income) out.getOrPut(key(l)) { Sum() }.let { it.value = MoneyMath.add(it.value, if (income) l.income else l.spend) }
+        return out.mapValues { it.value.value }
+    }
+
+    fun spend(p: Period): Long = total(p) { it.spend }
+    fun income(p: Period): Long = total(p) { it.income }
+    /** Income that was not used up. Money booked under a savings category is saved, not spent. */
+    fun kept(p: Period): Long = income(p) - spend(p) + (byBucket(p)[Bucket.SAVINGS] ?: 0L)
+    fun savingsRateBps(p: Period): Long? = income(p).let { i -> if (i <= 0) null else MoneyMath.ratioBps(kept(p), i) }
 
     fun spendIn(p: Period, categoryIds: Collection<Long>): Long {
         val wanted = categoryIds.toSet()
-        return MoneyMath.sum(linesIn(p).filter { !it.isIncome && (wanted.isEmpty() || it.categoryId in wanted || topLevel(it.categoryId) in wanted) }.map { it.spend })
+        return total(p) { if (wanted.isEmpty() || it.categoryId in wanted || topLevel(it.categoryId) in wanted) it.spend else 0L }
     }
 
     fun byCategory(p: Period, previous: Period? = null, income: Boolean = false): List<CategoryTotal> {
-        fun totals(x: Period) = linesIn(x).filter { it.isIncome == income }.groupBy { topLevel(it.categoryId) }
-            .mapValues { (_, v) -> MoneyMath.sum(v.map { if (income) it.income else it.spend }) }
-        val before = previous?.let(::totals).orEmpty()
-        return totals(p).filterValues { it != 0L }.map { (id, total) ->
+        val before = previous?.let { x -> totals(x, income) { topLevel(it.categoryId) } }.orEmpty()
+        return totals(p, income) { topLevel(it.categoryId) }.filterValues { it != 0L }.map { (id, total) ->
             val c = category(id)
             CategoryTotal(id, c?.name ?: UNCATEGORIZED, c?.color ?: 0, total, before[id] ?: 0L)
         }.sortedByDescending { it.total }
     }
 
-    fun byBucket(p: Period): Map<Bucket, Long> = linesIn(p).filter { !it.isIncome }
-        .groupBy { category(it.categoryId)?.bucket ?: Bucket.WANTS }
-        .mapValues { (_, v) -> MoneyMath.sum(v.map { it.spend }) }
+    fun byBucket(p: Period): Map<Bucket, Long> = totals(p, income = false) { category(it.categoryId)?.bucket ?: Bucket.WANTS }
+    fun perDay(p: Period): Map<CalendarDate, Long> = totals(p, income = false) { it.date }
+    fun incomePerDay(p: Period): Map<CalendarDate, Long> = totals(p, income = true) { it.date }
+    fun byWeekday(p: Period): Map<Weekday, Long> = totals(p, income = false) { it.date.weekday }
 
-    fun perDay(p: Period): Map<CalendarDate, Long> = linesIn(p).filter { !it.isIncome }
-        .groupBy { it.date }.mapValues { (_, v) -> MoneyMath.sum(v.map { it.spend }) }
-
-    fun incomePerDay(p: Period): Map<CalendarDate, Long> = linesIn(p).filter { it.isIncome }
-        .groupBy { it.date }.mapValues { (_, v) -> MoneyMath.sum(v.map { it.income }) }
-
-    fun byWeekday(p: Period): Map<Weekday, Long> = linesIn(p).filter { !it.isIncome }
-        .groupBy { it.date.weekday }.mapValues { (_, v) -> MoneyMath.sum(v.map { it.spend }) }
+    /** The latest day up to [day] with spending, or null. */
+    fun lastSpendDay(day: CalendarDate): CalendarDate? {
+        val first = earliest?.takeIf { it <= day } ?: return null
+        val block = allIn(Period(first, day))
+        return if (newestFirst) block.firstOrNull { !it.isIncome && !it.pending }?.date else block.filter { !it.isIncome && !it.pending }.maxOfOrNull { it.date }
+    }
 
     /** Spending per 3-hour block (8 values). [offsetMillis] is the device's current zone offset. */
     fun byTimeOfDay(p: Period, offsetMillis: Long): List<Long> {
         val out = LongArray(8)
-        linesIn(p).filter { !it.isIncome }.forEach {
+        for (it in allIn(p)) if (!it.isIncome && !it.pending) {
             val hour = ((it.utcMillis + offsetMillis).mod(86_400_000L) / 3_600_000L).toInt()
             out[hour / 3] = MoneyMath.add(out[hour / 3], it.spend)
         }
         return out.toList()
     }
 
-    fun merchants(p: Period): List<MerchantTotal> = linesIn(p).filter { !it.isIncome && it.payee.isNotBlank() }
-        .groupBy { it.payee.trim().lowercase() }
-        .map { (_, v) -> MerchantTotal(v.last().payee.trim(), MoneyMath.sum(v.map { it.spend }), v.map { it.transactionId }.distinct().size) }
-        .sortedByDescending { it.total }
+    private class Merchant {
+        var payee = ""
+        var total = 0L
+        var visits = 0
+        var lastId: Long? = null
+    }
+
+    fun merchants(p: Period): List<MerchantTotal> {
+        val byName = LinkedHashMap<String, Merchant>()
+        // Names repeat a lot, so each spelling is normalised once.
+        val bySpelling = HashMap<String, Merchant>()
+        for (l in allIn(p)) {
+            if (l.isIncome || l.pending || l.payee.isBlank()) continue
+            val m = bySpelling.getOrPut(l.payee) { byName.getOrPut(l.payee.trim().lowercase()) { Merchant() } }
+            m.payee = l.payee
+            m.total = MoneyMath.add(m.total, l.spend)
+            // The parts of a split entry follow each other and count as one visit.
+            if (m.lastId != l.transactionId) m.visits++
+            m.lastId = l.transactionId
+        }
+        return byName.values.map { MerchantTotal(it.payee.trim(), it.total, it.visits) }.sortedByDescending { it.total }
+    }
 
     /** The last [count] calendar months, oldest first, ending with the month of [today]. */
     fun months(today: CalendarDate, count: Int): List<MonthTotals> = (count - 1 downTo 0).map { back ->
@@ -154,10 +211,12 @@ class Analytics(
 
     private fun averageOverMonths(today: CalendarDate, months: Int, value: (Period) -> Long): Long {
         val first = earliest ?: return 0L
-        val full = (1..months).map { TimeRanges.monthOf(today.withDayClamped(1).plusMonths(-it)) }.filter { it.end >= first }
-        // In the first month of use the running month is all there is.
-        val span = full.ifEmpty { listOf(TimeRanges.monthOf(today)) }
-        return StatsMath.mean(span.map(value))
+        // A month that began more than a week before the first entry is not a full month.
+        val full = (1..months).map { TimeRanges.monthOf(today.withDayClamped(1).plusMonths(-it)) }.filter { it.start.plusDays(6) >= first }
+        if (full.isNotEmpty()) return StatsMath.mean(full.map(value))
+        val recent = Period(maxOf(minOf(first, today), today.plusDays(-29)), today)
+        // With only a few days of entries, scaling up would guess too much.
+        return if (recent.days < 7) value(recent) else MoneyMath.mulDiv(value(recent), 30, recent.days.toLong())
     }
 
     /** Average per category over the last [days], scaled to 30 days. */
@@ -184,17 +243,18 @@ object BudgetPlanner {
 
     fun view(budget: Budget, analytics: Analytics, cycle: BudgetCycle, period: Period, today: CalendarDate, adjustment: Long = 0): BudgetView {
         val history = ArrayList<Pair<Long, Long>>()
-        var p = cycle.periodContaining(maxOf(budget.startDate, period.start.plusDays(-MAX_HISTORY_DAYS)))
-        while (p.end < period.start) {
-            history += budget.limit to analytics.spendIn(p, budget.categoryIds)
-            p = cycle.next(p)
+        // Without rollover nothing is carried over, so the past does not matter.
+        if (budget.rollover != RolloverMode.NONE) {
+            var p = cycle.periodContaining(budget.startDate)
+            while (p.end < period.start) {
+                history += budget.limit to analytics.spendIn(p, budget.categoryIds)
+                p = cycle.next(p)
+            }
         }
         val carried = BudgetMath.carryThrough(history, budget.rollover)
         val spent = analytics.spendIn(period, budget.categoryIds)
         return BudgetView(budget, BudgetMath.status(MoneyMath.add(budget.limit, adjustment), carried, spent, period, today))
     }
-
-    private const val MAX_HISTORY_DAYS = 730
 }
 
 object SafeToSpendPlanner {
@@ -212,18 +272,29 @@ object SafeToSpendPlanner {
         toBase: (Long, Long) -> Long = { _, amount -> amount },
     ): SafeToSpend {
         val blocked = accounts.filter { !it.includeInSafeToSpend }.map { it.id }.toSet()
-        val inPeriod = analytics.linesIn(period, includePending = true)
-            .filter { it.accountId !in blocked && analytics.category(it.categoryId)?.includeInSafeToSpend != false }
-        val upcoming = recurring.filter { it.active && it.accountId !in blocked && it.type != TxType.TRANSFER }.flatMap { r ->
+        val inPeriod = analytics.forSafeToSpend(period)
+        val upcoming = recurring.filter { it.active && it.accountId !in blocked && it.type != TxType.TRANSFER && analytics.category(it.categoryId)?.includeInSafeToSpend != false }.flatMap { r ->
             val from = maxOf(r.nextDate, period.start)
             if (from > period.end) emptyList()
-            else r.recurrence.occurrencesIn(Period(from, period.end)).map { r.type to toBase(r.accountId, r.amount) }
+            else r.recurrence.occurrencesIn(Period(from, period.end)).map { r to toBase(r.accountId, r.amount) }
         }
-        val bills = upcoming.filter { it.first == TxType.EXPENSE }.sumOf { it.second } + inPeriod.filter { it.pending }.sumOf { it.spend }
-        val income = upcoming.filter { it.first == TxType.INCOME }.sumOf { it.second } + inPeriod.sumOf { it.income }
-        val sinking = goals.filter { it.kind == GoalKind.SINKING_FUND }.sumOf { monthlyFor(it, today) }
-        val savings = goals.filter { it.kind != GoalKind.SINKING_FUND }.sumOf { monthlyFor(it, today) }
         val spentLines = inPeriod.filter { !it.pending }
+        // In the period a bill is due, its fund pays for it: only what the fund does not cover is taken from income.
+        val (dueFunds, savingFunds) = goals.filter { it.kind == GoalKind.SINKING_FUND }.partition { it.due != null && it.due in period }
+        var upcomingCovered = 0L
+        var spentCovered = 0L
+        for (f in dueFunds) {
+            val ahead = upcoming.filter { it.first.type == TxType.EXPENSE && it.first.name.equals(f.name, true) }.sumOf { it.second }
+            val paid = spentLines.filter { it.payee.equals(f.name, true) }.sumOf { it.spend }
+            val fromAhead = minOf(f.saved, ahead)
+            upcomingCovered += fromAhead
+            spentCovered += minOf(f.saved - fromAhead, maxOf(0L, paid))
+        }
+        val bills = upcoming.filter { it.first.type == TxType.EXPENSE }.sumOf { it.second } + inPeriod.filter { it.pending }.sumOf { it.spend } - upcomingCovered
+        val income = upcoming.filter { it.first.type == TxType.INCOME }.sumOf { it.second } + inPeriod.sumOf { it.income }
+        // A due fund without a matching bill still needs the rest of its target.
+        val sinking = savingFunds.sumOf { monthlyFor(it, today) } + dueFunds.filter { f -> upcoming.none { it.first.name.equals(f.name, true) } && spentLines.none { it.payee.equals(f.name, true) } }.sumOf { monthlyFor(it, today) }
+        val savings = goals.filter { it.kind != GoalKind.SINKING_FUND }.sumOf { monthlyFor(it, today) }
         return SafeToSpendMath.compute(
             SafeToSpendInput(
                 income = income,
@@ -231,7 +302,7 @@ object SafeToSpendPlanner {
                 // Goals are planned per month; shorter or longer cycles reserve their share.
                 goalContributions = perPeriod(savings, period),
                 sinkingFunds = perPeriod(sinking, period),
-                spent = spentLines.sumOf { it.spend },
+                spent = spentLines.sumOf { it.spend } - spentCovered,
                 spentToday = spentLines.filter { it.date == today }.sumOf { it.spend },
             ),
             period, today,
@@ -282,8 +353,9 @@ object AnomalyDetector {
         }
 
         val previous = (1..3).runningFold(period) { p, _ -> cycle.previous(p) }.drop(1).filter { p -> analytics.earliest?.let { it <= p.start } == true }
+        val earlier = previous.map { p -> analytics.byCategory(p).associate { it.categoryId to it.total } }
         if (previous.size >= 2) for (t in analytics.byCategory(period)) {
-            val usual = StatsMath.mean(previous.map { p -> analytics.byCategory(p).firstOrNull { it.categoryId == t.categoryId }?.total ?: 0L })
+            val usual = StatsMath.mean(earlier.map { it[t.categoryId] ?: 0L })
             val over = MoneyMath.deltaBps(t.total, usual) ?: continue
             if (usual > 0 && over >= SPIKE_BPS) out += Finding(Finding.Kind.SPIKE, Msg("%1 is %2 above your usual %3.", Arg.Term(t.name), Arg.Percent(over), Arg.Money(usual)), severity = 2)
         }
@@ -294,7 +366,7 @@ object AnomalyDetector {
 
         val history = analytics.months(today.withDayClamped(1).plusDays(-1), 12).dropWhile { it.income == 0L && it.spend == 0L }
         app.mizan.core.math.CreepMath.lifestyleCreepBps(history.map { it.income }, history.map { it.spend })?.let { creep ->
-            if (creep >= 1_000) out += Finding(Finding.Kind.CREEP, Msg("Spending grew %1 faster than income over the last %2 months.", Arg.Percent(creep), Arg.Count(history.size.toLong())), severity = 2)
+            if (creep >= 1_000) out += Finding(Finding.Kind.CREEP, Msg("Your spending is growing faster than your income: the gap is %1 over the last %2 months.", Arg.Percent(creep), Arg.Count(history.size.toLong())), severity = 2)
         }
         return out.sortedByDescending { it.severity }
     }
@@ -309,18 +381,48 @@ object AnomalyDetector {
     }
 
     /** Three or more charges from one payee, 26 to 35 days apart, with similar amounts. */
-    fun detectSubscriptions(expenses: List<Transaction>, today: CalendarDate): List<Subscription> =
-        expenses.filter { it.type == TxType.EXPENSE && it.payee.isNotBlank() }
-            .groupBy { it.payee.trim().lowercase() to it.currency }
-            .mapNotNull { (_, v) ->
-                val s = v.sortedBy { it.date }.takeLast(12)
-                if (s.size < 3) return@mapNotNull null
-                val regular = s.zipWithNext { a, b -> a.date.daysUntil(b.date) }.all { it in 26..35 }
-                val low = s.minOf { -it.amount }
-                val high = s.maxOf { -it.amount }
-                if (!regular || low <= 0 || high > low * 2 || s.last().date < today.plusDays(-45)) return@mapNotNull null
-                Subscription(s.last().payee.trim(), s.last().currency, s, s.last().date.plusMonths(1))
-            }
+    fun detectSubscriptions(expenses: List<Transaction>, today: CalendarDate): List<Subscription> {
+        val names = HashMap<String, String>()
+        fun key(t: Transaction) = names.getOrPut(t.payee) { t.payee.trim().lowercase() } to t.currency
+        val candidates = expenses.filter { it.type == TxType.EXPENSE && it.payee.isNotBlank() }
+        // Only payees with a charge in the last 45 days can qualify, which leaves out most of a long history.
+        val since = today.plusDays(-45)
+        val active = candidates.filter { it.date >= since }.mapTo(HashSet(), ::key)
+        return candidates.filter { key(it) in active }.groupBy(::key).mapNotNull { (_, v) ->
+            if (v.size < 3) return@mapNotNull null
+            // An everyday shop has another charge within 26 days of the last one. That is cheaper to see than to sort.
+            val last = v.maxOf { it.date }
+            if (v.count { it.date > last.plusDays(-26) } > 1) return@mapNotNull null
+            val s = v.sortedBy { it.date }.takeLast(12)
+            val regular = s.zipWithNext { a, b -> a.date.daysUntil(b.date) }.all { it in 26..35 }
+            val low = s.minOf { -it.amount }
+            val high = s.maxOf { -it.amount }
+            if (!regular || low <= 0 || high > low * 2) return@mapNotNull null
+            Subscription(s.last().payee.trim(), s.last().currency, s, s.last().date.plusMonths(1))
+        }
+    }
+}
+
+object NetWorth {
+    /** Month-end net worth for up to [months] months, oldest first, walked backwards from the net worth [now]. */
+    fun history(now: Long, accounts: List<Account>, transactions: List<Transaction>, today: CalendarDate, months: Int = 60): List<Long> {
+        val counted = accounts.filter { it.includeInNetWorth }.map { it.id }.toSet()
+        val changes = HashMap<Int, Long>()
+        var month = TimeRanges.monthOf(today)
+        var index = today.year * 12 + today.month
+        for (t in transactions) {
+            if (t.accountId !in counted) continue
+            // Neighbours are nearly always in the same month, so the calendar is rarely consulted.
+            if (t.date !in month) { month = TimeRanges.monthOf(t.date); index = t.date.year * 12 + t.date.month }
+            changes[index] = (changes[index] ?: 0L) + t.baseAmount
+        }
+        val current = today.year * 12 + today.month
+        val first = changes.keys.minOrNull() ?: current
+        val out = ArrayList<Long>()
+        var value = now
+        for (m in current downTo maxOf(first - 1, current - months + 1)) { out += value; value -= changes[m] ?: 0L }
+        return out.reversed()
+    }
 }
 
 object ScheduleBuilder {

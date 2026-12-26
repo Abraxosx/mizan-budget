@@ -2,22 +2,38 @@ package app.mizan.core.domain
 
 import kotlin.math.ln
 
-data class Article(val id: String, val title: String, val tags: List<String>, val body: String)
+/** [open] is the screen the article is about: its route and the name shown on the button. */
+data class Article(val id: String, val title: String, val tags: List<String>, val body: String, val open: Pair<String, String>? = null)
 
 /**
  * Offline help. Articles come from a bundled Markdown file:
- * `## id | Title`, then `tags: a, b`, then the text.
+ * `## id | Title`, then `tags: a, b`, optionally `open: route | Label`, then the text.
  */
 class KnowledgeBase(val articles: List<Article>) {
     private val docs = articles.map { a -> tokenize(a.title) + tokenize(a.title) + a.tags.flatMap { t -> List(3) { tokenize(t) }.flatten() } + tokenize(a.body) }
     private val averageLength = docs.map { it.size }.average()
     private val frequency: Map<String, Int> = docs.flatMap { it.toSet() }.groupingBy { it }.eachCount()
 
-    /** BM25 ranking. Scores are only used to order help text, never for money. */
-    fun search(query: String, limit: Int = 3): List<Article> {
-        val terms = tokenize(query).toSet()
-        return articles.indices.map { i -> i to score(terms, docs[i]) }
-            .filter { it.second > MIN_SCORE }.sortedByDescending { it.second }.take(limit).map { articles[it.first] }
+    private val headings = articles.map { a -> (tokenize(a.title) + a.tags.flatMap(::tokenize)).toSet() }
+
+    /** Plain words of the titles and tags, for correcting misspelt questions. */
+    val vocabulary: Set<String> = articles.flatMap { a -> (a.tags + a.title).flatMap { it.lowercase().split(Regex("[^\\p{L}]+")) } }.filterTo(HashSet()) { it.length > 1 }
+
+    /**
+     * BM25 ranking with extra weight for titles and tags. An article needs a hit in one of those: a word that only
+     * appears somewhere in the text is not what the article is about. Scores order help text, never money.
+     */
+    fun search(query: String, limit: Int = 2): List<Article> {
+        val q = query.lowercase().trim(' ', '?', '!', '.')
+        val terms = tokenize(q).toSet()
+        val scored = articles.indices.mapNotNull { i ->
+            val phrases = articles[i].tags.count { ' ' in it && Copilot.hits(q, it.lowercase()) }
+            val direct = terms.count { it in headings[i] }
+            if (phrases == 0 && direct == 0) null
+            else i to score(terms, docs[i]) + 1.5 * direct + 4.0 * phrases + if (articles[i].tags.any { it.equals(q, true) }) 3.0 else 0.0
+        }.sortedByDescending { it.second }
+        val best = scored.firstOrNull()?.second ?: return emptyList()
+        return scored.filter { it.second >= best * 0.6 }.take(limit).map { articles[it.first] }
     }
 
     private fun score(terms: Set<String>, doc: List<String>): Double = terms.sumOf { t ->
@@ -30,9 +46,12 @@ class KnowledgeBase(val articles: List<Article>) {
     }
 
     companion object {
-        private const val MIN_SCORE = 0.8
         private val stop = setOf(
             "the", "a", "an", "is", "are", "to", "of", "in", "on", "my", "i", "do", "does", "how", "what", "can", "it", "for", "and", "or", "me", "this", "that", "with", "you", "your",
+            "about", "add", "added", "after", "all", "am", "any", "app", "at", "be", "before", "but", "by", "could", "day", "did", "done", "find", "from", "get", "got", "has", "have", "he", "here",
+            "if", "into", "its", "just", "know", "less", "made", "make", "many", "mizan", "month", "more", "much", "need", "new", "no", "not", "now", "off", "one", "only", "out", "please", "she",
+            "should", "so", "some", "tell", "than", "them", "then", "there", "they", "thing", "things", "today", "up", "us", "use", "using", "very", "want", "was", "we", "week", "when", "where",
+            "which", "who", "whom", "why", "will", "work", "working", "works", "would", "year", "yes",
             "من", "في", "على", "هل", "كيف", "ما", "هذا", "لە", "بۆ", "چۆن", "چی", "ئەم", "بە", "و",
         )
 
@@ -48,11 +67,14 @@ class KnowledgeBase(val articles: List<Article>) {
         }
 
         fun parse(markdown: String): KnowledgeBase = KnowledgeBase(
-            markdown.split(Regex("""(?m)^## """)).drop(1).map { block ->
+            markdown.split(Regex("^## ", RegexOption.MULTILINE)).drop(1).map { block ->
                 val lines = block.trim().lines()
                 val (id, title) = lines[0].split('|', limit = 2).map { it.trim() }
-                val tags = lines.getOrNull(1)?.takeIf { it.startsWith("tags:") }?.removePrefix("tags:")?.split(',')?.map { it.trim() }.orEmpty()
-                Article(id, title, tags, lines.drop(if (tags.isEmpty()) 1 else 2).joinToString("\n").trim())
+                val rest = lines.drop(1).toMutableList()
+                fun field(name: String) = rest.firstOrNull()?.takeIf { it.startsWith("$name:") }?.removePrefix("$name:")?.trim()?.also { rest.removeAt(0) }
+                val tags = field("tags")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+                val open = field("open")?.split('|')?.map { it.trim() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
+                Article(id, title, tags, rest.joinToString("\n").trim(), open)
             },
         )
     }

@@ -148,8 +148,8 @@ object DebtMath {
                 if (balances.getValue(d.id) <= 0 && payoff.none { it.first == d.id }) payoff += d.id to month
             }
             val owed = MoneyMath.sum(balances.values)
-            // Debt that is not shrinking after a year of payments never will at this budget.
-            if (month >= 12 && owed >= history[history.size - 12]) return null
+            // A slow plan can still clear the debts once a cheap one frees its payment, so stop only at runaway growth.
+            if (owed / 100 > history[0]) return null
             history += owed
         }
         return PayoffPlan(strategy, payoff, month, interestTotal, paidTotal, history)
