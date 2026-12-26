@@ -26,6 +26,7 @@ object ImportPlanner {
         rules: List<Rule>,
         categories: List<Category>,
         zoneOffsetMillis: Long,
+        toBase: (Long) -> Long = { it },
     ): ImportPlan {
         val keys = fingerprints(statement, accountId)
         val byName = categories.filter { !it.archived }.associateBy { it.kind to it.name.trim().lowercase() }
@@ -48,8 +49,9 @@ object ImportPlanner {
                 fingerprint = keys[i],
                 source = TxSource.IMPORT,
             )
-            // The bank's own category wins over a rule only when the user has a category by that name.
-            drafts += if (base.categoryId == null) RulesEngine.apply(rules, base) else base
+            // The bank's own category wins when the user has one by that name; a rule may still tidy the name and add a tag.
+            val ruled = RulesEngine.apply(rules, base, toBase(base.amount))
+            drafts += if (base.categoryId == null) ruled else ruled.copy(categoryId = base.categoryId, splits = emptyList())
         }
         return ImportPlan(drafts, duplicates, statement.skipped)
     }

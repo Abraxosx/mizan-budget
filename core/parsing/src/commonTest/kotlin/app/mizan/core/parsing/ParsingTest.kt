@@ -282,3 +282,36 @@ class XlsxTest {
         assertEquals("Z", Xlsx.column(25))
     }
 }
+
+class SentenceEdgeCasesTest {
+    private val today = CalendarDate.of(2026, 12, 26)
+    private fun parse(s: String, currency: String = "IQD") = QuickAddParser.parse(s, currency, today, listOf("Cash", "Savings"))!!
+
+    @Test fun theSplitCountIsNeverTakenFromTheAmount() {
+        for (s in listOf("split 18,000 dinner 3 ways", "split 18000 for dinner between 3", "paid 18,000 for dinner, split 3 ways")) {
+            assertEquals(18_000L to 3, parse(s).let { it.amount to it.splitWays }, s)
+        }
+    }
+
+    @Test fun transfersKnowBothAccounts() {
+        val t = parse("transfer 50,000 from cash to savings")
+        assertEquals(listOf(EntryKind.TRANSFER, "Cash", "Savings"), listOf(t.kind, t.accountHint, t.toAccountHint))
+    }
+
+    @Test fun pluralCurrenciesAndPaidSalaries() {
+        assertEquals("EUR" to 2_000L, parse("paid 20 euros").let { it.currency to it.amount })
+        assertEquals("IQD" to 5_000L, parse("5000 dinars", "USD").let { it.currency to it.amount })
+        assertEquals(EntryKind.EXPENSE, parse("paid 300,000 salary to the driver").kind)
+        assertEquals(EntryKind.INCOME, parse("salary 1,500,000").kind)
+    }
+
+    @Test fun receiptCurrencyMustStandBesideAnAmount() {
+        val r = ReceiptParser.parse(listOf("Zain Bakery", "Try our new bakery", "Bread 3,000", "Total 3,000"), "IQD", today)
+        assertEquals("IQD" to 3_000L, r.currency to r.total)
+    }
+
+    @Test fun formulasAreNeutralisedAfterSemicolonsToo() {
+        val csv = Csv.write(listOf(listOf("shop;=1+1", "=SUM(A1)", "-1500")))
+        assertTrue("shop;'=1+1" in csv && "'=SUM(A1)" in csv && "'-1500" !in csv, csv)
+    }
+}

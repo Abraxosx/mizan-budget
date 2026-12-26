@@ -15,6 +15,8 @@ data class ParsedEntry(
     val date: CalendarDate? = null,
     val splitWays: Int = 1,
     val accountHint: String? = null,
+    /** Where a transfer goes to. */
+    val toAccountHint: String? = null,
     val balanceAfter: Long? = null,
 )
 
@@ -23,10 +25,10 @@ data class MoneyMention(val amount: Long, val currency: String?, val start: Int,
 
 internal object Lexicon {
     val currencyWords: List<Pair<String, String>> = listOf(
-        "iqd" to "IQD", "د.ع" to "IQD", "دينار عراقي" to "IQD", "دیناری عێراقی" to "IQD", "دينار" to "IQD", "دینار" to "IQD", "dinar" to "IQD",
-        "usd" to "USD", "us$" to "USD", "$" to "USD", "dollars" to "USD", "dollar" to "USD", "دولار" to "USD", "دۆلار" to "USD",
-        "eur" to "EUR", "€" to "EUR", "euro" to "EUR", "يورو" to "EUR", "یۆرۆ" to "EUR",
-        "gbp" to "GBP", "£" to "GBP", "try" to "TRY", "₺" to "TRY", "tl" to "TRY", "ليرة" to "TRY", "لیرە" to "TRY",
+        "iqd" to "IQD", "د.ع" to "IQD", "دينار عراقي" to "IQD", "دیناری عێراقی" to "IQD", "دينار" to "IQD", "دینار" to "IQD", "dinars" to "IQD", "dinar" to "IQD", "دنانير" to "IQD",
+        "usd" to "USD", "us$" to "USD", "$" to "USD", "dollars" to "USD", "dollar" to "USD", "دولارات" to "USD", "دولار" to "USD", "دۆلار" to "USD",
+        "eur" to "EUR", "€" to "EUR", "euros" to "EUR", "euro" to "EUR", "يورو" to "EUR", "یۆرۆ" to "EUR",
+        "gbp" to "GBP", "£" to "GBP", "pounds" to "GBP", "try" to "TRY", "₺" to "TRY", "tl" to "TRY", "liras" to "TRY", "lira" to "TRY", "ليرة" to "TRY", "لیرە" to "TRY",
         "aed" to "AED", "د.إ" to "AED", "درهم" to "AED", "sar" to "SAR", "ر.س" to "SAR", "ريال" to "SAR", "kwd" to "KWD", "د.ك" to "KWD",
         "bhd" to "BHD", "omr" to "OMR", "qar" to "QAR", "jod" to "JOD", "egp" to "EGP", "inr" to "INR", "₹" to "INR", "rs." to "INR",
         "jpy" to "JPY", "¥" to "JPY", "irr" to "IRR", "تومان" to "IRR",
@@ -54,6 +56,8 @@ internal object Lexicon {
     )
 
     val incomeWords = listOf("received", "got paid", "earned", "salary", "income", "refund", "sold", "bonus", "استلمت", "راتب", "ربحت", "وەرمگرت", "مووچە", "موچە", "داهات")
+    /** Money the user handed over, even when the sentence also says "salary". */
+    val paidWords = listOf("paid", "spent", "bought", "دفعت", "اشتريت", "کڕیم")
     val transferWords = listOf("transfer", "transferred", "moved", "تحويل", "حولت", "گواستمەوە", "حەواڵە")
 
     fun wordAt(text: String, word: String, from: Int = 0): Int {
@@ -119,7 +123,7 @@ object MoneyFinder {
 
     private fun startsWithWord(s: String, w: String) = s.startsWith(w) && s.getOrNull(w.length)?.isLetter() != true
 
-    private fun currencyAround(text: String, start: Int, end: Int): Pair<String, Int>? {
+    fun currencyAround(text: String, start: Int, end: Int): Pair<String, Int>? {
         val before = text.substring(maxOf(0, start - 6), start).trimEnd()
         val after = text.substring(end, minOf(text.length, end + 16)).trimStart()
         for ((w, code) in Lexicon.currencyWords) if (startsWithWord(after, w)) return code to w.length
@@ -133,10 +137,11 @@ object MoneyFinder {
 /** "Paid 18,000 for dinner with friends, split 3 ways" in English, Arabic and Kurdish. */
 object QuickAddParser {
     private val splitWays = listOf(
-        Regex("""split\s*(?:it\s*)?(?:between\s*|among\s*|by\s*)?(\d{1,2})"""),
-        Regex("""(\d{1,2})\s*(?:-\s*)?ways?"""),
+        Regex("""(?<![\d,.])(\d{1,2})\s*(?:-\s*)?ways?"""),
+        Regex("""\b(?:between|among)\s*(\d{1,2})(?![\d,.]*\d)"""),
+        Regex("""split\s*(?:it\s*)?(?:by\s*)?(\d{1,2})(?![\d,.]*\d)"""),
         Regex("""÷\s*(\d{1,2})"""),
-        Regex("""(?:على|بين)\s*(\d{1,2})\s*(?:أشخاص|اشخاص|أصدقاء)?"""),
+        Regex("""(?:على|بين)\s*(\d{1,2})(?![\d,.]*\d)\s*(?:أشخاص|اشخاص|أصدقاء)?"""),
         Regex("""(?:بەسەر|لە نێوان)\s*(\d{1,2})"""),
     )
     private val daysAgo = Regex("""(\d{1,2})\s*(?:days? ago|أيام|ايام|ڕۆژ لەمەوبەر)""")
@@ -174,10 +179,14 @@ object QuickAddParser {
         val rest = masked.removeRange(best.start, best.end)
         val kind = when {
             Lexicon.transferWords.any { Lexicon.wordAt(rest, it) >= 0 } -> EntryKind.TRANSFER
+            Lexicon.paidWords.any { Lexicon.wordAt(rest, it) >= 0 } -> EntryKind.EXPENSE
             Lexicon.incomeWords.any { Lexicon.wordAt(rest, it) >= 0 } -> EntryKind.INCOME
             else -> EntryKind.EXPENSE
         }
-        val account = accountNames.filter { it.isNotBlank() }.sortedByDescending { it.length }.firstOrNull { Lexicon.wordAt(rest, it.lowercase()) >= 0 }
+        val named = accountNames.filter { it.isNotBlank() }.sortedByDescending { it.length }.filter { Lexicon.wordAt(rest, it.lowercase()) >= 0 }
+        fun after(vararg words: String) = named.firstOrNull { n -> words.any { Lexicon.wordAt(rest, "$it ${n.lowercase()}") >= 0 } }
+        val to = if (kind == EntryKind.TRANSFER) after("to", "into", "إلى", "الى", "بۆ") else null
+        val account = if (kind == EntryKind.TRANSFER) after("from", "من", "لە") ?: named.firstOrNull { it != to } else named.firstOrNull()
         fun clean(m: MatchResult?): String? = m?.groupValues?.get(1)?.replace(stopWords, "")?.trim()?.takeIf { it.length > 1 && it != account?.lowercase() }
         val merchant = clean(merchantAt.find(rest)) ?: clean(merchantFor.find(rest)) ?: fallbackLabel(rest)
         return ParsedEntry(
@@ -189,6 +198,7 @@ object QuickAddParser {
             date = date,
             splitWays = ways,
             accountHint = account,
+            toAccountHint = to,
         )
     }
 
@@ -294,8 +304,8 @@ object ReceiptParser {
     fun parse(rawLines: List<String>, defaultCurrency: String, today: CalendarDate): ParsedReceipt {
         val lines = rawLines.map { Numerals.clean(it).trim() }.filter { it.isNotEmpty() }
         val whole = lines.joinToString("\n").lowercase()
-        val currency = Lexicon.currencyWords.firstOrNull { (w, _) -> w.length > 2 && Lexicon.wordAt(whole, w) >= 0 }?.second
-            ?: Lexicon.currencyWords.firstOrNull { (w, _) -> w.length == 1 && w in whole }?.second ?: defaultCurrency
+        // Only a currency beside a figure counts: "Try our new bakery" is not Turkish lira.
+        val currency = MoneyFinder.find(whole, defaultCurrency).mapNotNull { it.currency }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: defaultCurrency
         val decimals = Currencies.of(currency).decimals
 
         var total: Long? = null

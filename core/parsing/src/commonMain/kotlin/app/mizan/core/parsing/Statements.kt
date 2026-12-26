@@ -69,8 +69,8 @@ object Csv {
 
     /** Cells that a spreadsheet would run as a formula are neutralised with a leading apostrophe. */
     private fun escape(raw: String): String {
-        val risky = raw.isNotEmpty() && raw[0] in "=+-@\t\r" && AmountParser.parse(raw, 6) == null
-        val v = if (risky) "'$raw" else raw
+        // Some spreadsheets split on semicolons, so a formula can also start inside the text.
+        val v = if (AmountParser.parse(raw, 6) != null) raw else raw.replace(Regex("(^|[;\t|\r\n,])(\\s*[=+\\-@])"), "$1'$2")
         return if (v.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + v.replace("\"", "\"\"") + "\"" else v
     }
 
