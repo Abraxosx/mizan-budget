@@ -88,7 +88,8 @@ android {
     }
     sourceSets {
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
-        getByName("test").assets.srcDir("$projectDir/schemas")
+        // Unit tests read the assets of the debug build.
+        getByName("debug").assets.srcDir("$projectDir/schemas")
     }
     lint {
         abortOnError = true

@@ -96,7 +96,7 @@ data class FamilyState(
     /** Events that broke a rule. They change nothing. */
     val refused: Int = 0,
 ) {
-    val active: List<FamilyMember> get() = members.values.filter { it.active }
+    val active: List<FamilyMember> get() = members.values.filter { it.active }.sortedWith(compareBy<FamilyMember> { it.role }.thenBy { it.name })
 }
 
 object FamilyReducer {

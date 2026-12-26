@@ -189,6 +189,8 @@ class FamilyRepository(private val db: MizanDatabase, private val onChange: () -
         dao.insertEvents(listOf(FamilyEventEntity(p.id, g.id, p.author, p.seq, 0, "", PacketText.toJson(p).toString(), sent = true)))
         write(g.id, FamilyOp.MEMBER, p.author, mapOf("name" to o.optString("name").trim().take(60).ifEmpty { "?" }, "role" to invite.role.name, "sign" to FamilyCrypto.encode(sign), "box" to FamilyCrypto.encode(box), "from" to "0"))
         handOverKeys(g.id, p.author, invite.role)
+        // The other adults have to be able to read the child's entries as well.
+        if (invite.role == FamilyRole.CHILD) FamilyReducer.reduce(readable(g.id), g.founder).active.filter { it.role == FamilyRole.ADULT }.forEach { handOverKeys(g.id, it.id, it.role) }
         if (g.service.isNotEmpty()) transport(g).admit(g.id, p.author, invite.role)
     }
 

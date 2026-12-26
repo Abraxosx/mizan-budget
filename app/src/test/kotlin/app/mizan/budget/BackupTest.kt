@@ -4,6 +4,7 @@ import android.app.Application
 import app.mizan.budget.backup.BackupCrypto
 import app.mizan.budget.backup.BackupException
 import app.mizan.budget.backup.TableDump
+import app.mizan.budget.data.Clock
 import app.mizan.budget.data.MizanDatabase
 import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
@@ -17,6 +18,7 @@ import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.Debt
 import app.mizan.core.domain.EntryDraft
 import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.FamilyOp
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.Invoice
@@ -26,9 +28,12 @@ import app.mizan.core.domain.PlannedPurchase
 import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.Rule
+import app.mizan.core.domain.ShoppingItem
+import app.mizan.core.domain.ShoppingList
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.TxSplit
 import app.mizan.core.domain.TxType
+import app.mizan.core.math.Allocation
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Frequency
 import app.mizan.core.math.Fx
@@ -166,5 +171,16 @@ class BackupTest {
         planning.addSuggestion(
             SuggestionEntity(type = TxType.EXPENSE, amount = 9_000, currency = "IQD", payee = "", categoryHint = null, accountHint = "0042", date = day, utcMillis = 9, dedupeKey = "x"),
         )
+
+        val family = app.mizan.budget.data.FamilyRepository(db)
+        val shopping = app.mizan.budget.data.RoomShoppingRepository(db, ledger) { family }
+        family.create("بيتنا", "ماما", "IQD")
+        val me = db.modules().firstGroup()!!.myId
+        family.add(FamilyOp.ENTRY, mapOf("kind" to "EXPENSE", "amount" to "9000", "date" to Clock.today().toString(), "category" to "طعام", "paidBy" to me))
+        family.add(FamilyOp.CONTRIBUTION, mapOf("amount" to "50", "date" to "2026-12-01"))
+        family.add(FamilyOp.BUDGET, mapOf("name" to "طعام", "category" to "", "limit" to "10000", "warn" to "8000"))
+        family.add(FamilyOp.GOAL, mapOf("name" to "رحلة", "target" to "10000"))
+        shopping.saveItem(ShoppingItem(listId = shopping.saveList(ShoppingList(name = "بازار 🧺", categoryId = food)), name = "خبز", quantity = 1_500, price = 250))
+        app.mizan.budget.data.RoomBucketRepository(db).save(listOf(Allocation(food, day, 300_000, -5, true)))
     }
 }
