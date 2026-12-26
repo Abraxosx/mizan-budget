@@ -1,7 +1,7 @@
 """Drives the installed app through its screens with adb, saves a picture of each, and fails if the app crashes.
 
     pip install uiautomator2
-    python3 tools/device_tour.py app-release.apk out_folder
+    python3 tools/device_tour.py app-release.apk out_folder [screens] [data]
 
 Used on the optimized release build, because code shrinking can break what works in a debug build.
 """
@@ -16,6 +16,7 @@ import uiautomator2
 
 PKG = "app.mizan.budget"
 APK, OUT = sys.argv[1], pathlib.Path(sys.argv[2])
+PARTS = sys.argv[3:] or ["screens", "data"]
 OUT.mkdir(parents=True, exist_ok=True)
 DEADLINE = time.time() + 15 * 60
 START = time.time()
@@ -80,13 +81,13 @@ def tap(want, scroll=0, exact=True, wait=12):
             x1, y1, x2, y2 = box(n)
             if y2 - y1 > 8:
                 shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-                time.sleep(1.2)
+                time.sleep(0.4)
                 return True
         if scroll > 0:
             swipe_up()
             scroll -= 1
         else:
-            time.sleep(1)
+            time.sleep(0.3)
     problems.append(f"not found: {want}")
     if len(problems) > 6:
         sys.exit("::error::Too many problems: " + "; ".join(problems))
@@ -102,7 +103,7 @@ def swipe_up(times=1):
 
 
 def shot(name):
-    time.sleep(0.8)
+    time.sleep(0.6)
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
     if not shell(f"pidof {PKG}").strip():
         problems.append(f"the app was not running at: {name}")
@@ -111,179 +112,198 @@ def shot(name):
 
 def back():
     shell("input keyevent 4")
-    time.sleep(1)
+    time.sleep(0.5)
 
 
-# On a slow emulator the system's own apps can freeze and cover everything with an error box. Crashes of this app
-# are read from the log at the end instead.
-shell("settings put global hide_error_dialogs 1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
-if (stuck := find("Wait")) is not None:
-    x1, y1, x2, y2 = box(stuck)
-    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-print(adb("install", "-r", APK))
-shell(f"pm clear {PKG}")
-adb("logcat", "-c")
-shell(f"am start -W -n {PKG}/.MainActivity")
-tap("#onboarding_start", scroll=0, wait=40) if find("#onboarding_start") is not None else None
-if find("#add") is None:
-    shot("onboarding")
-    tap("#onboarding_start", scroll=4)
-time.sleep(2)
-shot("home_empty")
-
-for amount, category in (("85000", "Groceries"), ("12500", "Coffee"), ("40000", "Fuel")):
+def add(amount, category, income=False):
     tap("#add")
-    for k in amount:
+    if income:
+        tap("Income")
+    for k in re.findall("000|00|.", amount):
         tap(f"#key_{k}")
     tap(category)
     if category == "Groceries":
         shot("quick_add")
     tap("#quick_save")
-tap("#add")
-tap("Income")
-for k in ("1", "5", "000", "00"):
-    tap(f"#key_{k}")
-tap("Salary")
-tap("#quick_save")
-shot("home")
-swipe_up(2)
-shot("home_lower")
 
-for tab in ("transactions", "budgets", "insights"):
-    tap(f"#tab_{tab}")
+
+def prepare():
+    # On a slow emulator the system's own apps can freeze and cover everything with an error box. Crashes of this app
+    # are read from the log at the end instead.
+    shell("settings put global hide_error_dialogs 1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
+    if (stuck := find("Wait")) is not None:
+        x1, y1, x2, y2 = box(stuck)
+        shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    print(adb("install", "-r", APK))
+    shell(f"pm clear {PKG}")
+    adb("logcat", "-c")
+    shell(f"am start -W -n {PKG}/.MainActivity")
+    tap("#onboarding_start", scroll=0, wait=40) if find("#onboarding_start") is not None else None
+    if find("#add") is None:
+        shot("onboarding")
+        tap("#onboarding_start", scroll=4)
     time.sleep(1)
-    shot(f"tab_{tab}")
-swipe_up(2)
-shot("insights_lower")
-tap("#tab_transactions")
-tap("Coffee")
-shot("entry_details")
-back()
-tap("#tab_home")
 
-shell(f"am start -a android.intent.action.VIEW -d 'mizan://add?amount=5000&payee=Tea' {PKG}")
-time.sleep(2)
-shot("link_add")
-back()
-shell(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Paid 18,000 for dinner with friends, split 3 ways' -n {PKG}/.QuickAddActivity")
-time.sleep(2)
-shot("shared_text")
-back()
-shell(f"am start -n {PKG}/.MainActivity")
-time.sleep(1)
 
-tap("#open_settings")
-shot("settings")
-for row in (
-    "Accounts", "Categories", "Bills and subscriptions", "Goals and sinking funds", "Debts", "Shared bills and IOUs", "Cooling-off list", "Business and tax", "Receipts and warranties",
-    "Bank alerts", "Automatic rules", "Templates", "Exchange rates", "Assistant",
-):
-    if tap(row, scroll=3, wait=4):
-        shot("screen_" + re.sub(r"\W+", "_", row).lower())
-        back()
-swipe_up(3)
-shot("settings_end")
-labels = [n.get("text") for n in nodes() if n.get("text")]
-print("settings end:", labels)
-for row in ("Import", "Export", "Backup and restore", "Check the ledger", "Trash", "Appearance and formats", "Security and privacy"):
-    if tap(row, scroll=1, wait=4):
-        shot("screen_" + re.sub(r"\W+", "_", row).lower())
-        back()
-back()
+def screens():
+    shot("home_empty")
 
-shell("cmd uimode night yes")
-time.sleep(3)
-shell(f"am start -n {PKG}/.MainActivity")
-for _ in range(3):
-    shell("input swipe 540 800 540 1900 150")
-tap("Ask", wait=10)
-tap("#copilot_input")
-shell("input text 'how%smuch%sdid%sI%sspend%son%sgroceries'")
-tap("Send")
-time.sleep(2)
-shell("input keyevent 111")
-shot("assistant_dark")
-if find("IQD 85,000", exact=False) is None:
-    problems.append("the assistant did not answer with the groceries total")
-back()
-back()
-shell("settings put system font_scale 1.6")
-time.sleep(3)
-shell(f"am start -n {PKG}/.MainActivity")
-time.sleep(2)
-shot("home_large_text")
-tap("#tab_budgets", wait=8)
-shot("budgets_large_text")
-shell("settings put system font_scale 1.0")
-shell("cmd uimode night no")
-time.sleep(2)
+    for amount, category in (("85000", "Groceries"), ("12500", "Coffee"), ("40000", "Fuel")):
+        add(amount, category)
+    add("1500000", "Salary", income=True)
+    shot("home")
+    swipe_up(2)
+    shot("home_lower")
 
-# Save an encrypted backup, start again as on a new phone, restore it, and look for the old figures.
-tap("#tab_home")
-tap("#open_settings")
-tap("Backup and restore", scroll=4, wait=3)
-fill("Backup password, at least 8 characters", "tour-pass-1")
-fill("Repeat the password", "tour-pass-1")
-tap("Save backup")
-time.sleep(3)
-shot("backup_save_dialog")
-tap("SAVE") if find("SAVE") is not None else tap("Save")
-time.sleep(4)
-shot("backup_saved")
-if find("No backup yet.") is not None:
-    problems.append("the backup was not saved")
-back()
-tap("Export", scroll=2, wait=3)
-for _ in range(2):  # the lowest one: the button, then the one in the warning
-    x1, y1, x2, y2 = max((box(n) for n in nodes() if n.get("text") == "Export"), key=lambda b: b[3], default=[0, 0, 0, 0])
-    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    for tab in ("transactions", "budgets", "insights"):
+        tap(f"#tab_{tab}")
+        time.sleep(1)
+        shot(f"tab_{tab}")
+    swipe_up(2)
+    shot("insights_lower")
+    tap("#tab_transactions")
+    tap("Coffee")
+    shot("entry_details")
+    back()
+    tap("#tab_home")
+
+    shell(f"am start -a android.intent.action.VIEW -d 'mizan://add?amount=5000&payee=Tea' {PKG}")
     time.sleep(2)
-tap("SAVE") if find("SAVE") is not None else tap("Save")
-time.sleep(4)
-shot("export_done")
-shell(f"pm clear {PKG}")
-shell(f"am start -W -n {PKG}/.MainActivity")
-time.sleep(3)
-shot("onboarding")
-tap("I have a backup", scroll=4, wait=3)
-tap("Choose backup file")
-time.sleep(4)
-shot("restore_picker")
-file = next((n for n in nodes() if n.get("text", "").endswith(".bak")), None)  # not the preview icon, which only names it
-if file is None:
-    problems.append("the backup is not in the file picker")
-else:
-    x1, y1, x2, y2 = box(file)
-    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-    time.sleep(3)
-fill("Backup password", "tour-pass-1", in_sheet=True)
-shot("restore_password")
-tap("Restore")
-time.sleep(6)
-shot("restored")
-if find("IQD 1,362,500") is None:
-    problems.append("the restored total is not on Home")
+    shot("link_add")
+    back()
+    shell(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Paid 18,000 for dinner with friends, split 3 ways' -n {PKG}/.QuickAddActivity")
+    time.sleep(2)
+    shot("shared_text")
+    back()
+    shell(f"am start -n {PKG}/.MainActivity")
+    time.sleep(1)
 
-tap("#open_settings")
-tap("Security and privacy", scroll=4, wait=3)
-tap("Lock with a PIN")
-fill("PIN, at least 4 digits", "4821", in_sheet=True)
-fill("Repeat the PIN", "4821", in_sheet=True)
-shot("pin_form")
-tap("Save")
-time.sleep(3)
-shell(f"am force-stop {PKG}")
-shell(f"am start -W -n {PKG}/.MainActivity")
-time.sleep(3)
-shot("locked")
-if find("IQD 1,362,500") is not None:
-    problems.append("the locked app shows the balance")
-for k in "4821":
-    tap(k)
-tap("Unlock")
-time.sleep(3)
-if find("IQD 1,362,500") is None:
-    problems.append("the right PIN did not open the app")
+    tap("#open_settings")
+    shot("settings")
+    for row in (
+        "Accounts", "Categories", "Bills and subscriptions", "Goals and sinking funds", "Debts", "Shared bills and IOUs", "Cooling-off list", "Business and tax", "Receipts and warranties",
+        "Bank alerts", "Automatic rules", "Templates", "Exchange rates", "Assistant",
+    ):
+        if tap(row, scroll=3, wait=4):
+            shot("screen_" + re.sub(r"\W+", "_", row).lower())
+            back()
+    swipe_up(3)
+    shot("settings_end")
+    labels = [n.get("text") for n in nodes() if n.get("text")]
+    print("settings end:", labels)
+    for row in ("Import", "Export", "Backup and restore", "Check the ledger", "Trash", "Appearance and formats", "Security and privacy"):
+        if tap(row, scroll=1, wait=4):
+            shot("screen_" + re.sub(r"\W+", "_", row).lower())
+            back()
+    back()
+
+
+def look():
+    shell("cmd uimode night yes")
+    time.sleep(3)
+    shell(f"am start -n {PKG}/.MainActivity")
+    for _ in range(3):
+        shell("input swipe 540 800 540 1900 150")
+    tap("Ask", wait=10)
+    tap("#copilot_input")
+    shell("input text 'how%smuch%sdid%sI%sspend%son%sgroceries'")
+    tap("Send")
+    time.sleep(2)
+    shell("input keyevent 111")
+    shot("assistant_dark")
+    if find("IQD 85,000", exact=False) is None:
+        problems.append("the assistant did not answer with the groceries total")
+    back()
+    back()
+    shell("settings put system font_scale 1.6")
+    time.sleep(3)
+    shell(f"am start -n {PKG}/.MainActivity")
+    time.sleep(2)
+    shot("home_large_text")
+    tap("#tab_budgets", wait=8)
+    shot("budgets_large_text")
+    shell("settings put system font_scale 1.0")
+    shell("cmd uimode night no")
+    time.sleep(2)
+
+
+def data():
+    """Backup, export, restore on a wiped app, and the PIN lock."""
+    add("1500000", "Salary", income=True)
+    add("12500", "Coffee")
+    # Save an encrypted backup, start again as on a new phone, restore it, and look for the old figures.
+    tap("#open_settings")
+    tap("Backup and restore", scroll=4, wait=3)
+    fill("Backup password, at least 8 characters", "tour-pass-1")
+    fill("Repeat the password", "tour-pass-1")
+    tap("Save backup")
+    time.sleep(3)
+    shot("backup_save_dialog")
+    tap("SAVE") if find("SAVE") is not None else tap("Save")
+    time.sleep(4)
+    shot("backup_saved")
+    if find("No backup yet.") is not None:
+        problems.append("the backup was not saved")
+    back()
+    tap("Export", scroll=2, wait=3)
+    for _ in range(2):  # the lowest one: the button, then the one in the warning
+        x1, y1, x2, y2 = max((box(n) for n in nodes() if n.get("text") == "Export"), key=lambda b: b[3], default=[0, 0, 0, 0])
+        shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        time.sleep(2)
+    tap("SAVE") if find("SAVE") is not None else tap("Save")
+    time.sleep(4)
+    shot("export_done")
+    shell(f"pm clear {PKG}")
+    shell(f"am start -W -n {PKG}/.MainActivity")
+    time.sleep(3)
+    shot("onboarding")
+    tap("I have a backup", scroll=4, wait=3)
+    tap("Choose backup file")
+    time.sleep(4)
+    shot("restore_picker")
+    file = next((n for n in nodes() if n.get("text", "").endswith(".bak")), None)  # not the preview icon, which only names it
+    if file is None:
+        problems.append("the backup is not in the file picker")
+    else:
+        x1, y1, x2, y2 = box(file)
+        shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        time.sleep(3)
+    fill("Backup password", "tour-pass-1", in_sheet=True)
+    shot("restore_password")
+    tap("Restore")
+    time.sleep(6)
+    shot("restored")
+    if find("IQD 1,487,500") is None:
+        problems.append("the restored total is not on Home")
+
+    tap("#open_settings")
+    tap("Security and privacy", scroll=4, wait=3)
+    tap("Lock with a PIN")
+    fill("PIN, at least 4 digits", "4821", in_sheet=True)
+    fill("Repeat the PIN", "4821", in_sheet=True)
+    shot("pin_form")
+    tap("Save")
+    time.sleep(3)
+    shell(f"am force-stop {PKG}")
+    shell(f"am start -W -n {PKG}/.MainActivity")
+    time.sleep(3)
+    shot("locked")
+    if find("IQD 1,487,500") is not None:
+        problems.append("the locked app shows the balance")
+    for k in "4821":
+        tap(k)
+    tap("Unlock")
+    time.sleep(3)
+    if find("IQD 1,487,500") is None:
+        problems.append("the right PIN did not open the app")
+
+
+prepare()
+if "screens" in PARTS:
+    screens()
+    look()
+if "data" in PARTS:
+    data()
 
 if f"ANR in {PKG}" in adb("logcat", "-d"):
     problems.append("the app stopped responding")
