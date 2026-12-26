@@ -203,7 +203,15 @@ interface PlanningDao {
     @Upsert suspend fun upsertTemplate(t: TemplateEntity): Long
     @Query("DELETE FROM templates WHERE id = :id") suspend fun deleteTemplate(id: Long)
 
-    @Query("SELECT * FROM ious ORDER BY settledOn IS NOT NULL, date DESC") fun ious(): Flow<List<IouEntity>>
+    /** Shares of an entry in the trash are hidden with it. */
+    @Query("SELECT * FROM ious WHERE transactionId IS NULL OR transactionId NOT IN (SELECT id FROM transactions WHERE deletedAt IS NOT NULL) ORDER BY settledOn IS NOT NULL, date DESC")
+    fun ious(): Flow<List<IouEntity>>
+    @Query("SELECT * FROM ious WHERE transactionId = :id") suspend fun iousOf(id: Long): List<IouEntity>
+    @Query("DELETE FROM ious WHERE transactionId = :id AND settledOn IS NULL") suspend fun deleteOpenIousOf(id: Long)
+    @Query("DELETE FROM ious WHERE transactionId IN (SELECT id FROM transactions WHERE deletedAt < :before)") suspend fun purgeIous(before: Long)
+    @Query("DELETE FROM receipts WHERE transactionId IN (SELECT id FROM transactions WHERE deletedAt < :before)") suspend fun purgeReceipts(before: Long)
+    @Query("SELECT fileName FROM receipts") suspend fun receiptFiles(): List<String>
+    @Query("DELETE FROM suggestions WHERE utcMillis < :before") suspend fun expireSuggestions(before: Long): Int
     @Upsert suspend fun upsertIou(i: IouEntity): Long
     @Query("DELETE FROM ious WHERE id = :id") suspend fun deleteIou(id: Long)
 

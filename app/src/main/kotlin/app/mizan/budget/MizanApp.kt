@@ -18,6 +18,7 @@ import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SettingsStore
+import app.mizan.budget.data.StartupGate
 import app.mizan.budget.platform.AlertIntake
 import app.mizan.budget.platform.CrashReports
 import app.mizan.budget.platform.Notices
@@ -57,12 +58,14 @@ import org.koin.dsl.module
 
 /** The database is opened by [databaseModule] only, so tests can swap in an in-memory one. */
 val databaseModule = module {
-    single { MizanDatabase.open(get(), DatabaseKey(get())) }
+    single { MizanDatabase.open(get(), get()) }
 }
 
 val appModule: Module = module {
     single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     single { SettingsStore(get()) }
+    single { DatabaseKey(get()) }
+    single { StartupGate(get(), { get() }) { get<BackupManager>().removeLeftovers(); finishCurrencyChange(get(), get()) } }
     single { ReceiptVault(get()) }
     single { RoomFxRepository(get()) { Clock.today() } } bind FxRepository::class
     single { RoomLedgerRepository(get(), get(), get<SettingsStore>().baseCurrency) } bind LedgerRepository::class
@@ -76,7 +79,7 @@ val appModule: Module = module {
     single { ReceiptScanner() }
     single { VoiceInput(get()) }
     single { PinHasher() }
-    single { AppLock(get(), get()) }
+    single { AppLock(get(), get(), get(), get()) }
     single { Copilot(knowledge(get())) }
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get()) }
@@ -85,6 +88,13 @@ val appModule: Module = module {
     viewModel { CopilotViewModel(get(), get(), get(), get()) }
     viewModel { ImportViewModel(get(), get(), get(), get(), get()) }
     viewModel { ToolsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+}
+
+/** A crash between the ledger and the setting must not leave them in two currencies. */
+private suspend fun finishCurrencyChange(settings: SettingsStore, ledger: RoomLedgerRepository) {
+    val pending = settings.now().pendingBase.ifEmpty { return }
+    val finished = ledger.isKeptIn(pending)
+    settings.update { it.copy(baseCurrency = if (finished) pending else it.baseCurrency, pendingBase = "") }
 }
 
 private fun knowledge(context: Context): KnowledgeBase {
@@ -107,12 +117,14 @@ class MizanApp : Application() {
         val scope = koin.get<CoroutineScope>()
         val lock = koin.get<AppLock>()
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) { scope.launch { lock.onForeground() } }
+            override fun onStart(owner: LifecycleOwner) = lock.onForeground()
             override fun onStop(owner: LifecycleOwner) = lock.onBackground()
         })
-        // Opening the encrypted database takes a moment, so it starts off the main thread. The
-        // widget then follows the ledger without the app being on screen.
+        // The widget follows the ledger without the app being on screen.
         scope.launch {
+            val gate = koin.get<StartupGate>()
+            gate.open()
+            if (!gate.isReady()) return@launch
             koin.get<FinanceStore>().state.filterNotNull()
                 .distinctUntilChangedBy { Triple(it.context.safe.total, it.context.safe.leftToday, it.settings) }
                 .debounce(1_000)

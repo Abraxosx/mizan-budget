@@ -1,0 +1,35 @@
+package app.mizan.budget.data
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/** Version 2 adds shopping lists, category buckets, savings marks and the family space. Nothing existing is rewritten. */
+object ModulesMigration : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS.forEach(db::execSQL)
+
+    private val STATEMENTS = listOf(
+        "ALTER TABLE `accounts` ADD COLUMN `savings` INTEGER NOT NULL DEFAULT 0",
+        "UPDATE `accounts` SET `savings` = 1 WHERE `type` = 'SAVINGS'",
+        "ALTER TABLE `goals` ADD COLUMN `accountId` INTEGER",
+        "CREATE TABLE IF NOT EXISTS `shopping_lists` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `categoryId` INTEGER, `sort` TEXT NOT NULL, `familyId` TEXT, `sharedId` TEXT, `archived` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_shopping_lists_categoryId` ON `shopping_lists` (`categoryId`)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_shopping_lists_sharedId` ON `shopping_lists` (`sharedId`)",
+        "CREATE TABLE IF NOT EXISTS `shopping_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `listId` INTEGER, `name` TEXT NOT NULL, `quantity` INTEGER NOT NULL, `unit` TEXT NOT NULL, `price` INTEGER, `categoryId` INTEGER, `urgent` INTEGER NOT NULL, `note` TEXT NOT NULL, `checked` INTEGER NOT NULL, `favorite` INTEGER NOT NULL, `boughtOn` TEXT, `sharedId` TEXT, FOREIGN KEY(`listId`) REFERENCES `shopping_lists`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL, FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_shopping_items_listId_boughtOn` ON `shopping_items` (`listId`, `boughtOn`)",
+        "CREATE INDEX IF NOT EXISTS `index_shopping_items_categoryId` ON `shopping_items` (`categoryId`)",
+        "CREATE INDEX IF NOT EXISTS `index_shopping_items_name` ON `shopping_items` (`name`)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_shopping_items_sharedId` ON `shopping_items` (`sharedId`)",
+        "CREATE TABLE IF NOT EXISTS `category_allocations` (`categoryId` INTEGER NOT NULL, `periodStart` TEXT NOT NULL, `amount` INTEGER NOT NULL, `moved` INTEGER NOT NULL, `rollover` INTEGER NOT NULL, PRIMARY KEY(`categoryId`, `periodStart`), FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        "CREATE TABLE IF NOT EXISTS `family_groups` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `currency` TEXT NOT NULL, `founder` TEXT NOT NULL, `myId` TEXT NOT NULL, `secrets` TEXT NOT NULL, `service` TEXT NOT NULL, `cursor` INTEGER NOT NULL, `lastSync` INTEGER NOT NULL, `demo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "CREATE TABLE IF NOT EXISTS `family_events` (`id` TEXT NOT NULL, `familyId` TEXT NOT NULL, `author` TEXT NOT NULL, `seq` INTEGER NOT NULL, `clock` INTEGER NOT NULL, `body` TEXT NOT NULL, `packet` TEXT NOT NULL, `sent` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`familyId`) REFERENCES `family_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_family_events_familyId_author_seq` ON `family_events` (`familyId`, `author`, `seq`)",
+        "CREATE TABLE IF NOT EXISTS `family_members` (`familyId` TEXT NOT NULL, `id` TEXT NOT NULL, `name` TEXT NOT NULL, `role` TEXT NOT NULL, `signKey` TEXT NOT NULL, `boxKey` TEXT NOT NULL, `allowance` INTEGER, `agreedBps` INTEGER, `active` INTEGER NOT NULL, PRIMARY KEY(`familyId`, `id`), FOREIGN KEY(`familyId`) REFERENCES `family_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        "CREATE TABLE IF NOT EXISTS `family_transactions` (`familyId` TEXT NOT NULL, `id` TEXT NOT NULL, `author` TEXT NOT NULL, `kind` TEXT NOT NULL, `amount` INTEGER NOT NULL, `date` TEXT NOT NULL, `category` TEXT NOT NULL, `subcategory` TEXT NOT NULL, `title` TEXT NOT NULL, `paidBy` TEXT NOT NULL, `ownMoney` INTEGER NOT NULL, `childId` TEXT, `at` INTEGER NOT NULL, PRIMARY KEY(`familyId`, `id`), FOREIGN KEY(`familyId`) REFERENCES `family_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        "CREATE INDEX IF NOT EXISTS `index_family_transactions_familyId_date` ON `family_transactions` (`familyId`, `date`)",
+        "CREATE TABLE IF NOT EXISTS `family_contributions` (`familyId` TEXT NOT NULL, `id` TEXT NOT NULL, `author` TEXT NOT NULL, `memberId` TEXT NOT NULL, `amount` INTEGER NOT NULL, `date` TEXT NOT NULL, `goalId` TEXT, `note` TEXT NOT NULL, `at` INTEGER NOT NULL, PRIMARY KEY(`familyId`, `id`), FOREIGN KEY(`familyId`) REFERENCES `family_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        "CREATE INDEX IF NOT EXISTS `index_family_contributions_familyId_date` ON `family_contributions` (`familyId`, `date`)",
+        "CREATE TABLE IF NOT EXISTS `family_goals` (`familyId` TEXT NOT NULL, `id` TEXT NOT NULL, `name` TEXT NOT NULL, `target` INTEGER NOT NULL, `due` TEXT, `childVisible` INTEGER NOT NULL, PRIMARY KEY(`familyId`, `id`), FOREIGN KEY(`familyId`) REFERENCES `family_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        "CREATE TABLE IF NOT EXISTS `family_budgets` (`familyId` TEXT NOT NULL, `id` TEXT NOT NULL, `name` TEXT NOT NULL, `category` TEXT NOT NULL, `limitAmount` INTEGER NOT NULL, `warnBps` INTEGER NOT NULL, `childVisible` INTEGER NOT NULL, PRIMARY KEY(`familyId`, `id`), FOREIGN KEY(`familyId`) REFERENCES `family_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        "CREATE TABLE IF NOT EXISTS `family_budget_alerts` (`familyId` TEXT NOT NULL, `budgetId` TEXT NOT NULL, `month` TEXT NOT NULL, `level` TEXT NOT NULL, `at` INTEGER NOT NULL, `shown` INTEGER NOT NULL, PRIMARY KEY(`familyId`, `budgetId`, `month`, `level`), FOREIGN KEY(`familyId`) REFERENCES `family_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+    )
+}

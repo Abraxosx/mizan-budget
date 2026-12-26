@@ -15,7 +15,6 @@ object CrashReports {
         RuntimeException(t.javaClass.name, t.cause?.takeIf { depth < 5 && it !== t }?.let { scrub(it, depth + 1) }).apply { stackTrace = t.stackTrace }
 
     fun start(@Suppress("UNUSED_PARAMETER") context: Context) {
-        if (!BuildConfig.HAS_FIREBASE) return
         next = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error -> next?.uncaughtException(thread, scrub(error)) }
     }

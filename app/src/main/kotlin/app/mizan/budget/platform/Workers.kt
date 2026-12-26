@@ -17,12 +17,16 @@ import app.mizan.budget.backup.BackupManager
 import app.mizan.budget.backup.DriveBlobStore
 import app.mizan.budget.backup.ExportFormat
 import app.mizan.budget.backup.Exporter
+import app.mizan.budget.data.AppSettings
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.Digest
+import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
+import app.mizan.budget.data.ReceiptVault
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SettingsStore
+import app.mizan.budget.data.StartupGate
 import app.mizan.budget.ui.Formatter
 import app.mizan.budget.ui.Strings
 import app.mizan.core.data.FxRepository
@@ -40,8 +44,8 @@ import org.koin.core.component.inject
 object Schedule {
     fun start(context: Context) {
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            "housekeeping", ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<HousekeepingWorker>(6, TimeUnit.HOURS).build(),
+            "housekeeping", ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<HousekeepingWorker>(3, TimeUnit.HOURS).build(),
         )
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             "online", ExistingPeriodicWorkPolicy.KEEP,
@@ -62,35 +66,57 @@ object Schedule {
     }
 }
 
+object QuietHours {
+    /** The window may run over midnight. Equal hours mean there is no quiet time. */
+    fun isQuiet(s: AppSettings, hour: Int): Boolean = s.quietHours && when {
+        s.quietStart == s.quietEnd -> false
+        s.quietStart < s.quietEnd -> hour in s.quietStart until s.quietEnd
+        else -> hour >= s.quietStart || hour < s.quietEnd
+    }
+}
+
 /** Offline chores: due bills, trash clean-up, reminders, digest and the monthly report file. */
 class HousekeepingWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val settings: SettingsStore by inject()
     private val ledger: RoomLedgerRepository by inject()
     private val planning: RoomPlanningRepository by inject()
     private val store: FinanceStore by inject()
+    private val vault: ReceiptVault by inject()
+    private val backup: BackupManager by inject()
+    private val gate: StartupGate by inject()
 
     override suspend fun doWork(): Result {
+        if (!gate.isReady()) return Result.success()
         val s = settings.now()
         if (!s.onboarded) return Result.success()
         val now = Clock.now()
         val today = Clock.today()
         planning.postDueItems(today, now)
         ledger.purgeTrash(now - TRASH_DAYS * DAY)
+        planning.expireSuggestions(now - TRASH_DAYS * DAY)
+        // A safety copy may still point at an old photo, so photos wait until those copies are gone.
+        if (backup.listSnapshots().none { now - it.createdAt < TRASH_DAYS * DAY }) vault.sweep(planning.receiptFiles(), now - DAY)
 
-        val notices = Notices(applicationContext)
         val f = Formatter(Strings.load(applicationContext, s.language), s)
         val state = store.current()
-
-        for (p in planning.planned().first().filter { it.status == PlannedStatus.WAITING && it.decideAt <= now }) {
-            notices.reminder(1_000 + p.id.toInt(), f.t("Still want it?"), f.t("The waiting time for %1 is over.", p.name), "planned")
-        }
-        if (s.backupReminder && now - s.lastBackupAt > 30 * DAY && now - s.lastDriveBackupAt > 30 * DAY && state.transactions.isNotEmpty() && today.day == 1) {
-            notices.reminder(3, f.t("Time for a backup"), f.t("Your last encrypted backup is more than a month old."), "backup")
-        }
-        if (s.digest != Digest.OFF) digest(notices, f, s.digest, s.digestHour, s.lastDigestAt, now)
-        if (s.monthlyReport && s.reportFolder.isNotEmpty() && today == state.context.period.start) report(f)
+        if (!QuietHours.isQuiet(s, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) reminders(s, state, f, now)
+        if (s.digest != Digest.OFF) digest(Notices(applicationContext), f, s.digest, s.digestHour, s.lastDigestAt, now)
+        if (s.monthlyReport && s.reportFolder.isNotEmpty()) report(s, state, f)
         SafeToSpendWidget.refresh(applicationContext)
         return Result.success()
+    }
+
+    /** Each reminder is shown once, not on every run. */
+    private suspend fun reminders(s: AppSettings, state: FinanceState, f: Formatter, now: Long) {
+        val notices = Notices(applicationContext)
+        val due = planning.planned().first().filter { it.status == PlannedStatus.WAITING && it.decideAt <= now }
+        for (p in due) if ("${p.id}" !in s.notifiedPlanned) notices.reminder(1_000 + p.id.toInt(), f.t("Still want it?"), f.t("The waiting time for %1 is over.", p.name), "planned")
+        val shown = due.map { "${it.id}" }.toSet()
+        if (shown != s.notifiedPlanned) settings.update { it.copy(notifiedPlanned = shown) }
+        if (s.backupReminder && state.transactions.isNotEmpty() && now - maxOf(s.lastBackupAt, s.lastDriveBackupAt, s.lastReminderAt) > 30 * DAY) {
+            notices.reminder(3, f.t("Time for a backup"), f.t("Your last encrypted backup is more than a month old."), "backup")
+            settings.update { it.copy(lastReminderAt = now) }
+        }
     }
 
     private suspend fun digest(notices: Notices, f: Formatter, kind: Digest, hour: Int, last: Long, now: Long) {
@@ -109,16 +135,19 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
         settings.update { it.copy(lastDigestAt = now) }
     }
 
-    private suspend fun report(f: Formatter) {
-        val state = store.current()
+    /** Remembers the last period it wrote, so a phone that was off on the first day still gets its report. */
+    private suspend fun report(s: AppSettings, state: FinanceState, f: Formatter) {
         val finished = state.context.cycle.previous(state.context.period)
-        val tree = Uri.parse(state.settings.reportFolder)
-        val name = "mizan-${finished.start}.pdf"
-        runCatching {
+        if (finished.start.epochDay <= s.lastReportPeriod) return
+        val tree = Uri.parse(s.reportFolder)
+        val saved = runCatching {
             val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-            val file = DocumentsContract.createDocument(applicationContext.contentResolver, folder, ExportFormat.PDF.mime, name) ?: throw IOException("no file")
-            applicationContext.contentResolver.openOutputStream(file)?.use { Exporter(state, f).write(ExportFormat.PDF, finished, it) }
-        }
+            val resolver = applicationContext.contentResolver
+            val file = DocumentsContract.createDocument(resolver, folder, ExportFormat.PDF.mime, "mizan-${finished.start}.pdf") ?: throw IOException("no file")
+            resolver.openOutputStream(file)?.use { Exporter(state, f).write(ExportFormat.PDF, finished, it) } ?: throw IOException("no stream")
+        }.isSuccess
+        if (saved) settings.update { it.copy(lastReportPeriod = finished.start.epochDay.toLong()) }
+        else Notices(applicationContext).reminder(5, f.t("The report could not be saved"), f.t("Choose the report folder again in Security and privacy."), "home")
     }
 
     private companion object {
@@ -133,13 +162,19 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     private val fx: FxRepository by inject()
     private val backup: BackupManager by inject()
     private val drive: DriveBlobStore by inject()
+    private val gate: StartupGate by inject()
 
     override suspend fun doWork(): Result {
+        if (!gate.isReady()) return Result.success()
         val s = settings.now()
+        val now = Clock.now()
         var failed = false
-        if (s.fxAuto && !fx.refresh(s.baseCurrency)) failed = true
+        // Each chore keeps its own time, so a failing one never makes the other run again.
+        if (s.fxAuto && now - s.lastFxAt > NEARLY_A_DAY) {
+            if (fx.refresh(s.baseCurrency)) settings.update { it.copy(lastFxAt = now) } else failed = true
+        }
         val password = backup.rememberedPassword()
-        if (s.driveBackup && password != null) {
+        if (s.driveBackup && password != null && now - s.lastDriveBackupAt > NEARLY_A_DAY) {
             try {
                 val bytes = ByteArrayOutputStream().also { backup.export(it, password) }.toByteArray()
                 drive.upload("mizan-${Clock.today()}.bak", bytes)
@@ -155,4 +190,6 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         }
         return if (failed && runAttemptCount < 8) Result.retry() else Result.success()
     }
+
+    private companion object { const val NEARLY_A_DAY = 20 * 3_600_000L }
 }

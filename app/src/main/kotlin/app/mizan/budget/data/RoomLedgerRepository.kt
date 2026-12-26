@@ -14,6 +14,9 @@ import app.mizan.core.domain.AccountBalance
 import app.mizan.core.domain.AuditEntry
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.EntryDraft
+import app.mizan.core.domain.Iou
+import app.mizan.core.domain.Receipt
+import app.mizan.core.domain.Rule
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxSource
@@ -51,6 +54,9 @@ data class TransactionFilter(
         get() = listOf(accountId, categoryId, type, status, period, payee, tagId).count { it != null } +
             listOf(taxOnly, businessOnly, uncategorized).count { it }
 }
+
+/** What Quick Add stores next to an entry. [shares] null means "leave the IOUs alone". */
+class EntryExtras(val shares: List<Iou>? = null, val receipt: Receipt? = null, val suggestionId: Long? = null, val rule: Rule? = null)
 
 class RoomLedgerRepository(
     private val db: MizanDatabase,
@@ -164,21 +170,28 @@ class RoomLedgerRepository(
         if (toId == d.accountId) throw LedgerException("Choose two different accounts.")
         val to = dao.openAccount(toId) ?: throw LedgerException("Choose where the money goes.")
         val explicit = d.toAmount
+        val base = baseCurrency.first()
+        // A typed rate always means "one unit of the foreign currency in the main currency".
+        val foreign = if (from.currency != base) from.currency else to.currency
+        val typed = d.fxRateNanos?.takeIf { foreign != base }
         val received = when {
             from.currency == to.currency -> d.amount
             explicit != null && explicit > 0 -> explicit
             else -> {
-                val rate = d.fxRateNanos ?: fx.rate(from.currency, to.currency, d.date) ?: throw LedgerException("Add an exchange rate for this currency first.")
+                val rate = when {
+                    typed != null && to.currency == base -> typed
+                    typed != null && from.currency == base -> Fx.inverse(typed)
+                    else -> fx.rate(from.currency, to.currency, d.date)
+                } ?: throw LedgerException("Add an exchange rate for this currency first.")
                 Fx.convert(d.amount, Currencies.of(from.currency), Currencies.of(to.currency), rate)
             }
         }
         val group = old?.tx?.transferGroup ?: UUID.randomUUID().toString()
         val legs = if (old == null) emptyList() else dao.transferLegs(group)
-        val base = baseCurrency.first()
         val stamp = now()
 
         suspend fun leg(existing: TransactionEntity?, account: AccountEntity, signed: Long): Long {
-            val rate = lockedRate(account.currency, base, null, d.date, existing)
+            val rate = lockedRate(account.currency, base, typed.takeIf { account.currency == foreign }, d.date, existing)
             val e = TransactionEntity(
                 id = existing?.id ?: 0, type = TxType.TRANSFER, accountId = account.id, amount = signed, currency = account.currency, date = d.date, utcMillis = d.utcMillis,
                 categoryId = null, payee = d.payee.trim(), note = d.note.trim(), status = d.status, transferGroup = group,
@@ -289,10 +302,32 @@ class RoomLedgerRepository(
     override suspend fun knownFingerprints(candidates: Collection<String>): Set<String> =
         candidates.chunked(500).flatMap { dao.knownFingerprints(it) }.toSet()
 
-    override suspend fun reconcile(accountId: Long, actualBalance: Long, date: CalendarDate): Long? {
+    /** The entry and everything that belongs to it. Either all of it is stored or none of it. */
+    suspend fun saveEntry(draft: EntryDraft, extras: EntryExtras): Long = db.withTransaction {
+        val plans = db.planning()
+        val id = save(draft)
+        extras.shares?.let { shares ->
+            // Shares already paid back are history, so an edit only rebuilds the open ones.
+            plans.deleteOpenIousOf(id)
+            for (s in shares) plans.upsertIou(s.copy(transactionId = id).toEntity())
+        }
+        extras.receipt?.let { plans.upsertReceipt(it.copy(transactionId = id).toEntity()) }
+        extras.suggestionId?.let { plans.deleteSuggestion(it) }
+        extras.rule?.let { plans.upsertRule(it.toEntity()) }
+        id
+    }
+
+    /** Records the money coming back and closes the IOU in one step. */
+    suspend fun settle(iou: Iou, draft: EntryDraft, on: CalendarDate): Long = db.withTransaction {
+        val id = save(draft)
+        db.planning().upsertIou(iou.copy(settledOn = on).toEntity())
+        id
+    }
+
+    override suspend fun reconcile(accountId: Long, actualBalance: Long, date: CalendarDate): Long? = db.withTransaction {
         val current = dao.balancesNow().first { it.accountId == accountId }.currentBalance
-        val difference = LedgerMath.reconciliationEntry(current, actualBalance) ?: return null
-        return save(
+        val difference = LedgerMath.reconciliationEntry(current, actualBalance) ?: return@withTransaction null
+        save(
             EntryDraft(type = TxType.ADJUSTMENT, accountId = accountId, amount = difference, date = date, utcMillis = now(), excludeFromStats = true, source = TxSource.RECONCILE),
         )
     }
@@ -327,6 +362,9 @@ class RoomLedgerRepository(
             dao.setBase(t.id, Fx.convert(t.amount, Currencies.of(t.currency), Currencies.of(newBase), rate), newBase, rate)
         }
     }
+
+    /** True when every entry is already kept in [currency], so an interrupted change had in fact finished. */
+    suspend fun isKeptIn(currency: String): Boolean = dao.allRaw().let { l -> l.isNotEmpty() && l.all { it.baseCurrency == currency } }
 
     /** Budgets, goals and debts are plans, not history, so they move at the newest rate. */
     private suspend fun rebasePlans(oldBase: String, newBase: String) {
@@ -392,6 +430,9 @@ class RoomLedgerRepository(
     }
 
     override suspend fun purgeTrash(olderThanMillis: Long): Int = db.withTransaction {
+        // Otherwise a debt or a photo would come back without the entry it belongs to.
+        db.planning().purgeIous(olderThanMillis)
+        db.planning().purgeReceipts(olderThanMillis)
         dao.purgeTransactions(olderThanMillis) + dao.purgeAccounts(olderThanMillis) + dao.purgeCategories(olderThanMillis) +
             db.planning().purgeBudgets(olderThanMillis) + db.planning().purgeGoals(olderThanMillis)
     }

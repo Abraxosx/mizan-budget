@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.service.quicksettings.TileService
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,6 +40,7 @@ import app.mizan.budget.MainActivity
 import app.mizan.budget.QuickAddActivity
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.data.StartupGate
 import app.mizan.budget.ui.Formatter
 import app.mizan.budget.ui.Strings
 import app.mizan.core.domain.EntryTemplate
@@ -47,7 +49,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 fun quickAddIntent(context: Context, query: String = ""): Intent =
-    Intent(Intent.ACTION_VIEW, Uri.parse("mizan://add$query"), context, QuickAddActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    Intent(QuickAddActivity.ADD, Uri.parse("mizan://add$query"), context, QuickAddActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 class QuickAddTileService : TileService() {
     override fun onClick() {
@@ -67,17 +69,26 @@ class SafeToSpendWidgetReceiver : GlanceAppWidgetReceiver() {
 class SafeToSpendWidget : GlanceAppWidget(), KoinComponent {
     private val store: FinanceStore by inject()
     private val planning: RoomPlanningRepository by inject()
+    private val gate: StartupGate by inject()
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val state = store.current()
-        val s = state.settings
-        val f = Formatter(Strings.load(context, s.language), s)
-        // With an app lock on, the home screen must not show what the lock protects.
-        val amount = if (s.locked) "••••" else f.money(state.context.safe.total)
-        val today = if (s.locked) "" else f.t("Left today: %1", f.money(state.context.safe.leftToday))
-        val templates = planning.templates().first().filter { it.pinned }.take(3)
-        val negative = !s.locked && state.context.safe.total < 0
-        provideContent { Content(f, amount, today, negative, templates) }
+        if (!gate.isReady()) return provideContent { Text("Mizan") }
+        val first = store.current()
+        val pinned = planning.templates().first()
+        val strings = Strings.load(context, first.settings.language)
+        provideContent {
+            // Collected here, so an open widget session redraws with the newest figures.
+            val state = store.state.collectAsState().value ?: first
+            val templates = planning.templates().collectAsState(pinned).value.filter { it.pinned }.take(3)
+            val s = state.settings
+            val f = Formatter(strings, s)
+            // With an app lock on, the home screen must not show what the lock protects.
+            val hidden = s.locked || s.hideBalances
+            Content(
+                f, if (hidden) "••••" else f.money(state.context.safe.total), if (hidden) "" else f.t("Left today: %1", f.money(state.context.safe.leftToday)),
+                !hidden && state.context.safe.total < 0, templates,
+            )
+        }
     }
 
     @Composable

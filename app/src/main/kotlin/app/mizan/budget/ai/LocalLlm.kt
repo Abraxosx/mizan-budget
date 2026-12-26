@@ -78,7 +78,7 @@ class LocalLlm(private val context: Context) {
         cancelDownload()
         close()
         file.delete()
-        File(file.path + ".part").delete()
+        file.parentFile?.listFiles().orEmpty().filter { it.name.startsWith(file.name) }.forEach { it.delete() }
     }
 
     private suspend fun close() = lock.withLock { engine?.close(); engine = null }
@@ -115,7 +115,9 @@ class LocalLlm(private val context: Context) {
         private const val WORK = "model-download"
 
         /** Apache-2.0 model that downloads without an account. Another URL can be set in Settings. */
-        const val DEFAULT_MODEL = "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
+        const val DEFAULT_MODEL = "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
+
+        const val DEFAULT_SHA256 = "8d867a7c93a6acf2892f08e0174e2f6f351ad256b7e3cfb6d6cd9c89794b42e0"
 
         fun modelFile(context: Context) = File(context.noBackupFilesDir, "assistant.task")
     }
@@ -126,10 +128,15 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val url = inputData.getString(URL) ?: return@withContext Result.failure()
         val target = LocalLlm.modelFile(applicationContext)
-        val part = File(target.path + ".part")
+        // One part file per address, so two models can never be glued together.
+        val part = File(target.path + "." + url.hashCode().toUInt() + ".part")
         try {
             fetch(url, part)
             if (isStopped) return@withContext Result.retry()
+            if (url == LocalLlm.DEFAULT_MODEL && sha256(part) != LocalLlm.DEFAULT_SHA256) {
+                part.delete()
+                return@withContext Result.failure()
+            }
             if (part.renameTo(target)) Result.success() else Result.failure()
         } catch (e: SecureHttp.HttpException) {
             if (e.code == 416) part.delete()
@@ -137,6 +144,12 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
         } catch (e: IOException) {
             retryOrFail()
         }
+    }
+
+    private fun sha256(f: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { input -> val b = ByteArray(1 shl 20); while (true) { val n = input.read(b); if (n < 0) break; digest.update(b, 0, n) } }
+        return digest.digest().joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
     }
 
     private fun retryOrFail(): Result = if (runAttemptCount < 5) Result.retry() else Result.failure()

@@ -111,6 +111,7 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
 
     override fun ious(): Flow<List<Iou>> = dao.ious().each { it.toDomain() }
     override suspend fun saveIou(i: Iou): Long { named(i.person); return dao.upsertIou(i.toEntity()) }
+    suspend fun iousOf(transactionId: Long): List<Iou> = dao.iousOf(transactionId).map { it.toDomain() }
     override suspend fun deleteIou(id: Long) = dao.deleteIou(id)
 
     override fun rules(): Flow<List<Rule>> = dao.rules().each { it.toDomain() }
@@ -137,6 +138,8 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
 
     fun suggestions(): Flow<List<SuggestionEntity>> = dao.suggestions().flowOn(Dispatchers.IO)
     suspend fun addSuggestion(s: SuggestionEntity): Boolean = dao.insertSuggestion(s) != -1L
+    suspend fun expireSuggestions(before: Long): Int = dao.expireSuggestions(before)
+    suspend fun receiptFiles(): Set<String> = dao.receiptFiles().toSet()
     suspend fun removeSuggestion(id: Long) = dao.deleteSuggestion(id)
     suspend fun rulesNow(): List<Rule> = rules().first()
 

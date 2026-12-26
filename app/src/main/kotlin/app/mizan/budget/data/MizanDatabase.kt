@@ -17,6 +17,8 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         AuditEntity::class, ReceiptEntity::class, BudgetEntity::class, BudgetAdjustmentEntity::class, GoalEntity::class, GoalContributionEntity::class,
         DebtEntity::class, RecurringEntity::class, TemplateEntity::class, IouEntity::class, RuleEntity::class, TripEntity::class, InvoiceEntity::class,
         PlannedPurchaseEntity::class, FxRateEntity::class, ImportMappingEntity::class, SuggestionEntity::class,
+        ShoppingListEntity::class, ShoppingItemEntity::class, AllocationEntity::class, FamilyGroupEntity::class, FamilyEventEntity::class, FamilyMemberEntity::class,
+        FamilyTransactionEntity::class, FamilyContributionEntity::class, FamilyGoalEntity::class, FamilyBudgetEntity::class, FamilyBudgetAlertEntity::class,
     ],
 )
 @TypeConverters(Converters::class)
@@ -24,22 +26,25 @@ abstract class MizanDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
     abstract fun planning(): PlanningDao
     abstract fun fx(): FxDao
+    abstract fun modules(): ModulesDao
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val FILE = "mizan.db"
 
         /**
          * One entry per schema step. MigrationTest fails the build when [VERSION] goes up without a
          * matching migration, and there is deliberately no destructive fallback.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf()
+        val MIGRATIONS: Array<Migration> = arrayOf(ModulesMigration)
 
         /** Parents first, so a restore never trips a foreign key. */
         val TABLES = listOf(
             "accounts", "categories", "tags", "transactions", "splits", "transaction_tags", "audit_log", "receipts",
             "budgets", "budget_adjustments", "goals", "goal_contributions", "debts", "recurring", "templates", "ious",
             "rules", "trips", "invoices", "planned_purchases", "fx_rates", "import_mappings", "suggestions",
+            "shopping_lists", "shopping_items", "category_allocations", "family_groups", "family_events", "family_members", "family_transactions", "family_contributions",
+            "family_goals", "family_budgets", "family_budget_alerts",
         )
 
         fun open(context: Context, key: DatabaseKey): MizanDatabase {

@@ -2,6 +2,7 @@ package app.mizan.budget.ui
 
 import android.content.Context
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -23,6 +24,7 @@ import app.mizan.core.domain.Starter
 import app.mizan.core.domain.StarterTemplate
 import app.mizan.core.math.BudgetCycle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -78,31 +80,48 @@ abstract class MizanViewModel : ViewModel() {
 }
 
 /** One lock for the whole process, shared by the main window and floating Quick-Add. */
-class AppLock(private val settings: SettingsStore, private val pins: PinHasher) {
+class AppLock(context: Context, private val settings: SettingsStore, private val pins: PinHasher, scope: CoroutineScope) {
+    private val resolver = context.contentResolver
     private val open = MutableStateFlow(false)
     val unlocked: StateFlow<Boolean> = open.asStateFlow()
     private var leftAt: Long? = null
+    private var errandAt: Long? = null
+
+    /** Kept at hand, because the decision to lock has to fall before the first frame is drawn. */
+    @Volatile private var timeout = 0L
+
+    init { scope.launch { settings.settings.collect { timeout = it.lockTimeoutSeconds * 1_000L } } }
+
+    /** The app itself opened a file picker, the camera or a sign-in page, so coming back is not a new visit. */
+    fun expectReturn() { errandAt = SystemClock.elapsedRealtime() }
 
     fun onBackground() { leftAt = SystemClock.elapsedRealtime() }
 
-    suspend fun onForeground() {
+    fun onForeground() {
         val left = leftAt ?: return
+        val now = SystemClock.elapsedRealtime()
+        val errand = errandAt?.let { now - it < ERRAND } == true
         leftAt = null
-        if (SystemClock.elapsedRealtime() - left >= settings.now().lockTimeoutSeconds * 1_000L) open.value = false
+        errandAt = null
+        if (!errand && now - left >= timeout) open.value = false
     }
 
     fun unlock() { open.value = true }
 
     /** Milliseconds until another attempt is allowed. */
-    suspend fun waitMillis(): Long = settings.lockout.first().let { (failures, last) -> (last + PinHasher.lockoutMillis(failures) - System.currentTimeMillis()).coerceIn(0, 3_600_000L) }
+    suspend fun waitMillis(): Long = settings.lockout.first().let { PinHasher.remaining(it.failures, it.at, it.boot, SystemClock.elapsedRealtime(), boots()) }
 
-    suspend fun tryPin(pin: String): Boolean = withContext(Dispatchers.Default) {
+    /** Checks a PIN without opening the lock, for changing or removing it. */
+    suspend fun check(pin: String): Boolean = withContext(Dispatchers.Default) {
         if (waitMillis() > 0) return@withContext false
-        val ok = pins.verify(pin, settings.now().pinHash)
-        settings.recordAttempt(ok, System.currentTimeMillis())
-        if (ok) open.value = true
-        ok
+        pins.verify(pin, settings.now().pinHash).also { settings.recordAttempt(it, SystemClock.elapsedRealtime(), boots()) }
     }
+
+    suspend fun tryPin(pin: String): Boolean = check(pin).also { if (it) open.value = true }
+
+    private fun boots(): Int = Settings.Global.getInt(resolver, Settings.Global.BOOT_COUNT, 0)
+
+    private companion object { const val ERRAND = 5 * 60_000L }
 }
 
 @Immutable
@@ -126,6 +145,7 @@ class AppViewModel(
 
     init {
         work {
+            // A restored or brand-new ledger has nothing "new" to announce.
             if (settings.now().onboarded) planning.postDueItems(Clock.today(), Clock.now())
         }
     }

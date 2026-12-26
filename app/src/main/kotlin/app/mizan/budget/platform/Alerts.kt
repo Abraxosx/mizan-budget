@@ -27,6 +27,7 @@ import app.mizan.core.math.CalendarDate
 import app.mizan.core.parsing.BankAlertParser
 import app.mizan.core.parsing.EntryKind
 import app.mizan.core.parsing.Fingerprint
+import java.util.Calendar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -58,8 +59,14 @@ class BankNotificationListener : NotificationListenerService() {
     private val settings: SettingsStore by inject()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** With the feature off, the system connection is given back too. */
+    override fun onListenerConnected() {
+        scope.launch { if (!settings.now().alertsEnabled) requestUnbind() }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName == packageName || sbn.isOngoing || sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        val app = sbn.packageName
         val extras = sbn.notification.extras
         val text = listOfNotNull(
             extras.getCharSequence(Notification.EXTRA_TITLE),
@@ -68,9 +75,9 @@ class BankNotificationListener : NotificationListenerService() {
         val at = sbn.postTime
         scope.launch {
             val s = settings.now()
-            if (!s.alertsEnabled || !intake.offer(text, at)) return@launch
-            // In quiet mode the inbox on Home fills silently and only the digest speaks up.
-            if (!s.quietHours) Notices(this@BankNotificationListener).reviewAlerts()
+            if (!s.alertsEnabled || app !in s.alertApps || !intake.offer(text.take(MAX_TEXT), at)) return@launch
+            // During quiet hours the inbox on Home fills silently and the summary mentions it.
+            if (!QuietHours.isQuiet(s, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) Notices(this@BankNotificationListener).reviewAlerts()
         }
     }
 
@@ -80,6 +87,10 @@ class BankNotificationListener : NotificationListenerService() {
     }
 
     companion object {
+        private const val MAX_TEXT = 2_000
+
+        fun rebind(context: Context) = requestRebind(ComponentName(context, BankNotificationListener::class.java))
+
         fun isGranted(context: Context): Boolean = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
         fun settingsIntent(context: Context): Intent = if (android.os.Build.VERSION.SDK_INT >= 30) {

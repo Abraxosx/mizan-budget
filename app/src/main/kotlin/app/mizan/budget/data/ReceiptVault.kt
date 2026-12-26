@@ -24,6 +24,9 @@ class ReceiptVault(private val context: Context) {
     fun names(): List<String> = directory.list().orEmpty().filter(safeName::matches)
     fun read(name: String): ByteArray = cipher.decrypt(file(name).readBytes())
     fun delete(name: String) { file(name).delete() }
+    /** Deletes photos nothing refers to any more and returns how many there were. */
+    fun sweep(known: Set<String>, olderThan: Long): Int = names().filter { it !in known && file(it).lastModified() < olderThan }.onEach(::delete).size
+
     fun sizeBytes(): Long = directory.listFiles().orEmpty().sumOf { it.length() }
 
     fun restore(name: String, jpeg: ByteArray) {

@@ -49,8 +49,7 @@ object BackupCrypto {
         data.writeInt(iterations)
         data.write(salt)
         data.flush()
-        // The salt is authenticated too, so a swapped header fails to decrypt.
-        return cipher(password, salt, iterations).newEncryptingStream(out, salt)
+        return cipher(password, salt, iterations).newEncryptingStream(out, header(iterations, salt))
     }
 
     fun decrypt(input: InputStream, password: CharArray): InputStream {
@@ -59,15 +58,21 @@ object BackupCrypto {
         try {
             data.readFully(magic)
             if (!magic.contentEquals(MAGIC)) throw BackupException(NOT_A_BACKUP)
-            if (data.readInt() > VERSION) throw BackupException("This backup was made by a newer version of the app. Update first.")
+            val version = data.readInt()
+            if (version > VERSION) throw BackupException("This backup was made by a newer version of the app. Update first.")
+            if (version != VERSION) throw BackupException(NOT_A_BACKUP)
             val iterations = data.readInt()
-            if (iterations !in 1_000..10_000_000) throw BackupException(NOT_A_BACKUP)
+            if (iterations !in 1_000..2_000_000) throw BackupException(NOT_A_BACKUP)
             val salt = ByteArray(16).also { data.readFully(it) }
-            return cipher(password, salt, iterations).newDecryptingStream(input, salt)
+            return cipher(password, salt, iterations).newDecryptingStream(input, header(iterations, salt))
         } catch (e: java.io.EOFException) {
             throw BackupException(NOT_A_BACKUP, e)
         }
     }
+
+    /** The whole header is authenticated, so changing any part of it makes the file fail to open. */
+    private fun header(iterations: Int, salt: ByteArray): ByteArray =
+        java.nio.ByteBuffer.allocate(MAGIC.size + 8 + salt.size).put(MAGIC).putInt(VERSION).putInt(iterations).put(salt).array()
 
     private fun cipher(password: CharArray, salt: ByteArray, iterations: Int): AesGcmHkdfStreaming =
         AesGcmHkdfStreaming(PasswordHash.derive(password, salt, iterations), "HmacSha256", 32, SEGMENT, 0)
@@ -142,17 +147,20 @@ class BackupManager(
     private val savedPassword = File(context.noBackupFilesDir, "backup.key")
 
     suspend fun export(out: OutputStream, password: String) = withContext(Dispatchers.IO) {
-        BackupCrypto.encrypt(out, password.toCharArray()).use { writeZip(it, withReceipts = true) }
-        settings.update { it.copy(lastBackupAt = System.currentTimeMillis()) }
+        val preferences = settings.portable()
+        BackupCrypto.encrypt(out, password.toCharArray()).use { writeZip(it, preferences, withReceipts = true) }
     }
+
+    /** Copies that were being unpacked when the app was stopped hold readable data, so they go first. */
+    fun removeLeftovers() { for (name in listOf(RESTORE, ROLLBACK, "shared.pdf")) File(context.cacheDir, name).delete() }
 
     /** Decrypts and checks the whole file before touching the ledger, and keeps a way back. */
     suspend fun restore(input: InputStream, password: String): Int = withContext(Dispatchers.IO) {
-        val plain = File(context.cacheDir, "restore.tmp")
+        val plain = File(context.cacheDir, RESTORE)
         try {
             unpack(input, password.toCharArray(), plain)
             snapshot("restore")
-            plain.inputStream().use { readZip(it) }
+            unzip(plain)
         } finally {
             plain.delete()
         }
@@ -169,11 +177,21 @@ class BackupManager(
         }
     }
 
-    private fun writeZip(out: OutputStream, withReceipts: Boolean) {
+    private suspend fun unzip(plain: File): Int {
+        val (rows, preferences) = plain.inputStream().use { readZip(it) }
+        // Only after the ledger is safely in place.
+        preferences?.let { settings.restorePortable(it) }
+        return rows
+    }
+
+    private fun writeZip(out: OutputStream, preferences: String, withReceipts: Boolean) {
         val raw = db.openHelper.writableDatabase
         ZipOutputStream(out.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry("schema"))
             zip.write(MizanDatabase.VERSION.toString().toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("settings.json"))
+            zip.write(preferences.toByteArray())
             zip.closeEntry()
             // One transaction, so the tables all show the same moment.
             raw.beginTransactionNonExclusive()
@@ -196,7 +214,8 @@ class BackupManager(
         }
     }
 
-    private fun readZip(input: InputStream): Int {
+    private fun readZip(input: InputStream): Pair<Int, String?> {
+        var preferences: String? = null
         val raw = db.openHelper.writableDatabase
         var rows = 0
         var sawSchema = false
@@ -213,6 +232,7 @@ class BackupManager(
                             val version = zip.readBytes().decodeToString().trim().toIntOrNull() ?: throw BackupException(BackupCrypto.NOT_A_BACKUP)
                             if (version > MizanDatabase.VERSION) throw BackupException("This backup was made by a newer version of the app. Update first.")
                         }
+                        e.name == "settings.json" -> preferences = zip.readBytes().decodeToString()
                         e.name.startsWith("tables/") -> {
                             val table = e.name.removePrefix("tables/").removeSuffix(".json")
                             if (table in MizanDatabase.TABLES) rows += dump.read(table, Unclosable(zip))
@@ -225,20 +245,21 @@ class BackupManager(
             if (!sawSchema) throw BackupException(BackupCrypto.NOT_A_BACKUP)
         }
         db.invalidationTracker.refreshVersionsAsync()
-        return rows
+        return rows to preferences
     }
 
-    /** Silent rollback point, encrypted with a Keystore key. The newest [KEEP] are kept. */
+    /** Silent safety copy, encrypted with a Keystore key. The newest [KEEP] are kept. */
     suspend fun snapshot(reason: String): Snapshot = withContext(Dispatchers.IO) {
         snapshots.mkdirs()
         val at = System.currentTimeMillis()
         val file = File(snapshots, "$at-$reason.snap")
+        val preferences = settings.portable()
         val password = java.util.UUID.randomUUID().toString()
         file.outputStream().use { out ->
             val sealed = secrets.encrypt(password.toByteArray())
             DataOutputStream(out).apply { writeInt(sealed.size); write(sealed); flush() }
             // The password is random, so stretching it would only cost time.
-            BackupCrypto.encrypt(out, password.toCharArray(), iterations = 1_000).use { writeZip(it, withReceipts = false) }
+            BackupCrypto.encrypt(out, password.toCharArray(), iterations = 1_000).use { writeZip(it, preferences, withReceipts = false) }
         }
         listSnapshots().drop(KEEP).forEach { it.file.delete() }
         Snapshot(file, reason, at)
@@ -250,14 +271,14 @@ class BackupManager(
     }.sortedByDescending { it.createdAt }
 
     suspend fun rollback(s: Snapshot): Int = withContext(Dispatchers.IO) {
-        val plain = File(context.cacheDir, "rollback.tmp")
+        val plain = File(context.cacheDir, ROLLBACK)
         try {
             s.file.inputStream().use { input ->
                 val data = DataInputStream(input)
                 val sealed = ByteArray(data.readInt()).also { data.readFully(it) }
                 unpack(input, String(secrets.decrypt(sealed)).toCharArray(), plain)
             }
-            plain.inputStream().use { readZip(it) }
+            unzip(plain)
         } finally {
             plain.delete()
         }
@@ -276,6 +297,8 @@ class BackupManager(
 
     private companion object {
         const val KEEP = 5
+        const val RESTORE = "restore.tmp"
+        const val ROLLBACK = "rollback.tmp"
         const val LOW_SPACE = 5L * 1024 * 1024
     }
 }

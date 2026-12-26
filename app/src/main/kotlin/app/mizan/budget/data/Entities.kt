@@ -10,14 +10,19 @@ import androidx.room.Relation
 import androidx.room.TypeConverter
 import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.CategoryKind
+import app.mizan.core.domain.FamilyKind
 import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.PlannedStatus
+import app.mizan.core.domain.ShoppingSort
+import app.mizan.core.domain.ShoppingUnit
 import app.mizan.core.domain.TxScope
 import app.mizan.core.domain.TxSource
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
+import app.mizan.core.math.AlertLevel
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.FamilyRole
 import app.mizan.core.math.Frequency
 import app.mizan.core.math.RolloverMode
 
@@ -42,6 +47,7 @@ data class AccountEntity(
     val sortOrder: Int,
     val pinned: Boolean,
     val cardTail: String?,
+    @ColumnInfo(defaultValue = "0") val savings: Boolean = false,
     val deletedAt: Long? = null,
 )
 
@@ -195,6 +201,7 @@ data class GoalEntity(
     val monthly: Long,
     val due: CalendarDate?,
     val color: Int,
+    val accountId: Long? = null,
     val deletedAt: Long? = null,
 )
 
@@ -323,3 +330,126 @@ data class SuggestionEntity(
     val utcMillis: Long,
     val dedupeKey: String,
 )
+
+@Entity(
+    tableName = "shopping_lists",
+    foreignKeys = [ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["categoryId"], onDelete = ForeignKey.SET_NULL)],
+    indices = [Index("categoryId"), Index("sharedId", unique = true)],
+)
+data class ShoppingListEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val categoryId: Long?,
+    val sort: ShoppingSort,
+    val familyId: String?,
+    val sharedId: String?,
+    val archived: Boolean,
+    val createdAt: Long,
+)
+
+/** Bought items stay as history, also after their list is gone. */
+@Entity(
+    tableName = "shopping_items",
+    foreignKeys = [
+        ForeignKey(entity = ShoppingListEntity::class, parentColumns = ["id"], childColumns = ["listId"], onDelete = ForeignKey.SET_NULL),
+        ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["categoryId"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [Index("listId", "boughtOn"), Index("categoryId"), Index("name"), Index("sharedId", unique = true)],
+)
+data class ShoppingItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val listId: Long?,
+    val name: String,
+    val quantity: Long,
+    val unit: ShoppingUnit,
+    val price: Long?,
+    val categoryId: Long?,
+    val urgent: Boolean,
+    val note: String,
+    val checked: Boolean,
+    val favorite: Boolean,
+    val boughtOn: CalendarDate?,
+    val sharedId: String?,
+)
+
+@Entity(
+    tableName = "category_allocations",
+    primaryKeys = ["categoryId", "periodStart"],
+    foreignKeys = [ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["categoryId"], onDelete = ForeignKey.CASCADE)],
+)
+data class AllocationEntity(val categoryId: Long, val periodStart: CalendarDate, val amount: Long, val moved: Long, val rollover: Boolean)
+
+/** [secrets] holds this member's private keys and the family keys. It exists only inside the encrypted database. */
+@Entity(tableName = "family_groups")
+data class FamilyGroupEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val currency: String,
+    val founder: String,
+    val myId: String,
+    val secrets: String,
+    /** Address of the free sync service, empty when updates travel as files. */
+    val service: String,
+    val cursor: Long,
+    val lastSync: Long,
+    val demo: Boolean,
+    val createdAt: Long,
+)
+
+/** The signed history. The other family tables are worked out from it and can be rebuilt at any time. */
+@Entity(
+    tableName = "family_events",
+    foreignKeys = [ForeignKey(entity = FamilyGroupEntity::class, parentColumns = ["id"], childColumns = ["familyId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("familyId", "author", "seq", unique = true)],
+)
+data class FamilyEventEntity(
+    @PrimaryKey val id: String,
+    val familyId: String,
+    val author: String,
+    val seq: Long,
+    val clock: Long,
+    /** Readable text, or empty when this phone may carry the packet but not read it. */
+    val body: String,
+    val packet: String,
+    val sent: Boolean,
+)
+
+@Entity(
+    tableName = "family_members", primaryKeys = ["familyId", "id"],
+    foreignKeys = [ForeignKey(entity = FamilyGroupEntity::class, parentColumns = ["id"], childColumns = ["familyId"], onDelete = ForeignKey.CASCADE)],
+)
+data class FamilyMemberEntity(val familyId: String, val id: String, val name: String, val role: FamilyRole, val signKey: String, val boxKey: String, val allowance: Long?, val agreedBps: Long?, val active: Boolean)
+
+@Entity(
+    tableName = "family_transactions", primaryKeys = ["familyId", "id"], indices = [Index("familyId", "date")],
+    foreignKeys = [ForeignKey(entity = FamilyGroupEntity::class, parentColumns = ["id"], childColumns = ["familyId"], onDelete = ForeignKey.CASCADE)],
+)
+data class FamilyTransactionEntity(
+    val familyId: String, val id: String, val author: String, val kind: FamilyKind, val amount: Long, val date: CalendarDate, val category: String, val subcategory: String, val title: String,
+    val paidBy: String, val ownMoney: Boolean, val childId: String?, val at: Long,
+)
+
+@Entity(
+    tableName = "family_contributions", primaryKeys = ["familyId", "id"], indices = [Index("familyId", "date")],
+    foreignKeys = [ForeignKey(entity = FamilyGroupEntity::class, parentColumns = ["id"], childColumns = ["familyId"], onDelete = ForeignKey.CASCADE)],
+)
+data class FamilyContributionEntity(val familyId: String, val id: String, val author: String, val memberId: String, val amount: Long, val date: CalendarDate, val goalId: String?, val note: String, val at: Long)
+
+@Entity(
+    tableName = "family_goals", primaryKeys = ["familyId", "id"],
+    foreignKeys = [ForeignKey(entity = FamilyGroupEntity::class, parentColumns = ["id"], childColumns = ["familyId"], onDelete = ForeignKey.CASCADE)],
+)
+data class FamilyGoalEntity(val familyId: String, val id: String, val name: String, val target: Long, val due: CalendarDate?, val childVisible: Boolean)
+
+@Entity(
+    tableName = "family_budgets", primaryKeys = ["familyId", "id"],
+    foreignKeys = [ForeignKey(entity = FamilyGroupEntity::class, parentColumns = ["id"], childColumns = ["familyId"], onDelete = ForeignKey.CASCADE)],
+)
+data class FamilyBudgetEntity(val familyId: String, val id: String, val name: String, val category: String, val limitAmount: Long, val warnBps: Long, val childVisible: Boolean)
+
+/** One row per budget, month and level, so nobody is told twice. */
+@Entity(
+    tableName = "family_budget_alerts", primaryKeys = ["familyId", "budgetId", "month", "level"],
+    foreignKeys = [ForeignKey(entity = FamilyGroupEntity::class, parentColumns = ["id"], childColumns = ["familyId"], onDelete = ForeignKey.CASCADE)],
+)
+data class FamilyBudgetAlertEntity(val familyId: String, val budgetId: String, val month: CalendarDate, val level: AlertLevel, val at: Long, val shown: Boolean)

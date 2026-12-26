@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.mizan.core.math.BudgetCycle
 import app.mizan.core.math.Weekday
@@ -16,6 +17,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
 enum class Digest { OFF, DAILY, WEEKLY }
@@ -54,7 +57,7 @@ data class AppSettings(
     val secureScreen: Boolean = false,
     val alertsEnabled: Boolean = false,
     val quietHours: Boolean = true,
-    val digest: Digest = Digest.OFF,
+    val digest: Digest = Digest.WEEKLY,
     val digestHour: Int = 20,
     val fxAuto: Boolean = false,
     val driveBackup: Boolean = false,
@@ -75,6 +78,18 @@ data class AppSettings(
     val crashReports: Boolean = false,
     val smsUpTo: Long = 0,
     val lastDigestAt: Long = 0,
+    /** Hours of the day between which no notification is shown. */
+    val quietStart: Int = 22,
+    val quietEnd: Int = 8,
+    /** Packages whose notifications may be read. Nothing is read from any other app. */
+    val alertApps: Set<String> = emptySet(),
+    /** Set while the main currency is being changed, so an interrupted change can be finished. */
+    val pendingBase: String = "",
+    val lastReportPeriod: Long = 0,
+    val lastReminderAt: Long = 0,
+    val notifiedPlanned: Set<String> = emptySet(),
+    val voiceNoticeSeen: Boolean = false,
+    val lastFxAt: Long = 0,
 ) {
     val locked: Boolean get() = pinHash.isNotEmpty()
 
@@ -82,6 +97,9 @@ data class AppSettings(
 }
 
 private val Context.dataStore by preferencesDataStore("settings")
+
+/** Failed PIN attempts: how many, when the last one was, and in which start of the phone. */
+data class Lockout(val failures: Int, val at: Long, val boot: Int)
 
 class SettingsStore(private val context: Context) {
     val settings: Flow<AppSettings> = context.dataStore.data.map(::read).distinctUntilChanged()
@@ -112,6 +130,15 @@ class SettingsStore(private val context: Context) {
             p[HIDDEN_CARDS] = s.hiddenCards.joinToString(",") { it.name }
             p[FILTERS] = s.savedFilters.joinToString("\n") { it.name.replace(Regex("[\\n\\t]"), " ") + "\t" + it.route }
             p[PIN] = s.pinHash
+            p[QUIET_START] = s.quietStart
+            p[QUIET_END] = s.quietEnd
+            p[ALERT_APPS] = s.alertApps
+            p[PENDING_BASE] = s.pendingBase
+            p[LAST_REPORT] = s.lastReportPeriod
+            p[LAST_REMINDER] = s.lastReminderAt
+            p[NOTIFIED] = s.notifiedPlanned
+            p[VOICE_OK] = s.voiceNoticeSeen
+            p[LAST_FX] = s.lastFxAt
             p[BIOMETRIC] = s.biometric
             p[TIMEOUT] = s.lockTimeoutSeconds
             p[SECURE] = s.secureScreen
@@ -141,12 +168,37 @@ class SettingsStore(private val context: Context) {
     }
 
     /** Failed PIN attempts are kept apart, so changing a setting never resets the lockout. */
-    val lockout: Flow<Pair<Int, Long>> = context.dataStore.data.map { (it[FAILURES] ?: 0) to (it[LAST_FAILURE] ?: 0L) }.distinctUntilChanged()
+    val lockout: Flow<Lockout> = context.dataStore.data.map { Lockout(it[FAILURES] ?: 0, it[LAST_FAILURE] ?: 0L, it[FAILURE_BOOT] ?: 0) }.distinctUntilChanged()
 
-    suspend fun recordAttempt(success: Boolean, at: Long) {
+    /** [at] is time since the phone started and [boot] counts its restarts, because the clock can be changed by hand. */
+    suspend fun recordAttempt(success: Boolean, at: Long, boot: Int) {
         context.dataStore.edit {
             it[FAILURES] = if (success) 0 else (it[FAILURES] ?: 0) + 1
             it[LAST_FAILURE] = if (success) 0L else at
+            it[FAILURE_BOOT] = boot
+        }
+    }
+
+    /** Preferences worth carrying to another phone. Locks, permissions and dates of this phone stay out. */
+    suspend fun portable(): String {
+        val out = JSONObject()
+        for ((k, v) in context.dataStore.data.first().asMap()) if (k.name !in LOCAL_ONLY) when (v) {
+            is Set<*> -> out.put(k.name, JSONArray(v.toList()))
+            else -> out.put(k.name, v)
+        }
+        return out.toString()
+    }
+
+    /** Takes over what [portable] wrote. Unknown or damaged values are skipped. */
+    suspend fun restorePortable(json: String) {
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return
+        context.dataStore.edit { p ->
+            for (name in o.keys()) if (name !in LOCAL_ONLY) when (val v = o.get(name)) {
+                is Boolean -> p[booleanPreferencesKey(name)] = v
+                is String -> p[stringPreferencesKey(name)] = v
+                is JSONArray -> p[stringSetPreferencesKey(name)] = List(v.length()) { v.getString(it) }.toSet()
+                is Number -> if (name in LONGS) p[longPreferencesKey(name)] = v.toLong() else p[intPreferencesKey(name)] = v.toInt()
+            }
         }
     }
 
@@ -177,6 +229,15 @@ class SettingsStore(private val context: Context) {
             hiddenCards = p[HIDDEN_CARDS]?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet() ?: d.hiddenCards,
             savedFilters = p[FILTERS].orEmpty().split('\n').filter { '\t' in it }.map { SavedFilter(it.substringBefore('\t'), it.substringAfter('\t')) },
             pinHash = p[PIN] ?: d.pinHash,
+            quietStart = p[QUIET_START] ?: d.quietStart,
+            quietEnd = p[QUIET_END] ?: d.quietEnd,
+            alertApps = p[ALERT_APPS] ?: d.alertApps,
+            pendingBase = p[PENDING_BASE] ?: d.pendingBase,
+            lastReportPeriod = p[LAST_REPORT] ?: d.lastReportPeriod,
+            lastReminderAt = p[LAST_REMINDER] ?: d.lastReminderAt,
+            notifiedPlanned = p[NOTIFIED] ?: d.notifiedPlanned,
+            voiceNoticeSeen = p[VOICE_OK] ?: d.voiceNoticeSeen,
+            lastFxAt = p[LAST_FX] ?: d.lastFxAt,
             biometric = p[BIOMETRIC] ?: d.biometric,
             lockTimeoutSeconds = p[TIMEOUT] ?: d.lockTimeoutSeconds,
             secureScreen = p[SECURE] ?: d.secureScreen,
@@ -227,6 +288,15 @@ class SettingsStore(private val context: Context) {
         val CARDS = stringPreferencesKey("cards")
         val HIDDEN_CARDS = stringPreferencesKey("hidden_cards")
         val PIN = stringPreferencesKey("pin")
+        val QUIET_START = intPreferencesKey("quiet_start")
+        val QUIET_END = intPreferencesKey("quiet_end")
+        val ALERT_APPS = stringSetPreferencesKey("alert_apps")
+        val PENDING_BASE = stringPreferencesKey("pending_base")
+        val LAST_REPORT = longPreferencesKey("last_report")
+        val LAST_REMINDER = longPreferencesKey("last_reminder")
+        val NOTIFIED = stringSetPreferencesKey("notified_planned")
+        val VOICE_OK = booleanPreferencesKey("voice_notice")
+        val LAST_FX = longPreferencesKey("last_fx")
         val FILTERS = stringPreferencesKey("saved_filters")
         val BIOMETRIC = booleanPreferencesKey("biometric")
         val TIMEOUT = intPreferencesKey("timeout")
@@ -254,6 +324,14 @@ class SettingsStore(private val context: Context) {
         val SMS = longPreferencesKey("sms")
         val LAST_DIGEST = longPreferencesKey("last_digest")
         val FAILURES = intPreferencesKey("failures")
+        val FAILURE_BOOT = intPreferencesKey("failure_boot")
+        val LONGS = setOf("last_report", "last_reminder", "last_fx", "last_backup", "last_drive", "cooling", "savings", "sms", "last_digest", "last_failure")
+        val LOCAL_ONLY = setOf(
+            "onboarded", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
+            "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "sms", "last_digest",
+            "failures", "failure_boot", "last_failure", "pending_base", "last_report", "last_reminder", "notified_planned", "voice_notice",
+            "last_fx",
+        )
         val LAST_FAILURE = longPreferencesKey("last_failure")
     }
 }

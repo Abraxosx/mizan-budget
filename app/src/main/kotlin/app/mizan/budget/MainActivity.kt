@@ -1,5 +1,6 @@
 package app.mizan.budget
 
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -23,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -32,6 +34,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.metrics.performance.JankStats
 import app.mizan.budget.data.AppSettings
+import app.mizan.budget.data.StartupGate
 import app.mizan.budget.platform.FrameWatch
 import app.mizan.budget.ui.AppLock
 import app.mizan.budget.ui.AppUi
@@ -59,11 +62,38 @@ private fun FragmentActivity.requestSmoothest() {
     window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId; preferredRefreshRate = best.refreshRate }
 }
 
+/** Shared by both windows: knows when the app itself sent the person to a picker or the camera. */
+abstract class MizanActivity : FragmentActivity() {
+    protected val lock: AppLock by inject()
+    protected val gate: StartupGate by inject()
+
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        lock.expectReturn()
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    /** Nothing that needs the ledger is even created before it is open. */
+    @Composable
+    protected fun WhenReady(content: @Composable () -> Unit) {
+        val state by gate.state.collectAsStateWithLifecycle()
+        when (state) {
+            StartupGate.State.OPENING -> Unit
+            StartupGate.State.READY -> content()
+            else -> RecoveryScreen(state == StartupGate.State.KEY_LOST) {
+                gate.startFresh()
+                startActivity(Intent.makeRestartActivityTask(ComponentName(this, MainActivity::class.java)))
+                Runtime.getRuntime().exit(0)
+            }
+        }
+    }
+}
+
 /** Theme, language, lock and window flags shared by both windows. */
 @Composable
 private fun FragmentActivity.Shell(app: AppViewModel, lock: AppLock, floating: Boolean, content: @Composable (AppUi) -> Unit) {
     val ui by app.ui.collectAsStateWithLifecycle()
     val state = ui ?: return
+    val kept = rememberSaveableStateHolder()
     val unlocked by lock.unlocked.collectAsStateWithLifecycle()
     val s: AppSettings = state.settings
     val dark = isDark(s.theme)
@@ -72,12 +102,15 @@ private fun FragmentActivity.Shell(app: AppViewModel, lock: AppLock, floating: B
         enableEdgeToEdge(style, style)
     }
     LaunchedEffect(s.secureScreen, s.locked, unlocked) {
+        // Android 13 can leave the preview in Recents blank without blocking screenshots.
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!s.locked)
         val secure = s.secureScreen || (s.locked && !unlocked)
         if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
     MizanTheme(s, state.formatter) {
         Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-            if (s.locked && !unlocked) LockScreen(s, lock) else content(state)
+            // The holder keeps the open screen and its half-filled forms while the lock covers them.
+            if (s.locked && !unlocked) LockScreen(s, lock) else kept.SaveableStateProvider("app") { content(state) }
         }
     }
 }
@@ -95,10 +128,9 @@ private fun MessageHost(host: SnackbarHostState, f: Formatter, app: AppViewModel
     }
 }
 
-class MainActivity : FragmentActivity() {
+class MainActivity : MizanActivity() {
     private val app: AppViewModel by viewModel()
     private val quick: QuickAddViewModel by viewModel()
-    private val lock: AppLock by inject()
     private val route = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,7 +138,7 @@ class MainActivity : FragmentActivity() {
         requestSmoothest()
         if (savedInstanceState == null) route.value = intent.getStringExtra(ROUTE)?.takeIf { it in ROUTES }
         setContent {
-            Shell(app, lock, floating = false) { ui ->
+            WhenReady { Shell(app, lock, floating = false) { ui ->
                 val host = remember { SnackbarHostState() }
                 val target by route.collectAsStateWithLifecycle()
                 MessageHost(host, ui.formatter, app)
@@ -117,7 +149,7 @@ class MainActivity : FragmentActivity() {
                     SnackbarHost(host, Modifier.align(Alignment.BottomCenter).then(MizanNavigation.snackbarPadding(maxWidth)))
                 }
                 Jank()
-            }
+            } }
         }
     }
 
@@ -143,17 +175,16 @@ class MainActivity : FragmentActivity() {
 }
 
 /** Quick-Add on its own, floating over whatever app is open. */
-class QuickAddActivity : FragmentActivity() {
+class QuickAddActivity : MizanActivity() {
     private val app: AppViewModel by viewModel()
     private val quick: QuickAddViewModel by viewModel()
-    private val lock: AppLock by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestSmoothest()
         if (savedInstanceState == null) handle(intent)
         setContent {
-            Shell(app, lock, floating = true) { ui ->
+            WhenReady { Shell(app, lock, floating = true) { ui ->
                 val finance = ui.finance
                 val host = remember { SnackbarHostState() }
                 MessageHost(host, ui.formatter, app)
@@ -162,7 +193,7 @@ class QuickAddActivity : FragmentActivity() {
                     else if (finance != null) QuickAddHost(quick, finance) { finish() }
                     SnackbarHost(host, Modifier.align(Alignment.TopCenter))
                 }
-            }
+            } }
         }
     }
 

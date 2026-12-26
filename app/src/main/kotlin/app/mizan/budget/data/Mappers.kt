@@ -5,6 +5,11 @@ import app.mizan.core.domain.Budget
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.Debt
 import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.FamilyBudget
+import app.mizan.core.domain.FamilyContribution
+import app.mizan.core.domain.FamilyEntry
+import app.mizan.core.domain.FamilyGoal
+import app.mizan.core.domain.FamilyMember
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.Invoice
 import app.mizan.core.domain.Iou
@@ -13,13 +18,16 @@ import app.mizan.core.domain.PlannedPurchase
 import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.Rule
+import app.mizan.core.domain.ShoppingItem
+import app.mizan.core.domain.ShoppingList
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxSplit
+import app.mizan.core.math.Allocation
 import app.mizan.core.math.Recurrence
 
-fun AccountEntity.toDomain() = Account(id, name, type, currency, openingBalance, color, archived, includeInNetWorth, includeInSafeToSpend, includeInStats, sortOrder, pinned, cardTail)
-fun Account.toEntity() = AccountEntity(id, name, type, currency, openingBalance, color, archived, includeInNetWorth, includeInSafeToSpend, includeInStats, sortOrder, pinned, cardTail)
+fun AccountEntity.toDomain() = Account(id, name, type, currency, openingBalance, color, archived, includeInNetWorth, includeInSafeToSpend, includeInStats, sortOrder, pinned, cardTail, savings)
+fun Account.toEntity() = AccountEntity(id, name, type, currency, openingBalance, color, archived, includeInNetWorth, includeInSafeToSpend, includeInStats, sortOrder, pinned, cardTail, savings)
 
 fun CategoryEntity.toDomain() = Category(id, parentId, name, kind, bucket, icon, color, includeInStats, includeInSafeToSpend, archived, sortOrder, pinned)
 fun Category.toEntity() = CategoryEntity(id, parentId, name, kind, bucket, icon, color, includeInStats, includeInSafeToSpend, archived, sortOrder, pinned)
@@ -38,8 +46,8 @@ fun TransactionWithParts.toDomain() = Transaction(
 fun BudgetEntity.toDomain() = Budget(id, name, categoryIds.split(',').mapNotNull { it.toLongOrNull() }, limitAmount, rollover, startDate)
 fun Budget.toEntity() = BudgetEntity(id, name, categoryIds.joinToString(","), limit, rollover, startDate)
 
-fun GoalEntity.toDomain() = Goal(id, name, kind, target, saved, monthly, due, color)
-fun Goal.toEntity() = GoalEntity(id, name, kind, target, saved, monthly, due, color)
+fun GoalEntity.toDomain() = Goal(id, name, kind, target, saved, monthly, due, color, accountId)
+fun Goal.toEntity() = GoalEntity(id, name, kind, target, saved, monthly, due, color, accountId)
 
 fun DebtEntity.toDomain() = Debt(id, name, balance, aprBps, minimum, accountId)
 fun Debt.toEntity() = DebtEntity(id, name, balance, aprBps, minimum, accountId)
@@ -67,3 +75,21 @@ fun PlannedPurchase.toEntity() = PlannedPurchaseEntity(id, name, amount, created
 
 fun ReceiptEntity.toDomain() = Receipt(id, transactionId, fileName, createdAt, warrantyUntil)
 fun Receipt.toEntity() = ReceiptEntity(id, transactionId, fileName, createdAt, warrantyUntil)
+
+fun ShoppingListEntity.toDomain() = ShoppingList(id, name, categoryId, sort, familyId, archived, createdAt)
+fun ShoppingItemEntity.toDomain() = ShoppingItem(id, listId ?: 0, name, quantity, unit, price, categoryId, urgent, note, checked, favorite, boughtOn, sharedId)
+fun ShoppingItem.toEntity() = ShoppingItemEntity(id, listId.takeIf { it != 0L }, name, quantity, unit, price, categoryId, urgent, note, checked, favorite, boughtOn, sharedId)
+
+fun AllocationEntity.toDomain() = Allocation(categoryId, periodStart, amount, moved, rollover)
+fun Allocation.toEntity() = AllocationEntity(categoryId, periodStart, amount, moved, rollover)
+
+fun FamilyEntry.toEntity(family: String) = FamilyTransactionEntity(family, id, author, kind, amount, date, category, subcategory, title, paidBy, ownMoney, childId, at)
+fun FamilyTransactionEntity.toDomain() = FamilyEntry(id, author, kind, amount, date, category, subcategory, title, paidBy, ownMoney, childId, at)
+fun FamilyContribution.toEntity(family: String) = FamilyContributionEntity(family, id, author, memberId, amount, date, goalId, note, at)
+fun FamilyContributionEntity.toDomain() = FamilyContribution(id, author, memberId, amount, date, goalId, note, at)
+fun FamilyBudget.toEntity(family: String) = FamilyBudgetEntity(family, id, name, category, limit, warnBps, childVisible)
+fun FamilyBudgetEntity.toDomain() = FamilyBudget(id, name, category, limitAmount, warnBps, childVisible)
+fun FamilyGoal.toEntity(family: String) = FamilyGoalEntity(family, id, name, target, due, childVisible)
+fun FamilyGoalEntity.toDomain() = FamilyGoal(id, name, target, due, childVisible)
+fun FamilyMember.toEntity(family: String, agreed: Long?) = FamilyMemberEntity(family, id, name, role, signKey, boxKey, allowance, agreed, active)
+fun FamilyMemberEntity.toDomain() = FamilyMember(id, name, role, signKey, boxKey, allowance, active)
