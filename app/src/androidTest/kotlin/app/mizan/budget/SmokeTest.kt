@@ -3,6 +3,7 @@ package app.mizan.budget
 import android.graphics.Bitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -23,6 +24,7 @@ import org.junit.runner.RunWith
 
 private const val WAIT = 30_000L
 
+@OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class SmokeTest {
     // The rule's default dispatcher resumes effects on whatever thread woke them, which the app never does.

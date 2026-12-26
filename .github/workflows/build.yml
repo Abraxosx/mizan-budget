@@ -41,7 +41,7 @@ jobs:
         run: ./gradlew coreTest --stacktrace
 
       - name: Debug APK
-        run: ./gradlew :app:assembleDebug :benchmark:compileNonMinifiedReleaseKotlin --stacktrace
+        run: ./gradlew :app:assembleDebug :app:compileDebugAndroidTestKotlin :benchmark:compileNonMinifiedReleaseKotlin --stacktrace
 
       - name: App unit, database and UI tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
