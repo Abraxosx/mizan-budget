@@ -2,6 +2,7 @@ package app.mizan.budget.ui.screens
 
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceStore
+import app.mizan.budget.data.ReceiptVault
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SettingsStore
@@ -37,6 +38,7 @@ class PlanViewModel(
     private val ledger: RoomLedgerRepository,
     private val store: FinanceStore,
     private val settings: SettingsStore,
+    private val vault: ReceiptVault,
 ) : MizanViewModel() {
     val templates: StateFlow<List<EntryTemplate>> = planning.templates().keep(emptyList())
     val ious: StateFlow<List<Iou>> = planning.ious().keep(emptyList())
@@ -67,7 +69,12 @@ class PlanViewModel(
         })
     }
     fun restore(item: TrashItem) = work { ledger.restore(item); Messages.show("Restored") }
-    fun emptyTrash() = work { ledger.purgeTrash(Long.MAX_VALUE); Messages.show("Trash emptied") }
+    fun emptyTrash() = work {
+        val before = planning.receiptFiles()
+        ledger.purgeTrash(Long.MAX_VALUE)
+        (before - planning.receiptFiles()).forEach(vault::delete)
+        Messages.show("Trash emptied")
+    }
 
     fun saveBudget(b: Budget, done: () -> Unit) = work(done) { planning.saveBudget(b) }
     fun saveGoal(g: Goal, done: () -> Unit) = work(done) { planning.saveGoal(g) }
@@ -90,15 +97,17 @@ class PlanViewModel(
     /** Repayments move real money but are not income or spending, so they stay out of the statistics. */
     fun settle(i: Iou, accountId: Long?) = work {
         val today = Clock.today()
-        planning.saveIou(i.copy(settledOn = today))
         val entry = accountId?.let {
-            ledger.save(
+            ledger.settle(
+                i,
                 EntryDraft(
                     type = if (i.amount > 0) TxType.INCOME else TxType.EXPENSE, accountId = it, amount = kotlin.math.abs(i.amount), date = today, utcMillis = Clock.now(),
                     payee = i.person, note = i.note, excludeFromStats = true,
                 ),
+                today,
             )
         }
+        if (entry == null) planning.saveIou(i.copy(settledOn = today))
         Messages.show("Settled", undo = { planning.saveIou(i); entry?.let { ledger.trashTransactions(setOf(it)) } })
     }
 
@@ -109,11 +118,14 @@ class PlanViewModel(
     }
     fun decide(p: PlannedPurchase, status: PlannedStatus) = work { planning.savePlanned(p.copy(status = status)) }
 
+    fun deleteReceipt(r: Receipt) = work { planning.deleteReceipt(r.id); vault.delete(r.fileName); Messages.show("Photo deleted") }
+
     fun dismissSuggestion(s: SuggestionEntity) = work { planning.removeSuggestion(s.id); Messages.show("Dismissed", undo = { planning.addSuggestion(s) }) }
 
     /** Carries out a proposal the user tapped. */
     fun accept(p: ActionProposal, navigate: (String) -> Unit) {
         if (p is ActionProposal.Open) return navigate(p.destination)
+        if (p is ActionProposal.LogEntry) return navigate("log?text=" + android.net.Uri.encode(p.text))
         work {
             val s = store.current()
             when (p) {
@@ -129,7 +141,7 @@ class PlanViewModel(
                 is ActionProposal.CreateGoal -> planning.saveGoal(p.goal).let { id -> Messages.show("Goal created", undo = { ledger.moveToTrash(TrashKind.GOAL, id) }) }
                 is ActionProposal.CreateRecurring -> planning.saveRecurring(p.item).let { id -> Messages.show("Now tracked as a subscription", undo = { planning.deleteRecurring(id) }) }
                 is ActionProposal.QueuePurchase -> queuePurchase(p.name.ifBlank { "?" }, p.amount)
-                is ActionProposal.Open -> Unit
+                is ActionProposal.Open, is ActionProposal.LogEntry -> Unit
             }
         }
     }

@@ -137,7 +137,7 @@ class ImportViewModel(
         val s = store.current()
         val account = state.value.accountId ?: throw LedgerException("Choose an account.")
         val known = ledger.knownFingerprints(ImportPlanner.fingerprints(statement, account))
-        val plan = ImportPlanner.plan(statement, account, known, planning.rulesNow(), s.categories, Clock.offset())
+        val plan = ImportPlanner.plan(statement, account, known, planning.rulesNow(), s.categories, Clock.offset()) { s.context.toBase(account, it) }
         state.update { it.copy(statement = statement, plan = plan, imported = null) }
     }
 

@@ -147,15 +147,16 @@ fun AccountsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
         var tail by rememberSaveable { mutableStateOf(a.cardTail.orEmpty()) }
         var worth by rememberSaveable { mutableStateOf(a.includeInNetWorth) }
         var safe by rememberSaveable { mutableStateOf(a.includeInSafeToSpend) }
+        var savings by rememberSaveable { mutableStateOf(a.savings) }
         var stats by rememberSaveable { mutableStateOf(a.includeInStats) }
         var pinned by rememberSaveable { mutableStateOf(a.pinned) }
         FormSheet(
             if (a.id == 0L) t("Add account") else t("Edit account"), { editing = null }, t("Save"), name.isNotBlank(),
-            { plan.saveAccount(a.copy(name = name.trim(), type = type, currency = currency, openingBalance = opening ?: 0, color = color, cardTail = tail.filter { it.isDigit() }.takeLast(4).ifEmpty { null }, includeInNetWorth = worth, includeInSafeToSpend = safe, includeInStats = stats, pinned = pinned)) { editing = null } },
+            { plan.saveAccount(a.copy(name = name.trim(), type = type, currency = currency, openingBalance = opening ?: 0, color = color, cardTail = tail.filter { it.isDigit() }.takeLast(4).ifEmpty { null }, includeInNetWorth = worth, includeInSafeToSpend = safe, includeInStats = stats, pinned = pinned, savings = savings)) { editing = null } },
             if (a.id == 0L) null else ({ plan.trash(TrashKind.ACCOUNT, a.id, a.name); editing = null }),
         ) {
             TextBox(name, { name = it }, t("Name"))
-            ChoiceChips(AccountType.entries.toList(), type, { f.t(accountTypeName(it)) }) { type = it }
+            ChoiceChips(AccountType.entries.toList(), type, { f.t(accountTypeName(it)) }) { if (it == AccountType.SAVINGS && type != it) savings = true; type = it }
             Picker(t("Currency"), Currencies.all, Currencies.of(currency), { "${it.code} · ${it.name}" }) { c -> c?.let { currency = it.code } }
             AmountBox(opening, { opening = it }, t("Opening balance"), currency)
             if (type.liability) Hint(t("Enter what you owe as a negative number."))
@@ -163,6 +164,7 @@ fun AccountsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
             ColorChoice(AccountColors, color) { color = it }
             SwitchRow(t("Pin to the front"), pinned) { pinned = it }
             SwitchRow(t("Count in net worth"), worth) { worth = it }
+            SwitchRow(t("This is a savings account"), savings, t("Counts in the savings total and history")) { savings = it }
             SwitchRow(t("Count in safe to spend"), safe) { safe = it }
             SwitchRow(t("Count in statistics"), stats) { stats = it }
         }
@@ -614,6 +616,7 @@ fun TrashScreen(plan: PlanViewModel, onBack: () -> Unit) {
 @Composable
 fun ReceiptsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go: (String) -> Unit) {
     val all by plan.receipts.collectAsStateWithLifecycle()
+    var deleting by remember { mutableStateOf<Receipt?>(null) }
     val f = fmt
     Screen(t("Receipts and warranties"), onBack) { inner ->
         ScreenList(inner) {
@@ -623,11 +626,13 @@ fun ReceiptsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
                 val x = s.transactions.firstOrNull { it.id == r.transactionId }
                 SectionCard(onClick = x?.let { { go("tx/${it.id}") } }) {
                     ReceiptImage(r)
+                    TextButton({ deleting = r }) { Text(t("Delete photo")) }
                     ListRow(x?.payee?.ifBlank { null } ?: t("Receipt"), subtitle = listOfNotNull(x?.date?.let(f::date), r.warrantyUntil?.let { t("Warranty until %1", f.date(it)) }).joinToString(" · "), trailing = { x?.let { MoneyText(it.amount, currency = it.currency) } })
                 }
             }
         }
     }
+    deleting?.let { r -> app.mizan.budget.ui.ConfirmDialog(t("Delete this photo?"), t("The entry itself stays."), t("Delete photo"), { deleting = null }, danger = true) { plan.deleteReceipt(r) } }
 }
 
 @Composable

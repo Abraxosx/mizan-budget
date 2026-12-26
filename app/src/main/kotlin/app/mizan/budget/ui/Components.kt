@@ -71,6 +71,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -88,6 +90,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -324,7 +327,7 @@ fun AmountBox(value: Long?, onChange: (Long?) -> Unit, label: String, currency: 
     val decimals = Currencies.of(currency).decimals
     var text by rememberSaveable(currency) { mutableStateOf(value?.takeIf { it != 0L }?.let { AmountParser.toPlain(it, decimals) }.orEmpty()) }
     OutlinedTextField(
-        text, { new -> text = new; onChange(Calculator.evaluate(new, decimals) ?: AmountParser.parse(new, decimals)) },
+        text, { new -> text = new; onChange(if (Calculator.isExpression(new)) Calculator.evaluate(new, decimals) else AmountParser.parse(new, decimals)) },
         modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, shape = MaterialTheme.shapes.medium,
         suffix = { Text(currency, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -372,6 +375,12 @@ fun DateDialog(initial: CalendarDate?, onDismiss: () -> Unit, onClear: (() -> Un
     ) { DatePicker(state) }
 }
 
+/** A sheet is a window of its own and would cover the messages of the screen behind it, so it shows them too. */
+val LocalMessages = staticCompositionLocalOf { SnackbarHostState() }
+
+@Composable
+fun SheetMessages() = SnackbarHost(LocalMessages.current)
+
 @Composable
 fun FormSheet(title: String, onDismiss: () -> Unit, save: String? = null, enabled: Boolean = true, onSave: () -> Unit = {}, onDelete: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -380,6 +389,7 @@ fun FormSheet(title: String, onDismiss: () -> Unit, save: String? = null, enable
             Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            SheetMessages()
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
             content()
             if (save != null) Button(onSave, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("form_save"), enabled = enabled) { Text(save) }

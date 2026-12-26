@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,6 +20,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +42,7 @@ import app.mizan.budget.ui.AppLock
 import app.mizan.budget.ui.AppUi
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.LocalMessages
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanNavigation
 import app.mizan.budget.ui.MizanTheme
@@ -48,6 +51,7 @@ import app.mizan.budget.ui.screens.LockScreen
 import app.mizan.budget.ui.screens.QuickAddHost
 import app.mizan.budget.ui.screens.QuickAddUi
 import app.mizan.budget.ui.screens.QuickAddViewModel
+import app.mizan.budget.ui.screens.RecoveryScreen
 import app.mizan.core.domain.TxType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -140,6 +144,7 @@ class MainActivity : MizanActivity() {
         setContent {
             WhenReady { Shell(app, lock, floating = false) { ui ->
                 val host = remember { SnackbarHostState() }
+                CompositionLocalProvider(LocalMessages provides host) {
                 val target by route.collectAsStateWithLifecycle()
                 MessageHost(host, ui.formatter, app)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -149,6 +154,7 @@ class MainActivity : MizanActivity() {
                     SnackbarHost(host, Modifier.align(Alignment.BottomCenter).then(MizanNavigation.snackbarPadding(maxWidth)))
                 }
                 Jank()
+                }
             } }
         }
     }
@@ -170,7 +176,7 @@ class MainActivity : MizanActivity() {
 
     companion object {
         const val ROUTE = "route"
-        val ROUTES = setOf("home", "review", "planned", "backup")
+        val ROUTES = setOf("home", "review", "planned", "backup", "family", "lists")
     }
 }
 
@@ -182,17 +188,21 @@ class QuickAddActivity : MizanActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestSmoothest()
-        if (savedInstanceState == null) handle(intent)
+        // After the process was ended in the background, the empty form starts over from what opened it.
+        if (savedInstanceState == null || !quick.started) handle(intent)
         setContent {
             WhenReady { Shell(app, lock, floating = true) { ui ->
                 val finance = ui.finance
                 val host = remember { SnackbarHostState() }
                 MessageHost(host, ui.formatter, app)
-                Box(Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalMessages provides host) { Box(Modifier.fillMaxSize()) {
                     if (!ui.settings.onboarded) LaunchedEffect(Unit) { startActivity(Intent(this@QuickAddActivity, MainActivity::class.java)); finish() }
-                    else if (finance != null) QuickAddHost(quick, finance) { finish() }
+                    else if (finance != null) {
+                        val saved = ui.formatter.t("Saved")
+                        QuickAddHost(quick, finance, { finish() }) { Toast.makeText(this@QuickAddActivity, saved, Toast.LENGTH_SHORT).show() }
+                    }
                     SnackbarHost(host, Modifier.align(Alignment.TopCenter))
-                }
+                } }
             } }
         }
     }
@@ -215,6 +225,11 @@ class QuickAddActivity : MizanActivity() {
             return
         }
         val data = intent.data
-        if (data != null && data.scheme == "mizan") quick.openFrom(data) else quick.openNew(TxType.EXPENSE, ask = QuickAddUi.AskFor.NOTHING)
+        if (data != null && data.scheme == "mizan") quick.openFrom(data, trusted = intent.action == ADD) else quick.openNew(TxType.EXPENSE, ask = QuickAddUi.AskFor.NOTHING)
+    }
+
+    companion object {
+        /** Used by the app's own tile, widget and shortcuts. Links from outside arrive as VIEW and are trusted less. */
+        const val ADD = "app.mizan.budget.ADD"
     }
 }

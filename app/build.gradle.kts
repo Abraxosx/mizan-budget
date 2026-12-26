@@ -156,6 +156,7 @@ dependencies {
     implementation(libs.paging.compose)
 
     implementation(libs.tink.android)
+    implementation(libs.zxing.core)
     implementation(libs.koin.android)
     implementation(libs.koin.compose)
     implementation(libs.kotlinx.coroutines.android)

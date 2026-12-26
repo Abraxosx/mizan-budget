@@ -1,6 +1,7 @@
 package app.mizan.budget.data
 
 import androidx.compose.runtime.Immutable
+import app.mizan.core.data.BucketRepository
 import app.mizan.core.data.FxRepository
 import app.mizan.core.data.LedgerRepository
 import app.mizan.core.data.PlanningRepository
@@ -12,10 +13,15 @@ import app.mizan.core.domain.Category
 import app.mizan.core.domain.Debt
 import app.mizan.core.domain.FinanceContext
 import app.mizan.core.domain.Goal
+import app.mizan.core.domain.GoalContribution
+import app.mizan.core.domain.Iou
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.SafeToSpendPlanner
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
+import app.mizan.core.math.Allocation
+import app.mizan.core.math.BucketBalance
+import app.mizan.core.math.BucketMath
 import app.mizan.core.math.BudgetMath
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
@@ -55,23 +61,33 @@ data class FinanceState(
     val tags: List<Tag>,
     val transactions: List<Transaction>,
     val context: FinanceContext,
-    /** Currencies in use that have no exchange rate yet. */
-    val missingRates: List<String>,
+    /** What every category bucket still holds in this period. */
+    val buckets: Map<Long, BucketBalance> = emptyMap(),
+    /** Money at hand that no bucket has claimed. */
+    val undivided: Long = 0,
+    val goalContributions: List<GoalContribution> = emptyList(),
 ) {
+    private val parents: Map<Long, Long?> = categories.associate { it.id to it.parentId }
+    /** Currencies in use that have no exchange rate yet. */
+    val missingRates: List<String> get() = context.missingRates
     val base: Currency get() = Currencies.of(settings.baseCurrency)
     val analytics: Analytics get() = context.analytics
     val activeAccounts: List<Account> get() = accounts.filter { !it.archived }
     val activeCategories: List<Category> get() = categories.filter { !it.archived }
     fun account(id: Long?): Account? = accounts.firstOrNull { it.id == id }
+    /** The bucket an expense in this category is taken from. */
+    fun bucketOf(categoryId: Long?): BucketBalance? = BucketMath.source(categoryId, parents, buckets.keys)?.let(buckets::get)
     fun category(id: Long?): Category? = categories.firstOrNull { it.id == id }
 }
 
 private data class Ledger(val accounts: List<Account>, val balances: List<AccountBalance>, val categories: List<Category>, val tags: List<Tag>, val transactions: List<Transaction>)
-private data class Plans(val goals: List<Goal>, val debts: List<Debt>, val recurring: List<RecurringItem>)
+private data class Plans(val goals: List<Goal>, val debts: List<Debt>, val recurring: List<RecurringItem>, val ious: List<Iou>)
+private data class Divided(val allocations: List<Allocation>, val contributions: List<GoalContribution>)
 
 class FinanceStore(
     private val ledger: LedgerRepository,
     private val planning: PlanningRepository,
+    private val divided: BucketRepository,
     private val fx: FxRepository,
     settings: SettingsStore,
     scope: CoroutineScope,
@@ -85,13 +101,14 @@ class FinanceStore(
     }.distinctUntilChanged()
 
     private val ledgerFlow = combine(ledger.accounts(), ledger.balances(), ledger.categories(), ledger.tags(), ledger.transactions(), ::Ledger)
-    private val plans = combine(planning.goals(), planning.debts(), planning.recurring(), ::Plans)
+    private val plans = combine(planning.goals(), planning.debts(), planning.recurring(), planning.ious(), ::Plans)
+    private val money = combine(divided.allocations(), divided.goalContributions(), ::Divided)
 
     val state: StateFlow<FinanceState?> = combine(settings.settings, today) { s, d -> s to d }
         .distinctUntilChanged()
         .flatMapLatest { (s, day) ->
             val period = s.cycle.periodContaining(day)
-            combine(ledgerFlow, plans, planning.budgets(), planning.budgetAdjustments(period.start), fx.quotes()) { l, p, budgets, adjustments, _ ->
+            combine(ledgerFlow, plans, combine(planning.budgets(), planning.budgetAdjustments(period.start), ::Pair), money, fx.quotes()) { l, p, (budgets, adjustments), m, _ ->
                 val rates = l.accounts.map { it.currency }.distinct().associateWith { fx.rate(it, s.baseCurrency) }
                 val byAccount = l.accounts.associateBy { it.id }
                 val toBase: (Long, Long) -> Long = { accountId, amount ->
@@ -100,14 +117,21 @@ class FinanceStore(
                 }
                 val analytics = Analytics(l.accounts, l.categories, l.transactions)
                 val views = budgets.map { BudgetPlanner.view(it, analytics, s.cycle, period, day, adjustments[it.id] ?: 0L) }.sortedByDescending { BudgetMath.urgency(it.status) }
+                val first = m.allocations.minOfOrNull { it.periodStart }
+                // Only as far back as money can roll over from.
+                val periods = if (first == null) emptyList() else generateSequence(period, s.cycle::previous).take(MAX_CARRY).takeWhile { it.start >= first || it == period }.toList().reversed()
+                val buckets = if (periods.isEmpty()) emptyMap() else BucketMath.balances(m.allocations, periods, l.categories.associate { it.id to it.parentId }) { q ->
+                    analytics.linesIn(q).filter { !it.isIncome }.groupBy { it.categoryId }.mapValues { (_, x) -> x.sumOf { it.spend } }
+                }
+                val atHand = l.balances.filter { it.account.type.liquid && it.account.includeInSafeToSpend && !it.account.archived && !it.account.savings }.sumOf { it.base }
                 FinanceState(
                     s, day, l.accounts, l.balances, l.categories, l.tags, l.transactions,
                     FinanceContext(
                         day, period, s.cycle, s.baseCurrency, analytics, l.transactions, l.balances, views, p.goals, p.debts, p.recurring,
                         SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, toBase),
-                        l.categories, s.runwayMonths, toBase,
+                        l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filterValues { it == null }.keys.toList(), p.ious.filter { it.settledOn == null },
                     ),
-                    rates.filterValues { it == null }.keys.toList(),
+                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions,
                 )
             }
         }
@@ -115,6 +139,8 @@ class FinanceStore(
         .debounce(40)
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private companion object { const val MAX_CARRY = 36 }
 
     suspend fun current(): FinanceState = state.map { it }.first { it != null }!!
 }

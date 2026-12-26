@@ -20,11 +20,14 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -143,6 +146,7 @@ private fun LazyItemScope.HomeCardContent(card: HomeCard, s: FinanceState, app: 
             HomeCard.NARRATIVE -> NarrativeCard(s, go)
             HomeCard.STREAK -> if (s.settings.streaks) StreakCard(s)
             HomeCard.RECENT -> RecentCard(s, go)
+            HomeCard.PLANS -> PlansCard(s, go)
         }
     }
 }
@@ -361,7 +365,7 @@ private fun ArrangeCards(s: FinanceState, app: AppViewModel, onDismiss: () -> Un
     val f = fmt
     val names = mapOf(
         HomeCard.SAFE to "Safe to spend", HomeCard.ALERTS to "Bank alerts", HomeCard.TEMPLATES to "Pinned favorites", HomeCard.ACCOUNTS to "Accounts", HomeCard.PACE to "Spending pace", HomeCard.BUDGETS to "Budgets",
-        HomeCard.UPCOMING to "Coming up", HomeCard.CATEGORIES to "Top categories", HomeCard.GOALS to "Goals", HomeCard.NARRATIVE to "Last period in three lines", HomeCard.STREAK to "No-spend days", HomeCard.RECENT to "Recent",
+        HomeCard.UPCOMING to "Coming up", HomeCard.CATEGORIES to "Top categories", HomeCard.GOALS to "Goals", HomeCard.NARRATIVE to "Last period in three lines", HomeCard.STREAK to "No-spend days", HomeCard.RECENT to "Recent", HomeCard.PLANS to "Lists, savings and family",
     )
     val order by rememberUpdatedState(s.settings.homeCards)
     fun move(card: HomeCard, by: Int) {
@@ -390,5 +394,16 @@ private fun ArrangeCards(s: FinanceState, app: AppViewModel, onDismiss: () -> Un
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PlansCard(s: FinanceState, go: (String) -> Unit) {
+    val f = fmt
+    val saved = remember(s) { app.mizan.core.domain.SavingsAnalytics.total(s.balances, s.context.goals) }
+    SectionCard {
+        app.mizan.budget.ui.NavRow(t("Shopping lists"), Icons.Rounded.ShoppingBasket) { go("lists") }
+        app.mizan.budget.ui.NavRow(t("Savings"), Icons.Rounded.Savings, if (saved != 0L) f.money(saved) else null) { go("savings") }
+        app.mizan.budget.ui.NavRow(t("Family budget"), Icons.Rounded.Groups) { go("family") }
     }
 }

@@ -20,6 +20,7 @@ import app.mizan.budget.backup.Exporter
 import app.mizan.budget.data.AppSettings
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.Digest
+import app.mizan.budget.data.FamilyRepository
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.ReceiptVault
@@ -32,6 +33,7 @@ import app.mizan.budget.ui.Strings
 import app.mizan.core.data.FxRepository
 import app.mizan.core.domain.AnomalyDetector
 import app.mizan.core.domain.PlannedStatus
+import app.mizan.core.math.AlertLevel
 import app.mizan.core.math.BudgetLevel
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -53,6 +55,19 @@ object Schedule {
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES).build(),
         )
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            "family", ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<FamilyWorker>(1, TimeUnit.HOURS).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build(),
+        )
+    }
+
+    /** Carries family changes to the sync service soon after they were made. */
+    fun familyNow(context: Context) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "family-now", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<FamilyWorker>().setInitialDelay(5, TimeUnit.SECONDS).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build(),
+        )
     }
 
     /** Runs as soon as there is a connection and keeps retrying until it works. */
@@ -64,6 +79,10 @@ object Schedule {
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build(),
         )
     }
+}
+
+private suspend fun familyAlerts(context: Context, family: FamilyRepository, f: Formatter) = family.takeAlerts().forEachIndexed { i, (name, level) ->
+    Notices(context).reminder(2_000 + i, f.t("Family budget"), if (level == AlertLevel.OVER) f.t("%1 is used up.", name) else f.t("%1 is close to its limit.", name), "family")
 }
 
 object QuietHours {
@@ -83,6 +102,7 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
     private val store: FinanceStore by inject()
     private val vault: ReceiptVault by inject()
     private val backup: BackupManager by inject()
+    private val family: FamilyRepository by inject()
     private val gate: StartupGate by inject()
 
     override suspend fun doWork(): Result {
@@ -99,7 +119,7 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
 
         val f = Formatter(Strings.load(applicationContext, s.language), s)
         val state = store.current()
-        if (!QuietHours.isQuiet(s, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) reminders(s, state, f, now)
+        if (!QuietHours.isQuiet(s, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) { reminders(s, state, f, now); familyAlerts(applicationContext, family, f) }
         if (s.digest != Digest.OFF) digest(Notices(applicationContext), f, s.digest, s.digestHour, s.lastDigestAt, now)
         if (s.monthlyReport && s.reportFolder.isNotEmpty()) report(s, state, f)
         SafeToSpendWidget.refresh(applicationContext)
@@ -192,4 +212,22 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     }
 
     private companion object { const val NEARLY_A_DAY = 20 * 3_600_000L }
+}
+
+/** Exchanges encrypted packets with the family's sync service and tells about budgets that are running out. */
+class FamilyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+    private val family: FamilyRepository by inject()
+    private val settings: SettingsStore by inject()
+    private val gate: StartupGate by inject()
+
+    override suspend fun doWork(): Result {
+        if (!gate.isReady()) return Result.success()
+        val synced = try { family.sync(); true } catch (e: Exception) { false }
+        val s = settings.now()
+        if (!QuietHours.isQuiet(s, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) {
+            val f = Formatter(Strings.load(applicationContext, s.language), s)
+            familyAlerts(applicationContext, family, f)
+        }
+        return if (synced || runAttemptCount >= 5) Result.success() else Result.retry()
+    }
 }

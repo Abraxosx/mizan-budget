@@ -22,6 +22,7 @@ import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxSource
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
+import app.mizan.core.math.Allocation
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.Fx
@@ -56,7 +57,7 @@ data class TransactionFilter(
 }
 
 /** What Quick Add stores next to an entry. [shares] null means "leave the IOUs alone". */
-class EntryExtras(val shares: List<Iou>? = null, val receipt: Receipt? = null, val suggestionId: Long? = null, val rule: Rule? = null)
+class EntryExtras(val shares: List<Iou>? = null, val receipt: Receipt? = null, val suggestionId: Long? = null, val rule: Rule? = null, val moves: List<Allocation> = emptyList())
 
 class RoomLedgerRepository(
     private val db: MizanDatabase,
@@ -313,6 +314,7 @@ class RoomLedgerRepository(
         }
         extras.receipt?.let { plans.upsertReceipt(it.copy(transactionId = id).toEntity()) }
         extras.suggestionId?.let { plans.deleteSuggestion(it) }
+        if (extras.moves.isNotEmpty()) db.modules().upsertAllocations(extras.moves.map { it.toEntity() })
         extras.rule?.let { plans.upsertRule(it.toEntity()) }
         id
     }

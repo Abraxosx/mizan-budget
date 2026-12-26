@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoneyOff
@@ -37,6 +38,8 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
@@ -88,6 +91,7 @@ import app.mizan.budget.security.KeystoreCipher
 import app.mizan.budget.security.PinHasher
 import app.mizan.budget.ui.AccentChoices
 import app.mizan.budget.ui.AmountBox
+import app.mizan.budget.ui.AppLock
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.ChoiceChips
@@ -120,6 +124,7 @@ import app.mizan.core.math.Currencies
 import app.mizan.core.math.Fx
 import app.mizan.core.math.Period
 import app.mizan.core.math.Weekday
+import app.mizan.core.parsing.AmountParser
 import app.mizan.core.parsing.DateOrder
 import app.mizan.core.parsing.Numerals
 import java.io.ByteArrayInputStream
@@ -127,6 +132,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 class ToolsViewModel(
@@ -140,6 +147,7 @@ class ToolsViewModel(
     val llm: LocalLlm,
     private val sms: SmsScanner,
     private val pins: PinHasher,
+    private val lock: AppLock,
     private val db: MizanDatabase,
 ) : MizanViewModel() {
     val quotes = fx.quotes().keep(emptyList())
@@ -168,12 +176,14 @@ class ToolsViewModel(
 
     fun backupTo(uri: Uri, password: String) = busyWork {
         withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { backup.export(it, password) } ?: throw LedgerException("That file could not be written.") }
+        // Only now is the file complete and closed, so only now does it count as a backup.
+        settings.update { it.copy(lastBackupAt = Clock.now()) }
         Messages.show("Encrypted backup saved")
     }
 
     fun restoreFrom(uri: Uri, password: String) = busyWork {
         val rows = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { backup.restore(it, password) } ?: throw LedgerException("That file could not be read.") }
-        settings.update { it.copy(onboarded = true) }
+        settings.update { it.copy(onboarded = true, seenVersion = BuildConfig.VERSION_CODE) }
         matchBaseCurrency()
         Messages.show("Backup restored. Records: %1", "$rows")
     }
@@ -201,7 +211,7 @@ class ToolsViewModel(
         withDrive(consent) {
             backup.rememberPassword(password)
             remote.value = drive.list()
-            settings.update { it.copy(driveBackup = true) }
+            settings.update { it.copy(driveBackup = true, lastDriveBackupAt = 0) }
             Schedule.onlineNow(context)
             Messages.show("Google Drive is connected. The first backup runs in the background.")
         }
@@ -210,49 +220,68 @@ class ToolsViewModel(
     fun disconnectDrive() = work { backup.rememberPassword(null); settings.update { it.copy(driveBackup = false) } }
     fun loadDrive(consent: (IntentSenderRequest) -> Unit) = busyWork { withDrive(consent) { remote.value = drive.list() } }
     fun restoreDrive(b: EncryptedBlobStore.Blob, password: String, consent: (IntentSenderRequest) -> Unit) = busyWork {
-        withDrive(consent) { backup.restore(ByteArrayInputStream(drive.download(b.id)), password); settings.update { it.copy(onboarded = true) }; matchBaseCurrency(); Messages.show("Backup restored") }
+        withDrive(consent) { backup.restore(ByteArrayInputStream(drive.download(b.id)), password); settings.update { it.copy(onboarded = true, seenVersion = BuildConfig.VERSION_CODE) }; matchBaseCurrency(); Messages.show("Backup restored") }
     }
 
     fun check() = busyWork { report.value = ledger.checkIntegrity() }
 
     fun setPin(pin: String?, done: () -> Unit) = work(done) {
         val hash = pin?.let(pins::hash).orEmpty()
+        // Choosing a PIN is not a reason to be asked for it a second later.
+        lock.unlock()
         settings.update { it.copy(pinHash = hash, biometric = it.biometric && pin != null) }
     }
+
+    /** Changing or removing the PIN needs the old one, so an unlocked phone on a table is not enough. */
+    fun confirmPin(pin: String, then: () -> Unit) { var ok = false; work({ if (ok) then() }) { ok = lock.check(pin); if (!ok) Messages.show(if (lock.waitMillis() > 0) "Too many attempts. Wait a moment and try again." else "Wrong PIN") } }
 
     fun changeBase(code: String) = busyWork {
         backup.snapshot("currency")
         val old = settings.now()
-        ledger.rebase(code)
+        settings.update { it.copy(pendingBase = code) }
+        try { ledger.rebase(code) } catch (e: Exception) { settings.update { it.copy(pendingBase = "") }; throw e }
         val limit = if (old.coolingThreshold == 0L || old.baseCurrency == code) old.coolingThreshold else fx.rate(old.baseCurrency, code)?.let { Fx.convert(old.coolingThreshold, Currencies.of(old.baseCurrency), Currencies.of(code), it) } ?: 0L
-        settings.update { it.copy(baseCurrency = code, coolingThreshold = limit) }
+        settings.update { it.copy(baseCurrency = code, coolingThreshold = limit, pendingBase = "") }
         Messages.show("Main currency changed to %1", code)
     }
 
     fun setRate(from: String, to: String, text: String, done: () -> Unit) = work(done) {
-        fx.setManual(from, to, Fx.parseRate(Numerals.clean(text).replace(',', '.')) ?: throw LedgerException("That exchange rate is not a number."), Clock.today())
+        fx.setManual(from, to, AmountParser.parse(text, 9)?.takeIf { it > 0 } ?: throw LedgerException("That exchange rate is not a number."), Clock.today())
     }
     fun clearRate(from: String, to: String) = work { fx.clearManual(from, to) }
-    fun refreshRates() = busyWork { Messages.show(if (fx.refresh(settings.now().baseCurrency)) "Rates updated" else "Rates could not be downloaded. The saved ones stay in use.") }
+    /** The free service asks not to be called more often than its rates change. */
+    fun refreshRates() = busyWork {
+        val s = settings.now()
+        if (Clock.now() - s.lastFxAt < 3_600_000L) return@busyWork Messages.show("These rates are less than an hour old.")
+        val ok = fx.refresh(s.baseCurrency)
+        if (ok) settings.update { it.copy(lastFxAt = Clock.now()) }
+        Messages.show(if (ok) "Rates updated" else "Rates could not be downloaded. The saved ones stay in use.")
+    }
 
     fun scanSms() = busyWork { val n = sms.scan(); Messages.show("Bank messages found: %1", "$n") }
     fun installModel(uri: Uri) = busyWork { llm.install(uri); installed.value = true; settings.update { it.copy(llmEnabled = true) }; Messages.show("Model installed") }
     fun removeModel() = work { llm.remove(); installed.value = false; settings.update { it.copy(llmEnabled = false) } }
     fun checkModel() { installed.value = llm.installed }
 
-    /** Erases the ledger, photos, rollback points, model, settings and every key, then restarts empty. */
-    fun wipe(done: () -> Unit) = work(done) {
-        withContext(Dispatchers.IO) {
-            androidx.work.WorkManager.getInstance(context).cancelAllWork()
-            llm.remove()
-            db.close()
-            KeystoreCipher.deleteAll()
-            settings.clear()
-            context.deleteDatabase(MizanDatabase.FILE)
-            listOf(context.filesDir, context.cacheDir, context.noBackupFilesDir).forEach { dir -> dir.listFiles().orEmpty().filter { it.name != "datastore" }.forEach { it.deleteRecursively() } }
-        }
+    /** Android itself erases everything this app has ever stored, its keys and permissions included, and closes it. */
+    fun wipe() = work {
+        CrashReports.setEnabled(false)
+        androidx.work.WorkManager.getInstance(context).cancelAllWork()
+        if (!context.getSystemService(android.app.ActivityManager::class.java).clearApplicationUserData()) throw LedgerException("The phone refused to delete the data. Clear it in the phone's app settings instead.")
     }
+
+    /** Apps with an icon, the likely ones first: banks, wallets and whatever shows SMS. */
+    val apps: StateFlow<List<AppChoice>> = flow {
+        val pm = context.packageManager
+        val sms = android.provider.Telephony.Sms.getDefaultSmsPackage(context)
+        val found = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.packageName to it.loadLabel(pm).toString() }.distinctBy { it.first }.filter { it.first != context.packageName }
+        val likely = Regex("bank|pay|wallet|cash|card|money|credit|fast|zain|asia|qi|fib|مصرف|بنك", RegexOption.IGNORE_CASE)
+        emit(found.map { (id, name) -> AppChoice(id, name, id == sms || likely.containsMatchIn(name) || likely.containsMatchIn(id.substringAfterLast('.'))) }.sortedWith(compareByDescending<AppChoice> { it.likely }.thenBy { it.name.lowercase() }))
+    }.flowOn(Dispatchers.IO).keep(emptyList())
 }
+
+@androidx.compose.runtime.Immutable
+data class AppChoice(val id: String, val name: String, val likely: Boolean)
 
 @Composable
 fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: (String) -> Unit) {
@@ -266,6 +295,9 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
                 NavRow(t("Bills and subscriptions"), Icons.Rounded.EventRepeat) { go("recurring") }
                 NavRow(t("Goals and sinking funds"), Icons.Rounded.Flag) { go("goals") }
                 NavRow(t("Debts"), Icons.Rounded.MoneyOff) { go("debts") }
+                NavRow(t("Shopping lists"), Icons.Rounded.ShoppingBasket) { go("lists") }
+                NavRow(t("Savings"), Icons.Rounded.Savings) { go("savings") }
+                NavRow(t("Family budget"), Icons.Rounded.Groups) { go("family") }
                 NavRow(t("Shared bills and IOUs"), Icons.Rounded.Group) { go("ious") }
                 NavRow(t("Cooling-off list"), Icons.Rounded.HourglassTop) { go("planned") }
                 NavRow(t("Business and tax"), Icons.Rounded.Storefront) { go("business") }
@@ -374,17 +406,18 @@ fun SecurityScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBac
     val context = LocalContext.current
     var settingPin by rememberSaveable { mutableStateOf(false) }
     var wiping by rememberSaveable { mutableStateOf(false) }
+    var asking by rememberSaveable { mutableStateOf<String?>(null) }
     val biometrics = remember { androidx.biometric.BiometricManager.from(context).canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS }
     Screen(t("Security and privacy"), onBack) { inner ->
         ScreenList(inner) {
             item { SectionCard {
                 CardTitle(t("App lock"))
-                SwitchRow(t("Lock with a PIN"), c.locked) { on -> if (on) settingPin = true else vm.setPin(null) {} }
+                SwitchRow(t("Lock with a PIN"), c.locked) { on -> if (on) settingPin = true else asking = "remove" }
                 if (c.locked) {
                     if (biometrics) SwitchRow(t("Unlock with fingerprint or face"), c.biometric) { v -> app.update { it.copy(biometric = v) } }
                     Text(t("Lock again after"), style = MaterialTheme.typography.titleSmall)
                     ChoiceChips(listOf(0, 30, 60, 300), c.lockTimeoutSeconds, { f.t(when (it) { 0 -> "Immediately"; 30 -> "30 seconds"; 60 -> "1 minute"; else -> "5 minutes" }) }) { v -> app.update { it.copy(lockTimeoutSeconds = v) } }
-                    TextButton({ settingPin = true }) { Text(t("Change PIN")) }
+                    TextButton({ asking = "change" }) { Text(t("Change PIN")) }
                 }
                 Hint(t("There is no way to recover a forgotten PIN. Keep an encrypted backup."))
             } }
@@ -398,8 +431,10 @@ fun SecurityScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBac
             item { SectionCard { CardTitle(t("Delete all data")); Hint(t("Erases every entry, photo, backup point, setting and key from this phone. Files you exported and Drive backups are not touched.")); TextButton({ wiping = true }) { Text(t("Delete everything"), color = MaterialTheme.colorScheme.error) } } }
         }
     }
-    if (wiping) ConfirmDialog(t("Delete everything?"), t("This cannot be undone."), t("Delete everything"), { wiping = false }, danger = true) {
-        vm.wipe { context.startActivity(Intent.makeRestartActivityTask(context.packageManager.getLaunchIntentForPackage(context.packageName)!!.component)); Runtime.getRuntime().exit(0) }
+    if (wiping) ConfirmDialog(t("Delete everything?"), t("This cannot be undone. The app closes when it is done."), t("Delete everything"), { wiping = false }, danger = true) { vm.wipe() }
+    asking?.let { what ->
+        var old by remember { mutableStateOf("") }
+        FormSheet(t("Enter your PIN"), { asking = null }, t("Continue"), old.length >= 4, { vm.confirmPin(old) { asking = null; if (what == "change") settingPin = true else vm.setPin(null) {} } }) { SecretBox(old, { old = it.filter(Char::isDigit).take(12) }, t("Current PIN"), digits = true) }
     }
     if (settingPin) {
         var first by remember { mutableStateOf("") }
@@ -498,7 +533,7 @@ fun ExportScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack:
     val period = Period(minOf(from, to), maxOf(from, to))
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(format.mime)) { uri -> uri?.let { vm.export(it, format, period, f) } }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION); app.update { it.copy(monthlyReport = true, reportFolder = uri.toString()) } }
+        if (uri != null) { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION); app.update { it.copy(monthlyReport = true, reportFolder = uri.toString(), lastReportPeriod = maxOf(it.lastReportPeriod, s.context.cycle.previous(s.context.period).start.epochDay)) } }
     }
     Screen(t("Export"), onBack) { inner ->
         ScreenList(inner) {
@@ -512,7 +547,7 @@ fun ExportScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack:
             } }
             item { SectionCard {
                 CardTitle(t("Report for every period"))
-                SwitchRow(t("Save a PDF when a period ends"), s.settings.monthlyReport, t("Written to a folder you choose")) { on -> if (on) folder.launch(null) else app.update { it.copy(monthlyReport = false) } }
+                SwitchRow(t("Save a PDF when a period ends"), s.settings.monthlyReport, t("Written to a folder you choose. The PDF is not encrypted.")) { on -> if (on) folder.launch(null) else app.update { it.copy(monthlyReport = false) } }
             } }
         }
     }
@@ -571,7 +606,7 @@ fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack: 
     }
     editing?.let { code ->
         var text by rememberSaveable { mutableStateOf("") }
-        FormSheet(t("Set my rate"), { editing = null }, t("Save"), text.isNotBlank(), { vm.setRate(code, base, text) { editing = null } }) { TextBox(text, { text = it }, t("1 %1 in %2", code, base), keyboard = KeyboardType.Decimal) }
+        FormSheet(t("Set my rate"), { editing = null }, t("Save"), text.isNotBlank(), { vm.setRate(code, base, text) { editing = null } }) { TextBox(text, { text = it }, t("1 %1 in %2", code, base), keyboard = KeyboardType.Decimal); AmountParser.parse(text, 9)?.takeIf { it > 0 }?.let { Hint("1 $code = " + f.digits(Fx.formatRate(it)) + " " + base) } }
     }
 }
 
@@ -585,18 +620,27 @@ fun AlertsScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack:
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = BankNotificationListener.isGranted(context) }
     val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.scanSms() else Messages.show("SMS access was not given. You can still share a message to Mizan.") }
     val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val allowed = Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
     fun allowNotifications() { if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS) }
     Screen(t("Bank alerts"), onBack) { inner ->
         ScreenList(inner) {
             item { SectionCard {
                 SwitchRow(t("Read bank notifications"), c.alertsEnabled && granted, t("Suggests an entry when your bank app reports a payment")) { on -> if (on) disclosure = "notifications" else app.update { it.copy(alertsEnabled = false) } }
                 if (c.alertsEnabled && !granted) { Hint(t("Notification access is off, so nothing is read.")); TextButton({ context.startActivity(BankNotificationListener.settingsIntent(context)) }) { Text(t("Open phone settings")) } }
+                if (c.alertsEnabled && granted) TextButton({ choosing = true }) { Text(if (c.alertApps.isEmpty()) t("Choose your bank apps") else t("Apps that are read: %1", f.digits("${c.alertApps.size}"))) }
+                if (c.alertsEnabled && c.alertApps.isEmpty()) Hint(t("No app is chosen yet, so nothing is read."))
                 TextButton({ go("review") }) { Text(t("Alerts to review")) }
             } }
             item { SectionCard { CardTitle(t("Bank SMS")); Hint(t("Looks through the last 60 days once, when you ask.")); OutlinedButton({ disclosure = "sms" }, Modifier.padding(top = 8.dp)) { Text(t("Scan bank SMS")) }; Hint(t("Or share a single message to Mizan from your SMS app. That needs no permission."), Modifier.padding(top = 6.dp)) } }
             item { SectionCard {
                 CardTitle(t("Reminders"))
-                SwitchRow(t("Quiet mode"), c.quietHours, t("No single nudges, only the summary below")) { v -> app.update { it.copy(quietHours = v) }; if (!v) allowNotifications() }
+                if (!allowed) { Hint(t("Notifications are off for Mizan, so no reminder can appear.")); TextButton({ allowNotifications() }) { Text(t("Allow notifications")) } }
+                SwitchRow(t("Quiet hours"), c.quietHours, t("No notifications between %1 and %2", f.digits("${c.quietStart}:00"), f.digits("${c.quietEnd}:00"))) { v -> app.update { it.copy(quietHours = v) }; allowNotifications() }
+                if (c.quietHours) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Picker(t("From"), (0..23).toList(), c.quietStart, { f.digits("$it:00") }, Modifier.weight(1f)) { v -> v?.let { h -> app.update { it.copy(quietStart = h) } } }
+                    Picker(t("To"), (0..23).toList(), c.quietEnd, { f.digits("$it:00") }, Modifier.weight(1f)) { v -> v?.let { h -> app.update { it.copy(quietEnd = h) } } }
+                }
                 ChoiceChips(Digest.entries.toList(), c.digest, { f.t(when (it) { Digest.OFF -> "No summary"; Digest.DAILY -> "Daily summary"; Digest.WEEKLY -> "Weekly summary" }) }) { v -> app.update { it.copy(digest = v) }; if (v != Digest.OFF) allowNotifications() }
                 if (c.digest != Digest.OFF) { VSpace(8.dp); ChoiceChips(listOf(8, 12, 18, 20, 22), c.digestHour, { f.t("After %1", f.digits("$it:00")) }) { v -> app.update { it.copy(digestHour = v) } } }
                 SwitchRow(t("Remind me to back up"), c.backupReminder) { v -> app.update { it.copy(backupReminder = v) } }
@@ -611,15 +655,24 @@ fun AlertsScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack:
             } }
         }
     }
+    if (choosing) {
+        val apps by vm.apps.collectAsStateWithLifecycle()
+        var search by rememberSaveable { mutableStateOf("") }
+        FormSheet(t("Choose your bank apps"), { choosing = false }, t("Done"), onSave = { choosing = false }) {
+            Hint(t("Only notifications of the apps you switch on are read. If your bank sends SMS, choose your messages app."))
+            TextBox(search, { search = it }, t("Search"))
+            apps.filter { it.name.contains(search, true) }.sortedByDescending { it.id in c.alertApps }.take(60).forEach { a -> SwitchRow(a.name, a.id in c.alertApps) { on -> app.update { it.copy(alertApps = if (on) it.alertApps + a.id else it.alertApps - a.id) } } }
+        }
+    }
     disclosure?.let { kind ->
         val sms = kind == "sms"
         // Prominent disclosure, shown before the system asks for anything.
         FormSheet(if (sms) t("Before you allow SMS access") else t("Before you allow notification access"), { disclosure = null }, t("I agree"), onSave = {
             disclosure = null
             if (sms) smsPermission.launch(Manifest.permission.READ_SMS)
-            else { app.update { it.copy(alertsEnabled = true) }; if (!granted) context.startActivity(BankNotificationListener.settingsIntent(context)) }
+            else { app.update { it.copy(alertsEnabled = true) }; choosing = granted; if (granted) BankNotificationListener.rebind(context); if (!granted) context.startActivity(BankNotificationListener.settingsIntent(context)) }
         }) {
-            Text(if (sms) t("Mizan reads your SMS messages from the last 60 days to find bank payments, even though they may contain private text.") else t("Mizan reads the text of notifications from all apps to find bank payments, also while the app is closed."))
+            Text(if (sms) t("Mizan reads your SMS messages from the last 60 days to find bank payments, even though they may contain private text.") else t("Mizan reads the text of notifications from the apps you choose next to find bank payments, also while the app is closed."))
             listOf("Reading happens only on this phone.", "Messages that are not about a payment are dropped at once and never stored.", "From a payment, only the amount, shop, date and last four card digits are kept.", "Nothing is sent or shared with anyone.", "You can switch this off at any time.").forEach { Text("•  " + t(it), style = MaterialTheme.typography.bodyMedium) }
             TextButton({ disclosure = null }) { Text(t("No thanks")) }
         }

@@ -66,6 +66,7 @@ import app.mizan.budget.ui.screens.AppearanceScreen
 import app.mizan.budget.ui.screens.AssistantScreen
 import app.mizan.budget.ui.screens.BackupScreen
 import app.mizan.budget.ui.screens.BlueprintsScreen
+import app.mizan.budget.ui.screens.BucketsViewModel
 import app.mizan.budget.ui.screens.BudgetsScreen
 import app.mizan.budget.ui.screens.BusinessScreen
 import app.mizan.budget.ui.screens.CategoriesScreen
@@ -74,6 +75,10 @@ import app.mizan.budget.ui.screens.CopilotScreen
 import app.mizan.budget.ui.screens.CopilotViewModel
 import app.mizan.budget.ui.screens.DebtsScreen
 import app.mizan.budget.ui.screens.ExportScreen
+import app.mizan.budget.ui.screens.FamilyEntriesScreen
+import app.mizan.budget.ui.screens.FamilyMembersScreen
+import app.mizan.budget.ui.screens.FamilyScreen
+import app.mizan.budget.ui.screens.FamilyViewModel
 import app.mizan.budget.ui.screens.GoalsScreen
 import app.mizan.budget.ui.screens.HomeScreen
 import app.mizan.budget.ui.screens.ImportScreen
@@ -91,8 +96,12 @@ import app.mizan.budget.ui.screens.ReceiptsScreen
 import app.mizan.budget.ui.screens.RecurringScreen
 import app.mizan.budget.ui.screens.ReviewScreen
 import app.mizan.budget.ui.screens.RulesScreen
+import app.mizan.budget.ui.screens.SavingsScreen
 import app.mizan.budget.ui.screens.SecurityScreen
 import app.mizan.budget.ui.screens.SettingsScreen
+import app.mizan.budget.ui.screens.ShoppingListScreen
+import app.mizan.budget.ui.screens.ShoppingListsScreen
+import app.mizan.budget.ui.screens.ShoppingViewModel
 import app.mizan.budget.ui.screens.TemplatesScreen
 import app.mizan.budget.ui.screens.ToolsViewModel
 import app.mizan.budget.ui.screens.TransactionScreen
@@ -101,6 +110,7 @@ import app.mizan.budget.ui.screens.TransactionsViewModel
 import app.mizan.budget.ui.screens.TrashScreen
 import app.mizan.budget.ui.screens.WhatIfScreen
 import app.mizan.core.domain.Copilot
+import app.mizan.core.domain.TxSource
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.CalendarDate
@@ -160,7 +170,8 @@ object MizanNavigation {
         val onTab = tabs.any { it.route == here }
 
         fun go(route: String) {
-            if (route.startsWith("transactions")) {
+            if (route.startsWith("log?")) quick.openText(android.net.Uri.parse("mizan://x/$route").getQueryParameter("text").orEmpty(), TxSource.VOICE)
+            else if (route.startsWith("transactions")) {
                 ledger.setFilter { filterFrom(route) }
                 if (route == "transactions" || here == "transactions") nav.tab("transactions") else nav.navigate("entries") { launchSingleTop = true }
             } else if (tabs.any { it.route == route }) nav.tab(route)
@@ -210,6 +221,7 @@ private fun Graph(
     nav: NavHostController, s: FinanceState, app: AppViewModel, quick: QuickAddViewModel, ledger: TransactionsViewModel, tools: ToolsViewModel, padding: PaddingValues, wide: Boolean, go: (String) -> Unit,
 ) {
     val plan = koinViewModel<PlanViewModel>()
+    val buckets = koinViewModel<BucketsViewModel>()
     val copilot = koinInject<Copilot>()
     val back: () -> Unit = { nav.popBackStack() }
     // Slides follow the reading direction.
@@ -225,7 +237,13 @@ private fun Graph(
         composable("home") { HomeScreen(s, app, plan, quick, padding, go) }
         composable("transactions") { Shared(this) { TransactionsScreen(s, ledger, quick, padding, wide, null, go) } }
         composable("entries") { Shared(this) { TransactionsScreen(s, ledger, quick, padding, wide, back, go) } }
-        composable("budgets") { BudgetsScreen(s, plan, padding, go) }
+        composable("budgets") { BudgetsScreen(s, plan, buckets, padding, go) }
+        composable("lists") { ShoppingListsScreen(s, koinViewModel<ShoppingViewModel>(), back, go) }
+        composable("list/{id}") { e -> ShoppingListScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<ShoppingViewModel>(), back, go) }
+        composable("savings") { SavingsScreen(s, back, go) }
+        composable("family") { FamilyScreen(s, koinViewModel<FamilyViewModel>(), back, go) }
+        composable("family/members") { FamilyMembersScreen(koinViewModel<FamilyViewModel>(), back) }
+        composable("family/entries") { FamilyEntriesScreen(koinViewModel<FamilyViewModel>(), back) }
         composable("insights") { InsightsScreen(s, padding, go) }
         composable("tx/{id}") { e -> Shared(this) { TransactionScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, ledger, quick, back) } }
         composable("accounts") { AccountsScreen(s, plan, back, go) }

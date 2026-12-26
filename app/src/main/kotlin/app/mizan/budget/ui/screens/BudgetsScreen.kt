@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -13,6 +14,9 @@ import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,8 +39,8 @@ import app.mizan.budget.ui.Chip
 import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
-import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.HSpace
+import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.Screen
 import app.mizan.budget.ui.ScreenList
 import app.mizan.budget.ui.SectionCard
@@ -54,19 +58,26 @@ import app.mizan.core.math.RolloverMode
 import app.mizan.core.math.ZeroBased
 
 @Composable
-fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, padding: PaddingValues, go: (String) -> Unit) {
+fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, padding: PaddingValues, go: (String) -> Unit) -> Unit) {
     var editing by remember { mutableStateOf<Budget?>(null) }
     val f = fmt
     val views = s.context.budgets
+    var divided by rememberSaveable { mutableStateOf(false) }
     val fresh = Budget(name = "", categoryIds = emptyList(), limit = 0, startDate = s.context.period.start)
     Screen(
         t("Budgets"), null,
         actions = {
             IconButton({ go("blueprints") }) { Icon(Icons.Rounded.AutoAwesome, t("Blueprints")) }
-            IconButton({ editing = fresh }, Modifier.testTag("add_budget")) { Icon(Icons.Rounded.Add, t("Add budget")) }
+            if (!divided) IconButton({ editing = fresh }, Modifier.testTag("add_budget")) { Icon(Icons.Rounded.Add, t("Add budget")) }
         },
     ) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp) {
+            item(key = "mode", contentType = "mode") {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf(false to t("Limits"), true to t("Buckets")).forEachIndexed { i, (v, label) -> SegmentedButton(v == divided, { divided = v }, SegmentedButtonDefaults.itemShape(i, 2), Modifier.heightIn(min = 48.dp).testTag(if (v) "mode_buckets" else "mode_limits")) { Text(label) } }
+                }
+            }
+            if (divided) { bucketItems(s, vm, f, go); return@ScreenList }
             if (views.isEmpty()) {
                 item {
                     EmptyState(Icons.Rounded.PieChart, t("No budgets yet"), t("Set a limit for a category, or let a blueprint work one out from your history."), action = t("Add budget"), onAction = { editing = fresh })
@@ -180,12 +191,15 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
         var target by rememberSaveable { mutableStateOf<Long?>(g.target) }
         var monthly by rememberSaveable { mutableStateOf<Long?>(g.monthly) }
         var due by remember { mutableStateOf(g.due) }
-        FormSheet(if (g.id == 0L) t("Add goal") else t("Edit goal"), { editing = null }, t("Save"), name.isNotBlank() && (target ?: 0) > 0, { plan.saveGoal(g.copy(name = name, kind = kind, target = target ?: 0, monthly = monthly ?: 0, due = due)) { editing = null } }, if (g.id == 0L) null else ({ plan.trash(TrashKind.GOAL, g.id, g.name); editing = null })) {
+        var account by rememberSaveable { mutableStateOf(g.accountId) }
+        FormSheet(if (g.id == 0L) t("Add goal") else t("Edit goal"), { editing = null }, t("Save"), name.isNotBlank() && (target ?: 0) > 0, { plan.saveGoal(g.copy(name = name, kind = kind, target = target ?: 0, monthly = monthly ?: 0, due = due, accountId = account)) { editing = null } }, if (g.id == 0L) null else ({ plan.trash(TrashKind.GOAL, g.id, g.name); editing = null })) {
             ChoiceChips(app.mizan.core.domain.GoalKind.entries.toList(), kind, { f.t(kindName(it)) }) { kind = it }
             TextBox(name, { name = it }, t("Name"))
             AmountBox(target, { target = it }, t("Target"), s.settings.baseCurrency)
             AmountBox(monthly, { monthly = it }, t("Monthly amount (optional)"), s.settings.baseCurrency)
             app.mizan.budget.ui.DateBox(t("Due date (optional)"), due, clearable = true) { due = it }
+            app.mizan.budget.ui.Picker(t("Where is this money kept?"), s.activeAccounts, s.account(account), { it.name }, none = t("Not decided")) { account = it?.id }
+            Hint(t("If it lies in a savings account, the savings total counts it only once."))
         }
     }
     adding?.let { g ->
@@ -198,6 +212,3 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
 }
 
 private fun kindName(k: app.mizan.core.domain.GoalKind) = when (k) { app.mizan.core.domain.GoalKind.SAVINGS -> "Savings goal"; app.mizan.core.domain.GoalKind.SINKING_FUND -> "Sinking fund"; app.mizan.core.domain.GoalKind.EMERGENCY -> "Emergency fund" }
-
-@Composable
-fun BudgetNote(text: String) = Text(text, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)

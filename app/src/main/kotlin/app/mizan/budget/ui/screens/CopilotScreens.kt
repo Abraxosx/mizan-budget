@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,13 +66,16 @@ import app.mizan.budget.ui.chartColor
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
+import app.mizan.core.data.FxRepository
 import app.mizan.core.domain.ActionProposal
 import app.mizan.core.domain.Copilot
 import app.mizan.core.domain.CopilotAnswer
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.Msg
+import app.mizan.core.math.Currencies
 import app.mizan.core.math.EmergencyFund
+import app.mizan.core.math.Fx
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.PayYourselfFirst
 import app.mizan.core.math.ZeroBased
@@ -86,7 +90,7 @@ import kotlinx.coroutines.flow.update
 @Immutable
 data class ChatTurn(val id: Int, val question: String, val answer: CopilotAnswer? = null, val reworded: String? = null)
 
-class CopilotViewModel(private val copilot: Copilot, private val store: FinanceStore, private val llm: LocalLlm, private val settings: app.mizan.budget.data.SettingsStore) : MizanViewModel() {
+class CopilotViewModel(private val copilot: Copilot, private val store: FinanceStore, private val llm: LocalLlm, private val settings: app.mizan.budget.data.SettingsStore, private val fx: FxRepository) : MizanViewModel() {
     private val state = MutableStateFlow<List<ChatTurn>>(emptyList())
     val turns: StateFlow<List<ChatTurn>> = state.asStateFlow()
 
@@ -96,7 +100,10 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
         state.update { it + ChatTurn(id, question.trim()) }
         work {
             val s = store.current()
-            val amount = MoneyFinder.find(question, s.settings.baseCurrency).filter { it.amount > 0 }.maxByOrNull { it.amount }?.amount
+            val amount = MoneyFinder.find(question, s.settings.baseCurrency).filter { it.amount > 0 }.mapNotNull { m ->
+                // "$900" in a dinar budget is a dollar price, not nine hundred dinars.
+                if (m.currency == s.settings.baseCurrency) m.amount else fx.rate(m.currency, s.settings.baseCurrency)?.let { Fx.convert(m.amount, Currencies.of(m.currency), s.base, it) }
+            }.maxOrNull()
             val answer = copilot.answer(question, s.context, amount)
             fun set(change: (ChatTurn) -> ChatTurn) = state.update { l -> l.map { if (it.id == id) change(it) else it } }
             set { it.copy(answer = answer) }
@@ -151,7 +158,7 @@ fun AnswerCard(a: CopilotAnswer, reworded: String?, f: Formatter, plan: PlanView
     SectionCard {
         if (reworded != null) Text(reworded, style = MaterialTheme.typography.bodyLarge)
         else a.messages.forEachIndexed { i, m -> Text(f.message(m), Modifier.padding(top = if (i == 0) 0.dp else 6.dp), style = if (i == 0) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium) }
-        a.articles.forEachIndexed { i, x -> if (i > 0) VSpace(14.dp); Text(x.title, style = MaterialTheme.typography.titleMedium); VSpace(4.dp); Text(x.body, style = MaterialTheme.typography.bodyMedium) }
+        a.articles.forEachIndexed { i, x -> if (i > 0) VSpace(14.dp); Text(x.title, style = MaterialTheme.typography.titleMedium); VSpace(4.dp); Text(x.body, style = MaterialTheme.typography.bodyMedium); x.open?.let { (route, label) -> TextButton({ go(route) }) { Text(f.t(label)) } } }
         if (a.series.size > 1) { VSpace(10.dp); TrendChart(a.series.toImmutableList(), t("Now"), "", height = 110.dp) }
         if (a.breakdown.isNotEmpty()) {
             VSpace(8.dp)
@@ -160,7 +167,7 @@ fun AnswerCard(a: CopilotAnswer, reworded: String?, f: Formatter, plan: PlanView
         }
         a.proposals.forEachIndexed { i, p ->
             VSpace(8.dp)
-            Button({ done = done + i; plan.accept(p, go) }, Modifier.fillMaxWidth(), enabled = i !in done || p is ActionProposal.Open) { Text(f.message(p.label)) }
+            Button({ done = done + i; plan.accept(p, go) }, Modifier.fillMaxWidth(), enabled = i !in done || p is ActionProposal.Open || p is ActionProposal.LogEntry) { Text(f.message(p.label)) }
         }
     }
 }

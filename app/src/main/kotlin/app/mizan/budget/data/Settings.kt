@@ -23,7 +23,7 @@ import org.json.JSONObject
 enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
 enum class Digest { OFF, DAILY, WEEKLY }
 
-enum class HomeCard { SAFE, ALERTS, TEMPLATES, ACCOUNTS, PACE, BUDGETS, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT }
+enum class HomeCard { SAFE, ALERTS, TEMPLATES, ACCOUNTS, PACE, BUDGETS, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT, PLANS }
 
 /** A filter kept for the pinned bar on Home, stored as the route that opens it. */
 @Immutable

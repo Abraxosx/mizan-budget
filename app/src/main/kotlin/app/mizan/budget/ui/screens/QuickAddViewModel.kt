@@ -8,6 +8,8 @@ import app.mizan.budget.ai.ReceiptScanner
 import app.mizan.budget.ai.VoiceEvent
 import app.mizan.budget.ai.VoiceInput
 import app.mizan.budget.data.Clock
+import app.mizan.budget.data.EntryExtras
+import app.mizan.budget.data.FamilyRepository
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.ReceiptVault
@@ -16,15 +18,25 @@ import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SuggestionEntity
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanViewModel
+import app.mizan.core.data.FamilySpace
 import app.mizan.core.data.FxRepository
 import app.mizan.core.data.LedgerException
+import app.mizan.core.data.ShoppingRepository
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.EntryDraft
 import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.FamilyKind
+import app.mizan.core.domain.FamilyOp
+import app.mizan.core.domain.FamilyPrivacy
 import app.mizan.core.domain.Iou
+import app.mizan.core.domain.PlannedPurchase
 import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.RulesEngine
+import app.mizan.core.domain.Shopping
+import app.mizan.core.domain.ShoppingItem
+import app.mizan.core.domain.ShoppingList
+import app.mizan.core.domain.ShoppingUnit
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxScope
@@ -32,8 +44,11 @@ import app.mizan.core.domain.TxSource
 import app.mizan.core.domain.TxSplit
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
+import app.mizan.core.math.Allocation
+import app.mizan.core.math.BucketMath
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
+import app.mizan.core.math.Deduction
 import app.mizan.core.math.Fx
 import app.mizan.core.math.LedgerMath
 import app.mizan.core.math.MoneyMath
@@ -45,9 +60,12 @@ import app.mizan.core.parsing.Numerals
 import app.mizan.core.parsing.ParsedEntry
 import app.mizan.core.parsing.QuickAddParser
 import app.mizan.core.parsing.ReceiptParser
+import app.mizan.core.parsing.ShoppingParser
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,7 +75,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Immutable
-data class SplitRow(val key: String = UUID.randomUUID().toString(), val categoryId: Long? = null, val amount: Long = 0, val note: String = "", val excluded: Boolean = false)
+data class SplitRow(val key: String = UUID.randomUUID().toString(), val categoryId: Long? = null, val amount: Long = 0, val note: String = "", val tagId: Long? = null, val excluded: Boolean = false)
 
 @Immutable
 data class QuickAddUi(
@@ -95,8 +113,20 @@ data class QuickAddUi(
     val parsed: EntryDraft? = null,
     val suggestionId: Long? = null,
     val savedCount: Int = 0,
+    /** False while editing an entry whose shares were partly paid back: those stay as they are. */
+    val rebuildShares: Boolean = true,
+    /** Another bucket that pays for what the chosen one cannot. */
+    val coverFrom: Long? = null,
+    val typing: Boolean = false,
+    /** Puts a copy of this entry into the family space. */
+    val familyShare: Boolean = false,
+    val familyOwnMoney: Boolean = true,
+    val familyPayee: Boolean = false,
 ) {
     enum class AskFor { NOTHING, VOICE, PHOTO }
+
+    /** Something the person entered that a scan or a sentence must not wipe. */
+    val started: Boolean get() = editId != 0L || note.isNotBlank() || tagIds.isNotEmpty() || receipt != null || pending || payee.isNotBlank() || expression.isNotEmpty()
 }
 
 class QuickAddViewModel(
@@ -107,14 +137,44 @@ class QuickAddViewModel(
     private val scanner: ReceiptScanner,
     private val voice: VoiceInput,
     private val fx: FxRepository,
+    private val shopping: ShoppingRepository,
+    private val family: FamilyRepository,
 ) : MizanViewModel() {
     private val state = MutableStateFlow(QuickAddUi())
     val ui: StateFlow<QuickAddUi> = state.asStateFlow()
     private var suggestJob: Job? = null
     private var voiceJob: Job? = null
+    private var scanJob: Job? = null
+    val templates: StateFlow<List<EntryTemplate>> = planning.templates().keep(emptyList())
+    val space: StateFlow<FamilySpace?> = family.space.keep(null)
+
+    /** False after the process was restored, when an open form has to be started again from its intent. */
+    var started = false
+        private set
+
+    /** Every way of opening the form ends what the previous one was still doing. */
+    private fun show(next: QuickAddUi) { stopWork(); started = true; state.value = next }
+    private fun stopWork() { voiceJob?.cancel(); scanJob?.cancel(); suggestJob?.cancel() }
 
     fun set(change: (QuickAddUi) -> QuickAddUi) = state.update(change)
-    fun close() { voiceJob?.cancel(); state.value = QuickAddUi() }
+    /** Swiping the form away while it is being saved must not lose anything, so that is ignored. */
+    fun close() { if (!state.value.saving) reset() }
+    private fun reset() { stopWork(); state.value = QuickAddUi() }
+
+    /** Tapping the type that is already chosen changes nothing. */
+    fun type(type: TxType) = state.update { if (it.type == type) it else it.copy(type = type, categoryId = null, splits = emptyList(), shareWays = 1, toAccountId = null, toAmount = null, rate = "", coverFrom = null) }
+
+    /** Another currency may count in other units, so split parts and typed rates cannot simply stay. */
+    fun account(id: Long?, s: FinanceState) = state.update {
+        val from = Currencies.of(currencyOf(s, it.accountId))
+        val to = Currencies.of(currencyOf(s, id))
+        val same = from.code == to.code
+        val splits = if (from.decimals == to.decimals) it.splits else it.splits.map { row -> row.copy(amount = Fx.convert(row.amount, from, to, Fx.SCALE)) }
+        it.copy(accountId = id, toAccountId = it.toAccountId.takeIf { t -> t != id }, splits = splits, rate = if (same) it.rate else "", toAmount = if (same) it.toAmount else null)
+    }
+
+    /** The currency a typed rate is about: one unit of it in the main currency. Null when no rate is needed. */
+    fun rateCurrency(u: QuickAddUi, s: FinanceState): String? = listOfNotNull(currencyOf(s, u.accountId), if (u.type == TxType.TRANSFER && u.toAccountId != null) currencyOf(s, u.toAccountId) else null).firstOrNull { it != s.settings.baseCurrency }
 
     private fun currencyOf(s: FinanceState, accountId: Long?) = s.account(accountId)?.currency ?: s.settings.baseCurrency
 
@@ -124,14 +184,21 @@ class QuickAddViewModel(
         return recent ?: active.firstOrNull { it.pinned }?.id ?: active.firstOrNull()?.id
     }
 
+    /** Where money from this account went last time. */
+    private fun lastTarget(s: FinanceState, from: Long?): Long? {
+        val group = s.transactions.firstOrNull { it.type == TxType.TRANSFER && it.accountId == from && it.amount < 0 }?.transferGroup ?: return null
+        return s.transactions.firstOrNull { it.transferGroup == group && it.amount > 0 }?.accountId?.takeIf { id -> s.activeAccounts.any { it.id == id } }
+    }
+
     fun openNew(type: TxType = TxType.EXPENSE, accountId: Long? = null, categoryId: Long? = null, ask: QuickAddUi.AskFor = QuickAddUi.AskFor.NOTHING) = work {
         val s = store.current()
-        state.value = QuickAddUi(open = true, type = type, accountId = accountId ?: defaultAccount(s), categoryId = categoryId, date = s.today, askFor = ask)
+        val from = accountId?.takeIf { id -> s.activeAccounts.any { it.id == id } } ?: defaultAccount(s)
+        show(QuickAddUi(open = true, type = type, accountId = from, toAccountId = if (type == TxType.TRANSFER) lastTarget(s, from) else null, categoryId = categoryId, date = s.today, askFor = ask))
         suggest("")
     }
 
     /** `mizan://add?amount=&type=&payee=&note=&account=&category=&template=&start=` from the tile, widget, Tasker or an NFC tag. */
-    fun openFrom(uri: Uri) = work {
+    fun openFrom(uri: Uri, trusted: Boolean) = work {
         val s = store.current()
         uri.getQueryParameter("template")?.toLongOrNull()?.let { id ->
             planning.templates().first().firstOrNull { it.id == id }?.let { return@work useTemplate(it, s) }
@@ -139,24 +206,29 @@ class QuickAddViewModel(
         val account = uri.getQueryParameter("account")?.let { n -> s.activeAccounts.firstOrNull { it.name.equals(n, true) } }?.id ?: defaultAccount(s)
         val type = when (uri.getQueryParameter("type")?.lowercase()) { "income" -> TxType.INCOME; "transfer" -> TxType.TRANSFER; else -> TxType.EXPENSE }
         val decimals = Currencies.of(currencyOf(s, account)).decimals
-        state.value = QuickAddUi(
+        show(QuickAddUi(
             open = true, type = type, accountId = account, date = s.today,
             expression = uri.getQueryParameter("amount")?.let { AmountParser.parse(it, decimals) }?.takeIf { it > 0 }?.let { AmountParser.toPlain(it, decimals) }.orEmpty(),
             payee = uri.getQueryParameter("payee").orEmpty().take(120), note = uri.getQueryParameter("note").orEmpty().take(500),
             categoryId = uri.getQueryParameter("category")?.let { n -> s.activeCategories.firstOrNull { it.name.equals(n, true) } }?.id,
-            askFor = when (uri.getQueryParameter("start")) { "voice" -> QuickAddUi.AskFor.VOICE; "scan" -> QuickAddUi.AskFor.PHOTO; else -> QuickAddUi.AskFor.NOTHING },
-        )
+            // A link on a web page may fill in the form, but it may not switch the microphone on.
+            askFor = if (!trusted) QuickAddUi.AskFor.NOTHING else when (uri.getQueryParameter("start")) { "voice" -> QuickAddUi.AskFor.VOICE; "scan" -> QuickAddUi.AskFor.PHOTO; else -> QuickAddUi.AskFor.NOTHING },
+        ))
         suggest("")
     }
 
     fun openTemplate(t: EntryTemplate) = work { useTemplate(t, store.current()) }
 
-    private fun useTemplate(t: EntryTemplate, s: FinanceState) {
+    private suspend fun useTemplate(t: EntryTemplate, s: FinanceState) {
         val account = t.accountId?.takeIf { id -> s.activeAccounts.any { it.id == id } } ?: defaultAccount(s)
-        state.value = QuickAddUi(
-            open = true, type = t.type, accountId = account, categoryId = t.categoryId, payee = t.payee.ifBlank { t.name }, date = s.today,
-            expression = t.amount?.let { AmountParser.toPlain(it, Currencies.of(currencyOf(s, account)).decimals) }.orEmpty(), source = TxSource.TEMPLATE,
-        )
+        val target = Currencies.of(currencyOf(s, account))
+        // The amount was saved in the template's own account currency.
+        val saved = Currencies.of(currencyOf(s, t.accountId))
+        val amount = t.amount?.let { a -> if (saved.code == target.code) a else fx.rate(saved.code, target.code)?.let { Fx.convert(a, saved, target, it) } }
+        show(QuickAddUi(
+            open = true, type = t.type, accountId = account, toAccountId = if (t.type == TxType.TRANSFER) lastTarget(s, account) else null, categoryId = t.categoryId?.takeIf { id -> s.activeCategories.any { it.id == id } },
+            payee = t.payee.ifBlank { t.name }, date = s.today, expression = amount?.let { AmountParser.toPlain(it, target.decimals) }.orEmpty(), source = TxSource.TEMPLATE,
+        ))
     }
 
     /** [asNew] is "Log again": the same entry, dated today. */
@@ -167,16 +239,28 @@ class QuickAddViewModel(
         val legs = if (t.transferGroup != null) s.transactions.filter { it.transferGroup == t.transferGroup } else emptyList()
         val from = legs.firstOrNull { it.amount < 0 } ?: t
         val to = legs.firstOrNull { it.amount > 0 && it.id != from.id }
-        state.value = QuickAddUi(
-            open = true, editId = if (asNew) 0 else from.id, type = t.type, accountId = from.accountId, toAccountId = to?.accountId,
-            toAmount = to?.amount?.takeIf { to.currency != from.currency },
-            expression = AmountParser.toPlain(MoneyMath.abs(from.amount), Currencies.of(from.currency).decimals), categoryId = t.categoryId, payee = t.payee, note = t.note,
+        val foreign = if (from.currency != from.baseCurrency) from else to?.takeIf { it.currency != it.baseCurrency }
+        val account = if (asNew && s.account(from.accountId)?.archived != false) s.activeAccounts.firstOrNull { it.currency == from.currency }?.id ?: defaultAccount(s) else from.accountId
+        val ious = planning.iousOf(id)
+        // A bill shared evenly goes back to "shared by 3", not to two mysterious parts.
+        val total = MoneyMath.abs(from.amount)
+        val shared = t.splits.size == 2 && t.splits[1].excluded && ious.isNotEmpty() && t.splits[0].amount == MoneyMath.splitEvenly(total, ious.size + 1)[0]
+        val settled = ious.any { it.settledOn != null }
+        val even = shared && (asNew || !settled)
+        val fromFile = t.source in setOf(TxSource.IMPORT, TxSource.ALERT, TxSource.RECEIPT, TxSource.VOICE)
+        val familyId = if (asNew) null else family.sharedIdOf(id)
+        show(QuickAddUi(
+            open = true, editId = if (asNew) 0 else from.id, type = t.type, accountId = account, toAccountId = to?.accountId,
+            toAmount = to?.amount?.takeIf { to.currency != from.currency && !asNew },
+            expression = AmountParser.toPlain(total, Currencies.of(from.currency).decimals), categoryId = if (even) t.splits[0].categoryId else t.categoryId, payee = t.payee, note = t.note,
             date = if (asNew) s.today else t.date, pending = !asNew && t.status == TxStatus.PENDING,
-            splits = t.splits.map { SplitRow(categoryId = it.categoryId, amount = it.amount, note = it.note, excluded = it.excluded) },
+            splits = if (even) emptyList() else t.splits.map { SplitRow(categoryId = it.categoryId, amount = it.amount, note = it.note, tagId = it.tagId, excluded = it.excluded) },
             tagIds = t.tagIds, business = t.scope == TxScope.BUSINESS, taxDeductible = t.taxDeductible, excludeFromStats = t.excludeFromStats && t.type != TxType.TRANSFER,
-            rate = if (!asNew && t.currency != t.baseCurrency) Fx.formatRate(t.fxRateNanos) else "",
-            more = t.splits.isNotEmpty(),
-        )
+            rate = if (!asNew && foreign != null) Fx.formatRate(foreign.fxRateNanos) else "", shareWays = if (even) ious.size + 1 else 1, sharePeople = if (even) ious.joinToString { it.person } else "",
+            rebuildShares = asNew || !settled, more = t.splits.isNotEmpty(), familyShare = familyId != null && family.exists(familyId),
+            // Correcting an imported entry teaches the same lesson as correcting a new one.
+            parsed = if (!asNew && fromFile) EntryDraft(type = t.type, accountId = from.accountId, amount = total, date = t.date, utcMillis = t.utcMillis, categoryId = t.categoryId, payee = t.payee) else null,
+        ))
     }
 
     fun openSuggestion(x: SuggestionEntity) = work {
@@ -188,48 +272,81 @@ class QuickAddViewModel(
                 kind = when (x.type) { TxType.INCOME -> EntryKind.INCOME; TxType.TRANSFER -> EntryKind.TRANSFER; else -> EntryKind.EXPENSE },
                 amount = x.amount, currency = x.currency, merchant = x.payee.ifBlank { null }, categoryHint = x.categoryHint, date = x.date,
             ),
-            s, TxSource.ALERT, account?.id, x.id,
+            s, TxSource.ALERT, account?.id, x.id, fresh = true,
         )
     }
 
     /** Shared text is a bank message or a sentence; whichever parser understands it wins. */
-    fun openText(text: String, source: TxSource = TxSource.MANUAL) = work { understand(text, source, keepOpen = true) }
+    fun openText(text: String, source: TxSource = TxSource.MANUAL) = work { stopWork(); understand(text.take(MAX_TEXT), source, fresh = true) }
 
-    private suspend fun understand(text: String, source: TxSource, keepOpen: Boolean) {
+    /** A sentence typed into the open form. */
+    fun sentence(text: String) = work { state.update { it.copy(typing = false) }; understand(text.take(MAX_TEXT), TxSource.VOICE, fresh = false) }
+
+    private suspend fun understand(text: String, source: TxSource, fresh: Boolean) {
         val s = store.current()
+        if (state.value.editId == 0L || fresh) shoppingFrom(text)?.let { return }
         val currency = currencyOf(s, state.value.accountId ?: defaultAccount(s))
-        val entry = BankAlertParser.parse(text, currency, s.today) ?: QuickAddParser.parse(text, currency, s.today, s.activeAccounts.map { it.name })
+        val spoken = QuickAddParser.parse(text, currency, s.today, s.activeAccounts.map { it.name })
+        // A person who speaks means what the sentence says; a bank message is for the bank parser unless a person clearly wrote it.
+        val sentence = source == TxSource.VOICE || (spoken != null && (spoken.splitWays > 1 || spoken.toAccountHint != null || (spoken.date != null && spoken.date != s.today)))
+        val entry = if (sentence) spoken ?: BankAlertParser.parse(text, currency, s.today) else BankAlertParser.parse(text, currency, s.today) ?: spoken
         if (entry == null) {
             Messages.show("No amount found in that text.")
-            if (keepOpen) state.value = QuickAddUi(open = true, accountId = defaultAccount(s), note = text.take(500), date = s.today)
+            if (fresh) show(QuickAddUi(open = true, accountId = defaultAccount(s), note = text.take(500), date = s.today))
             return
         }
-        fill(entry, s, source, null, null)
+        fill(entry, s, source, null, null, fresh)
     }
 
-    private suspend fun fill(e: ParsedEntry, s: FinanceState, source: TxSource, account: Long?, suggestionId: Long?) {
-        val type = when (e.kind) { EntryKind.INCOME -> TxType.INCOME; EntryKind.TRANSFER -> TxType.TRANSFER; EntryKind.EXPENSE -> TxType.EXPENSE }
-        val accountId = account
-            ?: s.activeAccounts.firstOrNull { a -> e.accountHint != null && (a.name.equals(e.accountHint, true) || a.cardTail == e.accountHint) }?.id
-            ?: s.activeAccounts.firstOrNull { it.id == defaultAccount(s) && it.currency == e.currency }?.id
+    /** "Add 2 kg tomatoes to the Bazaar list" is not an expense yet. */
+    private suspend fun shoppingFrom(text: String): Unit? {
+        val lists = shopping.lists().first()
+        val said = ShoppingParser.parse(text, lists.map { it.name }) ?: return null
+        val list = lists.firstOrNull { it.name == said.list } ?: lists.firstOrNull() ?: ShoppingList(name = "Bazaar", createdAt = Clock.now()).let { it.copy(id = shopping.saveList(it)) }
+        val known = Shopping.frequent(shopping.history().first(), limit = Int.MAX_VALUE).associateBy { it.name.lowercase() }
+        val ids = said.items.map { i ->
+            val before = known[i.name.lowercase()]
+            shopping.saveItem(
+                ShoppingItem(
+                    listId = list.id, name = i.name, quantity = i.quantity, unit = i.unit?.let(ShoppingUnit::valueOf) ?: before?.unit ?: ShoppingUnit.PIECE, price = before?.price?.takeIf { i.unit == null || before.unit.name == i.unit },
+                    categoryId = before?.categoryId, favorite = before?.favorite ?: false,
+                ),
+            )
+        }
+        Messages.show("Added to %1: %2", list.name, said.items.joinToString { it.name }, undo = { ids.forEach { shopping.deleteItem(it) } })
+        if (!state.value.started) reset()
+        return Unit
+    }
+
+    /** Puts what was understood into the form. Unless [fresh], everything the person already entered stays. */
+    private suspend fun fill(e: ParsedEntry, s: FinanceState, source: TxSource, account: Long?, suggestionId: Long?, fresh: Boolean) {
+        val old = state.value.takeIf { !fresh && it.open }
+        val editing = old != null && old.editId != 0L
+        val type = if (editing) old!!.type else when (e.kind) { EntryKind.INCOME -> TxType.INCOME; EntryKind.TRANSFER -> TxType.TRANSFER; EntryKind.EXPENSE -> TxType.EXPENSE }
+        fun named(hint: String?) = hint?.let { h -> s.activeAccounts.firstOrNull { it.name.equals(h, true) || it.cardTail == h }?.id }
+        val accountId = (if (editing) old!!.accountId else account ?: named(e.accountHint))
+            ?: s.activeAccounts.firstOrNull { it.id == (old?.accountId ?: defaultAccount(s)) && it.currency == e.currency }?.id
             ?: s.activeAccounts.firstOrNull { it.currency == e.currency }?.id
-            ?: defaultAccount(s)
+            ?: old?.accountId ?: defaultAccount(s)
         val target = Currencies.of(currencyOf(s, accountId))
         // A dollar purchase on a dinar card is entered in dinars at today's known rate.
         val amount = if (target.code == e.currency) e.amount else fx.rate(e.currency, target.code)?.let { Fx.convert(e.amount, Currencies.of(e.currency), target, it) }
-        val draft = RulesEngine.apply(
-            planning.rulesNow(),
-            EntryDraft(
-                type = type, accountId = accountId ?: 0, amount = amount ?: 0, date = e.date ?: s.today, utcMillis = Clock.now(),
-                categoryId = categoryFor(e.categoryHint, type, s), payee = e.merchant.orEmpty(), source = source,
-            ),
-        )
-        state.value = QuickAddUi(
-            open = true, type = type, accountId = accountId, date = draft.date, expression = amount?.let { AmountParser.toPlain(it, target.decimals) }.orEmpty(),
-            categoryId = draft.categoryId, payee = draft.payee, tagIds = draft.tagIds, splits = draft.splits.map { SplitRow(categoryId = it.categoryId, amount = it.amount) },
-            note = if (amount == null) "${AmountParser.toPlain(e.amount, Currencies.of(e.currency).decimals)} ${e.currency}" else "",
-            shareWays = e.splitWays, source = source, suggestionId = suggestionId, more = draft.splits.isNotEmpty() || e.splitWays > 1,
-            parsed = draft.copy(payee = e.merchant.orEmpty(), categoryId = categoryFor(e.categoryHint, type, s)),
+        val guess = categoryFor(e.categoryHint, type, s)
+        val plain = EntryDraft(type = type, accountId = accountId ?: 0, amount = amount ?: 0, date = e.date ?: old?.date ?: s.today, utcMillis = Clock.now(), categoryId = guess, payee = e.merchant.orEmpty(), source = source)
+        val draft = RulesEngine.apply(planning.rulesNow(), plain, accountId?.let { s.context.toBase(it, plain.amount) } ?: plain.amount)
+        val unread = if (amount == null) "${AmountParser.toPlain(e.amount, Currencies.of(e.currency).decimals)} ${e.currency}" else ""
+        if (amount == null) Messages.show("There is no exchange rate for %1 yet. The amount is in the note.", e.currency)
+        // A rule that splits an entry and a bill shared with friends cannot both decide about the parts.
+        val splits = if (e.splitWays > 1) emptyList() else draft.splits.map { SplitRow(categoryId = it.categoryId, amount = it.amount) }
+        val base = old ?: QuickAddUi()
+        if (fresh) stopWork()
+        started = true
+        state.value = base.copy(
+            open = true, type = type, accountId = accountId, date = draft.date, expression = amount?.let { AmountParser.toPlain(it, target.decimals) } ?: base.expression,
+            categoryId = draft.categoryId ?: base.categoryId, payee = draft.payee.ifBlank { base.payee }, tagIds = (base.tagIds + draft.tagIds).distinct(), splits = splits,
+            toAccountId = if (type == TxType.TRANSFER) named(e.toAccountHint)?.takeIf { it != accountId } ?: base.toAccountId ?: lastTarget(s, accountId) else null, toAmount = null,
+            note = listOf(base.note, unread).filter { it.isNotBlank() }.joinToString("\n"), shareWays = if (type == TxType.EXPENSE) e.splitWays else 1, source = if (editing) base.source else source, suggestionId = suggestionId ?: base.suggestionId,
+            more = base.more || splits.isNotEmpty() || e.splitWays > 1, parsed = if (editing) base.parsed else plain, listening = false, scanning = false, suggestions = emptyList(),
         )
     }
 
@@ -247,8 +364,9 @@ class QuickAddViewModel(
                 "C" -> ""
                 "⌫" -> e.dropLast(1)
                 "+", "-", "×", "÷" -> if (e.isEmpty()) e else if (e.last() in "+-×÷") e.dropLast(1) + k else e + k
-                "." -> if (e.takeLastWhile { it.isDigit() || it == '.' }.contains('.')) e else if (e.isEmpty() || !e.last().isDigit()) e + "0." else "$e."
-                else -> if (e.length >= 40) e else e + k
+                "." -> if (e.isNotEmpty() && e.last() in "%)") e else if (e.takeLastWhile { it.isDigit() || it == '.' }.contains('.')) e else if (e.isEmpty() || !e.last().isDigit()) e + "0." else "$e."
+                // A digit straight after "%" or ")" would make no sum.
+                else -> if (e.length >= 40 || (e.isNotEmpty() && e.last() in "%)")) e else e + k
             },
         )
     }
@@ -269,8 +387,11 @@ class QuickAddViewModel(
         }
     }
 
-    /** Autocomplete also brings back the category used last time. */
-    fun choose(t: Transaction) = state.update { it.copy(payee = t.payee, categoryId = t.categoryId ?: it.categoryId, type = if (it.type == TxType.TRANSFER) it.type else t.type, suggestions = emptyList()) }
+    /** Autocomplete also brings back the category used last time, unless one was chosen already or it no longer fits. */
+    fun choose(t: Transaction, s: FinanceState) = state.update { u ->
+        val kind = if (u.type == TxType.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
+        u.copy(payee = t.payee, categoryId = u.categoryId ?: t.categoryId?.takeIf { id -> s.activeCategories.any { it.id == id && it.kind == kind } }, suggestions = emptyList())
+    }
 
     fun listen(language: String) {
         voiceJob?.cancel()
@@ -280,7 +401,7 @@ class QuickAddViewModel(
                     VoiceEvent.Listening -> state.update { it.copy(listening = true, heard = "") }
                     is VoiceEvent.Partial -> state.update { it.copy(heard = e.text) }
                     is VoiceEvent.Failed -> { state.update { it.copy(listening = false) }; Messages.show(e.key) }
-                    is VoiceEvent.Done -> { state.update { it.copy(listening = false, heard = e.text) }; work { understand(e.text, TxSource.VOICE, keepOpen = false) } }
+                    is VoiceEvent.Done -> { state.update { it.copy(listening = false, heard = e.text) }; work { understand(e.text, TxSource.VOICE, fresh = false) } }
                 }
             }
             state.update { it.copy(listening = false) }
@@ -291,32 +412,40 @@ class QuickAddViewModel(
     val voiceAvailable: Boolean get() = voice.available
 
     /** A photo, a screenshot or a PDF. Bank screenshots go through the alert parser first. */
-    fun scan(uri: Uri) = work {
+    fun scan(uri: Uri) {
+        scanJob?.cancel()
+        started = true
+        scanJob = viewModelScope.launch { attempt { read(uri) } }
+    }
+
+    private suspend fun read(uri: Uri) {
         val s = store.current()
         state.update { it.copy(open = true, scanning = true, accountId = it.accountId ?: defaultAccount(s), askFor = QuickAddUi.AskFor.NOTHING) }
         try {
             val bitmap = withContext(Dispatchers.IO) { vault.load(uri) }
+            state.update { it.copy(receipt = bitmap) }
+            // While editing, a photo is only attached. The figures are already right.
+            if (state.value.editId != 0L) { state.update { it.copy(more = true) }; return }
             val lines = scanner.lines(bitmap)
             val currency = currencyOf(s, state.value.accountId)
             val alert = BankAlertParser.parse(lines.joinToString(" "), currency, s.today)
             val receipt = ReceiptParser.parse(lines, currency, s.today)
+            if (alert != null && receipt.lines.size < 2) return fill(alert, s, TxSource.RECEIPT, null, null, fresh = false)
+            val total = receipt.total
+            if (total == null) {
+                Messages.show("No total found. The photo is attached; type the amount yourself.")
+                state.update { it.copy(payee = it.payee.ifBlank { receipt.merchant.orEmpty() }, date = receipt.date ?: it.date, source = TxSource.RECEIPT) }
+                return
+            }
+            val byHint = receipt.lines.groupBy { it.categoryHint }.map { (hint, items) -> Triple(hint, items.sumOf { it.amount }, items.joinToString { it.name }.take(120)) }
+            val main = byHint.filter { it.first != null }.maxByOrNull { it.second }?.first
+            fill(ParsedEntry(EntryKind.EXPENSE, total, receipt.currency, receipt.merchant, main, receipt.date), s, TxSource.RECEIPT, null, null, fresh = false)
+            // Line items are only used when they explain the total exactly or leave a positive rest, in the currency of the account.
             val rest = receipt.unallocated
-            if (alert != null && receipt.lines.size < 2) {
-                fill(alert, s, TxSource.RECEIPT, null, null)
-                state.update { it.copy(receipt = bitmap) }
-            } else {
-                val total = receipt.total
-                if (total == null) Messages.show("No total found. The photo is attached; type the amount yourself.")
-                val byCategory = receipt.lines.groupBy { it.categoryHint }.map { (hint, items) -> Triple(categoryFor(hint, TxType.EXPENSE, s), items.sumOf { it.amount }, items.joinToString { it.name }.take(120)) }
-                // Line items are only used when they explain the total exactly or leave a positive rest.
-                val usable = total != null && rest != null && rest >= 0 && byCategory.size > 1
-                val splits = if (!usable) emptyList() else byCategory.map { SplitRow(categoryId = it.first, amount = it.second, note = it.third) } + if (rest!! > 0) listOf(SplitRow(categoryId = byCategory.maxBy { it.second }.first, amount = rest)) else emptyList()
-                state.update {
-                    it.copy(
-                        expression = total?.let { v -> AmountParser.toPlain(v, Currencies.of(currency).decimals) }.orEmpty(), payee = receipt.merchant.orEmpty(), date = receipt.date ?: s.today,
-                        categoryId = byCategory.maxByOrNull { c -> c.second }?.first, splits = splits, more = splits.isNotEmpty(), receipt = bitmap, source = TxSource.RECEIPT, type = TxType.EXPENSE,
-                    )
-                }
+            val u = state.value
+            if (byHint.size > 1 && rest != null && rest >= 0 && currencyOf(s, u.accountId) == receipt.currency && u.splits.isEmpty() && u.type == TxType.EXPENSE) {
+                val parts = byHint.map { SplitRow(categoryId = categoryFor(it.first, TxType.EXPENSE, s), amount = it.second, note = it.third) }.filter { it.amount > 0 }
+                state.update { it.copy(splits = parts + if (rest > 0) listOf(SplitRow(categoryId = categoryFor(main, TxType.EXPENSE, s), amount = rest)) else emptyList(), more = true) }
             }
         } finally {
             state.update { it.copy(scanning = false) }
@@ -327,16 +456,49 @@ class QuickAddViewModel(
 
     fun remaining(ui: QuickAddUi, currency: String): Long = LedgerMath.remainingToAllocate(amount(ui, currency) ?: 0, ui.splits.map { it.amount })
 
+    /** What this expense does to the bucket it comes out of, in the main currency. */
+    fun deduction(ui: QuickAddUi, s: FinanceState): Deduction? {
+        if (ui.type != TxType.EXPENSE || ui.excludeFromStats || ui.splits.isNotEmpty() || ui.date !in s.context.period) return null
+        val account = ui.accountId ?: return null
+        val amount = amount(ui, currencyOf(s, account)) ?: return null
+        val mine = if (ui.shareWays > 1) MoneyMath.splitEvenly(amount, ui.shareWays)[0] else amount
+        val bucket = s.bucketOf(ui.categoryId) ?: return null
+        // While editing, the old amount is still in the bucket's spending.
+        val old = s.transactions.firstOrNull { it.id == ui.editId && ui.editId != 0L && it.date in s.context.period && s.bucketOf(it.categoryId)?.categoryId == bucket.categoryId }?.let { -it.baseAmount } ?: 0
+        return BucketMath.deduct(bucket.copy(spent = bucket.spent - old), s.context.toBase(account, mine))
+    }
+
+    /** True when the wait-before-you-buy limit applies, so the form asks first. */
+    fun isImpulse(ui: QuickAddUi, s: FinanceState): Boolean {
+        val limit = s.settings.coolingThreshold
+        val account = ui.accountId ?: return false
+        if (limit <= 0 || ui.type != TxType.EXPENSE || ui.editId != 0L || ui.date != s.today || ui.source == TxSource.ALERT || ui.source == TxSource.RECEIPT) return false
+        return amount(ui, currencyOf(s, account))?.let { s.context.toBase(account, it) >= limit } == true
+    }
+
+    /** Puts the purchase on the cooling-off list instead of into the ledger. */
+    fun wait(done: () -> Unit) = work({ reset(); done() }) {
+        val u = state.value
+        val s = store.current()
+        val account = u.accountId ?: throw LedgerException("Choose an account.")
+        val amount = s.context.toBase(account, amount(u, currencyOf(s, account)) ?: throw LedgerException("Enter an amount above zero."))
+        val now = Clock.now()
+        planning.savePlanned(PlannedPurchase(name = u.payee.ifBlank { s.category(u.categoryId)?.name ?: u.note.take(60).ifBlank { "?" } }, amount = amount, createdAt = now, decideAt = now + s.settings.coolingHours * 3_600_000L))
+        Messages.show("Queued. You will be asked again after the waiting time.")
+    }
+
     fun save(andNew: Boolean = false, onDone: () -> Unit = {}) {
-        if (state.value.saving) return
+        // Set at once, so a second tap in the same frame finds the door closed.
+        if (!saving.compareAndSet(false, true)) return
         state.update { it.copy(saving = true) }
         viewModelScope.launch {
-            val ok = attempt { store(state.value) }
+            // Leaving the app must not cut a save in half.
+            val ok = withContext(NonCancellable) { attempt { store(state.value) } }
+            saving.set(false)
             state.update { it.copy(saving = false) }
             if (!ok) return@launch
-            val account = state.value.accountId
-            val type = state.value.type
-            if (andNew) state.update { QuickAddUi(open = true, type = type, accountId = account, savedCount = it.savedCount + 1) } else { close(); onDone() }
+            val u = state.value
+            if (andNew) show(QuickAddUi(open = true, type = u.type, accountId = u.accountId, toAccountId = u.toAccountId, date = u.date, savedCount = u.savedCount + 1)) else { reset(); onDone() }
         }
     }
 
@@ -344,12 +506,12 @@ class QuickAddViewModel(
         val s = store.current()
         val account = s.account(u.accountId) ?: throw LedgerException("Choose an account.")
         val amount = amount(u, account.currency) ?: throw LedgerException("Enter an amount above zero.")
-        val rate = u.rate.trim().takeIf { it.isNotEmpty() }?.let { Fx.parseRate(Numerals.clean(it).replace(',', '.')) ?: throw LedgerException("That exchange rate is not a number.") }
+        val rate = u.rate.trim().takeIf { it.isNotEmpty() && rateCurrency(u, s) != null }?.let { AmountParser.parse(it, 9)?.takeIf { r -> r > 0 } ?: throw LedgerException("That exchange rate is not a number.") }
         val people = u.sharePeople.split(',', '،').map { it.trim() }.filter { it.isNotEmpty() }
         val shares = if (u.shareWays > 1 && u.type == TxType.EXPENSE && u.splits.isEmpty()) MoneyMath.splitEvenly(amount, u.shareWays) else emptyList()
         val splits = if (shares.isNotEmpty()) {
             listOf(TxSplit(categoryId = u.categoryId, amount = shares[0]), TxSplit(categoryId = null, amount = amount - shares[0], excluded = true))
-        } else u.splits.map { TxSplit(categoryId = it.categoryId, amount = it.amount, note = it.note, excluded = it.excluded) }
+        } else u.splits.map { TxSplit(categoryId = it.categoryId, amount = it.amount, note = it.note, tagId = it.tagId, excluded = it.excluded) }
         val old = if (u.editId != 0L) ledger.transaction(u.editId) else null
         val now = Clock.now()
         val draft = EntryDraft(
@@ -359,15 +521,42 @@ class QuickAddViewModel(
             categoryId = u.categoryId, payee = u.payee, note = u.note, status = if (u.pending) TxStatus.PENDING else TxStatus.CLEARED, splits = splits, tagIds = u.tagIds,
             scope = if (u.business) TxScope.BUSINESS else TxScope.PERSONAL, taxDeductible = u.taxDeductible, excludeFromStats = u.excludeFromStats, fxRateNanos = rate, source = u.source,
         )
-        val id = ledger.save(draft)
-        shares.drop(1).forEachIndexed { i, share ->
-            planning.saveIou(Iou(person = people.getOrNull(i) ?: "?", amount = share, currency = account.currency, date = u.date, note = u.payee, transactionId = id))
+        val ious = shares.drop(1).mapIndexed { i, share -> Iou(person = people.getOrNull(i) ?: "?", amount = share, currency = account.currency, date = u.date, note = u.payee) }
+        val rule = u.parsed?.let { RulesEngine.learn(planning.rulesNow(), it, draft) }
+        val photo = u.receipt?.let { withContext(Dispatchers.IO) { vault.store(it) } }
+        val id = try {
+            ledger.saveEntry(draft, EntryExtras(if (u.rebuildShares) ious else null, photo?.let { Receipt(transactionId = null, fileName = it, createdAt = now) }, u.suggestionId, rule, cover(u, s)))
+        } catch (e: Exception) {
+            photo?.let(vault::delete)
+            throw e
         }
-        u.receipt?.let { planning.saveReceipt(Receipt(transactionId = id, fileName = vault.store(it), createdAt = now)) }
-        u.suggestionId?.let { planning.removeSuggestion(it) }
-        u.parsed?.let { parsed -> RulesEngine.learn(planning.rulesNow(), parsed, draft)?.let { planning.saveRule(it) } }
-        if (u.editId == 0L) Messages.show("Saved", undo = { ledger.trashTransactions(setOf(id)) }) else Messages.show("Changes saved")
+        val shared = shareWithFamily(u, s, id, account.currency, shares.firstOrNull() ?: amount)
+        if (u.editId == 0L) Messages.show("Saved", undo = { ledger.trashTransactions(setOf(id)); shared?.let { family.record(FamilyOp.ENTRY_DELETE, it) } }) else Messages.show("Changes saved")
     }
+
+    private fun cover(u: QuickAddUi, s: FinanceState): List<Allocation> {
+        val short = deduction(u, s)?.takeIf { it.shortfall > 0 } ?: return emptyList()
+        val from = u.coverFrom?.let { s.buckets[it] } ?: return emptyList()
+        val amount = minOf(short.shortfall, from.remaining)
+        return if (amount <= 0) emptyList() else BucketMath.move(from, s.buckets.getValue(short.categoryId), amount, s.context.period.start).toList()
+    }
+
+    /** Copies amount, day and category into the family space, and the payee only when asked. Nothing else leaves the ledger. */
+    private suspend fun shareWithFamily(u: QuickAddUi, s: FinanceState, id: Long, currency: String, mine: Long): String? {
+        val target = family.sharedIdOf(id) ?: return null
+        val there = u.editId != 0L && family.exists(target)
+        if (!u.familyShare || (u.type != TxType.EXPENSE && u.type != TxType.INCOME)) { if (there) family.record(FamilyOp.ENTRY_DELETE, target); return null }
+        val space = family.space.first() ?: return null
+        val to = Currencies.of(space.state.currency)
+        val amount = if (to.code == currency) mine else Fx.convert(mine, Currencies.of(currency), to, fx.rate(currency, to.code, u.date) ?: throw LedgerException("Add an exchange rate for this currency first."))
+        val category = s.category(u.categoryId)
+        val top = category?.parentId?.let(s::category) ?: category
+        val kind = if (u.type == TxType.INCOME) FamilyKind.INCOME else FamilyKind.EXPENSE
+        family.record(FamilyOp.ENTRY, target, FamilyPrivacy.share(amount, kind, u.date, top?.name.orEmpty(), if (category != top) category?.name.orEmpty() else "", u.payee.takeIf { u.familyPayee }, space.myId, u.familyOwnMoney))
+        return target
+    }
+
+    private val saving = AtomicBoolean(false)
 
     fun newTag(name: String) = work {
         if (name.isBlank()) return@work
@@ -384,6 +573,7 @@ class QuickAddViewModel(
 
     companion object {
         private const val DAY = 86_400_000L
+        private const val MAX_TEXT = 4_000
         fun categoriesFor(all: List<Category>, type: TxType): List<Category> {
             val kind = if (type == TxType.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
             val top = all.filter { it.kind == kind && it.parentId == null }.sortedByDescending { it.pinned }

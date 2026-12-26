@@ -168,3 +168,24 @@ fun LockScreen(settings: AppSettings, lock: AppLock) {
 private fun Key(label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(Modifier.size(72.dp).clip(CircleShape).clickable(enabled, onClick = onClick), contentAlignment = Alignment.Center) { Text(label, style = MaterialTheme.typography.headlineMedium) }
 }
+
+/** Shown instead of the app when the encrypted ledger cannot be opened. It explains, and never deletes by itself. */
+@Composable
+fun RecoveryScreen(keyLost: Boolean, onStartFresh: () -> Unit) {
+    val context = LocalContext.current
+    val f = remember { app.mizan.budget.ui.Formatter(app.mizan.budget.ui.Strings.load(context, ""), AppSettings()) }
+    var sure by remember { mutableStateOf(false) }
+    app.mizan.budget.ui.MizanTheme(AppSettings(), f) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
+                Text(t("Your ledger cannot be opened"), style = MaterialTheme.typography.headlineSmall)
+                VSpace(12.dp)
+                Text(if (keyLost) t("This phone no longer has the key that protects your data. That happens when data is copied to another phone or the phone's lock storage was reset.") else t("The encrypted file did not open. Restart the phone and try again before you do anything else."), style = MaterialTheme.typography.bodyLarge)
+                VSpace(12.dp)
+                Text(t("If you start fresh, the unreadable data is removed. After that you can restore an encrypted backup."), style = MaterialTheme.typography.bodyMedium)
+                VSpace(24.dp)
+                Button({ if (sure) onStartFresh() else sure = true }, Modifier.fillMaxWidth()) { Text(if (sure) t("Tap again to remove the unreadable data") else t("Start fresh")) }
+            }
+        }
+    }
+}

@@ -68,7 +68,8 @@ class Strings(val language: String, private val table: Map<String, String>) {
 
 /** Turns stored values into text the way the user chose in Settings. */
 @Immutable
-class Formatter(val strings: Strings, private val s: AppSettings) {
+class Formatter(val strings: Strings, val settings: AppSettings) {
+    private val s get() = settings
     val baseCurrency: String get() = s.baseCurrency
     val hidden: Boolean get() = s.hideBalances
 

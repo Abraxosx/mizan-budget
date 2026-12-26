@@ -300,6 +300,12 @@ class FamilyRepository(private val db: MizanDatabase, private val onChange: () -
         }
     }
 
+    /** The family entry made from a private one. Only this phone can tell that the two belong together. */
+    suspend fun sharedIdOf(transactionId: Long): String? = dao.firstGroup()?.let { g ->
+        FamilySecrets.fromJson(g.secrets).members[g.myId]?.let { "s" + FamilyCrypto.hash(it.sign + "$transactionId".toByteArray()).take(30) }
+    }
+    suspend fun exists(entryId: String): Boolean = dao.firstGroup()?.let { g -> readable(g.id).any { it.target == entryId } } == true
+
     /** Every packet this phone has. All of them are encrypted, so the file may travel through any app. */
     suspend fun exportTo(out: OutputStream) = lock.withLock {
         val g = group()

@@ -11,12 +11,15 @@ import app.mizan.budget.ai.VoiceInput
 import app.mizan.budget.backup.BackupManager
 import app.mizan.budget.backup.DriveBlobStore
 import app.mizan.budget.data.Clock
+import app.mizan.budget.data.FamilyRepository
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.MizanDatabase
 import app.mizan.budget.data.ReceiptVault
+import app.mizan.budget.data.RoomBucketRepository
 import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.data.RoomShoppingRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.StartupGate
 import app.mizan.budget.platform.AlertIntake
@@ -29,15 +32,21 @@ import app.mizan.budget.security.DatabaseKey
 import app.mizan.budget.security.PinHasher
 import app.mizan.budget.ui.AppLock
 import app.mizan.budget.ui.AppViewModel
+import app.mizan.budget.ui.screens.BucketsViewModel
 import app.mizan.budget.ui.screens.CopilotViewModel
+import app.mizan.budget.ui.screens.FamilyViewModel
 import app.mizan.budget.ui.screens.ImportViewModel
 import app.mizan.budget.ui.screens.PlanViewModel
 import app.mizan.budget.ui.screens.QuickAddViewModel
+import app.mizan.budget.ui.screens.ShoppingViewModel
 import app.mizan.budget.ui.screens.ToolsViewModel
 import app.mizan.budget.ui.screens.TransactionsViewModel
+import app.mizan.core.data.BucketRepository
+import app.mizan.core.data.FamilySyncRepository
 import app.mizan.core.data.FxRepository
 import app.mizan.core.data.LedgerRepository
 import app.mizan.core.data.PlanningRepository
+import app.mizan.core.data.ShoppingRepository
 import app.mizan.core.domain.Copilot
 import app.mizan.core.domain.KnowledgeBase
 import kotlinx.coroutines.CoroutineScope
@@ -70,7 +79,10 @@ val appModule: Module = module {
     single { RoomFxRepository(get()) { Clock.today() } } bind FxRepository::class
     single { RoomLedgerRepository(get(), get(), get<SettingsStore>().baseCurrency) } bind LedgerRepository::class
     single { RoomPlanningRepository(get(), get()) } bind PlanningRepository::class
-    single { FinanceStore(get(), get(), get(), get(), get()) }
+    single { RoomBucketRepository(get()) } bind BucketRepository::class
+    single { val context = androidContext(); FamilyRepository(get()) { Schedule.familyNow(context) } } bind FamilySyncRepository::class
+    single { RoomShoppingRepository(get(), get()) { get() } } bind ShoppingRepository::class
+    single { FinanceStore(get(), get(), get(), get(), get(), get()) }
     single { BackupManager(get(), get(), get(), get()) }
     single { DriveBlobStore(get()) }
     single { AlertIntake(get(), get()) }
@@ -82,12 +94,15 @@ val appModule: Module = module {
     single { AppLock(get(), get(), get(), get()) }
     single { Copilot(knowledge(get())) }
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get()) }
-    viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get()) }
-    viewModel { PlanViewModel(get(), get(), get(), get()) }
-    viewModel { CopilotViewModel(get(), get(), get(), get()) }
+    viewModel { PlanViewModel(get(), get(), get(), get(), get()) }
+    viewModel { CopilotViewModel(get(), get(), get(), get(), get()) }
+    viewModel { ShoppingViewModel(get(), get(), get(), get()) }
+    viewModel { BucketsViewModel(get(), get()) }
+    viewModel { FamilyViewModel(get(), get(), get()) }
     viewModel { ImportViewModel(get(), get(), get(), get(), get()) }
-    viewModel { ToolsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { ToolsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 }
 
 /** A crash between the ledger and the setting must not leave them in two currencies. */
