@@ -1,0 +1,48 @@
+package app.mizan.core.math
+
+/** One month of saving. [saved] may be negative when money was taken out again. */
+data class SavingsMonth(val start: CalendarDate, val income: Long, val saved: Long) {
+    val rateBps: Long? get() = if (income > 0) MoneyMath.ratioBps(saved, income) else null
+}
+
+data class SavingsChange(val amount: Long, val bps: Long?)
+
+/** [paidIn] is what is put aside, [growth] what a yearly rate would add. [balances] holds the start and every month after it. */
+data class SavingsProjection(val start: Long, val paidIn: Long, val growth: Long, val balances: List<Long>) {
+    /** Saved over the horizon, without what was there before. */
+    val saved: Long get() = MoneyMath.add(paidIn, growth)
+    val total: Long get() = balances.last()
+}
+
+object SavingsMath {
+    const val MAX_MONTHS = 600
+    const val MAX_RATE_BPS = 10_000L
+
+    /** Average of the last [window] finished months. Months before the first record are not counted as zero. */
+    fun averageMonthly(finished: List<SavingsMonth>, window: Int): Long = finished.dropWhile { it.income == 0L && it.saved == 0L }.takeLast(window).let { l ->
+        if (l.isEmpty()) 0 else MoneyMath.mulDiv(MoneyMath.sum(l.map { it.saved }), 1, l.size.toLong())
+    }
+
+    fun change(current: SavingsMonth, previous: SavingsMonth?): SavingsChange? =
+        previous?.let { SavingsChange(MoneyMath.sub(current.saved, it.saved), MoneyMath.deltaBps(current.saved, it.saved)) }
+
+    /**
+     * Adds [monthly] at the end of every month. A yearly rate is credited monthly as one twelfth of it.
+     * This is plain arithmetic, not a promise: a rate of 0 is simple cash.
+     */
+    fun project(start: Long, monthly: Long, months: Int, yearlyBps: Long = 0): SavingsProjection {
+        require(months in 0..MAX_MONTHS) { "horizon out of range" }
+        require(yearlyBps in 0..MAX_RATE_BPS) { "rate out of range" }
+        val balances = ArrayList<Long>(months + 1)
+        var balance = start
+        var growth = 0L
+        balances += balance
+        repeat(months) {
+            val gain = if (balance > 0 && yearlyBps > 0) MoneyMath.mulDiv(balance, yearlyBps, 12 * MoneyMath.BPS) else 0
+            growth = MoneyMath.add(growth, gain)
+            balance = MoneyMath.add(MoneyMath.add(balance, gain), monthly)
+            balances += balance
+        }
+        return SavingsProjection(start, MoneyMath.mulDiv(monthly, months.toLong(), 1), growth, balances)
+    }
+}

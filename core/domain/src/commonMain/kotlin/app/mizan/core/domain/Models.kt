@@ -25,6 +25,8 @@ data class Account(
     val pinned: Boolean = false,
     /** Last four digits, used to match bank alerts to this account. */
     val cardTail: String? = null,
+    /** Money put aside. New savings accounts start with this on. */
+    val savings: Boolean = type == AccountType.SAVINGS,
 )
 
 /** [current] counts cleared entries, [projected] also counts pending ones. [base] is current in the main currency. */
@@ -146,6 +148,8 @@ data class Goal(
     val monthly: Long = 0,
     val due: CalendarDate? = null,
     val color: Int = 0,
+    /** Where this money lies. Keeps the savings total from counting it twice. */
+    val accountId: Long? = null,
 )
 
 data class Debt(
