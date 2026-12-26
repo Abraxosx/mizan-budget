@@ -82,6 +82,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -379,7 +380,12 @@ fun DateDialog(initial: CalendarDate?, onDismiss: () -> Unit, onClear: (() -> Un
 val LocalMessages = staticCompositionLocalOf { SnackbarHostState() }
 
 @Composable
-fun SheetMessages() = SnackbarHost(LocalMessages.current)
+fun SheetMessages() {
+    val host = LocalMessages.current
+    // What was said about the screen behind has nothing to do with this form.
+    LaunchedEffect(host) { host.currentSnackbarData?.dismiss() }
+    SnackbarHost(host)
+}
 
 @Composable
 fun FormSheet(title: String, onDismiss: () -> Unit, save: String? = null, enabled: Boolean = true, onSave: () -> Unit = {}, onDelete: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
