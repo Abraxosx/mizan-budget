@@ -58,7 +58,7 @@ import app.mizan.core.math.RolloverMode
 import app.mizan.core.math.ZeroBased
 
 @Composable
-fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, padding: PaddingValues, go: (String) -> Unit) -> Unit) {
+fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, padding: PaddingValues, go: (String) -> Unit) {
     var editing by remember { mutableStateOf<Budget?>(null) }
     val f = fmt
     val views = s.context.budgets

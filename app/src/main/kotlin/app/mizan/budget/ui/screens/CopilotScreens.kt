@@ -102,7 +102,8 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
             val s = store.current()
             val amount = MoneyFinder.find(question, s.settings.baseCurrency).filter { it.amount > 0 }.mapNotNull { m ->
                 // "$900" in a dinar budget is a dollar price, not nine hundred dinars.
-                if (m.currency == s.settings.baseCurrency) m.amount else fx.rate(m.currency, s.settings.baseCurrency)?.let { Fx.convert(m.amount, Currencies.of(m.currency), s.base, it) }
+                val currency = m.currency ?: s.settings.baseCurrency
+                if (currency == s.settings.baseCurrency) m.amount else fx.rate(currency, s.settings.baseCurrency)?.let { Fx.convert(m.amount, Currencies.of(currency), s.base, it) }
             }.maxOrNull()
             val answer = copilot.answer(question, s.context, amount)
             fun set(change: (ChatTurn) -> ChatTurn) = state.update { l -> l.map { if (it.id == id) change(it) else it } }
