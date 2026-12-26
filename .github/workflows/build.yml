@@ -139,6 +139,9 @@ jobs:
           script: |
             ./gradlew :app:connectedDebugAndroidTest --stacktrace
             python3 -u tools/device_tour.py app/build/outputs/apk/release/app-universal-release.apk app/build/device-screenshots
+      - name: Failing test traces
+        if: failure()
+        run: grep -rhA60 '<failure' app/build/outputs/androidTest-results --include=*.xml | head -150 || true
       - name: Baseline profile and database schema
         if: contains(github.event.head_commit.message, '[profile]')
         uses: reactivecircus/android-emulator-runner@v2

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,8 +25,9 @@ private const val WAIT = 30_000L
 
 @RunWith(AndroidJUnit4::class)
 class SmokeTest {
+    // The rule's default dispatcher resumes effects on whatever thread woke them, which the app never does.
     @get:Rule
-    val rule = createAndroidComposeRule<MainActivity>()
+    val rule = createAndroidComposeRule<MainActivity>(effectContext = StandardTestDispatcher())
 
     @Test
     fun aFirstExpenseReachesHomeAndEveryTabOpens() {
