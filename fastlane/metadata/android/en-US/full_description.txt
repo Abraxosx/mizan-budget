@@ -1,0 +1,65 @@
+Mizan answers one question first: how much can I safely spend today?
+
+It takes your income, subtracts upcoming bills, goals and what you already spent, and shows what is left. Tap the info button to see the full calculation.
+
+Mizan works offline. There is no account, no ads and no paid version. Your entries are kept in an encrypted database on your phone.
+
+LOG YOUR MONEY
+• Expenses, income and transfers in a few taps, with a built-in calculator
+• Type or say a sentence, such as "paid 18,000 for dinner, split 3 ways"
+• Scan a receipt. Reading happens on the phone and works with Latin letters and digits
+• Import bank statements as CSV, OFX or QIF. Entries you already have are skipped
+• Share a bank message to Mizan, or let it read bank notifications if you choose to. You confirm every suggestion
+• Split one purchase across categories, or share a bill with friends
+• Save frequent entries as templates
+
+PLAN
+• Budgets by month, week, two weeks or your own paydays
+• Carry unused money to the next period
+• Savings goals, and sinking funds for yearly bills
+• Bills and subscriptions, with upcoming dates
+• Debt plans: compare snowball and avalanche with your own numbers
+• Compare your budget with 50/30/20, zero-based and pay-yourself-first
+• A waiting list for things you want but may not need
+• Try "what if I buy this?" before you buy
+
+SHOPPING, SAVINGS AND FAMILY
+• Shopping lists with prices, checked against the money left for groceries, and one tap to turn them into an expense
+• Divide your money into category buckets and see what is left in each before you spend
+• See what you saved each month and where that leads in 1 and 5 years
+• A family budget that stays apart from your own: shared costs, contributions, goals and roles, encrypted end to end
+
+UNDERSTAND
+• Where the money went, month by month, by category and by shop
+• A calendar with daily income and spending
+• Net worth over time
+• Quiet notes about possible double charges and rising prices
+• An offline assistant that answers from your own entries with exact arithmetic
+
+MANY CURRENCIES
+• Each account has its own currency
+• Download daily rates, or type your own rate
+• Each entry keeps the rate it was saved with
+
+PRIVATE BY DESIGN
+• Encrypted database and encrypted receipt photos
+• PIN, fingerprint or face unlock
+• Hide balances, block screenshots
+• Encrypted backup file that only your password opens
+• Optional backup to your own Google Drive, encrypted before it leaves the phone
+• Export to Excel, CSV or PDF
+• One button deletes everything from the phone
+
+MADE TO FIT
+• Light, dark and pure black themes
+• Home cards you can move or hide
+• Home-screen widget, quick settings tile and shortcuts
+• A two-pane layout for tablets
+
+GOOD TO KNOW
+• The app is in English for now
+• Mizan does not connect to your bank account
+• Online features are optional and need Android 10 or newer
+• A language model for friendlier wording is optional. It is a download of about 1.6 GB and runs on the phone
+• A forgotten PIN or backup password cannot be recovered, so write it down
+• Mizan shows calculations and rules of thumb. It does not give financial advice

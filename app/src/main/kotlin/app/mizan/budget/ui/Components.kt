@@ -385,15 +385,15 @@ fun SheetMessages() = SnackbarHost(LocalMessages.current)
 fun FormSheet(title: String, onDismiss: () -> Unit, save: String? = null, enabled: Boolean = true, onSave: () -> Unit = {}, onDelete: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surface, contentWindowInsets = { WindowInsets.statusBars }) {
-        Column(
-            Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SheetMessages()
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-            content()
-            if (save != null) Button(onSave, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("form_save"), enabled = enabled) { Text(save) }
-            if (onDelete != null) TextButton(onDelete, Modifier.fillMaxWidth()) { Text(t("Delete"), color = MaterialTheme.colorScheme.error) }
+        Column(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }.navigationBarsPadding()) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SheetMessages()
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                content()
+                if (onDelete != null) TextButton(onDelete, Modifier.fillMaxWidth()) { Text(t("Delete"), color = MaterialTheme.colorScheme.error) }
+            }
+            // Outside the scrolling part, so it stays within reach above the keyboard.
+            if (save != null) Button(onSave, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 14.dp).heightIn(min = 52.dp).testTag("form_save"), enabled = enabled) { Text(save) }
         }
     }
 }

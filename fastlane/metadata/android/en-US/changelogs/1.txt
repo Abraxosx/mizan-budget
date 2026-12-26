@@ -1,0 +1,11 @@
+First release.
+
+- Safe to spend: what is left after bills, goals and savings
+- Budgets that follow your payday
+- Accounts in many currencies, with your own exchange rates
+- Receipt scan, voice entry and bank statement import
+- Charts, bills, goals and debts
+- Encrypted backup file, optional Google Drive backup
+- PIN and fingerprint lock
+
+The app is in English for now.

@@ -304,3 +304,38 @@ Savings rate = (take-home income − spending) ÷ take-home income. Money you pu
 tags: lifestyle creep, spending grows, raise, inflation
 open: insights | Insights
 Lifestyle creep means your regular spending rises when your income rises. Mizan warns you when spending grows clearly faster than income. Spending that rises in step with income is also creep, so check your savings rate after a raise.
+
+## shopping-lists | Shopping lists for the bazaar
+tags: shopping, list, bazaar, groceries, supermarket, buy, items, checklist, estimated, finish shopping, share list, tomatoes, add to list
+open: lists | Shopping lists
+Create a list and type what you need, such as "2 kg tomatoes, bread". Things you bought before keep their unit, price and category. The card on top adds up the prices and compares them with what is left in the bucket or budget of that category. Tick things off while you shop. "Finish shopping" saves what you paid as one expense, or as one entry per item, and keeps the rest of the list. You can also say or share a sentence like "Add milk to the bazaar list".
+
+## buckets | Divide your money into buckets
+tags: bucket, buckets, envelope, divide, allocate, allocation, subcategory, move money, cover, reallocate, left in category, deduct, deducted, assign money
+open: budgets | Budgets
+Open Budgets and choose Buckets. "Divide money" gives each category or subcategory an amount. Every expense comes out of exactly one bucket: the subcategory's own, or the one of the category above it. When you add an expense you see what each bucket still holds. If one is too small, save anyway or cover the difference from another one. "Move money" shifts an amount for this period only. The plan itself repeats until you change it. Limits and buckets are separate: a limit warns you, a bucket holds money.
+
+## savings-tracker | Savings total and projections
+tags: savings, saved, projection, forecast savings, one year, five years, will i save, how much will i save, savings total, savings history, what if, compound, interest, profit rate
+open: savings | Savings
+The total adds your savings accounts and the money set aside in goals. A goal whose money lies in a savings account is counted once. Below it you see each month, and what your average leads to in 1 and 5 years. Move the slider to test saving more or less. A yearly rate can be added as an estimate. These are simple calculations, not promises.
+
+## family | Family budget and privacy
+tags: family, household, share, shared, partner, wife, husband, couple, private, spouse, parents, who sees, what can they see, share with family
+open: family | Family budget
+The family space is separate from your own ledger. Others see only what you enter there, or an entry where you switched on "Share with family". Then they get the amount, the day and the category, and who you paid only if you allow it. Your accounts, balances and notes never leave your phone. You can open a demo family first to look around.
+
+## family-join | Invite someone to the family
+tags: invite, join, invitation, qr, code, member, add wife, add husband, add member, remove member, owner, adult, child, role, roles, permission, allowance
+open: family | Family budget
+The owner opens Members, chooses Adult or Child and creates an invitation. The other phone scans the QR code from a picture or pastes the text. Without a sync service, the new member then sends the update file to the owner and opens the one that comes back. The owner manages members, budgets and goals. Adults add entries, contributions and lists. A child sees its own allowance and what was opened to children.
+
+## family-sync | Keep the family's phones in step
+tags: family sync, supabase, update file, send update, not updating, sync family, automatic sync, other phone, server
+open: family | Family budget
+There are two free ways. "Send update" makes an encrypted file that you share through any messenger, and the other person taps "Open update". Or the owner connects a free Supabase project under Members, Automatic sync. Then phones exchange encrypted packets by themselves about once an hour, and right after a change. The service cannot read them.
+
+## family-contributions | Contributions and fair shares
+tags: contribution, contribute, contributed, fair, split costs, percent, 50/50, by income, pot, pool, who paid, shared goal, vacation
+open: family | Family budget
+"Contribute" records money for the shared pot or for a goal. A family expense "paid with own money" counts as a contribution too. The card "Who contributed" shows amounts and percentages for the month. The owner can agree on equal parts or on shares by income. Then you see who is ahead and who still has something to go.

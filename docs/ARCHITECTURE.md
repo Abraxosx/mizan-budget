@@ -1,0 +1,138 @@
+# Mizan for developers
+
+## Modules
+
+```
+core/math      money, currencies, dates, budget periods, formulas
+   ^
+core/parsing   amounts, dates, sentences, bank messages, receipts, CSV/OFX/QIF, Excel
+core/domain    models, analytics, safe to spend, rules, assistant
+   ^
+core/data      repository interfaces, import planning
+   ^
+app            Room + SQLCipher, security, backup, Android features, Compose screens
+benchmark      baseline profile, start-up and scrolling tests
+```
+
+An arrow means "is used by". The `core` modules are Kotlin Multiplatform with only the JVM target switched on. They contain no Android classes. Keep it that way.
+
+Inside `app`:
+
+| Package | Holds |
+| --- | --- |
+| `data` | Entities, DAOs, the repositories, `FinanceStore`, `SettingsStore`, `ReceiptVault` |
+| `security` | Keystore encryption, database key, PIN hash |
+| `backup` | `.bak` files, safety copies, Drive, exports |
+| `platform` | Notifications and SMS, background work, widget, tile, network, crash reports |
+| `family` | Keys, signatures, invitations, QR codes, the sync service |
+| `ai` | Receipt scan, voice, optional language model |
+| `ui`, `ui/screens` | Theme, components, charts, navigation, one or more screens per file |
+
+`MizanApp.kt` connects everything with Koin.
+
+## Data flow
+
+1. A screen calls its view model. The view model calls a repository.
+2. The repository checks the input and writes it in one Room transaction.
+3. Room tells its flows that a table changed.
+4. `FinanceStore` combines ledger, plans, rates and settings into one `FinanceState`. All figures come from this one object, so two screens cannot disagree.
+5. Screens draw `FinanceState`. They do not calculate money.
+
+Problems that the user can fix are thrown as `LedgerException` or `BackupException` with an English sentence. `MizanViewModel` shows it translated.
+
+Bank alerts, shared text, voice and receipts never write entries. They fill in Quick Add, and the user saves. Statement import shows a preview first.
+
+All app requests go through `SecureHttp` (HTTPS, TLS 1.3). Do not open a connection in any other way.
+
+## Family space
+
+The family is a list of small signed events (`FamilyEvent`). `FamilyReducer` replays them with the rules in `FamilyRules` and gives the same result on every phone, in any order. An event that breaks a role is ignored everywhere, so a changed app gains nothing.
+
+- `FamilyPrivacy.share` is the only function that turns a personal entry into family fields. `FamilyOp` lists the fields each event may carry. Anything else is refused.
+- `FamilyPrivacy.audience` decides who gets the key: all, the adults, or the adults and one child.
+- `FamilyCrypto` seals each event with AES-256-GCM and signs it with Ed25519. A member's id is the hash of the signing key. Family keys are handed over with X25519.
+- Removing or demoting a member makes new keys. Roles follow the member's own event counter, so backdating does not help.
+- Transport: encrypted files, or a free Supabase project with `docs/supabase.sql`. Its row rules repeat the roles. `tools/family-rules` runs them in a real Postgres.
+- The tables `family_*` are worked out from `family_events` and can be rebuilt.
+
+## Money rules
+
+- An amount is a `Long` in the smallest unit: cents for USD, whole dinars for IQD. Never use `Float` or `Double` for money.
+- Calculate with `MoneyMath`. It stops on overflow instead of giving a wrong number. Percentages are basis points: 2,000 is 20%.
+- An exchange rate is a `Long`: the rate times 1,000,000,000. Convert only with `Fx.convert`.
+- Each entry keeps the rate it was saved with, and its value in the main currency.
+- Money out is negative in `Transaction`. In `EntryDraft` amounts are positive and the type sets the sign.
+- A transfer is two rows with the same `transferGroup`. They are saved, changed and deleted together.
+- Split parts must add up to the total. Divide with `MoneyMath.splitEvenly` or `splitByWeights`, so that no unit gets lost.
+- Store both the calendar date and the UTC time. Reports use the date.
+
+## Add a language
+
+1. Copy `app/src/main/assets/i18n/en.json` to `<code>.json`. Translate the values, not the keys. Keep `%1`, `%2`.
+2. Add the code and name to `Strings.LANGUAGES` in `ui/Formatter.kt`.
+3. Translate `assets/kb/en.md` as `kb/<code>.md`, and `res/values/strings.xml` in `res/values-<code>/`.
+4. Add the code to `res/xml/locales_config.xml`.
+5. For voice and bank messages, add words to `Lexicon` and `BankAlertParser` in `core/parsing/FreeText.kt`. For questions to the assistant, add words in `Copilot.kt`. Add tests.
+6. Run `python3 tools/i18n_keys.py --check`.
+
+Right-to-left layout is automatic. In Compose use `start` and `end`, never `left` and `right`.
+
+After any new English sentence, run `python3 tools/i18n_keys.py` and commit `en.json`. CI checks it.
+
+## Add a screen
+
+1. Write a `@Composable` in `ui/screens`, with `Screen` and `ScreenList` from `Components.kt`. Write text as `t("English sentence")`.
+2. If it needs new actions, add them to a view model that extends `MizanViewModel`. Register a new view model in `appModule` in `MizanApp.kt`.
+3. Add `composable("name") { ... }` to `Graph` in `ui/Navigation.kt`.
+4. Add a way in, for example a `NavRow` in `SettingsScreen`.
+5. To open it from a notification, add the name to `MainActivity.ROUTES`.
+6. Add it to `ScreensTest` and to `tools/device_tour.py`.
+
+## Add a currency
+
+1. Add a line to `Currencies.all` in `core/math/Currency.kt`: code, symbol, number of decimals, name.
+2. Add its symbol and words to `Lexicon.currencyWords`, so that sentences and bank messages understand it.
+3. Rates arrive by themselves if the provider lists the code. Otherwise users type their own.
+
+Never change the decimals of a currency that people already use. Saved amounts would change their value.
+
+## Add a database column
+
+1. Add the field to the entity in `data/Entities.kt`. Give it a default in the database, and make it nullable or `NOT NULL DEFAULT`:
+
+   ```kotlin
+   @ColumnInfo(defaultValue = "0") val reviewed: Boolean = false,
+   ```
+
+2. Add it to the model in `core/domain/Models.kt` and to both directions in `data/Mappers.kt`.
+3. In `data/MizanDatabase.kt` raise `VERSION` and add the step:
+
+   ```kotlin
+   val MIGRATIONS: Array<Migration> = arrayOf(
+       object : Migration(1, 2) {
+           override fun migrate(db: SupportSQLiteDatabase) =
+               db.execSQL("ALTER TABLE transactions ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0")
+       },
+   )
+   ```
+
+4. Build once. Room writes `app/schemas/.../2.json`. Commit it. The file for the old version must be in the repository too, or the migration cannot be tested.
+5. Test with real old data. `MigrationTest` only checks that a step exists for every version.
+
+Backups need no work for a column: missing columns take the database default, and unknown ones are skipped. That is why the default matters. For a new **table**, also add it to `MizanDatabase.TABLES`, parents before children. There is no destructive fallback, on purpose.
+
+## Later: other devices
+
+None of this exists today. These are the places where it would connect.
+
+**iOS and desktop.** Add targets in the four `core/*/build.gradle.kts` files. Everything in `core` is shared as it is. Each platform then needs its own `LedgerRepository`, `PlanningRepository` and `FxRepository`, its own key storage, and its own versions of `platform`, `ai` and `security`. Room and Compose exist for more platforms, so parts of `data` and `ui` could move to shared modules. `FinanceStore` needs its Java clock replaced first. The language files can be used unchanged.
+
+**Wear OS.** Add a `wear` module that uses `core/math` and `core/domain`. Keep the ledger on the phone. Send only the finished "safe to spend" figure to the watch, as the widget does, and hide it when an app lock is set. Send an amount or a spoken sentence back, and let the phone open Quick Add to confirm.
+
+**Household sync.** `EncryptedBlobStore` stores whole encrypted files. That is right for backup, not for two people who write at the same time. Sync needs, in this order:
+
+1. A column with a random id on every row. Today's ids are counters, and two phones would create the same ones.
+2. A list of changes with a time, for each device, including deletions.
+3. A clear rule for conflicts. A transfer and its two rows must be handled as one unit.
+4. A household key that members pass to each other, for example with a QR code. The server must never see it.
+5. A shared place. Files in Drive's hidden app folder [cannot be shared](https://developers.google.com/workspace/drive/api/guides/appdata), so this needs another Drive scope or another service behind the same interface.

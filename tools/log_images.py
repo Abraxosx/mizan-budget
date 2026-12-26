@@ -8,7 +8,11 @@ from PIL import Image
 
 root = pathlib.Path(sys.argv[1])
 for path in sorted(root.rglob("*.png")):
-    image = Image.open(path).convert("RGB")
+    try:
+        image = Image.open(path).convert("RGB")
+    except OSError:  # a protected screen, such as the lock, gives an empty picture
+        print("no picture:", path.name)
+        continue
     image.thumbnail((420, 1400))
     out = io.BytesIO()
     image.save(out, "WEBP", quality=70)

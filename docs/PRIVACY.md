@@ -1,0 +1,159 @@
+# Mizan privacy policy
+
+This privacy policy covers the Android app **Mizan** (package `app.mizan.budget`).
+
+- Developer: **[OWNER: write your name exactly as it appears on Google Play]**
+- Privacy contact: **[OWNER: write an email address that you read]**
+- Last updated: 27 December 2026
+
+## The short version
+
+- Your budget data stays on your phone, in an encrypted database.
+- There is no Mizan server and no Mizan account. The developer never receives your entries.
+- There are no ads. The developer does not use any analytics service.
+- Every online feature is optional and off until you use it.
+- Two Google libraries inside the app send technical usage numbers to Google when you use them. They never send your photos, text or amounts. See "Technical numbers sent to Google".
+
+## What Mizan stores on your phone
+
+| What | Where | Protection |
+| --- | --- | --- |
+| Accounts, entries, notes, tags, budgets, goals, debts, bills, shared bills and the names you type for them, business trips, invoices, rules, exchange rates, edit history | Database file | Encrypted with SQLCipher (AES-256). The key is itself encrypted by a key in the Android Keystore. |
+| Shopping lists, category buckets and the family space, with its keys | The same database | The same |
+| Suggestions from bank alerts that wait for your review | The same database | The same |
+| Receipt photos | The app's private folder | Each photo is made smaller, then encrypted (AES-256) with a Keystore key |
+| Safety copies, saved before imports, bulk changes, restores and currency changes | The app's private folder | Encrypted. The newest five are kept. Receipt photos are not included. |
+| Settings, such as theme, main currency, impulse limit, saved filters and the folder you chose for reports | The app's private folder | Not encrypted by Mizan. Other apps cannot read this folder. A saved filter can contain a shop name. |
+| Your PIN, if you set one | Settings | Only a salted, slow hash that is tied to this phone. The PIN itself is never stored. |
+| Your Drive backup password, if you connect Drive | A file outside Android's own backups | Encrypted with a Keystore key |
+
+If you scan a receipt with the camera, the last photo stays as an unencrypted temporary file in the app's private cache. The next photo replaces it. While you restore a backup, an unencrypted temporary copy exists in the same cache. It is deleted when the restore ends.
+
+Android's own cloud backup and phone-to-phone copy are switched off for Mizan. To move to a new phone, use a Mizan backup file.
+
+The home-screen widget shows your "safe to spend" amount. If you set an app lock, the widget hides it.
+
+## Bank notifications and SMS (optional)
+
+Both are off by default. Mizan explains each one first and asks you to agree.
+
+**Notifications.** If you turn on "Read bank notifications" and give access in the phone's settings, Mizan asks which apps it may read. It reads the title and text of notifications from those apps only, also while Mizan is closed. It looks for payments. Until you choose an app, nothing is read.
+
+**SMS.** If you tap "Scan bank SMS" and allow access, Mizan reads SMS in your inbox from the last 60 days at most. It does this only when you tap the button. Later scans read only messages that arrived after the last scan.
+
+For both:
+
+- Reading happens on the phone, in memory.
+- Text that is not about a payment is dropped at once.
+- From a payment, Mizan keeps the amount, currency, type of payment, shop, date and time, a guessed category and the last four digits of the card or account.
+- The text of the message is not stored.
+- Nothing becomes an entry until you confirm it. "Dismiss" deletes the suggestion.
+
+To stop, switch it off in Settings, Bank alerts, or take the access away in the phone's settings.
+
+You can also share one message to Mizan from another app. If Mizan cannot find an amount in it, up to 500 characters go into the note of a new entry. You can change or clear the note before you save.
+
+## Receipts, photos and PDFs
+
+Text on a receipt is read on the phone. The picture is saved with the entry when you save it. Mizan never sends pictures to the developer or to Google for reading. If you turn on Drive backup, the photos are part of the encrypted backup.
+
+## Voice
+
+Voice entry uses the speech service of your phone, not one of ours. Mizan uses on-device recognition where the phone offers it, and asks for offline recognition elsewhere. On some phones the speech service may still send the sound to its provider, for example Google. Their privacy policy applies then. Mizan receives only the recognised text and does not store the sound. If you do not want this, type instead.
+
+## When Mizan uses the internet
+
+Mizan connects only over HTTPS with TLS 1.3. The features below need Android 10 or newer, because older versions do not have TLS 1.3. Any server you connect to can see your IP address.
+
+| Feature | Starts when | Connects to | What is sent |
+| --- | --- | --- | --- |
+| Exchange rates | You tap "Update now" or turn on the daily download | `open.er-api.com` ([ExchangeRate-API](https://www.exchangerate-api.com)) | A request for the public list of US dollar rates. Nothing about you or your money. |
+| Language model | You tap "Download on Wi-Fi" | [Hugging Face](https://huggingface.co/privacy), or another address that you type | A request for the model file. The model then runs on your phone. Your questions stay on the phone. |
+| Google Drive backup | You connect Google Drive | Google | The backup file, already encrypted with your password, and its name, which contains the date. |
+| Family sync | The family owner connects a Supabase project | That project | Encrypted packets. See "Family space". |
+| Crash reports | You turn them on, in a version that has them | Google Firebase Crashlytics | See below. |
+
+### Google Drive backup
+
+The backup is encrypted on the phone before upload. Google cannot read it, and neither can the developer. It goes to a hidden folder in your own Google Drive that only Mizan can use. Mizan asks for access to that folder only. It cannot see your other files. The newest ten backups are kept.
+
+"Disconnect" in Mizan stops new uploads and deletes the saved password from the phone. It does not delete backups that are already in Drive.
+
+### Technical numbers sent to Google
+
+Mizan contains two Google libraries that work on the phone: ML Kit, which reads receipts, and MediaPipe, which runs the optional language model. Google says that your pictures and text are not sent, but that these libraries send Google technical numbers about how they run. For ML Kit these are:
+
+- phone maker, model and Android version
+- app name and version
+- an identifier for this installation of the app, which is not meant to identify you
+- speed, settings, size of the input and output, and error codes
+
+This can happen when you scan a receipt or use the language model. Mizan has no switch for it. To avoid it, do not use these two features. Google explains it here: [ML Kit data](https://developers.google.com/ml-kit/android-data-disclosure), [MediaPipe privacy](https://developers.google.com/edge/mediapipe/solutions/privacy), [Google privacy policy](https://policies.google.com/privacy).
+
+### Crash reports
+
+Crash reports exist only in versions where the developer has added Google Firebase. You can tell by the switch "Send crash reports" in Settings, Security and privacy. If the switch is not there, the version has no crash reports. If it is there, it is off until you turn it on.
+
+A report contains the type of error, the lines of code where it happened, technical details about the phone and app, and an installation identifier. Mizan replaces the error text before sending, because it could contain an amount, a shop or a note.
+
+### Family space (optional)
+
+The family space holds only what someone puts into it: shared expenses and income, contributions, family budgets, goals and shared shopping lists. If you turn on "Share with family" for one of your own entries, a copy with the amount, day and category goes into the family space. Who you paid is included only if you switch that on. Your accounts, balances, notes, tags, budgets and other entries are never part of it.
+
+- Everything is signed and encrypted on the phone. Each family has its own keys, and children do not get the keys to the adults' records.
+- Without a sync service, updates travel as encrypted files that you send yourself.
+- If the owner connects a sync service, the encrypted packets go to a Supabase project that the owner created. That service can see the times, sizes, random member numbers and which group a packet is for. It cannot read names, amounts or notes. It also sees the IP address of the phone, like any server.
+- Someone who is removed keeps what they already received but cannot read anything written later.
+- "Leave the family" deletes the family space from your phone. Copies on the other phones and packets on the owner's sync service stay until they are deleted there.
+
+## Who gets your data
+
+Mizan does not sell data and does not give your entries to anyone. Data leaves the phone only in the ways described above, and when you export or share a file yourself.
+
+Exported Excel, CSV and PDF files are **not encrypted**. Mizan warns you before you save one. A monthly PDF report, if you turn it on, is not encrypted either.
+
+## Permissions
+
+| Permission | Why |
+| --- | --- |
+| Internet, network state | The optional online features above, and the technical numbers above |
+| Notifications | Reminders, summaries and "alerts to review". They never show amounts. Asked when you turn one on. |
+| Microphone | Voice entry. Asked the first time you use it. |
+| Read SMS | "Scan bank SMS". Asked only after Mizan explains it and you agree. Some versions of the app do not contain this permission. |
+| Biometrics | Unlock with fingerprint or face. Android checks it. Mizan never receives your fingerprint or face. |
+| Vibration | Touch feedback |
+| Run at start-up, keep the phone awake, foreground service | Added by Android's background work library, so that due bills, reminders, rates and backups run on time |
+| Notification access | A special access that you give in the phone's settings. See "Bank notifications and SMS". |
+
+Mizan does not ask for your location, contacts, call log, or access to all your files. It does not ask for the camera permission: the phone's own camera app takes the picture.
+
+## How long data is kept, and how to delete it
+
+- Your data stays until you delete it. Deleted entries, accounts, budgets, goals and categories stay in the trash for about 30 days and are then removed. An account stays longer if it still has entries. You can empty the trash earlier.
+- Unconfirmed bank alert suggestions are deleted after 30 days.
+- A receipt photo is deleted together with its entry when the trash is emptied. You can also delete a single photo.
+- Older safety copies and backups can still contain entries that you deleted later.
+
+**Delete everything on the phone:** open Settings, Security and privacy, Delete everything. This erases entries, photos, safety copies, settings, the language model and all keys. It cannot be undone. Removing the app does the same.
+
+**Delete Drive backups:** on a computer, open [drive.google.com](https://drive.google.com), Settings, Manage apps. Find Mizan, open Options, choose to delete its hidden app data if that is offered, and then disconnect it.
+
+**Delete exported files and backup files:** delete them in the folder where you saved them.
+
+The developer has no copy of your data and so cannot delete or return it for you. A forgotten PIN or backup password cannot be recovered.
+
+## Children
+
+Mizan is not made for children and is not aimed at them. It asks nobody for their age, name or contact details.
+
+## Security
+
+Mizan offers a PIN, fingerprint or face unlock, and a switch that blocks screenshots. No app can promise perfect safety. Keep your phone's screen lock on, and keep a backup.
+
+## Changes
+
+If the app starts to handle data in another way, this page changes first, and the date at the top changes with it.
+
+## Contact
+
+Questions about privacy: **[OWNER: the same email address as above]**

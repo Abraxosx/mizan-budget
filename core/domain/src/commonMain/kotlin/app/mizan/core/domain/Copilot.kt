@@ -16,6 +16,8 @@ import app.mizan.core.math.PayoffStrategy
 import app.mizan.core.math.Period
 import app.mizan.core.math.RangeKind
 import app.mizan.core.math.SafeToSpend
+import app.mizan.core.math.SavingsMath
+import app.mizan.core.math.SavingsMonth
 import app.mizan.core.math.TimeRanges
 import app.mizan.core.math.Weekday
 
@@ -200,7 +202,7 @@ class Copilot(private val knowledge: KnowledgeBase) {
             Intent.DEBT -> debt(c)
             Intent.RUNWAY -> runway(c)
             Intent.FORECAST -> withRates(c, forecast(q, c))
-            Intent.SAVINGS -> rangeOf(q, c).let { p ->
+            Intent.SAVINGS -> horizon(q)?.let { projection(it, c) } ?: rangeOf(q, c).let { p ->
                 val rate = c.analytics.savingsRateBps(p)
                 if (rate == null) CopilotAnswer(listOf(Msg("No income recorded for this period yet, so there is no savings rate."), span(p)))
                 else if (rate < 0) CopilotAnswer(listOf(Msg("You spent %1 more than you received.", Arg.Money(-c.analytics.kept(p))), span(p)))
@@ -216,6 +218,30 @@ class Copilot(private val knowledge: KnowledgeBase) {
             }
             Intent.HELP -> help(q)
         }
+    }
+
+    /** Months in "how much will I save in 5 years". Null when the question is about the past. */
+    private fun horizon(q: String): Int? {
+        val m = Regex("\\b(?:in|after|within|next|for)\\s+(?:the\\s+next\\s+)?(\\d{1,2}|a|an|one|two|three|five|ten)?\\s*(year|month)").find(q) ?: return if ("will i" in q || "at this pace" in q) 12 else null
+        if ("last" in q || "did i" in q) return null
+        val n = when (val w = m.groupValues[1]) { "", "a", "an", "one" -> 1; "two" -> 2; "three" -> 3; "five" -> 5; "ten" -> 10; else -> w.toInt() }
+        return (if (m.groupValues[2] == "year") n * 12 else n).takeIf { it in 1..SavingsMath.MAX_MONTHS }
+    }
+
+    private fun projection(months: Int, c: FinanceContext): CopilotAnswer {
+        val finished = c.analytics.months(c.today, 4).dropLast(1).map { SavingsMonth(it.month.start, it.income, c.analytics.kept(it.month)) }
+        val pace = SavingsMath.averageMonthly(finished, 3)
+        val open = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term("Savings")), "savings"))
+        if (finished.all { it.income == 0L && it.saved == 0L }) return CopilotAnswer(listOf(Msg("I need one finished month of entries to project your savings.")), proposals = open)
+        val p = SavingsMath.project(0, pace, months)
+        return CopilotAnswer(
+            listOf(
+                Msg("In the last 3 months you kept %1 a month on average.", Arg.Money(pace)),
+                if (months % 12 == 0) Msg("At this pace that is %1 in %2 years.", Arg.Money(p.saved), Arg.Count(months / 12L)) else Msg("At this pace that is %1 in %2 months.", Arg.Money(p.saved), Arg.Count(months.toLong())),
+                Msg("This is simple arithmetic without interest, not a promise."),
+            ),
+            proposals = open,
+        )
     }
 
     private fun help(q: String): CopilotAnswer {
