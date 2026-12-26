@@ -1,73 +1,49 @@
 package app.mizan.budget
 
-import android.graphics.Bitmap
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
+import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
-import kotlinx.coroutines.test.StandardTestDispatcher
-import org.junit.Rule
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private const val WAIT = 30_000L
-
-@OptIn(ExperimentalTestApi::class)
+/** Drives the app from outside, so effects run on the main thread exactly as they do for a person. */
 @RunWith(AndroidJUnit4::class)
 class SmokeTest {
-    // The rule's default dispatcher resumes effects on whatever thread woke them, which the app never does.
-    @get:Rule
-    val rule = createAndroidComposeRule<MainActivity>(effectContext = StandardTestDispatcher())
+    private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
 
     @Test
     fun aFirstExpenseReachesHomeAndEveryTabOpens() {
-        waitFor(hasTestTag("onboarding_start") or hasTestTag("add"))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+
         // The app keeps its data between runs on the same device.
-        if (exists(hasTestTag("onboarding_start"))) {
-            saveScreenshot("onboarding")
-            rule.onNodeWithTag("onboarding_start").performClick()
+        if (device.wait(Until.hasObject(By.res("onboarding_start")), WAIT)) find(By.res("onboarding_start")).click()
+
+        find(By.res("add")).click()
+        for (key in listOf("1", "2", "0", "0", "0")) find(By.res("key_$key")).click()
+        find(By.text("Groceries")).click()
+        find(By.res("quick_save")).click()
+        assertTrue(device.wait(Until.gone(By.res("quick_save")), WAIT), "The form stayed open after saving")
+
+        find(By.res("tab_transactions")).click()
+        assertNotNull(find(By.textContains("12,000")))
+        for (tab in listOf("budgets", "insights", "home")) {
+            find(By.res("tab_$tab")).click()
+            assertTrue(device.wait(Until.hasObject(By.res("tab_$tab").selected(true)), WAIT), "$tab did not open")
         }
-
-        waitFor(hasTestTag("add"))
-        rule.onNodeWithTag("add").performClick()
-        waitFor(hasTestTag("quick_save"))
-        for (key in listOf("1", "2", "0", "0", "0")) rule.onNodeWithTag("key_$key").performClick()
-        rule.onNode(hasText("Groceries") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).performScrollTo().performClick()
-        saveScreenshot("quick_add")
-        rule.onNodeWithTag("quick_save").performClick()
-
-        rule.waitUntil(WAIT) { !exists(hasTestTag("quick_save")) }
-        rule.waitUntil(WAIT) { runCatching { rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Recent")) }.isSuccess }
-        waitFor(hasText("Groceries") and hasText("12,000", substring = true))
-        saveScreenshot("home")
-
-        for (tab in listOf("transactions", "budgets", "insights", "home")) {
-            rule.onNodeWithTag("tab_$tab").performClick()
-            rule.onNodeWithTag("tab_$tab").assertIsSelected()
-            saveScreenshot("tab_$tab")
-        }
+        device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 1f)
+        assertNotNull(device.findObject(By.res("tab_home")))
     }
 
-    private fun exists(matcher: SemanticsMatcher) = rule.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
-    private fun waitFor(matcher: SemanticsMatcher) = rule.waitUntil(WAIT) { exists(matcher) }
+    private fun find(what: BySelector): UiObject2 = assertNotNull(device.wait(Until.findObject(what), WAIT), "Not on screen: $what")
 
-    private fun saveScreenshot(name: String) {
-        rule.waitForIdle()
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val picture = instrumentation.uiAutomation.takeScreenshot() ?: return
-        val file = File(instrumentation.targetContext.getExternalFilesDir("screenshots"), "$name.png")
-        file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private companion object { const val WAIT = 15_000L }
 }

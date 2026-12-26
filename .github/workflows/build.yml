@@ -137,7 +137,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           script: |
-            ./gradlew :app:connectedDebugAndroidTest --stacktrace
+            timeout 900 ./gradlew :app:connectedDebugAndroidTest --stacktrace
             python3 -u tools/device_tour.py app/build/outputs/apk/release/app-universal-release.apk app/build/device-screenshots
       - name: Failing test traces
         if: failure()
@@ -154,7 +154,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           script: |
-            ./gradlew :app:generateReleaseBaselineProfile --stacktrace
+            timeout 1500 ./gradlew :app:generateReleaseBaselineProfile --stacktrace
             tar cz app/schemas app/src/release/generated | base64 -w 4000 | sed 's/^/GEN /'
       - name: Device screenshots in the log
         if: always()
