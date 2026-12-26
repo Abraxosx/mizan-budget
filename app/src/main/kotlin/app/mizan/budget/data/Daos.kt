@@ -11,6 +11,7 @@ import androidx.room.Update
 import androidx.room.Upsert
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
+import app.mizan.core.math.Bucket
 import app.mizan.core.math.CalendarDate
 import kotlinx.coroutines.flow.Flow
 
@@ -64,6 +65,8 @@ interface LedgerDao {
     @Query("UPDATE categories SET deletedAt = :at WHERE id = :id OR parentId = :id") suspend fun setCategoryDeleted(id: Long, at: Long?)
 
     @Query("SELECT * FROM tags ORDER BY name") fun tags(): Flow<List<TagEntity>>
+    @Query("DELETE FROM tags WHERE id = :id") suspend fun deleteTag(id: Long)
+    @Query("SELECT transactionId FROM transaction_tags WHERE tagId = :id") suspend fun entriesWithTag(id: Long): List<Long>
     @Upsert suspend fun upsertTag(t: TagEntity): Long
 
     @Transaction
@@ -96,6 +99,10 @@ interface LedgerDao {
         AND (:payee IS NULL OR payee = :payee)
         AND (:taxOnly = 0 OR taxDeductible = 1) AND (:businessOnly = 0 OR scope = 'BUSINESS')
         AND (:tagId IS NULL OR EXISTS (SELECT 1 FROM transaction_tags g WHERE g.transactionId = transactions.id AND g.tagId = :tagId))
+        AND (:weekday IS NULL OR CAST(strftime('%w', date) AS INTEGER) = :weekday)
+        AND (:hours IS NULL OR ((utcMillis + :offset) / 10800000) % 8 = :hours)
+        AND (:bucket IS NULL OR (type = 'EXPENSE' AND (EXISTS (SELECT 1 FROM categories c WHERE c.id = transactions.categoryId AND c.bucket = :bucket)
+             OR EXISTS (SELECT 1 FROM splits s JOIN categories c ON c.id = s.categoryId WHERE s.transactionId = transactions.id AND c.bucket = :bucket))))
         AND (:uncategorized = 0 OR (categoryId IS NULL AND type IN ('EXPENSE', 'INCOME')))
         AND (:categoryId IS NULL
              OR categoryId IN (SELECT id FROM categories WHERE id = :categoryId OR parentId = :categoryId)
@@ -106,6 +113,8 @@ interface LedgerDao {
     fun page(
         text: String, accountId: Long?, type: TxType?, status: TxStatus?, from: CalendarDate?, to: CalendarDate?, payee: String?,
         taxOnly: Boolean, businessOnly: Boolean, tagId: Long?, uncategorized: Boolean, categoryId: Long?,
+        /** 0 is Sunday, as in SQLite. */
+        weekday: Int?, hours: Int?, offset: Long, bucket: Bucket?,
     ): PagingSource<Int, TransactionWithParts>
 
     @Insert suspend fun insertTransaction(t: TransactionEntity): Long
@@ -145,6 +154,7 @@ interface LedgerDao {
     @Query("SELECT * FROM categories WHERE deletedAt IS NOT NULL AND (parentId IS NULL OR parentId NOT IN (SELECT id FROM categories WHERE deletedAt IS NOT NULL)) ORDER BY deletedAt DESC")
     fun trashedCategories(): Flow<List<CategoryEntity>>
 
+    @Query("DELETE FROM transactions WHERE id IN (:ids)") suspend fun eraseTransactions(ids: List<Long>): Int
     @Query("DELETE FROM transactions WHERE deletedAt < :before") suspend fun purgeTransactions(before: Long): Int
     /** An account is only erased once none of its entries are left; until then it stays in the trash. */
     @Query("DELETE FROM accounts WHERE deletedAt < :before AND id NOT IN (SELECT accountId FROM transactions)") suspend fun purgeAccounts(before: Long): Int

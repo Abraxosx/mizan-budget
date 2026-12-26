@@ -14,11 +14,18 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.CheckBox
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
@@ -40,6 +47,8 @@ import app.mizan.budget.MainActivity
 import app.mizan.budget.QuickAddActivity
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.data.RoomShoppingRepository
+import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.StartupGate
 import app.mizan.budget.ui.Formatter
 import app.mizan.budget.ui.Strings
@@ -127,4 +136,58 @@ class SafeToSpendWidget : GlanceAppWidget(), KoinComponent {
     companion object {
         suspend fun refresh(context: Context) { runCatching { SafeToSpendWidget().updateAll(context) } }
     }
+}
+
+class ShoppingWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = ShoppingWidget()
+}
+
+/** The first shopping list with its open items. A tap ticks one off without opening the app. */
+class ShoppingWidget : GlanceAppWidget(), KoinComponent {
+    private val shopping: RoomShoppingRepository by inject()
+    private val settings: SettingsStore by inject()
+    private val gate: StartupGate by inject()
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        if (!gate.isReady()) return provideContent { Text("Mizan") }
+        val s = settings.now()
+        val f = Formatter(Strings.load(context, s.language), s)
+        val firstLists = shopping.lists().first()
+        val firstItems = shopping.items().first()
+        provideContent {
+            val lists = shopping.lists().collectAsState(firstLists).value
+            val all = shopping.items().collectAsState(firstItems).value
+            // The list with the most to buy is the one that matters now.
+            val list = lists.maxByOrNull { l -> all.count { it.listId == l.id && !it.checked } }
+            val items = all.filter { it.listId == list?.id && !it.checked }
+            val surface = ColorProvider(Color(0xFFFFFFFF), Color(0xFF1B1D1C))
+            val strong = ColorProvider(Color(0xFF17201D), Color(0xFFEFF3F1))
+            val soft = ColorProvider(Color(0xFF5F6B67), Color(0xFFA3AEAA))
+            val open = Intent(context, MainActivity::class.java).putExtra(MainActivity.ROUTE, "lists").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            Column(GlanceModifier.fillMaxSize().background(surface).cornerRadius(22.dp).padding(14.dp)) {
+                Text(if (s.locked || list == null) f.t("Shopping lists") else list.name, maxLines = 1, modifier = GlanceModifier.fillMaxWidth().height(32.dp).clickable(actionStartActivity(open)), style = TextStyle(color = strong, fontSize = 15.sp, fontWeight = FontWeight.Bold))
+                if (s.locked) Text(f.t("Hidden while the app lock is on"), style = TextStyle(color = soft, fontSize = 13.sp))
+                else if (items.isEmpty()) Text(f.t("Nothing to buy"), style = TextStyle(color = soft, fontSize = 13.sp))
+                else LazyColumn { items(items, { it.id }) { i ->
+                    CheckBox(false, actionRunCallback<TickItem>(actionParametersOf(TickItem.ITEM to i.id)), GlanceModifier.fillMaxWidth().padding(vertical = 6.dp), i.name, style = TextStyle(color = strong, fontSize = 14.sp), maxLines = 1)
+                } }
+            }
+        }
+    }
+
+    companion object {
+        suspend fun refresh(context: Context) { runCatching { ShoppingWidget().updateAll(context) } }
+    }
+}
+
+class TickItem : ActionCallback, KoinComponent {
+    private val shopping: RoomShoppingRepository by inject()
+
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val item = shopping.items().first().firstOrNull { it.id == parameters[ITEM] } ?: return
+        runCatching { shopping.saveItem(item.copy(checked = true)) }
+        ShoppingWidget.refresh(context)
+    }
+
+    companion object { val ITEM = ActionParameters.Key<Long>("item") }
 }

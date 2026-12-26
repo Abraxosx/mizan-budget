@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
@@ -292,6 +293,7 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
                 CardTitle(t("Your money"))
                 NavRow(t("Accounts"), Icons.Rounded.AccountBalance) { go("accounts") }
                 NavRow(t("Categories"), Icons.Rounded.Category) { go("categories") }
+                NavRow(t("Tags"), Icons.Rounded.Sell) { go("tags") }
                 NavRow(t("Bills and subscriptions"), Icons.Rounded.EventRepeat) { go("recurring") }
                 NavRow(t("Goals and sinking funds"), Icons.Rounded.Flag) { go("goals") }
                 NavRow(t("Debts"), Icons.Rounded.MoneyOff) { go("debts") }
@@ -323,6 +325,7 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
                 NavRow(t("Help"), Icons.AutoMirrored.Rounded.HelpOutline) { go("copilot") }
             } }
             item { TextButton({ changelog = true }) { Text("Mizan " + fmt.digits(BuildConfig.VERSION_NAME) + " · " + t("What is new")) } }
+            item { TextButton({ go("licenses") }) { Text(t("Open source licenses")) } }
         }
     }
     if (changelog) ChangelogDialog { changelog = false }
@@ -711,6 +714,27 @@ fun AssistantScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBa
                     }
                 }
             } }
+        }
+    }
+}
+
+/** The full texts, as the licenses ask for. One card per project, closed until it is tapped. */
+@Composable
+fun LicensesScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val parts by androidx.compose.runtime.produceState(emptyList<Pair<String, String>>()) {
+        value = withContext(Dispatchers.IO) {
+            context.assets.open("licenses/en.md").use { it.readBytes().decodeToString() }.split(Regex("(?m)^## ")).drop(1).map { it.substringBefore('\n').trim() to it.substringAfter('\n').trim() }
+        }
+    }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    Screen(t("Open source licenses"), onBack) { inner ->
+        ScreenList(inner) {
+            item { Hint(t("Mizan is built with these free projects. Thank you to everyone who made them.")) }
+            items(parts.size, key = { parts[it].first }) { i ->
+                val (name, text) = parts[i]
+                SectionCard(onClick = { open = if (open == name) null else name }) { Text(name, style = MaterialTheme.typography.titleMedium); if (open == name) { VSpace(8.dp); Text(text, style = MaterialTheme.typography.bodySmall) } }
+            }
         }
     }
 }

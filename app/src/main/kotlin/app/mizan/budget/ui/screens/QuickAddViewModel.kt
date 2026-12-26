@@ -449,6 +449,8 @@ class QuickAddViewModel(
             }
         } finally {
             state.update { it.copy(scanning = false) }
+            // The camera wrote an unencrypted picture for us. The encrypted copy is made when the entry is saved.
+            withContext(NonCancellable + Dispatchers.IO) { vault.forgetCapture(uri) }
         }
     }
 

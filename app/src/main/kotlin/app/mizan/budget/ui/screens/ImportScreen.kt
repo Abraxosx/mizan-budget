@@ -100,8 +100,7 @@ class ImportViewModel(
         try {
             val s = store.current()
             val name = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
-            val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } } ?: throw LedgerException("That file could not be read. Try again, or choose another file.")
-            if (bytes.size > 40_000_000) throw LedgerException("That file is too large for a bank statement. Choose one under 40 MB.")
+            val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use(::readLimited) } ?: throw LedgerException("That file could not be read. Try again, or choose another file.")
             text = decode(bytes)
             val account = state.value.accountId ?: s.activeAccounts.firstOrNull()?.id
             state.update { it.copy(fileName = name, accountId = account) }
@@ -118,6 +117,18 @@ class ImportViewModel(
             }
         } finally {
             state.update { it.copy(busy = false) }
+        }
+    }
+
+    /** Stops reading at the limit, so a wrong file cannot fill the memory. */
+    private fun readLimited(input: java.io.InputStream): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(1 shl 16)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) return out.toByteArray()
+            out.write(buffer, 0, n)
+            if (out.size() > 40_000_000) throw LedgerException("That file is too large for a bank statement. Choose one under 40 MB.")
         }
     }
 
@@ -167,7 +178,7 @@ class ImportViewModel(
             val keys = plan.drafts.mapNotNull { it.fingerprint }.toSet()
             Messages.show("Imported: %1", "$n", undo = {
                 val ids = ledger.transactions().first().filter { it.fingerprint in keys }.map { it.id }.toSet()
-                if (ids.isNotEmpty()) ledger.trashTransactions(ids)
+                if (ids.isNotEmpty()) ledger.erase(ids)
             })
         } finally {
             state.update { it.copy(busy = false) }

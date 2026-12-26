@@ -152,7 +152,10 @@ class BackupManager(
     }
 
     /** Copies that were being unpacked when the app was stopped hold readable data, so they go first. */
-    fun removeLeftovers() { for (name in listOf(RESTORE, ROLLBACK, "shared.pdf")) File(context.cacheDir, name).delete() }
+    fun removeLeftovers() {
+        File(context.cacheDir, "capture").deleteRecursively()
+        for (name in listOf(RESTORE, ROLLBACK, "shared.pdf")) File(context.cacheDir, name).delete()
+    }
 
     /** Decrypts and checks the whole file before touching the ledger, and keeps a way back. */
     suspend fun restore(input: InputStream, password: String): Int = withContext(Dispatchers.IO) {

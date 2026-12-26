@@ -23,12 +23,14 @@ import app.mizan.core.domain.TxSource
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.Allocation
+import app.mizan.core.math.Bucket
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.Fx
 import app.mizan.core.math.LedgerMath
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Period
+import app.mizan.core.math.Weekday
 import app.mizan.core.parsing.AmountParser
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -50,9 +52,13 @@ data class TransactionFilter(
     val taxOnly: Boolean = false,
     val businessOnly: Boolean = false,
     val uncategorized: Boolean = false,
+    val weekday: Weekday? = null,
+    /** Three-hour block of the day, 0 to 7. */
+    val hours: Int? = null,
+    val bucket: Bucket? = null,
 ) {
     val activeCount: Int
-        get() = listOf(accountId, categoryId, type, status, period, payee, tagId).count { it != null } +
+        get() = listOf(accountId, categoryId, type, status, period, payee, tagId, weekday, hours, bucket).count { it != null } +
             listOf(taxOnly, businessOnly, uncategorized).count { it }
 }
 
@@ -88,6 +94,7 @@ class RoomLedgerRepository(
 
     fun page(f: TransactionFilter): PagingSource<Int, TransactionWithParts> = dao.page(
         f.text.trim(), f.accountId, f.type, f.status, f.period?.start, f.period?.end, f.payee, f.taxOnly, f.businessOnly, f.tagId, f.uncategorized, f.categoryId,
+        f.weekday?.let { (it.ordinal + 1) % 7 }, f.hours, Clock.offset(), f.bucket,
     )
 
     override suspend fun saveAccount(a: Account): Long {
@@ -109,6 +116,13 @@ class RoomLedgerRepository(
     }
 
     override suspend fun setCategoryArchived(id: Long, archived: Boolean) = dao.archiveCategory(id, archived)
+
+    /** Undoes an import completely. Entries left in the trash would still count as "already in Mizan" the next time. */
+    suspend fun erase(ids: Set<Long>): Int = db.withTransaction { ids.chunked(900).sumOf { dao.eraseTransactions(it) } }
+
+    /** Takes the tag off every entry and returns which ones had it, so it can be put back. */
+    suspend fun deleteTag(id: Long): List<Long> = db.withTransaction { dao.entriesWithTag(id).also { dao.deleteTag(id) } }
+    suspend fun restoreTag(tag: Tag, entries: List<Long>) = db.withTransaction { dao.upsertTag(tag.toEntity()); dao.insertTags(entries.map { TransactionTagEntity(it, tag.id) }) }
 
     override suspend fun saveTag(t: Tag): Long {
         dao.tags().first().firstOrNull { it.name.equals(t.name.trim(), ignoreCase = true) && it.id != t.id }?.let { return it.id }

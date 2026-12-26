@@ -57,6 +57,9 @@ class PlanViewModel(
         if (id == null) Messages.show("The balance already matches.") else Messages.show("Balance adjusted", undo = { ledger.trashTransactions(setOf(id)) })
     }
 
+    fun saveTag(x: app.mizan.core.domain.Tag, done: () -> Unit) = work(done) { ledger.saveTag(x.copy(name = x.name.trim())) }
+    fun deleteTag(x: app.mizan.core.domain.Tag) = work { val had = ledger.deleteTag(x.id); Messages.show("Deleted", undo = { ledger.restoreTag(x, had) }) }
+
     fun saveCategory(c: Category, done: () -> Unit) = work(done) { ledger.saveCategory(c) }
     fun archiveCategory(c: Category) = work { ledger.setCategoryArchived(c.id, !c.archived) }
 

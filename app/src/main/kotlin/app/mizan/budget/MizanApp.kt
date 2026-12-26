@@ -27,6 +27,7 @@ import app.mizan.budget.platform.CrashReports
 import app.mizan.budget.platform.Notices
 import app.mizan.budget.platform.SafeToSpendWidget
 import app.mizan.budget.platform.Schedule
+import app.mizan.budget.platform.ShoppingWidget
 import app.mizan.budget.platform.SmsScanner
 import app.mizan.budget.security.DatabaseKey
 import app.mizan.budget.security.PinHasher
@@ -140,6 +141,7 @@ class MizanApp : Application() {
             val gate = koin.get<StartupGate>()
             gate.open()
             if (!gate.isReady()) return@launch
+            launch { koin.get<RoomShoppingRepository>().items().debounce(1_000).collect { ShoppingWidget.refresh(this@MizanApp) } }
             koin.get<FinanceStore>().state.filterNotNull()
                 .distinctUntilChangedBy { Triple(it.context.safe.total, it.context.safe.leftToday, it.settings) }
                 .debounce(1_000)

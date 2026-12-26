@@ -110,7 +110,14 @@ def shot(name):
     print(f"seen {name} at {time.time() - START:.0f} s", flush=True)
 
 
+def hide_keyboard():
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        shell("input keyevent 111")
+        time.sleep(0.8)
+
+
 def back():
+    hide_keyboard()
     shell("input keyevent 4")
     time.sleep(0.5)
 
@@ -138,7 +145,13 @@ def prepare():
     shell(f"pm clear {PKG}")
     adb("logcat", "-c")
     shell(f"am start -W -n {PKG}/.MainActivity")
-    tap("#onboarding_start", scroll=0, wait=40) if find("#onboarding_start") is not None else None
+    if find("#onboarding_start") is not None:
+        tap("#onboarding_start")
+        time.sleep(3)
+    for _ in range(20):
+        if find("#add") is not None or find("#onboarding_start") is not None:
+            break
+        time.sleep(1)
     if find("#add") is None:
         shot("onboarding")
         tap("#onboarding_start", scroll=4)
@@ -323,6 +336,7 @@ def modules():
     shot("item_form")
     tap("#form_save", scroll=2)
     time.sleep(1)
+    hide_keyboard()
     shot("shopping_list")
     if find("IQD 3,000", exact=False) is None:
         problems.append("the list does not add up to 3,000")

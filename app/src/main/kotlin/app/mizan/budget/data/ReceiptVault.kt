@@ -27,6 +27,9 @@ class ReceiptVault(private val context: Context) {
     /** Deletes photos nothing refers to any more and returns how many there were. */
     fun sweep(known: Set<String>, olderThan: Long): Int = names().filter { it !in known && file(it).lastModified() < olderThan }.onEach(::delete).size
 
+    /** Deletes a camera picture from the cache. Pictures of other apps are never touched. */
+    fun forgetCapture(uri: Uri) { if (uri.authority == "${context.packageName}.files") File(File(context.cacheDir, "capture"), uri.lastPathSegment?.substringAfterLast('/') ?: return).delete() }
+
     fun sizeBytes(): Long = directory.listFiles().orEmpty().sumOf { it.length() }
 
     fun restore(name: String, jpeg: ByteArray) {

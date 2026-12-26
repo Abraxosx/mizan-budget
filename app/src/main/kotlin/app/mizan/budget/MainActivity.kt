@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.metrics.performance.JankStats
 import app.mizan.budget.data.AppSettings
@@ -110,6 +112,11 @@ private fun FragmentActivity.Shell(app: AppViewModel, lock: AppLock, floating: B
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!s.locked)
         val secure = s.secureScreen || (s.locked && !unlocked)
         if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+    // Older phones take the picture for Recents right after the pause, so the window is protected just before it.
+    if (Build.VERSION.SDK_INT < 33) {
+        LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (s.locked) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (s.locked && unlocked && !s.secureScreen) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
     MizanTheme(s, state.formatter) {
         Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {

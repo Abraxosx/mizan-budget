@@ -135,6 +135,10 @@ fun LockScreen(settings: AppSettings, lock: AppLock) {
         scope.launch { wrong = !lock.tryPin(pin); wait = lock.waitMillis(); pin = ""; checking = false }
     }
 
+    var forgotten by remember { mutableStateOf(0) }
+    if (forgotten == 1) app.mizan.budget.ui.ConfirmDialog(t("Forgot your PIN?"), t("Nobody can recover it, not even the developer. You can erase the app and restore an encrypted backup afterwards."), t("Erase the app"), { forgotten = 0 }, danger = true) { forgotten = 2 }
+    if (forgotten == 2) app.mizan.budget.ui.ConfirmDialog(t("Delete everything?"), t("This cannot be undone. The app closes when it is done."), t("Delete everything"), { forgotten = 0 }, danger = true) { context.getSystemService(android.app.ActivityManager::class.java).clearApplicationUserData() }
+
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(Icons.Rounded.Lock, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
@@ -160,6 +164,7 @@ fun LockScreen(settings: AppSettings, lock: AppLock) {
             }
             VSpace(18.dp)
             Button(::submit, enabled = pin.length >= 4 && wait == 0L && !checking) { Text(t("Unlock")) }
+            TextButton({ forgotten = 1 }) { Text(t("Forgot your PIN?")) }
         }
     }
 }

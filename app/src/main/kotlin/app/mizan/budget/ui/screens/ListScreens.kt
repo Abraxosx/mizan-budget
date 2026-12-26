@@ -642,3 +642,20 @@ fun ReceiptImage(r: Receipt) {
     val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, r.fileName) { value = withContext(Dispatchers.IO) { vault.bitmap(r.fileName)?.asImageBitmap() } }
     image?.let { Image(it, t("Receipt photo"), Modifier.fillMaxWidth().heightIn(max = if (full) 1_200.dp else 200.dp).clip(MaterialTheme.shapes.medium).clickable { full = !full }, contentScale = if (full) ContentScale.FillWidth else ContentScale.Crop) }
 }
+
+@Composable
+fun TagsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
+    val f = fmt
+    var editing by remember { mutableStateOf<app.mizan.core.domain.Tag?>(null) }
+    val uses = remember(s.transactions) { s.transactions.flatMap { it.tagIds }.groupingBy { it }.eachCount() }
+    Screen(t("Tags"), onBack, actions = { AddButton(t("Add tag")) { editing = app.mizan.core.domain.Tag(name = "") } }) { inner ->
+        ScreenList(inner) {
+            if (s.tags.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, t("No tags yet"), t("Tags group entries across categories, such as a trip or a project.")) }
+            items(s.tags.size, key = { s.tags[it].id }) { i -> val x = s.tags[i]; ListRow(x.name, subtitle = t("Entries: %1", f.digits("${uses[x.id] ?: 0}")), onClick = { editing = x }) }
+        }
+    }
+    editing?.let { x ->
+        var name by rememberSaveable { mutableStateOf(x.name) }
+        FormSheet(if (x.id == 0L) t("Add tag") else t("Edit tag"), { editing = null }, t("Save"), name.isNotBlank(), { plan.saveTag(x.copy(name = name)) { editing = null } }, if (x.id == 0L) null else ({ plan.deleteTag(x); editing = null })) { TextBox(name, { name = it }, t("Name")) }
+    }
+}

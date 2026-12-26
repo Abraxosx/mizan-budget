@@ -234,6 +234,9 @@ private fun ActiveFilters(f: TransactionFilter, s: FinanceState, vm: Transaction
         f.tagId?.let { id -> chip(s.tags.firstOrNull { it.id == id }?.name.orEmpty()) { it.copy(tagId = null) } }
         if (f.taxOnly) chip(x.t("Tax-deductible")) { it.copy(taxOnly = false) }
         if (f.businessOnly) chip(x.t("Business or freelance")) { it.copy(businessOnly = false) }
+        f.weekday?.let { d -> chip(x.t(x.weekdayName(d))) { it.copy(weekday = null) } }
+        f.hours?.let { h -> chip(x.digits("${h * 3}:00 – ${h * 3 + 3}:00")) { it.copy(hours = null) } }
+        f.bucket?.let { b -> chip(x.t(bucketName(b))) { it.copy(bucket = null) } }
         if (f.uncategorized) chip(x.t("Uncategorized")) { it.copy(uncategorized = false) }
     }
 }

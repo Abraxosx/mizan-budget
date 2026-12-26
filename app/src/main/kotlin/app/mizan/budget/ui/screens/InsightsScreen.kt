@@ -68,7 +68,9 @@ import app.mizan.core.domain.CategoryTotal
 import app.mizan.core.domain.Finding
 import app.mizan.core.domain.MerchantTotal
 import app.mizan.core.domain.MonthTotals
+import app.mizan.core.domain.NetWorth
 import app.mizan.core.domain.Sankey
+import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.CalendarDate
@@ -111,20 +113,8 @@ private class Report(s: FinanceState, val period: Period, kind: RangeKind) {
     val essential = a.averageEssential(s.today)
     val runway = EmergencyFund.runway(s.context.liquid, essential, s.settings.runwayMonths)
     val findings: List<Finding> = AnomalyDetector.scan(a, s.transactions, s.context.period, s.context.cycle, s.today, s.context.recurring)
-    val worth: ImmutableList<Long> = netWorth(s)
+    val worth: ImmutableList<Long> = NetWorth.history(s.context.netWorth, s.accounts, s.transactions.filter { it.status == TxStatus.CLEARED }, s.today).toImmutableList()
     val planned: Long = s.context.budgets.filter { it.budget.categoryIds.isEmpty() }.maxOfOrNull { it.status.available } ?: s.context.budgets.sumOf { it.status.available }.takeIf { it > 0 } ?: income
-
-    /** Month-end net worth, walked backwards from today's balances. */
-    private fun netWorth(s: FinanceState): ImmutableList<Long> {
-        val counted = s.accounts.filter { it.includeInNetWorth }.map { it.id }.toSet()
-        val changes = s.transactions.filter { it.accountId in counted }.groupBy { it.date.year * 12 + it.date.month }.mapValues { (_, v) -> v.sumOf { it.baseAmount } }
-        var value = s.context.netWorth
-        val out = ArrayList<Long>()
-        val now = s.today.year * 12 + s.today.month
-        val first = changes.keys.minOrNull() ?: now
-        for (m in now downTo maxOf(first - 1, now - 59)) { out += value; value -= changes[m] ?: 0L }
-        return out.reversed().toImmutableList()
-    }
 }
 
 @Composable
@@ -172,7 +162,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
             if (r.sankey.total > 0) item(key = "sankey", contentType = "sankey") {
                 SectionCard { CardTitle(t("Where the money went")); VSpace(10.dp); SankeyChart(r.sankey) { name -> r.categories.firstOrNull { it.name == name }?.let { entries("&category=${it.categoryId ?: 0}") } } }
             }
-            if (r.income > 0) item(key = "needs", contentType = "needs") { NeedsRing(r, f) }
+            if (r.income > 0) item(key = "needs", contentType = "needs") { NeedsRing(r, f) { b -> entries("&bucket=${b.name}") } }
             item(key = "months", contentType = "months") { Months(r, f) { p, id -> go("transactions?from=${p.start}&to=${p.end}" + (id?.let { "&category=$it" } ?: "")) } }
             item(key = "heat", contentType = "heat") {
                 val month = TimeRanges.monthOf(minOf(period.end, s.today))
@@ -181,7 +171,8 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
                     MonthGrid(month, s.settings.firstWeekday, s.today, s.analytics.perDay(month)) { d -> go("transactions?from=$d&to=$d") }
                 }
             }
-            item(key = "week", contentType = "bars") { WeekAndHours(r, s, f) }
+            item(key = "week", contentType = "bars") { WeekAndHours(r, s, f) { entries("&type=EXPENSE$it") } }
+            item(key = "savings", contentType = "link") { SectionCard(onClick = { go("savings") }) { CardTitle(t("Savings and projections")); Hint(t("What you saved each month, and where that leads in 1 and 5 years")) } }
             item(key = "gauge", contentType = "gauge") { SavingsAndRunway(r, s, f) }
             if (r.merchants.isNotEmpty()) item(key = "merchants", contentType = "merchants") {
                 SectionCard {
@@ -195,7 +186,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
                 }
             }
             if (r.worth.size > 1) item(key = "worth", contentType = "worth") {
-                SectionCard { CardTitle(t("Net worth")); BigMoney(s.context.netWorth, style = MaterialTheme.typography.headlineMedium); VSpace(8.dp); TrendChart(r.worth, f.month(s.today.withDayClamped(1).plusMonths(1 - r.worth.size)), f.month(s.today)) }
+                SectionCard { CardTitle(t("Net worth today")); BigMoney(s.context.netWorth, style = MaterialTheme.typography.headlineMedium); VSpace(8.dp); TrendChart(r.worth, f.month(s.today.withDayClamped(1).plusMonths(1 - r.worth.size)), f.month(s.today)) }
             }
         }
     }
@@ -239,7 +230,7 @@ private fun CategoriesRing(r: Report, f: Formatter, open: (Long?) -> Unit) {
 }
 
 @Composable
-private fun NeedsRing(r: Report, f: Formatter) {
+private fun NeedsRing(r: Report, f: Formatter, open: (Bucket) -> Unit) {
     val names = mapOf(Bucket.NEEDS to "Needs", Bucket.WANTS to "Wants", Bucket.SAVINGS to "Savings and debt")
     val colors = mapOf(Bucket.NEEDS to chartColor(0xFF4B6FA5.toInt(), 0), Bucket.WANTS to chartColor(0xFFC4683C.toInt(), 1), Bucket.SAVINGS to moneyColors.income)
     // Whatever was not spent also counts as saved.
@@ -249,10 +240,10 @@ private fun NeedsRing(r: Report, f: Formatter) {
         CardTitle(t("Needs, wants, savings"))
         Hint(t("Guideline: 50% needs, 30% wants, 20% savings"))
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            RingChart(values.filter { it.second > 0 }.map { (b, v) -> RingSlice(null, f.t(names.getValue(b.bucket)), v, colors.getValue(b.bucket)) }.toImmutableList(), size = 170.dp) { Text(f.percent(r.savings ?: 0), style = MaterialTheme.typography.titleLarge); Hint(t("kept")) }
+            RingChart(values.filter { it.second > 0 }.map { (b, v) -> RingSlice(b.bucket.ordinal.toLong(), f.t(names.getValue(b.bucket)), v, colors.getValue(b.bucket)) }.toImmutableList(), size = 170.dp, onTap = { open(Bucket.entries[it.key!!.toInt()]) }) { Text(f.percent(r.savings ?: 0), style = MaterialTheme.typography.titleLarge); Hint(t("kept")) }
         }
         values.forEach { (b, v) ->
-            ListRow(f.t(names.getValue(b.bucket)), leading = { LegendDot(colors.getValue(b.bucket)) }, subtitle = t("Target %1", f.money(b.target)), trailing = { Text(f.money(v) + "  " + f.percent(MoneyMath.ratioBps(v, r.income) ?: 0), style = MaterialTheme.typography.titleSmall) })
+            ListRow(f.t(names.getValue(b.bucket)), onClick = { open(b.bucket) }, leading = { LegendDot(colors.getValue(b.bucket)) }, subtitle = t("Target %1", f.money(b.target)), trailing = { Text(f.money(v) + "  " + f.percent(MoneyMath.ratioBps(v, r.income) ?: 0), style = MaterialTheme.typography.titleSmall) })
         }
     }
 }
@@ -278,16 +269,16 @@ private fun Months(r: Report, f: Formatter, open: (Period, Long?) -> Unit) {
 }
 
 @Composable
-private fun WeekAndHours(r: Report, s: FinanceState, f: Formatter) {
+private fun WeekAndHours(r: Report, s: FinanceState, f: Formatter, open: (String) -> Unit) {
     val color = MaterialTheme.colorScheme.primary
     val days = List(7) { Weekday.entries[(s.settings.firstWeekday.ordinal + it) % 7] }
     val week = remember(r, color) { days.map { d -> BarColumn(f.weekdayShort(d), listOf(BarSegment(null, r.weekdays[d] ?: 0, color)), f.t(f.weekdayName(d)) + " " + f.money(r.weekdays[d] ?: 0)) }.toImmutableList() }
     val hours = remember(r, color) { r.hours.mapIndexed { i, v -> BarColumn(f.digits("${i * 3}"), listOf(BarSegment(null, v, color)), f.digits("${i * 3}:00") + " " + f.money(v)) }.toImmutableList() }
     SectionCard {
-        CardTitle(t("Day of the week")); VSpace(8.dp); StackedBars(week, height = 110.dp)
+        CardTitle(t("Day of the week")); VSpace(8.dp); StackedBars(week, height = 110.dp) { i, _ -> open("&weekday=${days[i].name}") }
         days.maxByOrNull { r.weekdays[it] ?: 0 }?.let { top -> VSpace(4.dp); Hint(t("Most is spent on %1.", f.t(f.weekdayName(top)))) }
         VSpace(16.dp)
-        CardTitle(t("Time of day")); VSpace(8.dp); StackedBars(hours, height = 90.dp)
+        CardTitle(t("Time of day")); VSpace(8.dp); StackedBars(hours, height = 90.dp) { i, _ -> open("&hours=$i") }
     }
 }
 

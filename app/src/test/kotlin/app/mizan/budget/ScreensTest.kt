@@ -276,7 +276,7 @@ class ScreensTest {
         for (title in listOf("Needs, wants, savings", "Month by month")) scrollTo(title)
         scrollTo("Spending heatmap")
         rule.saveScreenshot("insights_heatmap_dark")
-        for (title in listOf("Day of the week", "Savings rate", "Top merchants", "Net worth")) scrollTo(title)
+        for (title in listOf("Day of the week", "Savings rate", "Top merchants", "Net worth today")) scrollTo(title)
         rule.saveScreenshot("insights_end_dark")
     }
 

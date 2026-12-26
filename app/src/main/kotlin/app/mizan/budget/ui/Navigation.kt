@@ -51,6 +51,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -86,6 +87,7 @@ import app.mizan.budget.ui.screens.ImportViewModel
 import app.mizan.budget.ui.screens.InsightsScreen
 import app.mizan.budget.ui.screens.IntegrityScreen
 import app.mizan.budget.ui.screens.IousScreen
+import app.mizan.budget.ui.screens.LicensesScreen
 import app.mizan.budget.ui.screens.OnboardingScreen
 import app.mizan.budget.ui.screens.PlanViewModel
 import app.mizan.budget.ui.screens.PlannedScreen
@@ -102,6 +104,7 @@ import app.mizan.budget.ui.screens.SettingsScreen
 import app.mizan.budget.ui.screens.ShoppingListScreen
 import app.mizan.budget.ui.screens.ShoppingListsScreen
 import app.mizan.budget.ui.screens.ShoppingViewModel
+import app.mizan.budget.ui.screens.TagsScreen
 import app.mizan.budget.ui.screens.TemplatesScreen
 import app.mizan.budget.ui.screens.ToolsViewModel
 import app.mizan.budget.ui.screens.TransactionScreen
@@ -113,8 +116,10 @@ import app.mizan.core.domain.Copilot
 import app.mizan.core.domain.TxSource
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
+import app.mizan.core.math.Bucket
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Period
+import app.mizan.core.math.Weekday
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -141,6 +146,7 @@ object MizanNavigation {
             accountId = q("account")?.toLongOrNull(), categoryId = category?.takeIf { it > 0 }, uncategorized = category == 0L, payee = q("payee"),
             period = if (from != null && to != null && from <= to) Period(from, to) else null, taxOnly = q("tax") == "1", businessOnly = q("business") == "1",
             type = TxType.entries.firstOrNull { it.name == q("type") }, status = TxStatus.entries.firstOrNull { it.name == q("status") }, tagId = q("tag")?.toLongOrNull(), text = q("text").orEmpty(),
+            weekday = Weekday.entries.firstOrNull { it.name == q("weekday") }, hours = q("hours")?.toIntOrNull()?.takeIf { it in 0..7 }, bucket = Bucket.entries.firstOrNull { it.name == q("bucket") },
         )
     }
 
@@ -148,7 +154,7 @@ object MizanNavigation {
     fun routeFor(f: TransactionFilter): String {
         val parts = listOf(
             "account" to f.accountId, "category" to (if (f.uncategorized) 0L else f.categoryId), "payee" to f.payee, "from" to f.period?.start, "to" to f.period?.end, "type" to f.type?.name, "status" to f.status?.name,
-            "tag" to f.tagId, "text" to f.text.ifBlank { null }, "tax" to (if (f.taxOnly) 1 else null), "business" to (if (f.businessOnly) 1 else null),
+            "tag" to f.tagId, "text" to f.text.ifBlank { null }, "tax" to (if (f.taxOnly) 1 else null), "business" to (if (f.businessOnly) 1 else null), "weekday" to f.weekday?.name, "hours" to f.hours, "bucket" to f.bucket?.name,
         )
         return "transactions?" + parts.filter { it.second != null }.joinToString("&") { (k, v) -> "$k=" + android.net.Uri.encode("$v") }
     }
@@ -223,7 +229,8 @@ private fun Graph(
     val plan = koinViewModel<PlanViewModel>()
     val buckets = koinViewModel<BucketsViewModel>()
     val copilot = koinInject<Copilot>()
-    val back: () -> Unit = { nav.popBackStack() }
+    // A second tap while the screen is already leaving would close the one below as well.
+    val back: () -> Unit = { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.popBackStack() }
     // Slides follow the reading direction.
     val sign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     val isTab = remember { { route: String? -> tabs.any { it.route == route } } }
@@ -271,6 +278,8 @@ private fun Graph(
         composable("security") { SecurityScreen(s, app, tools, back) }
         composable("alerts") { AlertsScreen(s, app, tools, back, go) }
         composable("assistant") { AssistantScreen(s, app, tools, back) }
+        composable("licenses") { LicensesScreen(back) }
+        composable("tags") { TagsScreen(s, plan, back) }
         composable("rates") { RatesScreen(s, app, tools, back) }
     } }
 }
