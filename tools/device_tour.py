@@ -248,12 +248,12 @@ tap("I have a backup", scroll=4, wait=3)
 tap("Choose backup file")
 time.sleep(4)
 shot("restore_picker")
-file = find(".bak", exact=False)
+file = next((n for n in nodes() if n.get("text", "").endswith(".bak")), None)  # not the preview icon, which only names it
 if file is None:
     problems.append("the backup is not in the file picker")
 else:
     x1, y1, x2, y2 = box(file)
-    shell(f"input tap {x1} {y1 - 250}")  # the tile above the name opens the file
+    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
     time.sleep(3)
 fill("Backup password", "tour-pass-1")
 tap("Restore")
