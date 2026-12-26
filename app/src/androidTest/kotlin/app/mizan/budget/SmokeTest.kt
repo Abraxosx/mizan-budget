@@ -9,6 +9,7 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import org.junit.Test
@@ -25,7 +26,8 @@ class SmokeTest {
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
 
         // The app keeps its data between runs on the same device.
-        if (device.wait(Until.hasObject(By.res("onboarding_start")), WAIT)) find(By.res("onboarding_start")).click()
+        val first = assertNotNull(device.wait(Until.findObject(By.res(Pattern.compile("onboarding_start|add"))), FIRST_START), "The app did not start")
+        if (first.resourceName == "onboarding_start") first.click()
 
         find(By.res("add")).click()
         for (key in listOf("1", "2", "0", "0", "0")) find(By.res("key_$key")).click()
@@ -45,5 +47,9 @@ class SmokeTest {
 
     private fun find(what: BySelector): UiObject2 = assertNotNull(device.wait(Until.findObject(what), WAIT), "Not on screen: $what")
 
-    private companion object { const val WAIT = 15_000L }
+    private companion object {
+        const val WAIT = 20_000L
+        /** A freshly started emulator can need a minute for the first launch. */
+        const val FIRST_START = 90_000L
+    }
 }
