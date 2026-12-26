@@ -2,6 +2,7 @@ package app.mizan.budget
 
 import android.app.Application
 import android.database.sqlite.SQLiteException
+import app.mizan.budget.data.EntryExtras
 import app.mizan.budget.data.MizanDatabase
 import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
@@ -19,6 +20,8 @@ import app.mizan.core.domain.Debt
 import app.mizan.core.domain.EntryDraft
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
+import app.mizan.core.domain.Iou
+import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
@@ -26,6 +29,7 @@ import app.mizan.core.domain.TxSource
 import app.mizan.core.domain.TxSplit
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
+import app.mizan.core.math.Allocation
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Frequency
 import app.mizan.core.math.Fx
@@ -503,5 +507,36 @@ class LedgerRepositoryTest {
 
         assertEquals(1, posted.sum())
         assertEquals(1, entries().size)
+    }
+
+    @Test
+    fun aTypedRateIsAlwaysForOneUnitOfTheForeignCurrency() = runBlocking<Unit> {
+        fx.setManual("USD", "IQD", rate("1300"), day)
+        val dinar = account("Cash", opening = 5_000_000)
+        val dollar = account("Dollars", "USD", opening = 1_000_00)
+        ledger.save(transfer(dinar, dollar, 1_500_000).copy(fxRateNanos = rate("1500")))
+        assertEquals(2_000_00, balance(dollar).current)
+        ledger.save(transfer(dollar, dinar, 100_00).copy(fxRateNanos = rate("1450")))
+        assertEquals(3_645_000, balance(dinar).current)
+        assertEquals(0L, entries().groupBy { it.transferGroup }.values.sumOf { legs -> legs.sumOf { it.baseAmount } })
+    }
+
+    @Test
+    fun anEntryIsStoredWithEverythingThatBelongsToItOrNotAtAll() = runBlocking<Unit> {
+        val cash = account("Cash", opening = 100_000)
+        val food = category("Food"); val fuel = category("Fuel")
+        val share = Iou(person = "Sara", amount = 5_000, currency = "IQD", date = day)
+        val broken = EntryExtras(listOf(share), Receipt(transactionId = null, fileName = "a.jpg", createdAt = 1), moves = listOf(Allocation(999, day, 5)))
+        assertFailsWith<Exception> { ledger.saveEntry(draft(cash, 10_000), broken) }
+        assertTrue(entries().isEmpty() && planning.ious().first().isEmpty() && planning.receipts(null).first().isEmpty())
+
+        val id = ledger.saveEntry(draft(cash, 10_000).copy(categoryId = food), EntryExtras(listOf(share), moves = listOf(Allocation(food, day, 5, 3), Allocation(fuel, day, 5, -3))))
+        assertEquals(1, planning.ious().first().size); assertEquals(2, db.modules().allAllocations().size)
+        ledger.trashTransactions(setOf(id)); assertTrue(planning.ious().first().isEmpty(), "a share is hidden with its entry")
+        ledger.restoreTransactions(setOf(id)); assertEquals(1, planning.ious().first().size)
+        ledger.saveEntry(draft(cash, 9_000).copy(id = id), EntryExtras(listOf(share.copy(person = "Omar", amount = 4_500)))); assertEquals("Omar", planning.ious().first().single().person)
+        ledger.settle(planning.ious().first().single(), draft(cash, 4_500, TxType.INCOME).copy(excludeFromStats = true), day)
+        ledger.saveEntry(draft(cash, 8_000).copy(id = id), EntryExtras(emptyList())); assertEquals(1, planning.ious().first().size, "a paid share is history")
+        ledger.trashTransactions(setOf(id)); ledger.purgeTrash(Long.MAX_VALUE); assertTrue(planning.ious().first().isEmpty())
     }
 }

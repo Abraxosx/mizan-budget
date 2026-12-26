@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
@@ -26,20 +27,27 @@ import androidx.work.WorkManager
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.MizanDatabase
+import app.mizan.budget.data.RoomBucketRepository
 import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.data.RoomShoppingRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.ThemeMode
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.MizanTheme
 import app.mizan.budget.ui.screens.BudgetsScreen
+import app.mizan.budget.ui.screens.FamilyScreen
+import app.mizan.budget.ui.screens.FamilyViewModel
 import app.mizan.budget.ui.screens.HomeScreen
 import app.mizan.budget.ui.screens.InsightsScreen
 import app.mizan.budget.ui.screens.PlanViewModel
 import app.mizan.budget.ui.screens.QuickAddHost
 import app.mizan.budget.ui.screens.QuickAddViewModel
+import app.mizan.budget.ui.screens.SavingsScreen
 import app.mizan.budget.ui.screens.SettingsScreen
+import app.mizan.budget.ui.screens.ShoppingListScreen
+import app.mizan.budget.ui.screens.ShoppingViewModel
 import app.mizan.budget.ui.screens.ToolsViewModel
 import app.mizan.budget.ui.screens.TransactionsScreen
 import app.mizan.budget.ui.screens.TransactionsViewModel
@@ -53,12 +61,17 @@ import app.mizan.core.domain.EntryTemplate
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.RecurringItem
+import app.mizan.core.domain.ShoppingItem
+import app.mizan.core.domain.ShoppingList
+import app.mizan.core.domain.ShoppingUnit
 import app.mizan.core.domain.Starter
 import app.mizan.core.domain.StarterTemplate
 import app.mizan.core.domain.TxSplit
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
+import app.mizan.core.math.Allocation
 import app.mizan.core.math.BudgetCycle
+import app.mizan.core.math.FamilyRole
 import app.mizan.core.math.Frequency
 import app.mizan.core.math.Fx
 import app.mizan.core.math.Recurrence
@@ -162,12 +175,93 @@ class ScreensTest {
 
     @Test
     fun budgets() {
-        show { s -> BudgetsScreen(s, plan, PaddingValues()) {} }
+        show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues()) {} }
         sees("Left in all budgets")
         sees("Groceries")
         sees(" over", substring = true)
         inBothThemes("budgets")
         scrollTo("Goals and sinking funds")
+    }
+
+    @Test
+    fun bucketsShowWhatIsLeftBeforeSpending() {
+        val food = runBlocking { ledger.categories().first().first { it.name == "Groceries" }.id }
+        val dining = runBlocking { ledger.categories().first().first { it.name == "Dining" }.id }
+        val start = Clock.today().plusDays(-20)
+        runBlocking { application.koin.get<RoomBucketRepository>().save(listOf(Allocation(food, start, 160_000), Allocation(dining, start, 500_000, rollover = true))) }
+        show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues()) {}; QuickAddHost(quick, s) }
+        waitFor(hasTestTag("mode_buckets"))
+        rule.onNodeWithTag("mode_buckets").performClick()
+        sees("Not in a bucket yet")
+        inBothThemes("buckets")
+        quick.openNew(categoryId = food)
+        waitFor(hasTestTag("quick_save"))
+        for (key in listOf("5", "0", "000")) rule.onNodeWithTag("key_$key").performClick()
+        // 160,000 less what was already bought leaves less than 50,000, so another bucket is offered.
+        waitFor(hasTestTag("deduction"))
+        waitFor(hasText("cover it from", substring = true))
+        rule.saveScreenshot("bucket_cover_dark")
+        quick.set { it.copy(coverFrom = dining) }
+        rule.onNodeWithTag("quick_save").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); !quick.ui.value.open && app.ui.value?.finance?.buckets?.get(food)?.remaining == 0L }
+        assertEquals(0L, app.ui.value!!.finance!!.buckets.values.sumOf { it.moved })
+    }
+
+    @Test
+    fun savingsAndProjections() {
+        show { s -> SavingsScreen(s, {}) {} }
+        waitFor(hasTestTag("savings_total"))
+        sees("Saved each month")
+        inBothThemes("savings")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("projection"))
+        rule.saveScreenshot("savings_projection_dark")
+        scrollTo("Look further")
+        rule.saveScreenshot("savings_horizon_dark")
+    }
+
+    @Test
+    fun shoppingListBecomesAnExpense() {
+        val lists = application.koin.get<ShoppingViewModel>()
+        val repository = application.koin.get<RoomShoppingRepository>()
+        val food = runBlocking { ledger.categories().first().first { it.name == "Groceries" }.id }
+        val id = runBlocking {
+            val l = repository.saveList(ShoppingList(name = "Weekly bazaar", categoryId = food))
+            repository.saveItem(ShoppingItem(listId = l, name = "Rice", quantity = 5_000, unit = ShoppingUnit.KG, price = 2_500, checked = true))
+            repository.saveItem(ShoppingItem(listId = l, name = "Tomatoes", quantity = 2_500, unit = ShoppingUnit.KG, price = 1_000, urgent = true))
+            repository.saveItem(ShoppingItem(listId = l, name = "Bread"))
+            l
+        }
+        show { s -> ShoppingListScreen(id, s, lists, {}) {} }
+        sees("Tomatoes")
+        waitFor(hasTestTag("list_total"))
+        inBothThemes("shopping_list")
+        val account = runBlocking { ledger.accounts().first().first { it.name == "Cash" }.id }
+        val items = runBlocking { repository.items().first() }
+        var done = false
+        rule.runOnIdle { lists.finish(ShoppingList(id, "Weekly bazaar", food), items.filter { it.checked }, account, 13_000, lines = false, shareWithFamily = false) { done = true } }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); done }
+        runBlocking {
+            assertEquals(-13_000L, ledger.transactions().first().first { it.payee == "Weekly bazaar" }.amount)
+            assertEquals(listOf("Tomatoes", "Bread"), repository.items().first().map { it.name })
+        }
+        lists.viewModelScope.cancel()
+    }
+
+    @Test
+    fun familyDemo() {
+        val family = application.koin.get<FamilyViewModel>()
+        show { s -> FamilyScreen(s, family, {}) {} }
+        sees("Open the demo family")
+        rule.saveScreenshot("family_welcome")
+        rule.onNodeWithTag("family_demo").performScrollTo().performClick()
+        sees("In the family pot")
+        inBothThemes("family")
+        val child = family.space.value!!.state.active.first { it.role == FamilyRole.CHILD }
+        family.actAs(child.id)
+        sees("Your spending")
+        rule.onAllNodes(hasText("Family income")).assertCountEquals(0)
+        rule.saveScreenshot("family_child")
+        family.viewModelScope.cancel()
     }
 
     @Test

@@ -34,6 +34,23 @@ class MigrationTest {
     }
 
     @Test
+    fun versionOneDataSurvivesTheStepToVersionTwo() {
+        val helper = androidx.room.testing.MigrationTestHelper(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(), MizanDatabase::class.java)
+        helper.createDatabase("migration-test", 1).use { old ->
+            old.execSQL("INSERT INTO accounts (id, name, type, currency, openingBalance, color, archived, includeInNetWorth, includeInSafeToSpend, includeInStats, sortOrder, pinned) VALUES (1, 'Box', 'SAVINGS', 'IQD', 5, 0, 0, 1, 1, 1, 0, 0), (2, 'Cash', 'CASH', 'IQD', 7, 0, 0, 1, 1, 1, 0, 0)")
+            old.execSQL("INSERT INTO goals (id, name, kind, target, saved, monthly, color) VALUES (1, 'Car', 'SAVINGS', 100, 5, 0, 0)")
+        }
+        // Validation compares every table, column, key and index with what Room expects.
+        helper.runMigrationsAndValidate("migration-test", MizanDatabase.VERSION, true, *MizanDatabase.MIGRATIONS).use { new ->
+            new.query("SELECT name, savings, openingBalance FROM accounts ORDER BY id").use { c ->
+                c.moveToNext(); assertEquals(listOf("Box", "1", "5"), List(3, c::getString))
+                c.moveToNext(); assertEquals(listOf("Cash", "0", "7"), List(3, c::getString))
+            }
+            new.query("SELECT saved, accountId FROM goals").use { c -> c.moveToNext(); assertEquals(5, c.getInt(0)); assertTrue(c.isNull(1)) }
+        }
+    }
+
+    @Test
     fun theTableListMatchesTheDatabase() {
         val internal = setOf("android_metadata", "room_master_table", "sqlite_sequence")
         val created = column("SELECT name FROM sqlite_master WHERE type = 'table'", "name").filter { it !in internal }
