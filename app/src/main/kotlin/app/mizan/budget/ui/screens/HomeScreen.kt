@@ -173,7 +173,7 @@ private fun SafeCard(s: FinanceState, go: (String) -> Unit) {
         }
         VSpace(6.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton({ go("copilot") }) { Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp)); Text("  " + t("Ask")) }
+            TextButton({ go("copilot") }) { Icon(Icons.Rounded.AutoAwesome, null, Modifier.padding(end = 6.dp).size(18.dp)); Text(t("Ask")) }
             TextButton({ go("whatif") }) { Text(t("Can I buy it?")) }
         }
     }
