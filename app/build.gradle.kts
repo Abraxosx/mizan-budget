@@ -56,7 +56,8 @@ android {
     // Native libraries (SQLCipher, MediaPipe, ML Kit) are large, so the APKs are split per ABI.
     splits {
         abi {
-            isEnable = true
+            // An app bundle splits by processor on its own, and AGP refuses to build one while APK splits are on.
+            isEnable = gradle.startParameter.taskNames.none { it.contains("bundle", ignoreCase = true) }
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = true
