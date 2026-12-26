@@ -27,7 +27,7 @@ async function as(user, sql, params = []) {
   });
 }
 const call = (user, fn, ...args) => as(user, `select public.${fn}(${args.map((_, i) => `$${i + 1}`).join(",")})`, args);
-const write = (user, audience, author = user, family = "fam") => as(user, "insert into public.family_packets (id, family_id, author, seq, audience, key_id, body, signature) values ($1,$2,$3,$4,$5,'k','b','s')", [`p${++seq}`, family, author, seq, audience]);
+const write = (user, audience, author = user, family = "fam") => as(user, "insert into public.family_packets (id, family_id, author, seq, audience, key_id, body, signature) values ($1,$2,$3,$4,$5,'k','b','s') on conflict (id) do nothing", [`p${++seq}`, family, author, seq, audience]);
 const sees = async (user) => (await as(user, "select audience from public.family_packets order by n")).map((r) => r.audience);
 const refused = (p) => assert.rejects(p);
 
@@ -68,6 +68,13 @@ test("roles are enforced by the database", async () => {
   for (const sql of ["update public.family_packets set body = 'x'", "delete from public.family_packets", "select * from public.family_devices", "select * from public.family_invites", "insert into public.family_devices values ('fam','x','" + uid("stranger") + "','OWNER')"])
     for (const u of ["mum", "dad", "stranger", null]) await refused(as(u, sql));
   await refused(as(null, "select * from public.family_packets"));
+
+  // The same packet a second time, as after a lost connection, and paging from a cursor.
+  const again = ["x1", "fam", "mum", ++seq, "all"];
+  for (let i = 0; i < 2; i++) await as("mum", "insert into public.family_packets (id, family_id, author, seq, audience, key_id, body, signature) values ($1,$2,$3,$4,$5,'k','b','s') on conflict (id) do nothing", again);
+  const rows = await as("dad", "select n, id from public.family_packets where family_id = 'fam' order by n");
+  assert.equal(rows.filter((r) => r.id === "x1").length, 1);
+  assert.deepEqual((await as("dad", "select id from public.family_packets where family_id = 'fam' and n > $1 order by n", [rows.at(-2).n])).map((r) => r.id), ["x1"]);
 
   await call("mum", "expel_member", "fam", "dad");
   assert.deepEqual(await sees("dad"), []);

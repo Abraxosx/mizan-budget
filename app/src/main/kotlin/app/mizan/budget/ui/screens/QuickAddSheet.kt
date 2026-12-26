@@ -137,7 +137,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
     val amount = vm.amount(ui, currency)
     var pickDate by remember { mutableStateOf(false) }
     var impulse by remember { mutableStateOf(false) }
-    val capture = rememberCapture(vm)
+    val capture = rememberCapture(vm, s.settings.voiceNoticeSeen)
     val templates by vm.templates.collectAsStateWithLifecycle()
     val space by vm.space.collectAsStateWithLifecycle()
 
@@ -451,7 +451,7 @@ private fun Keypad(onKey: (String) -> Unit) {
 private class Capture(val voice: () -> Unit, val camera: () -> Unit, val gallery: () -> Unit)
 
 @Composable
-private fun rememberCapture(vm: QuickAddViewModel): Capture {
+private fun rememberCapture(vm: QuickAddViewModel, voiceAccepted: Boolean): Capture {
     val context = LocalContext.current
     val language = fmt.strings.language
     var choosing by remember { mutableStateOf(false) }
@@ -470,12 +470,19 @@ private fun rememberCapture(vm: QuickAddViewModel): Capture {
         },
         dismissButton = { TextButton({ choosing = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Icon(Icons.Rounded.PhotoLibrary, null); Text(t("Gallery")) } },
     )
+    val listen = {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.listen(language) else microphone.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    var explaining by remember { mutableStateOf(false) }
+    if (explaining) ConfirmDialog(
+        t("Before you speak"), t("Mizan uses the speech service of your phone and keeps only the text. On some phones that service sends the sound to its provider, such as Google. If you do not want that, type the sentence instead."), t("Continue"), { explaining = false },
+    ) { vm.acceptVoice(); listen() }
     return Capture(
         voice = {
             when {
                 !vm.voiceAvailable -> Messages.show("Voice input is not available right now. Type the sentence instead.")
-                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> vm.listen(language)
-                else -> microphone.launch(Manifest.permission.RECORD_AUDIO)
+                !voiceAccepted -> explaining = true
+                else -> listen()
             }
         },
         camera = { choosing = true },

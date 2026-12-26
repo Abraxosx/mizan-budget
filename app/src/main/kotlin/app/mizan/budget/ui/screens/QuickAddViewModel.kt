@@ -15,6 +15,7 @@ import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.ReceiptVault
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.SuggestionEntity
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanViewModel
@@ -139,6 +140,7 @@ class QuickAddViewModel(
     private val fx: FxRepository,
     private val shopping: ShoppingRepository,
     private val family: FamilyRepository,
+    private val settings: SettingsStore,
 ) : MizanViewModel() {
     private val state = MutableStateFlow(QuickAddUi())
     val ui: StateFlow<QuickAddUi> = state.asStateFlow()
@@ -408,6 +410,7 @@ class QuickAddViewModel(
         }
     }
 
+    fun acceptVoice() = work { settings.update { it.copy(voiceNoticeSeen = true) } }
     fun stopListening() { voiceJob?.cancel(); state.update { it.copy(listening = false) } }
     val voiceAvailable: Boolean get() = voice.available
 

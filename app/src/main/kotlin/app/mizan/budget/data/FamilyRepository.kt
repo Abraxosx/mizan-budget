@@ -8,6 +8,7 @@ import app.mizan.budget.family.MemberKeys
 import app.mizan.budget.family.PacketText
 import app.mizan.budget.family.PendingInvite
 import app.mizan.budget.family.SupabaseTransport
+import app.mizan.budget.platform.SecureHttp
 import app.mizan.core.data.FamilyPacket
 import app.mizan.core.data.FamilySpace
 import app.mizan.core.data.FamilySyncRepository
@@ -170,7 +171,13 @@ class FamilyRepository(private val db: MizanDatabase, private val onChange: () -
                 dao.upsertGroup(g)
                 dao.insertEvents(listOf(FamilyEventEntity(id, g.id, me.id, 1, 0, "", PacketText.toJson(packet).toString(), sent = false)))
             }
-            if (g.service.isNotEmpty()) transport(g).requestJoin(g.id, FamilyCrypto.hash(invite.secret.toByteArray()), me.id)
+            if (g.service.isNotEmpty()) try {
+                transport(g).requestJoin(g.id, FamilyCrypto.hash(invite.secret.toByteArray()), me.id)
+            } catch (e: Exception) {
+                // Without the request there is nothing to wait for, so the phone goes back to where it was.
+                dao.deleteGroup(g.id)
+                throw if (e is SecureHttp.HttpException && e.code == 400) LedgerException("This invitation was used already or has run out. Ask for a new one.") else e
+            }
         }
         onChange()
     }

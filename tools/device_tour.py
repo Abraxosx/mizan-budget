@@ -125,7 +125,11 @@ def back():
 def add(amount, category, income=False):
     tap("#add")
     if income:
-        tap("Income")
+        for _ in range(3):  # a tap on a sheet that is still moving can miss
+            tap("Income")
+            time.sleep(0.8)
+            if find(category) is not None:
+                break
     for k in re.findall("000|00|.", amount):
         tap(f"#key_{k}")
     tap(category)
