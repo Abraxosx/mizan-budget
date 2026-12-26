@@ -186,6 +186,16 @@ class AnomalyTest {
         assertTrue(Finding.Kind.NEW_SUBSCRIPTION in kinds)
     }
 
+    @Test fun weeklyAndYearlyChargesAreFoundToo() {
+        fun paid(payee: String, vararg dates: String) = dates.map { tx(it, -9_000, 1, payee) }
+        val weekly = paid("Cleaner", "2026-11-24", "2026-12-01", "2026-12-08", "2026-12-15")
+        val yearly = paid("Car insurance", "2025-03-02", "2026-03-01")
+        val found = AnomalyDetector.detectSubscriptions(weekly + yearly + paid("Gift shop", "2026-02-01", "2026-06-01"), today).associateBy { it.payee }
+        assertEquals(setOf("Cleaner", "Car insurance"), found.keys)
+        assertEquals(app.mizan.core.math.Frequency.WEEKLY, found.getValue("Cleaner").frequency); assertEquals(d("2026-12-22"), found.getValue("Cleaner").nextExpected)
+        assertEquals(d("2027-03-01"), found.getValue("Car insurance").nextExpected)
+    }
+
     @Test fun irregularShoppingIsNotASubscription() {
         val t = listOf(tx("2026-12-01", -100, 1, "Shop"), tx("2026-12-09", -100, 1, "Shop"), tx("2026-12-18", -100, 1, "Shop"))
         assertTrue(AnomalyDetector.detectSubscriptions(t, today).isEmpty())

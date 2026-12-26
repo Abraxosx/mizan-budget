@@ -60,6 +60,7 @@ import app.mizan.budget.data.Clock
 import app.mizan.budget.ui.AppLock
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.ChoiceChips
+import app.mizan.budget.ui.CurrencyPicker
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.Picker
 import app.mizan.budget.ui.Strings
@@ -86,7 +87,7 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onRestore: () -> 
                     Text(t("Know what you can spend"), style = MaterialTheme.typography.headlineLarge)
                     Text(t("No account, no ads, no limits. Your entries stay encrypted on this phone."), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (Strings.LANGUAGES.size > 1) ChoiceChips(Strings.LANGUAGES, Strings.LANGUAGES.first { it.first == f.strings.language }, { it.second }) { (code, _) -> app.update { it.copy(language = code) } }
-                    Picker(t("Main currency"), Currencies.all, Currencies.of(currency), { "${it.code} · ${it.name}" }) { c -> c?.let { currency = it.code } }
+                    CurrencyPicker(t("Main currency"), Currencies.of(currency)) { currency = it.code }
                     Text(t("Start with"), style = MaterialTheme.typography.titleMedium)
                     StarterTemplate.entries.forEach { x ->
                         Surface(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).selectable(x == template, role = Role.RadioButton) { template = x }, shape = MaterialTheme.shapes.medium, color = if (x == template) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {

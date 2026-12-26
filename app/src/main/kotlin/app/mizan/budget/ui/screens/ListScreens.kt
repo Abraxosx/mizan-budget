@@ -48,6 +48,7 @@ import app.mizan.budget.ui.Chip
 import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.ColorChoice
 import app.mizan.budget.ui.ConfirmDialog
+import app.mizan.budget.ui.CurrencyPicker
 import app.mizan.budget.ui.DateBox
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
@@ -157,7 +158,7 @@ fun AccountsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
         ) {
             TextBox(name, { name = it }, t("Name"))
             ChoiceChips(AccountType.entries.toList(), type, { f.t(accountTypeName(it)) }) { if (it == AccountType.SAVINGS && type != it) savings = true; type = it }
-            Picker(t("Currency"), Currencies.all, Currencies.of(currency), { "${it.code} · ${it.name}" }) { c -> c?.let { currency = it.code } }
+            CurrencyPicker(t("Currency"), Currencies.of(currency)) { currency = it.code }
             AmountBox(opening, { opening = it }, t("Opening balance"), currency)
             if (type.liability) Hint(t("Enter what you owe as a negative number."))
             TextBox(tail, { tail = it }, t("Last 4 digits of the card (optional)"), keyboard = androidx.compose.ui.text.input.KeyboardType.Number)
@@ -335,9 +336,13 @@ fun DebtsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
         var balance by rememberSaveable { mutableStateOf<Long?>(d.balance) }
         var rate by rememberSaveable { mutableStateOf(if (d.aprBps == 0L) "" else AmountParser.toPlain(d.aprBps, 2)) }
         var minimum by rememberSaveable { mutableStateOf<Long?>(d.minimum) }
-        FormSheet(if (d.id == 0L) t("Add debt") else t("Edit debt"), { editing = null }, t("Save"), name.isNotBlank() && (balance ?: 0) > 0, { plan.saveDebt(d.copy(name = name.trim(), balance = balance ?: 0, aprBps = AmountParser.parse(rate, 2) ?: 0, minimum = minimum ?: 0)) { editing = null } }, if (d.id == 0L) null else ({ plan.deleteDebt(d); editing = null })) {
+        var account by rememberSaveable { mutableStateOf(d.accountId) }
+        val linked = s.balances.firstOrNull { it.account.id == account }
+        FormSheet(if (d.id == 0L) t("Add debt") else t("Edit debt"), { editing = null }, t("Save"), name.isNotBlank() && (linked != null || (balance ?: 0) > 0), { plan.saveDebt(d.copy(name = name.trim(), accountId = account, balance = linked?.let { maxOf(0, -it.base) } ?: balance ?: 0, aprBps = AmountParser.parse(rate, 2) ?: 0, minimum = minimum ?: 0)) { editing = null } }, if (d.id == 0L) null else ({ plan.deleteDebt(d); editing = null })) {
             TextBox(name, { name = it }, t("Name"))
-            AmountBox(balance, { balance = it }, t("Amount owed"), s.settings.baseCurrency)
+            val loans = s.activeAccounts.filter { it.type.liability || it.type == AccountType.CARD }
+            if (loans.isNotEmpty()) app.mizan.budget.ui.Picker(t("Follow the balance of an account"), loans, s.account(account), { it.name }, none = t("No, I enter it myself")) { account = it?.id }
+            if (linked == null) AmountBox(balance, { balance = it }, t("Amount owed"), s.settings.baseCurrency) else Hint(t("Owed now: %1", f.money(maxOf(0, -linked.base))))
             TextBox(rate, { rate = it }, t("Interest per year, %"), keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
             AmountBox(minimum, { minimum = it }, t("Minimum monthly payment"), s.settings.baseCurrency)
         }
@@ -387,7 +392,7 @@ fun IousScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             ChoiceChips(listOf(true, false), owed, { f.t(if (it) "They owe me" else "I owe them") }) { owed = it }
             TextBox(person, { person = it }, t("Person"))
             AmountBox(amount, { amount = it }, t("Amount"), currency)
-            Picker(t("Currency"), Currencies.all, Currencies.of(currency), { it.code }) { c -> c?.let { currency = it.code } }
+            CurrencyPicker(t("Currency"), Currencies.of(currency)) { currency = it.code }
             TextBox(note, { note = it }, t("Note"))
             DateBox(t("Date"), date) { d -> d?.let { date = it } }
         }
@@ -587,7 +592,7 @@ fun BusinessScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
         var paid by remember { mutableStateOf(x.paidOn) }
         FormSheet(if (x.id == 0L) t("Add invoice") else t("Edit invoice"), { invoice = null }, t("Save"), client.isNotBlank() && (amount ?: 0) > 0, { plan.saveInvoice(x.copy(number = number, client = client.trim(), amount = amount ?: 0, currency = currency, issued = issued, due = due, paidOn = paid)) { invoice = null } }, if (x.id == 0L) null else ({ plan.deleteInvoice(x); invoice = null })) {
             TextBox(number, { number = it }, t("Number")); TextBox(client, { client = it }, t("Client")); AmountBox(amount, { amount = it }, t("Amount"), currency)
-            Picker(t("Currency"), Currencies.all, Currencies.of(currency), { it.code }) { c -> c?.let { currency = it.code } }
+            CurrencyPicker(t("Currency"), Currencies.of(currency)) { currency = it.code }
             DateBox(t("Issued"), issued) { d -> d?.let { issued = it } }; DateBox(t("Due"), due) { d -> d?.let { due = it } }; DateBox(t("Paid on"), paid, clearable = true) { paid = it }
         }
     }

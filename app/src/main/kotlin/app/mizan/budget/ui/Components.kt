@@ -71,6 +71,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -85,6 +87,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -124,6 +127,7 @@ import androidx.compose.ui.unit.sp
 import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
+import app.mizan.core.math.Currency
 import app.mizan.core.parsing.AmountParser
 import app.mizan.core.parsing.Calculator
 import kotlinx.coroutines.launch
@@ -294,6 +298,17 @@ fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, enabled
     }
 }
 
+/** Any color of the wheel, kept dark enough for white text on it. */
+@Composable
+fun HueSlider(selected: Int, onSelect: (Int) -> Unit) {
+    val start = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(selected, it) }[0] }
+    var hue by remember { mutableFloatStateOf(start) }
+    val label = t("Color of your own")
+    Text(label, style = MaterialTheme.typography.bodyMedium)
+    val color = android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.78f, 0.46f))
+    Slider(hue, { hue = it }, Modifier.semantics { contentDescription = label }, onValueChangeFinished = { onSelect(color) }, valueRange = 0f..359f, colors = SliderDefaults.colors(thumbColor = Color(color), activeTrackColor = Color(color)))
+}
+
 /** Horizontally scrolling single choice. */
 @Composable
 fun <T> ChoiceChips(options: List<T>, selected: T?, label: @Composable (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
@@ -347,6 +362,30 @@ fun <T> Picker(label: String, options: List<T>, selected: T?, text: @Composable 
             if (none != null) DropdownMenuItem({ Text(none) }, { onSelect(null); open = false })
             options.forEach { o -> DropdownMenuItem({ Text(text(o)) }, { onSelect(o); open = false }) }
         }
+    }
+}
+
+/** All currencies in use, with a search field, because 150 rows are too many to scroll through. */
+@Composable
+fun CurrencyPicker(label: String, selected: Currency?, modifier: Modifier = Modifier, without: String? = null, onSelect: (Currency) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    Box(modifier.fillMaxWidth()) {
+        OutlinedTextField(selected?.let { "${it.code} · ${it.name}" }.orEmpty(), {}, Modifier.fillMaxWidth(), readOnly = true, label = { Text(label) }, singleLine = true, shape = MaterialTheme.shapes.medium, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) })
+        // A read-only field swallows taps, so this layer takes them.
+        Box(Modifier.matchParentSize().clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClickLabel = label) { search = ""; open = true })
+    }
+    if (open) {
+        val shown = remember(search, without) { Currencies.all.filter { it.code != without && (it.code.contains(search.trim(), true) || it.name.contains(search.trim(), true)) } }
+        AlertDialog(
+            { open = false }, title = { Text(label) }, confirmButton = {}, dismissButton = { TextButton({ open = false }) { Text(t("Cancel")) } },
+            text = {
+                Column {
+                    TextBox(search, { search = it }, t("Search"))
+                    LazyColumn(Modifier.heightIn(max = 380.dp)) { items(shown.size, key = { shown[it].code }) { i -> ListRow(shown[i].name, subtitle = shown[i].code, onClick = { open = false; onSelect(shown[i]) }) } }
+                }
+            },
+        )
     }
 }
 

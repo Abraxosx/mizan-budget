@@ -177,6 +177,7 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
                         BudgetBar(MoneyMath.ratioBps(g.saved, g.target) ?: 0, null, BudgetLevel.OK)
                         VSpace(4.dp)
                         Text(t("%1 of %2", f.money(g.saved), f.money(g.target)), style = MaterialTheme.typography.bodyMedium)
+                        milestone(MoneyMath.ratioBps(g.saved, g.target) ?: 0)?.let { Text(t(it), style = MaterialTheme.typography.labelLarge, color = moneyColors.income) }
                         if (g.saved < g.target) Hint(if (monthly > 0 && eta != null) t("%1 a month gets you there in %2", f.money(monthly), f.month(eta)) else t("Set a monthly amount or a due date to see when you get there."))
                         TextButton({ adding = g }) { Text(t("Add money")) }
                     }
@@ -210,5 +211,8 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
         }
     }
 }
+
+/** Small steps on the way, so a far target does not feel endless. */
+private fun milestone(bps: Long): String? = when { bps >= 10_000 -> "Reached!"; bps >= 7_500 -> "Three quarters done"; bps >= 5_000 -> "Halfway there"; bps >= 2_500 -> "First quarter done"; else -> null }
 
 private fun kindName(k: app.mizan.core.domain.GoalKind) = when (k) { app.mizan.core.domain.GoalKind.SAVINGS -> "Savings goal"; app.mizan.core.domain.GoalKind.SINKING_FUND -> "Sinking fund"; app.mizan.core.domain.GoalKind.EMERGENCY -> "Emergency fund" }

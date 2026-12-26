@@ -1,6 +1,7 @@
 package app.mizan.budget.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -408,7 +409,8 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
         item {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
                 if (x.type != TxType.TRANSFER) s.category(x.categoryId).let { c -> CategoryDot(c?.icon, c?.color ?: 0, Modifier.shared("entry-${x.id}"), size = 56.dp); app.mizan.budget.ui.VSpace(10.dp) }
-                app.mizan.budget.ui.BigMoney(x.amount, currency = x.currency, color = if (x.type == TxType.INCOME) moneyColors.income else MaterialTheme.colorScheme.onSurface)
+                val context = androidx.compose.ui.platform.LocalContext.current
+                app.mizan.budget.ui.BigMoney(x.amount, Modifier.clickable(onClickLabel = t("Copy amount")) { copyAmount(context, x) }, currency = x.currency, color = if (x.type == TxType.INCOME) moneyColors.income else MaterialTheme.colorScheme.onSurface)
                 Text(x.payee.ifBlank { f.t(s.category(x.categoryId)?.name ?: f.typeName(x.type)) }, style = MaterialTheme.typography.titleLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (x.type != TxType.ADJUSTMENT) { TextButton(onEdit) { Text(t("Edit")) }; TextButton(onClone) { Text(t("Add again")) } }
@@ -461,4 +463,12 @@ private fun Fact(label: String, value: String) {
         Text(label, Modifier.weight(0.4f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
     }
+}
+
+/** Marked as sensitive, so the keyboard and the clipboard preview do not show it. */
+private fun copyAmount(context: android.content.Context, x: Transaction) {
+    val clip = android.content.ClipData.newPlainText("", app.mizan.core.parsing.AmountParser.toPlain(app.mizan.core.math.MoneyMath.abs(x.amount), app.mizan.core.math.Currencies.of(x.currency).decimals))
+    clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+    if (android.os.Build.VERSION.SDK_INT < 33) app.mizan.budget.ui.Messages.show("Amount copied")
 }

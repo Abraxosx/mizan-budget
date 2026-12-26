@@ -124,10 +124,12 @@ class FinanceStore(
                     analytics.linesIn(q).filter { !it.isIncome }.groupBy { it.categoryId }.mapValues { (_, x) -> x.sumOf { it.spend } }
                 }
                 val atHand = l.balances.filter { it.account.type.liquid && it.account.includeInSafeToSpend && !it.account.archived && !it.account.savings }.sumOf { it.base }
+                // A debt that follows an account is as large as that account says today.
+                val debts = p.debts.map { d -> l.balances.firstOrNull { it.account.id == d.accountId }?.let { b -> d.copy(balance = maxOf(0, -b.base)) } ?: d }
                 FinanceState(
                     s, day, l.accounts, l.balances, l.categories, l.tags, l.transactions,
                     FinanceContext(
-                        day, period, s.cycle, s.baseCurrency, analytics, l.transactions, l.balances, views, p.goals, p.debts, p.recurring,
+                        day, period, s.cycle, s.baseCurrency, analytics, l.transactions, l.balances, views, p.goals, debts, p.recurring,
                         SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, toBase),
                         l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filterValues { it == null }.keys.toList(), p.ious.filter { it.settledOn == null },
                     ),

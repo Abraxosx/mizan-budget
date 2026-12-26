@@ -131,7 +131,7 @@ private val tabs = listOf(
 )
 
 object MizanNavigation {
-    private val WIDE = 840.dp
+    private val WIDE = 700.dp
     fun isWide(width: Dp) = width >= WIDE
     fun snackbarPadding(width: Dp): Modifier = Modifier.padding(bottom = if (isWide(width)) 16.dp else 96.dp)
 

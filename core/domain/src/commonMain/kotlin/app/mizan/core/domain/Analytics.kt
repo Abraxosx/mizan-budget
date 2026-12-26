@@ -371,35 +371,46 @@ object AnomalyDetector {
         return out.sortedByDescending { it.severity }
     }
 
-    data class Subscription(val payee: String, val currency: String, val charges: List<Transaction>, val nextExpected: CalendarDate) {
+    data class Subscription(val payee: String, val currency: String, val charges: List<Transaction>, val nextExpected: CalendarDate, val frequency: Frequency = Frequency.MONTHLY) {
         fun toRecurring(): RecurringItem = charges.last().let { t ->
             RecurringItem(
                 name = payee, type = TxType.EXPENSE, amount = -t.amount, accountId = t.accountId, categoryId = t.categoryId,
-                recurrence = Recurrence(Frequency.MONTHLY, 1, t.date), nextDate = nextExpected, subscription = true,
+                recurrence = Recurrence(frequency, 1, t.date), nextDate = nextExpected, subscription = true,
             )
         }
     }
 
-    /** Three or more charges from one payee, 26 to 35 days apart, with similar amounts. */
+    /** Regular charges from one payee with similar amounts: four or more weekly, three or more monthly, two or more yearly. */
     fun detectSubscriptions(expenses: List<Transaction>, today: CalendarDate): List<Subscription> {
         val names = HashMap<String, String>()
         fun key(t: Transaction) = names.getOrPut(t.payee) { t.payee.trim().lowercase() } to t.currency
         val candidates = expenses.filter { it.type == TxType.EXPENSE && it.payee.isNotBlank() }
-        // Only payees with a charge in the last 45 days can qualify, which leaves out most of a long history.
-        val since = today.plusDays(-45)
-        val active = candidates.filter { it.date >= since }.mapTo(HashSet(), ::key)
-        return candidates.filter { key(it) in active }.groupBy(::key).mapNotNull { (_, v) ->
-            if (v.size < 3) return@mapNotNull null
-            // An everyday shop has another charge within 26 days of the last one. That is cheaper to see than to sort.
-            val last = v.maxOf { it.date }
-            if (v.count { it.date > last.plusDays(-26) } > 1) return@mapNotNull null
-            val s = v.sortedBy { it.date }.takeLast(12)
-            val regular = s.zipWithNext { a, b -> a.date.daysUntil(b.date) }.all { it in 26..35 }
-            val low = s.minOf { -it.amount }
-            val high = s.maxOf { -it.amount }
-            if (!regular || low <= 0 || high > low * 2) return@mapNotNull null
-            Subscription(s.last().payee.trim(), s.last().currency, s, s.last().date.plusMonths(1))
+        // Weekly and monthly payees had a charge lately. A yearly one has only a few in the whole history.
+        val recent = today.plusDays(-45)
+        val active = candidates.filter { it.date >= recent }.mapTo(HashSet(), ::key)
+        val count = HashMap<Pair<String, String>, Int>()
+        for (t in candidates) key(t).let { count[it] = (count[it] ?: 0) + 1 }
+        return candidates.filter { t -> key(t).let { it in active || count.getValue(it) in 2..6 } }.groupBy(::key).mapNotNull { (k, v) -> subscription(v, k in active, today) }
+    }
+
+    private fun subscription(charges: List<Transaction>, recent: Boolean, today: CalendarDate): Subscription? {
+        if (charges.size < 2) return null
+        // An everyday shop has many charges within a month. That is cheaper to see than to sort.
+        val last = charges.maxOf { it.date }
+        if (charges.count { it.date > last.plusDays(-26) } > 4) return null
+        val s = charges.sortedBy { it.date }.takeLast(12)
+        val low = s.minOf { -it.amount }
+        val high = s.maxOf { -it.amount }
+        if (low <= 0 || high > low * 2) return null
+        val gaps = s.zipWithNext { a, b -> a.date.daysUntil(b.date) }
+        val frequency = when {
+            recent && s.size >= 4 && gaps.all { it in 6..8 } -> Frequency.WEEKLY
+            recent && s.size >= 3 && gaps.all { it in 26..35 } -> Frequency.MONTHLY
+            gaps.all { it in 355..376 } && last > today.plusDays(-380) -> Frequency.YEARLY
+            else -> return null
         }
+        val next = when (frequency) { Frequency.WEEKLY -> last.plusDays(7); Frequency.YEARLY -> last.plusMonths(12); else -> last.plusMonths(1) }
+        return Subscription(s.last().payee.trim(), s.last().currency, s, next, frequency)
     }
 }
 

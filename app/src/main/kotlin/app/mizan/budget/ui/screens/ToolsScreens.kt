@@ -98,10 +98,12 @@ import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.ColorChoice
 import app.mizan.budget.ui.ConfirmDialog
+import app.mizan.budget.ui.CurrencyPicker
 import app.mizan.budget.ui.DateBox
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.Formatter
 import app.mizan.budget.ui.Hint
+import app.mizan.budget.ui.HueSlider
 import app.mizan.budget.ui.ListRow
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanViewModel
@@ -353,7 +355,7 @@ fun AppearanceScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onB
                 CardTitle(t("Theme"))
                 ChoiceChips(ThemeMode.entries.toList(), c.theme, { f.t(when (it) { ThemeMode.SYSTEM -> "System"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"; ThemeMode.OLED -> "OLED black" }) }) { v -> set { it.copy(theme = v) } }
                 if (Build.VERSION.SDK_INT >= 31) SwitchRow(t("Use wallpaper colors"), c.dynamicColor) { v -> set { it.copy(dynamicColor = v) } }
-                if (!c.dynamicColor || Build.VERSION.SDK_INT < 31) ColorChoice(AccentChoices, c.accent) { v -> set { it.copy(accent = v) } }
+                if (!c.dynamicColor || Build.VERSION.SDK_INT < 31) { ColorChoice(AccentChoices, c.accent) { v -> set { it.copy(accent = v) } }; HueSlider(c.accent) { v -> set { it.copy(accent = v) } } }
                 SwitchRow(t("Compact layout"), c.compact) { v -> set { it.copy(compact = v) } }
                 SwitchRow(t("Celebrate no-spend days"), c.streaks) { v -> set { it.copy(streaks = v) } }
             } }
@@ -375,7 +377,7 @@ fun AppearanceScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onB
                 CardTitle(t("Main currency"))
                 Hint(t("Totals and charts use this currency. Changing it converts your history with the saved rates."))
                 VSpace(8.dp)
-                Picker(t("Currency"), Currencies.all, s.base, { "${it.code} · ${it.name}" }) { v -> if (v != null && v.code != c.baseCurrency) newBase = v.code }
+                CurrencyPicker(t("Currency"), s.base) { v -> if (v.code != c.baseCurrency) newBase = v.code }
             } }
             item { SectionCard { CardTitle(t("Budget period")); CycleEditor(c.cycle, s.today) { v -> set { it.copy(cycle = v) } } } }
         }
@@ -603,7 +605,7 @@ fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack: 
                     if (manual != null) TextButton({ vm.clearRate(code, base) }) { Text(t("Use the downloaded rate")) }
                 }
             }
-            item { SectionCard { Picker(t("Add a currency"), Currencies.all.filter { it.code != base }, null, { "${it.code} · ${it.name}" }) { c -> editing = c?.code } } }
+            item { SectionCard { CurrencyPicker(t("Add a currency"), null, without = base) { c -> editing = c.code } } }
             item { Hint(t("Your own rate, such as the street rate, is always used first. Each entry keeps the rate it was saved with.")) }
         }
     }
