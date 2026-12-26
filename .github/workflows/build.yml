@@ -3,7 +3,8 @@ name: build
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md"]
+    tags: ["v*"]
+    paths-ignore: ["*.md"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -22,6 +23,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +64,8 @@ jobs:
         run: |
           ./gradlew :app:assembleRelease --stacktrace
           ./gradlew :app:bundleRelease --stacktrace
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/*universal*.apk | grep SHA-1
+          ls -l app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab
 
       - uses: actions/upload-artifact@v4
         with:
@@ -77,8 +82,24 @@ jobs:
             app/build/screenshots/**
             app/build/outputs/mapping/release/missing_rules.txt
 
+      - name: Screenshots in the log
+        if: always() && github.ref == 'refs/heads/main'
+        run: |
+          python3 -m pip install -q pillow
+          python3 tools/log_images.py app/build/screenshots
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" app/build/outputs/apk/release/*.apk \
+            --title "Mizan ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md --verify-tag \
+            $(case "$GITHUB_REF_NAME" in *-*) echo --prerelease;; esac)
+
   device:
-    if: github.event_name == 'push' || inputs.device_tests
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.device_tests)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
