@@ -1,0 +1,325 @@
+package app.mizan.budget.data
+
+import androidx.room.ColumnInfo
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import androidx.room.Relation
+import androidx.room.TypeConverter
+import app.mizan.core.domain.AccountType
+import app.mizan.core.domain.CategoryKind
+import app.mizan.core.domain.GoalKind
+import app.mizan.core.domain.PlannedStatus
+import app.mizan.core.domain.TxScope
+import app.mizan.core.domain.TxSource
+import app.mizan.core.domain.TxStatus
+import app.mizan.core.domain.TxType
+import app.mizan.core.math.Bucket
+import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Frequency
+import app.mizan.core.math.RolloverMode
+
+/** Money columns are INTEGER minor units, dates are TEXT `YYYY-MM-DD`, instants are INTEGER UTC millis. */
+class Converters {
+    @TypeConverter fun dateToText(d: CalendarDate?): String? = d?.toString()
+    @TypeConverter fun textToDate(s: String?): CalendarDate? = s?.let(CalendarDate::parse)
+}
+
+@Entity(tableName = "accounts")
+data class AccountEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val type: AccountType,
+    val currency: String,
+    val openingBalance: Long,
+    val color: Int,
+    val archived: Boolean,
+    val includeInNetWorth: Boolean,
+    val includeInSafeToSpend: Boolean,
+    val includeInStats: Boolean,
+    val sortOrder: Int,
+    val pinned: Boolean,
+    val cardTail: String?,
+    val deletedAt: Long? = null,
+)
+
+@Entity(tableName = "categories", indices = [Index("parentId")])
+data class CategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val parentId: Long?,
+    val name: String,
+    val kind: CategoryKind,
+    val bucket: Bucket,
+    val icon: String,
+    val color: Int,
+    val includeInStats: Boolean,
+    val includeInSafeToSpend: Boolean,
+    val archived: Boolean,
+    val sortOrder: Int,
+    val pinned: Boolean,
+    val deletedAt: Long? = null,
+)
+
+@Entity(tableName = "tags", indices = [Index("name", unique = true)])
+data class TagEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val color: Int)
+
+@Entity(
+    tableName = "transactions",
+    foreignKeys = [
+        ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["accountId"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["categoryId"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [
+        Index("date", "utcMillis"), Index("accountId", "status"), Index("categoryId"), Index("transferGroup"),
+        Index("fingerprint", unique = true), Index("deletedAt"), Index("recurringId"),
+    ],
+)
+data class TransactionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: TxType,
+    val accountId: Long,
+    val amount: Long,
+    val currency: String,
+    val date: CalendarDate,
+    val utcMillis: Long,
+    val categoryId: Long?,
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val payee: String,
+    val note: String,
+    val status: TxStatus,
+    val transferGroup: String?,
+    val baseAmount: Long,
+    val baseCurrency: String,
+    val fxRateNanos: Long,
+    val scope: TxScope,
+    val taxDeductible: Boolean,
+    val excludeFromStats: Boolean,
+    val fingerprint: String?,
+    val source: TxSource,
+    val recurringId: Long?,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val deletedAt: Long? = null,
+)
+
+@Entity(
+    tableName = "splits",
+    foreignKeys = [
+        ForeignKey(entity = TransactionEntity::class, parentColumns = ["id"], childColumns = ["transactionId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["categoryId"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [Index("transactionId"), Index("categoryId")],
+)
+data class SplitEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val transactionId: Long,
+    val categoryId: Long?,
+    val amount: Long,
+    val note: String,
+    val tagId: Long?,
+    val excluded: Boolean,
+)
+
+@Entity(
+    tableName = "transaction_tags",
+    primaryKeys = ["transactionId", "tagId"],
+    foreignKeys = [
+        ForeignKey(entity = TransactionEntity::class, parentColumns = ["id"], childColumns = ["transactionId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = TagEntity::class, parentColumns = ["id"], childColumns = ["tagId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("tagId")],
+)
+data class TransactionTagEntity(val transactionId: Long, val tagId: Long)
+
+@Entity(
+    tableName = "audit_log",
+    foreignKeys = [ForeignKey(entity = TransactionEntity::class, parentColumns = ["id"], childColumns = ["transactionId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("transactionId")],
+)
+data class AuditEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val transactionId: Long,
+    val atUtcMillis: Long,
+    val field: String,
+    val oldValue: String,
+    val newValue: String,
+)
+
+@Entity(
+    tableName = "receipts",
+    foreignKeys = [ForeignKey(entity = TransactionEntity::class, parentColumns = ["id"], childColumns = ["transactionId"], onDelete = ForeignKey.SET_NULL)],
+    indices = [Index("transactionId")],
+)
+data class ReceiptEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val transactionId: Long?,
+    val fileName: String,
+    val createdAt: Long,
+    val warrantyUntil: CalendarDate?,
+)
+
+data class TransactionWithParts(
+    @Embedded val tx: TransactionEntity,
+    @Relation(parentColumn = "id", entityColumn = "transactionId") val splits: List<SplitEntity>,
+    @Relation(parentColumn = "id", entityColumn = "transactionId") val tags: List<TransactionTagEntity>,
+    @Relation(parentColumn = "id", entityColumn = "transactionId") val receipts: List<ReceiptEntity>,
+)
+
+@Entity(tableName = "budgets")
+data class BudgetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    /** Comma-separated category ids; empty covers all expenses. */
+    val categoryIds: String,
+    val limitAmount: Long,
+    val rollover: RolloverMode,
+    val startDate: CalendarDate,
+    val deletedAt: Long? = null,
+)
+
+@Entity(
+    tableName = "budget_adjustments",
+    foreignKeys = [ForeignKey(entity = BudgetEntity::class, parentColumns = ["id"], childColumns = ["budgetId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("budgetId", "periodStart")],
+)
+data class BudgetAdjustmentEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val budgetId: Long, val periodStart: CalendarDate, val amount: Long)
+
+@Entity(tableName = "goals")
+data class GoalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val kind: GoalKind,
+    val target: Long,
+    val saved: Long,
+    val monthly: Long,
+    val due: CalendarDate?,
+    val color: Int,
+    val deletedAt: Long? = null,
+)
+
+@Entity(
+    tableName = "goal_contributions",
+    foreignKeys = [ForeignKey(entity = GoalEntity::class, parentColumns = ["id"], childColumns = ["goalId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("goalId")],
+)
+data class GoalContributionEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val goalId: Long, val amount: Long, val date: CalendarDate)
+
+@Entity(tableName = "debts")
+data class DebtEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val balance: Long,
+    val aprBps: Long,
+    val minimum: Long,
+    val accountId: Long?,
+)
+
+@Entity(tableName = "recurring", indices = [Index("nextDate")])
+data class RecurringEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val type: TxType,
+    val amount: Long,
+    val accountId: Long,
+    val toAccountId: Long?,
+    val categoryId: Long?,
+    val frequency: Frequency,
+    val intervalCount: Int,
+    val anchor: CalendarDate,
+    val until: CalendarDate?,
+    val nextDate: CalendarDate,
+    val autoPost: Boolean,
+    val subscription: Boolean,
+    val active: Boolean,
+)
+
+@Entity(tableName = "templates")
+data class TemplateEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val type: TxType,
+    val amount: Long?,
+    val accountId: Long?,
+    val categoryId: Long?,
+    val payee: String,
+    val pinned: Boolean,
+)
+
+@Entity(tableName = "ious", indices = [Index("transactionId")])
+data class IouEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val person: String,
+    val amount: Long,
+    val currency: String,
+    val date: CalendarDate,
+    val note: String,
+    val transactionId: Long?,
+    val settledOn: CalendarDate?,
+)
+
+@Entity(tableName = "rules")
+data class RuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val priority: Int,
+    val enabled: Boolean,
+    val learned: Boolean,
+    val payeeContains: String,
+    val minAmount: Long?,
+    val maxAmount: Long?,
+    val accountId: Long?,
+    val type: TxType?,
+    val setCategoryId: Long?,
+    val setTagId: Long?,
+    val setPayee: String?,
+    val splitCategoryId: Long?,
+    val splitBps: Long?,
+)
+
+@Entity(tableName = "trips")
+data class TripEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val date: CalendarDate, val meters: Long, val purpose: String, val ratePerKm: Long)
+
+@Entity(tableName = "invoices")
+data class InvoiceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val number: String,
+    val client: String,
+    val amount: Long,
+    val currency: String,
+    val issued: CalendarDate,
+    val due: CalendarDate,
+    val paidOn: CalendarDate?,
+    val note: String,
+)
+
+@Entity(tableName = "planned_purchases")
+data class PlannedPurchaseEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val amount: Long,
+    val createdAt: Long,
+    val decideAt: Long,
+    val status: PlannedStatus,
+)
+
+@Entity(tableName = "fx_rates", primaryKeys = ["base", "quote", "date", "manual"])
+data class FxRateEntity(val base: String, val quote: String, val date: CalendarDate, val manual: Boolean, val rateNanos: Long)
+
+@Entity(tableName = "import_mappings")
+data class ImportMappingEntity(@PrimaryKey val signature: String, val name: String, val mapping: String)
+
+/** A bank alert that was understood and waits for confirmation. The original text is never stored. */
+@Entity(tableName = "suggestions", indices = [Index("dedupeKey", unique = true)])
+data class SuggestionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: TxType,
+    val amount: Long,
+    val currency: String,
+    val payee: String,
+    val categoryHint: String?,
+    val accountHint: String?,
+    val date: CalendarDate,
+    val utcMillis: Long,
+    val dedupeKey: String,
+)

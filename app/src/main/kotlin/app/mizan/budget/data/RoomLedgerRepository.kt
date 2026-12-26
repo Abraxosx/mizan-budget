@@ -1,0 +1,380 @@
+package app.mizan.budget.data
+
+import androidx.paging.PagingSource
+import androidx.room.withTransaction
+import app.mizan.core.data.BulkEdit
+import app.mizan.core.data.FxRepository
+import app.mizan.core.data.IntegrityReport
+import app.mizan.core.data.LedgerException
+import app.mizan.core.data.LedgerRepository
+import app.mizan.core.data.TrashItem
+import app.mizan.core.data.TrashKind
+import app.mizan.core.domain.Account
+import app.mizan.core.domain.AccountBalance
+import app.mizan.core.domain.AuditEntry
+import app.mizan.core.domain.Category
+import app.mizan.core.domain.EntryDraft
+import app.mizan.core.domain.Tag
+import app.mizan.core.domain.Transaction
+import app.mizan.core.domain.TxSource
+import app.mizan.core.domain.TxStatus
+import app.mizan.core.domain.TxType
+import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Currencies
+import app.mizan.core.math.Fx
+import app.mizan.core.math.LedgerMath
+import app.mizan.core.math.MoneyMath
+import app.mizan.core.math.Period
+import app.mizan.core.parsing.AmountParser
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+
+data class TransactionFilter(
+    val text: String = "",
+    val accountId: Long? = null,
+    val categoryId: Long? = null,
+    val type: TxType? = null,
+    val status: TxStatus? = null,
+    val period: Period? = null,
+    val payee: String? = null,
+    val tagId: Long? = null,
+    val taxOnly: Boolean = false,
+    val businessOnly: Boolean = false,
+    val uncategorized: Boolean = false,
+) {
+    val activeCount: Int
+        get() = listOf(accountId, categoryId, type, status, period, payee, tagId).count { it != null } +
+            listOf(taxOnly, businessOnly, uncategorized).count { it }
+}
+
+class RoomLedgerRepository(
+    private val db: MizanDatabase,
+    private val fx: FxRepository,
+    private val baseCurrency: Flow<String>,
+    private val now: () -> Long = System::currentTimeMillis,
+) : LedgerRepository {
+    private val dao = db.ledger()
+
+    override fun accounts(): Flow<List<Account>> = dao.accounts().map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.IO)
+    override fun categories(): Flow<List<Category>> = dao.categories().map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.IO)
+    override fun tags(): Flow<List<Tag>> = dao.tags().map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.IO)
+
+    override fun balances(): Flow<List<AccountBalance>> =
+        combine(dao.accounts(), dao.balances(), fx.quotes(), baseCurrency) { accounts, rows, _, base ->
+            val byId = rows.associateBy { it.accountId }
+            accounts.map { a ->
+                val r = byId[a.id]
+                val current = r?.current ?: a.openingBalance
+                val rate = if (a.currency == base) Fx.SCALE else fx.rate(a.currency, base)
+                val inBase = rate?.let { Fx.convert(current, Currencies.of(a.currency), Currencies.of(base), it) } ?: 0L
+                AccountBalance(a.toDomain(), current, r?.projected ?: a.openingBalance, inBase)
+            }
+        }.flowOn(Dispatchers.IO)
+
+    override fun transactions(period: Period?): Flow<List<Transaction>> =
+        dao.transactions(period?.start ?: MIN_DATE, period?.end ?: MAX_DATE).map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.IO)
+
+    fun page(f: TransactionFilter): PagingSource<Int, TransactionWithParts> = dao.page(
+        f.text.trim(), f.accountId, f.type, f.status, f.period?.start, f.period?.end, f.payee, f.taxOnly, f.businessOnly, f.tagId, f.uncategorized, f.categoryId,
+    )
+
+    override suspend fun saveAccount(a: Account): Long {
+        if (a.name.isBlank()) throw LedgerException("Give the account a name.")
+        val old = if (a.id != 0L) dao.account(a.id) else null
+        // Existing entries keep their currency, so it cannot change underneath them.
+        if (old != null && old.currency != a.currency && dao.entryCount(a.id) > 0) throw LedgerException("The currency cannot change once an account has entries.")
+        val id = dao.upsertAccount(a.toEntity())
+        return if (a.id != 0L) a.id else id
+    }
+
+    override suspend fun setAccountArchived(id: Long, archived: Boolean) = dao.archiveAccount(id, archived)
+
+    override suspend fun saveCategory(c: Category): Long {
+        if (c.name.isBlank()) throw LedgerException("Give the category a name.")
+        if (c.parentId != null && c.parentId == c.id) throw LedgerException("A category cannot be its own parent.")
+        val id = dao.upsertCategory(c.toEntity())
+        return if (c.id != 0L) c.id else id
+    }
+
+    override suspend fun setCategoryArchived(id: Long, archived: Boolean) = dao.archiveCategory(id, archived)
+
+    override suspend fun saveTag(t: Tag): Long {
+        dao.tags().first().firstOrNull { it.name.equals(t.name.trim(), ignoreCase = true) && it.id != t.id }?.let { return it.id }
+        val id = dao.upsertTag(t.copy(name = t.name.trim()).toEntity())
+        return if (t.id != 0L) t.id else id
+    }
+
+    override suspend fun transaction(id: Long): Transaction? = dao.transaction(id)?.toDomain()
+
+    override suspend fun save(draft: EntryDraft): Long = db.withTransaction { write(draft) }
+
+    /** All or nothing: one bad row leaves the ledger untouched. */
+    override suspend fun saveAll(drafts: List<EntryDraft>): Int = db.withTransaction {
+        drafts.forEach { write(it) }
+        drafts.size
+    }
+
+    private suspend fun write(d: EntryDraft): Long {
+        if (d.amount <= 0 && d.type != TxType.ADJUSTMENT) throw LedgerException("Enter an amount above zero.")
+        val account = dao.account(d.accountId) ?: throw LedgerException("Choose an account.")
+        val old = if (d.id != 0L) dao.transaction(d.id) ?: throw LedgerException("This entry no longer exists.") else null
+        if (old != null && (old.tx.type == TxType.TRANSFER) != (d.type == TxType.TRANSFER)) {
+            throw LedgerException("A transfer cannot be turned into another type. Delete it and add a new entry.")
+        }
+        return if (d.type == TxType.TRANSFER) writeTransfer(d, account, old) else writeEntry(d, account, old)
+    }
+
+    private suspend fun writeEntry(d: EntryDraft, account: AccountEntity, old: TransactionWithParts?): Long {
+        if (d.splits.isNotEmpty() && LedgerMath.remainingToAllocate(d.amount, d.splits.map { it.amount }) != 0L) {
+            throw LedgerException("The split parts must add up to the full amount.")
+        }
+        if (d.splits.any { it.amount <= 0 }) throw LedgerException("Every split part needs an amount above zero.")
+        val signed = if (d.type == TxType.EXPENSE) -d.amount else d.amount
+        val base = baseCurrency.first()
+        val rate = lockedRate(account.currency, base, d.fxRateNanos, d.date, old?.tx)
+        val stamp = now()
+        val entity = TransactionEntity(
+            id = d.id, type = d.type, accountId = d.accountId, amount = signed, currency = account.currency, date = d.date, utcMillis = d.utcMillis,
+            categoryId = if (d.splits.isEmpty()) d.categoryId else d.splits.firstOrNull { it.categoryId != null }?.categoryId,
+            payee = d.payee.trim(), note = d.note.trim(), status = d.status, transferGroup = null,
+            baseAmount = Fx.convert(signed, Currencies.of(account.currency), Currencies.of(base), rate), baseCurrency = base, fxRateNanos = rate,
+            scope = d.scope, taxDeductible = d.taxDeductible, excludeFromStats = d.excludeFromStats,
+            fingerprint = d.fingerprint ?: old?.tx?.fingerprint, source = old?.tx?.source ?: d.source, recurringId = d.recurringId ?: old?.tx?.recurringId,
+            createdAt = old?.tx?.createdAt ?: stamp, updatedAt = stamp, deletedAt = null,
+        )
+        val id = if (old == null) dao.insertTransaction(entity) else {
+            dao.updateTransaction(entity)
+            dao.insertAudit(changes(old.tx, entity, stamp))
+            dao.clearSplits(d.id)
+            dao.clearTags(d.id)
+            d.id
+        }
+        if (d.splits.isNotEmpty()) dao.insertSplits(d.splits.map { SplitEntity(0, id, it.categoryId, it.amount, it.note, it.tagId, it.excluded) })
+        if (d.tagIds.isNotEmpty()) dao.insertTags(d.tagIds.distinct().map { TransactionTagEntity(id, it) })
+        return id
+    }
+
+    private suspend fun writeTransfer(d: EntryDraft, from: AccountEntity, old: TransactionWithParts?): Long {
+        val toId = d.toAccountId ?: throw LedgerException("Choose where the money goes.")
+        if (toId == d.accountId) throw LedgerException("Choose two different accounts.")
+        val to = dao.account(toId) ?: throw LedgerException("Choose where the money goes.")
+        val explicit = d.toAmount
+        val received = when {
+            from.currency == to.currency -> d.amount
+            explicit != null && explicit > 0 -> explicit
+            else -> {
+                val rate = d.fxRateNanos ?: fx.rate(from.currency, to.currency, d.date) ?: throw LedgerException("Add an exchange rate for this currency first.")
+                Fx.convert(d.amount, Currencies.of(from.currency), Currencies.of(to.currency), rate)
+            }
+        }
+        val group = old?.tx?.transferGroup ?: UUID.randomUUID().toString()
+        val legs = if (old == null) emptyList() else dao.transferLegs(group)
+        val base = baseCurrency.first()
+        val stamp = now()
+
+        suspend fun leg(existing: TransactionEntity?, account: AccountEntity, signed: Long): Long {
+            val rate = lockedRate(account.currency, base, null, d.date, existing)
+            val e = TransactionEntity(
+                id = existing?.id ?: 0, type = TxType.TRANSFER, accountId = account.id, amount = signed, currency = account.currency, date = d.date, utcMillis = d.utcMillis,
+                categoryId = null, payee = d.payee.trim(), note = d.note.trim(), status = d.status, transferGroup = group,
+                baseAmount = Fx.convert(signed, Currencies.of(account.currency), Currencies.of(base), rate), baseCurrency = base, fxRateNanos = rate,
+                scope = d.scope, taxDeductible = false, excludeFromStats = true,
+                // Only the outgoing leg carries the bank's fingerprint, because the column is unique.
+                fingerprint = if (signed < 0) d.fingerprint ?: existing?.fingerprint else existing?.fingerprint,
+                source = existing?.source ?: d.source, recurringId = d.recurringId ?: existing?.recurringId,
+                createdAt = existing?.createdAt ?: stamp, updatedAt = stamp, deletedAt = null,
+            )
+            if (existing == null) return dao.insertTransaction(e)
+            dao.updateTransaction(e)
+            dao.insertAudit(changes(existing, e, stamp))
+            return e.id
+        }
+
+        val out = leg(legs.firstOrNull { it.amount < 0 }, from, -d.amount)
+        val incoming = leg(legs.firstOrNull { it.amount > 0 }, to, received)
+        return if (d.id == incoming) incoming else out
+    }
+
+    /** Explicit rate, then the rate already locked on the entry, then the best rate for that day. */
+    private suspend fun lockedRate(currency: String, base: String, explicit: Long?, date: CalendarDate, old: TransactionEntity?): Long = when {
+        currency == base -> Fx.SCALE
+        explicit != null -> explicit
+        old != null && old.currency == currency && old.baseCurrency == base -> old.fxRateNanos
+        else -> fx.rate(currency, base, date) ?: throw LedgerException("Add an exchange rate for this currency first.")
+    }
+
+    private fun changes(a: TransactionEntity, b: TransactionEntity, at: Long): List<AuditEntity> {
+        fun money(t: TransactionEntity) = AmountParser.toPlain(t.amount, Currencies.of(t.currency).decimals) + " " + t.currency
+        return listOf(
+            Triple("amount", money(a), money(b)),
+            Triple("category", a.categoryId?.toString().orEmpty(), b.categoryId?.toString().orEmpty()),
+            Triple("account", a.accountId.toString(), b.accountId.toString()),
+            Triple("date", a.date.toString(), b.date.toString()),
+            Triple("payee", a.payee, b.payee),
+            Triple("note", a.note, b.note),
+            Triple("status", a.status.name, b.status.name),
+        ).filter { it.second != it.third }.map { (field, x, y) -> AuditEntity(transactionId = b.id, atUtcMillis = at, field = field, oldValue = x, newValue = y) }
+    }
+
+    override suspend fun setStatus(id: Long, status: TxStatus) {
+        bulkEdit(setOf(id), BulkEdit(status = status))
+    }
+
+    override suspend fun bulkEdit(ids: Set<Long>, edit: BulkEdit): List<Transaction> = db.withTransaction {
+        // Date and status belong to the whole transfer, so both legs follow.
+        val linked = if (edit.date != null || edit.status != null) dao.linkedLegs(ids.toList()) else emptyList()
+        val before = dao.transactionsByIds((ids + linked).toList())
+        val stamp = now()
+        val target = edit.accountId?.let { dao.account(it) ?: throw LedgerException("Choose an account.") }
+        val newDate = edit.date
+        val newTag = edit.addTagId
+        for (row in before) {
+            val t = row.tx
+            var e = t.copy(updatedAt = stamp, date = newDate ?: t.date, status = edit.status ?: t.status)
+            if (newDate != null) e = e.copy(utcMillis = t.utcMillis + (newDate.epochDay - t.date.epochDay) * DAY)
+            if (t.id in ids && t.type != TxType.TRANSFER) {
+                if (edit.categoryId != null && row.splits.isEmpty()) e = e.copy(categoryId = edit.categoryId)
+                if (target != null && target.id != t.accountId) {
+                    if (target.currency != t.currency) throw LedgerException("Entries can only move between accounts with the same currency.")
+                    e = e.copy(accountId = target.id)
+                }
+            }
+            dao.updateTransaction(e)
+            dao.insertAudit(changes(t, e, stamp))
+            if (newTag != null && t.id in ids) dao.insertTags(listOf(TransactionTagEntity(t.id, newTag)))
+        }
+        before.map { it.toDomain() }
+    }
+
+    override suspend fun restoreState(previous: List<Transaction>) = db.withTransaction {
+        val stamp = now()
+        for (p in previous) {
+            val current = dao.transaction(p.id)?.tx ?: continue
+            val e = current.copy(
+                accountId = p.accountId, amount = p.amount, currency = p.currency, date = p.date, utcMillis = p.utcMillis, categoryId = p.categoryId,
+                payee = p.payee, note = p.note, status = p.status, baseAmount = p.baseAmount, baseCurrency = p.baseCurrency, fxRateNanos = p.fxRateNanos,
+                updatedAt = stamp, deletedAt = null,
+            )
+            dao.updateTransaction(e)
+            dao.insertAudit(changes(current, e, stamp))
+            dao.clearTags(p.id)
+            if (p.tagIds.isNotEmpty()) dao.insertTags(p.tagIds.map { TransactionTagEntity(p.id, it) })
+        }
+    }
+
+    override suspend fun trashTransactions(ids: Set<Long>): Set<Long> = db.withTransaction {
+        val all = ids + dao.linkedLegs(ids.toList())
+        val stamp = now()
+        dao.setDeleted(all.toList(), stamp, stamp)
+        all
+    }
+
+    override suspend fun restoreTransactions(ids: Set<Long>) = db.withTransaction {
+        dao.setDeleted((ids + dao.linkedLegs(ids.toList())).toList(), null, now())
+    }
+
+    override fun history(transactionId: Long): Flow<List<AuditEntry>> =
+        dao.audit(transactionId).map { l -> l.map { AuditEntry(it.id, it.transactionId, it.atUtcMillis, it.field, it.oldValue, it.newValue) } }.flowOn(Dispatchers.IO)
+
+    override suspend fun payeeSuggestions(prefix: String): List<Transaction> = dao.suggestions(prefix.trim()).map { it.toDomain() }
+
+    // SQLite limits the number of bound values, so long imports are checked in slices.
+    override suspend fun knownFingerprints(candidates: Collection<String>): Set<String> =
+        candidates.chunked(500).flatMap { dao.knownFingerprints(it) }.toSet()
+
+    override suspend fun reconcile(accountId: Long, actualBalance: Long, date: CalendarDate): Long? {
+        val current = dao.balancesNow().first { it.accountId == accountId }.current
+        val difference = LedgerMath.reconciliationEntry(current, actualBalance) ?: return null
+        return save(
+            EntryDraft(type = TxType.ADJUSTMENT, accountId = accountId, amount = difference, date = date, utcMillis = now(), excludeFromStats = true, source = TxSource.RECONCILE),
+        )
+    }
+
+    /** Recomputes everything from the raw rows in Kotlin and compares it with what SQL reports. */
+    override suspend fun checkIntegrity(): IntegrityReport = db.withTransaction {
+        val accounts = dao.accountsNow()
+        val reported = dao.balancesNow().associate { it.accountId to it.projected }
+        val live = dao.allRaw().filter { it.deletedAt == null }
+        val byAccount = live.groupBy { it.accountId }
+        val splits = dao.allSplits().groupBy { it.transactionId }
+        val knownAccounts = accounts.map { it.id }.toSet()
+        IntegrityReport(
+            accountsChecked = accounts.size,
+            transactionsChecked = live.size,
+            balanceMismatches = accounts.count { a -> LedgerMath.balance(a.openingBalance, byAccount[a.id].orEmpty().map { it.amount }) != reported[a.id] },
+            brokenTransfers = live.filter { it.type == TxType.TRANSFER }.groupBy { it.transferGroup }.count { (group, legs) ->
+                group == null || legs.size != 2 || legs.count { it.amount < 0 } != 1 || (legs[0].currency == legs[1].currency && legs[0].amount != -legs[1].amount)
+            },
+            brokenSplits = live.count { t -> splits[t.id]?.let { s -> MoneyMath.sum(s.map { it.amount }) != MoneyMath.abs(t.amount) } == true },
+            orphans = live.count { it.accountId !in knownAccounts },
+        )
+    }
+
+    /** Re-expresses the whole ledger in a new main currency. Rolls back if any rate is missing. */
+    suspend fun rebase(newBase: String) = db.withTransaction {
+        for (t in dao.allRaw()) {
+            val rate = if (t.currency == newBase) Fx.SCALE else fx.rate(t.currency, newBase, t.date) ?: throw LedgerException("Add an exchange rate for this currency first.")
+            dao.setBase(t.id, Fx.convert(t.amount, Currencies.of(t.currency), Currencies.of(newBase), rate), newBase, rate)
+        }
+    }
+
+    override fun trash(): Flow<List<TrashItem>> = combine(
+        dao.trashedTransactions(), dao.trashedAccounts(), dao.trashedCategories(), db.planning().trashedBudgets(), db.planning().trashedGoals(),
+    ) { tx, accounts, categories, budgets, goals ->
+        val gone = accounts.map { it.id }.toSet()
+        val single = tx.filter { it.accountId !in gone && (it.transferGroup == null || it.amount < 0) }
+        val items = single.map { TrashItem(TrashKind.TRANSACTION, it.id, it.payee.ifBlank { it.note }, it.amount, it.currency, it.deletedAt ?: 0) } +
+            accounts.map { TrashItem(TrashKind.ACCOUNT, it.id, it.name, null, null, it.deletedAt ?: 0) } +
+            categories.map { TrashItem(TrashKind.CATEGORY, it.id, it.name, null, null, it.deletedAt ?: 0) } +
+            budgets.map { TrashItem(TrashKind.BUDGET, it.id, it.name, it.limitAmount, null, it.deletedAt ?: 0) } +
+            goals.map { TrashItem(TrashKind.GOAL, it.id, it.name, it.target, null, it.deletedAt ?: 0) }
+        items.sortedByDescending { it.deletedAt }
+    }.flowOn(Dispatchers.IO)
+
+    override suspend fun moveToTrash(kind: TrashKind, id: Long) {
+        val stamp = now()
+        when (kind) {
+            TrashKind.TRANSACTION -> trashTransactions(setOf(id))
+            TrashKind.ACCOUNT -> db.withTransaction {
+                dao.trashEntriesOf(id, stamp)
+                // The other side of a transfer cannot stay behind on its own.
+                dao.setGroupsDeleted(dao.groupsTrashedWith(id, stamp), stamp, stamp)
+                dao.setAccountDeleted(id, stamp)
+            }
+            TrashKind.CATEGORY -> dao.setCategoryDeleted(id, stamp)
+            TrashKind.BUDGET -> db.planning().setBudgetDeleted(id, stamp)
+            TrashKind.GOAL -> db.planning().setGoalDeleted(id, stamp)
+        }
+    }
+
+    override suspend fun restore(item: TrashItem) {
+        when (item.kind) {
+            TrashKind.TRANSACTION -> restoreTransactions(setOf(item.id))
+            TrashKind.ACCOUNT -> db.withTransaction {
+                val groups = dao.groupsTrashedWith(item.id, item.deletedAt)
+                dao.setAccountDeleted(item.id, null)
+                dao.restoreEntriesOf(item.id, item.deletedAt)
+                dao.setGroupsDeleted(groups, null, now())
+            }
+            TrashKind.CATEGORY -> dao.setCategoryDeleted(item.id, null)
+            TrashKind.BUDGET -> db.planning().setBudgetDeleted(item.id, null)
+            TrashKind.GOAL -> db.planning().setGoalDeleted(item.id, null)
+        }
+    }
+
+    override suspend fun purgeTrash(olderThanMillis: Long): Int = db.withTransaction {
+        dao.purgeTransactions(olderThanMillis) + dao.purgeAccounts(olderThanMillis) + dao.purgeCategories(olderThanMillis) +
+            db.planning().purgeBudgets(olderThanMillis) + db.planning().purgeGoals(olderThanMillis)
+    }
+
+    companion object {
+        private const val DAY = 86_400_000L
+        val MIN_DATE: CalendarDate = CalendarDate.of(1900, 1, 1)
+        val MAX_DATE: CalendarDate = CalendarDate.of(9999, 12, 31)
+    }
+}

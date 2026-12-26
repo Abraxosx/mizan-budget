@@ -1,0 +1,221 @@
+package app.mizan.budget.data
+
+import androidx.paging.PagingSource
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import androidx.room.Upsert
+import app.mizan.core.domain.TxStatus
+import app.mizan.core.domain.TxType
+import app.mizan.core.math.CalendarDate
+import kotlinx.coroutines.flow.Flow
+
+data class BalanceRow(val accountId: Long, val current: Long, val projected: Long)
+
+/** Balances are never cached: they are always summed from the ledger. */
+private const val BALANCES = """SELECT a.id AS accountId,
+    a.openingBalance + IFNULL(SUM(CASE WHEN t.status = 'CLEARED' THEN t.amount ELSE 0 END), 0) AS current,
+    a.openingBalance + IFNULL(SUM(t.amount), 0) AS projected
+    FROM accounts a LEFT JOIN transactions t ON t.accountId = a.id AND t.deletedAt IS NULL
+    WHERE a.deletedAt IS NULL GROUP BY a.id"""
+
+@Dao
+interface LedgerDao {
+    @Query("SELECT * FROM accounts WHERE deletedAt IS NULL ORDER BY archived, sortOrder, id")
+    fun accounts(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts WHERE deletedAt IS NULL")
+    suspend fun accountsNow(): List<AccountEntity>
+
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    suspend fun account(id: Long): AccountEntity?
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE accountId = :id")
+    suspend fun entryCount(id: Long): Int
+
+    @Query(BALANCES) fun balances(): Flow<List<BalanceRow>>
+    @Query(BALANCES) suspend fun balancesNow(): List<BalanceRow>
+
+    @Upsert suspend fun upsertAccount(a: AccountEntity): Long
+    @Query("UPDATE accounts SET archived = :archived WHERE id = :id") suspend fun archiveAccount(id: Long, archived: Boolean)
+    @Query("UPDATE accounts SET deletedAt = :at WHERE id = :id") suspend fun setAccountDeleted(id: Long, at: Long?)
+
+    @Query("SELECT * FROM categories WHERE deletedAt IS NULL ORDER BY archived, sortOrder, id")
+    fun categories(): Flow<List<CategoryEntity>>
+
+    @Upsert suspend fun upsertCategory(c: CategoryEntity): Long
+    @Query("UPDATE categories SET archived = :archived WHERE id = :id OR parentId = :id") suspend fun archiveCategory(id: Long, archived: Boolean)
+    @Query("UPDATE categories SET deletedAt = :at WHERE id = :id OR parentId = :id") suspend fun setCategoryDeleted(id: Long, at: Long?)
+
+    @Query("SELECT * FROM tags ORDER BY name") fun tags(): Flow<List<TagEntity>>
+    @Upsert suspend fun upsertTag(t: TagEntity): Long
+
+    @Transaction
+    @Query("SELECT * FROM transactions WHERE deletedAt IS NULL AND date BETWEEN :from AND :to ORDER BY date DESC, utcMillis DESC, id DESC")
+    fun transactions(from: CalendarDate, to: CalendarDate): Flow<List<TransactionWithParts>>
+
+    @Transaction
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    suspend fun transaction(id: Long): TransactionWithParts?
+
+    @Transaction
+    @Query("SELECT * FROM transactions WHERE id IN (:ids)")
+    suspend fun transactionsByIds(ids: List<Long>): List<TransactionWithParts>
+
+    @Query("SELECT * FROM transactions WHERE transferGroup = :group ORDER BY amount")
+    suspend fun transferLegs(group: String): List<TransactionEntity>
+
+    @Transaction
+    @Query(
+        """SELECT * FROM transactions WHERE deletedAt IS NULL
+        AND (:text = '' OR payee LIKE '%' || :text || '%' OR note LIKE '%' || :text || '%'
+             OR EXISTS (SELECT 1 FROM splits s WHERE s.transactionId = transactions.id AND s.note LIKE '%' || :text || '%'))
+        AND (:accountId IS NULL OR accountId = :accountId)
+        AND (:type IS NULL OR type = :type)
+        AND (:status IS NULL OR status = :status)
+        AND (:from IS NULL OR date >= :from) AND (:to IS NULL OR date <= :to)
+        AND (:payee IS NULL OR payee = :payee)
+        AND (:taxOnly = 0 OR taxDeductible = 1) AND (:businessOnly = 0 OR scope = 'BUSINESS')
+        AND (:tagId IS NULL OR EXISTS (SELECT 1 FROM transaction_tags g WHERE g.transactionId = transactions.id AND g.tagId = :tagId))
+        AND (:uncategorized = 0 OR (categoryId IS NULL AND type IN ('EXPENSE', 'INCOME')))
+        AND (:categoryId IS NULL
+             OR categoryId IN (SELECT id FROM categories WHERE id = :categoryId OR parentId = :categoryId)
+             OR EXISTS (SELECT 1 FROM splits s WHERE s.transactionId = transactions.id
+                        AND s.categoryId IN (SELECT id FROM categories WHERE id = :categoryId OR parentId = :categoryId)))
+        ORDER BY date DESC, utcMillis DESC, id DESC""",
+    )
+    fun page(
+        text: String, accountId: Long?, type: TxType?, status: TxStatus?, from: CalendarDate?, to: CalendarDate?, payee: String?,
+        taxOnly: Boolean, businessOnly: Boolean, tagId: Long?, uncategorized: Boolean, categoryId: Long?,
+    ): PagingSource<Int, TransactionWithParts>
+
+    @Insert suspend fun insertTransaction(t: TransactionEntity): Long
+    @Update suspend fun updateTransaction(t: TransactionEntity)
+    @Insert suspend fun insertSplits(s: List<SplitEntity>)
+    @Query("DELETE FROM splits WHERE transactionId = :id") suspend fun clearSplits(id: Long)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertTags(t: List<TransactionTagEntity>)
+    @Query("DELETE FROM transaction_tags WHERE transactionId = :id") suspend fun clearTags(id: Long)
+
+    @Query("UPDATE transactions SET deletedAt = :at, updatedAt = :now WHERE id IN (:ids)")
+    suspend fun setDeleted(ids: List<Long>, at: Long?, now: Long)
+
+    @Query("SELECT id FROM transactions WHERE transferGroup IN (SELECT transferGroup FROM transactions WHERE id IN (:ids) AND transferGroup IS NOT NULL)")
+    suspend fun linkedLegs(ids: List<Long>): List<Long>
+
+    @Insert suspend fun insertAudit(a: List<AuditEntity>)
+    @Query("SELECT * FROM audit_log WHERE transactionId = :id ORDER BY atUtcMillis DESC, id DESC") fun audit(id: Long): Flow<List<AuditEntity>>
+
+    @Transaction
+    @Query(
+        """SELECT * FROM transactions WHERE id IN (
+        SELECT MAX(id) FROM transactions WHERE deletedAt IS NULL AND payee <> '' AND type IN ('EXPENSE', 'INCOME')
+        AND payee LIKE :prefix || '%' GROUP BY payee) ORDER BY utcMillis DESC LIMIT 6""",
+    )
+    suspend fun suggestions(prefix: String): List<TransactionWithParts>
+
+    @Query("SELECT fingerprint FROM transactions WHERE fingerprint IN (:candidates)")
+    suspend fun knownFingerprints(candidates: List<String>): List<String>
+
+    @Query("SELECT * FROM transactions") suspend fun allRaw(): List<TransactionEntity>
+    @Query("SELECT * FROM splits") suspend fun allSplits(): List<SplitEntity>
+    @Query("UPDATE transactions SET baseAmount = :base, baseCurrency = :currency, fxRateNanos = :rate WHERE id = :id")
+    suspend fun setBase(id: Long, base: Long, currency: String, rate: Long)
+
+    @Query("SELECT * FROM transactions WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC") fun trashedTransactions(): Flow<List<TransactionEntity>>
+    @Query("SELECT * FROM accounts WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC") fun trashedAccounts(): Flow<List<AccountEntity>>
+    @Query("SELECT * FROM categories WHERE deletedAt IS NOT NULL AND (parentId IS NULL OR parentId NOT IN (SELECT id FROM categories WHERE deletedAt IS NOT NULL)) ORDER BY deletedAt DESC")
+    fun trashedCategories(): Flow<List<CategoryEntity>>
+
+    @Query("DELETE FROM transactions WHERE deletedAt < :before") suspend fun purgeTransactions(before: Long): Int
+    /** An account is only erased once none of its entries are left; until then it stays in the trash. */
+    @Query("DELETE FROM accounts WHERE deletedAt < :before AND id NOT IN (SELECT accountId FROM transactions)") suspend fun purgeAccounts(before: Long): Int
+    @Query("DELETE FROM categories WHERE deletedAt < :before") suspend fun purgeCategories(before: Long): Int
+    @Query("UPDATE transactions SET deletedAt = :at, updatedAt = :at WHERE accountId = :accountId AND deletedAt IS NULL") suspend fun trashEntriesOf(accountId: Long, at: Long)
+    @Query("UPDATE transactions SET deletedAt = NULL WHERE accountId = :accountId AND deletedAt = :at") suspend fun restoreEntriesOf(accountId: Long, at: Long)
+    @Query("SELECT transferGroup FROM transactions WHERE accountId = :accountId AND deletedAt = :at AND transferGroup IS NOT NULL") suspend fun groupsTrashedWith(accountId: Long, at: Long): List<String>
+    @Query("UPDATE transactions SET deletedAt = :at, updatedAt = :now WHERE transferGroup IN (:groups)") suspend fun setGroupsDeleted(groups: List<String>, at: Long?, now: Long)
+}
+
+@Dao
+interface PlanningDao {
+    @Query("SELECT * FROM budgets WHERE deletedAt IS NULL ORDER BY id") fun budgets(): Flow<List<BudgetEntity>>
+    @Query("SELECT * FROM budgets WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC") fun trashedBudgets(): Flow<List<BudgetEntity>>
+    @Upsert suspend fun upsertBudget(b: BudgetEntity): Long
+    @Query("UPDATE budgets SET deletedAt = :at WHERE id = :id") suspend fun setBudgetDeleted(id: Long, at: Long?)
+    @Query("DELETE FROM budgets WHERE deletedAt < :before") suspend fun purgeBudgets(before: Long): Int
+    @Query("SELECT * FROM budget_adjustments WHERE periodStart = :start") fun adjustments(start: CalendarDate): Flow<List<BudgetAdjustmentEntity>>
+    @Insert suspend fun insertAdjustment(a: BudgetAdjustmentEntity)
+
+    @Query("SELECT * FROM goals WHERE deletedAt IS NULL ORDER BY id") fun goals(): Flow<List<GoalEntity>>
+    @Query("SELECT * FROM goals WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC") fun trashedGoals(): Flow<List<GoalEntity>>
+    @Upsert suspend fun upsertGoal(g: GoalEntity): Long
+    @Query("UPDATE goals SET deletedAt = :at WHERE id = :id") suspend fun setGoalDeleted(id: Long, at: Long?)
+    @Query("DELETE FROM goals WHERE deletedAt < :before") suspend fun purgeGoals(before: Long): Int
+    @Query("UPDATE goals SET saved = saved + :amount WHERE id = :id") suspend fun addToGoal(id: Long, amount: Long)
+    @Insert suspend fun insertContribution(c: GoalContributionEntity)
+
+    @Query("SELECT * FROM debts ORDER BY id") fun debts(): Flow<List<DebtEntity>>
+    @Upsert suspend fun upsertDebt(d: DebtEntity): Long
+    @Query("DELETE FROM debts WHERE id = :id") suspend fun deleteDebt(id: Long)
+
+    @Query("SELECT * FROM recurring ORDER BY nextDate") fun recurring(): Flow<List<RecurringEntity>>
+    @Query("SELECT * FROM recurring WHERE active = 1 AND nextDate <= :today") suspend fun due(today: CalendarDate): List<RecurringEntity>
+    @Upsert suspend fun upsertRecurring(r: RecurringEntity): Long
+    @Query("DELETE FROM recurring WHERE id = :id") suspend fun deleteRecurring(id: Long)
+
+    @Query("SELECT * FROM templates ORDER BY pinned DESC, id") fun templates(): Flow<List<TemplateEntity>>
+    @Upsert suspend fun upsertTemplate(t: TemplateEntity): Long
+    @Query("DELETE FROM templates WHERE id = :id") suspend fun deleteTemplate(id: Long)
+
+    @Query("SELECT * FROM ious ORDER BY settledOn IS NOT NULL, date DESC") fun ious(): Flow<List<IouEntity>>
+    @Upsert suspend fun upsertIou(i: IouEntity): Long
+    @Query("DELETE FROM ious WHERE id = :id") suspend fun deleteIou(id: Long)
+
+    @Query("SELECT * FROM rules ORDER BY priority DESC, learned, id DESC") fun rules(): Flow<List<RuleEntity>>
+    @Upsert suspend fun upsertRule(r: RuleEntity): Long
+    @Query("DELETE FROM rules WHERE id = :id") suspend fun deleteRule(id: Long)
+
+    @Query("SELECT * FROM trips ORDER BY date DESC") fun trips(): Flow<List<TripEntity>>
+    @Upsert suspend fun upsertTrip(t: TripEntity): Long
+    @Query("DELETE FROM trips WHERE id = :id") suspend fun deleteTrip(id: Long)
+
+    @Query("SELECT * FROM invoices ORDER BY paidOn IS NOT NULL, due") fun invoices(): Flow<List<InvoiceEntity>>
+    @Upsert suspend fun upsertInvoice(i: InvoiceEntity): Long
+    @Query("DELETE FROM invoices WHERE id = :id") suspend fun deleteInvoice(id: Long)
+
+    @Query("SELECT * FROM planned_purchases ORDER BY status = 'WAITING' DESC, decideAt") fun planned(): Flow<List<PlannedPurchaseEntity>>
+    @Upsert suspend fun upsertPlanned(p: PlannedPurchaseEntity): Long
+
+    @Query("SELECT * FROM receipts WHERE (:transactionId IS NULL OR transactionId = :transactionId) ORDER BY createdAt DESC")
+    fun receipts(transactionId: Long?): Flow<List<ReceiptEntity>>
+    @Query("SELECT * FROM receipts WHERE id = :id") suspend fun receipt(id: Long): ReceiptEntity?
+    @Upsert suspend fun upsertReceipt(r: ReceiptEntity): Long
+    @Delete suspend fun deleteReceipt(r: ReceiptEntity)
+
+    @Query("SELECT mapping FROM import_mappings WHERE signature = :signature") suspend fun mapping(signature: String): String?
+    @Upsert suspend fun upsertMapping(m: ImportMappingEntity)
+
+    @Query("SELECT * FROM suggestions ORDER BY utcMillis DESC") fun suggestions(): Flow<List<SuggestionEntity>>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertSuggestion(s: SuggestionEntity): Long
+    @Query("DELETE FROM suggestions WHERE id = :id") suspend fun deleteSuggestion(id: Long)
+}
+
+@Dao
+interface FxDao {
+    @Query("SELECT * FROM fx_rates ORDER BY date DESC") fun all(): Flow<List<FxRateEntity>>
+
+    /** Newest rate on or before the day; manual rates come first. */
+    @Query("SELECT * FROM fx_rates WHERE base = :base AND quote = :quote AND date <= :day ORDER BY manual DESC, date DESC LIMIT 1")
+    suspend fun latest(base: String, quote: String, day: CalendarDate): FxRateEntity?
+
+    /** Used when an entry is older than every stored rate. */
+    @Query("SELECT * FROM fx_rates WHERE base = :base AND quote = :quote ORDER BY manual DESC, date ASC LIMIT 1")
+    suspend fun oldest(base: String, quote: String): FxRateEntity?
+
+    @Upsert suspend fun upsert(rates: List<FxRateEntity>)
+    @Query("DELETE FROM fx_rates WHERE manual = 1 AND ((base = :a AND quote = :b) OR (base = :b AND quote = :a))") suspend fun clearManual(a: String, b: String)
+}
