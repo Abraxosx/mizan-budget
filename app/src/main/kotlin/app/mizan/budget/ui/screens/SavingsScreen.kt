@@ -67,7 +67,9 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
     val total = remember(s) { SavingsAnalytics.total(s.balances, s.context.goals) }
     val months = remember(s, basis) { SavingsAnalytics.months(basis, s.today, 13, s.analytics, s.accounts, s.transactions, s.context.goals, s.goalContributions) }
     val finished = months.dropLast(1)
-    val average = SavingsMath.averageMonthly(finished, if (window == CUSTOM) 3 else window)
+    // In the first weeks there is no finished month yet, so the running one has to do.
+    val early = finished.all { it.saved == 0L && it.income == 0L }
+    val average = if (early) months.last().saved else SavingsMath.averageMonthly(finished, if (window == CUSTOM) 3 else window)
     val pace = if (window == CUSTOM) custom ?: 0 else average
     // The slider moves in steps a person would choose, scaled to what is saved now.
     val step = maxOf(1L, roundStep(maxOf(MoneyMath.abs(pace), s.analytics.averageIncome(s.today) / 10) / 10))
@@ -92,13 +94,14 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
                     CardTitle(t("Saved each month"))
                     ChoiceChips(SavingsBasis.entries.toList(), basis, { f.t(if (it == SavingsBasis.MOVED) "Put into savings" else "Income not spent") }) { basis = it }
                     VSpace(10.dp)
+                    val used = maxOf(1, months.size - months.indexOfFirst { it.saved != 0L || it.income != 0L }.let { if (it < 0) months.lastIndex else it })
                     val shown = months.takeLast(12)
                     val good = moneyColors.income
                     val bad = moneyColors.expense
                     // Bars show the size, colour and the list below show the direction.
                     StackedBars(shown.map { m -> BarColumn(f.monthName(m.start.month).take(3), listOf(BarSegment(m.start.epochDay, MoneyMath.abs(m.saved), if (m.saved >= 0) good else bad)), f.t("%1: %2", f.month(m.start), f.money(m.saved, signed = true))) }.toImmutableList(), onTap = { i, _ -> TimeRanges.monthOf(shown[i].start).let { go("transactions?from=${it.start}&to=${it.end}") } })
                     VSpace(8.dp)
-                    months.indices.reversed().take(12).forEach { i ->
+                    months.indices.reversed().take(minOf(12, used)).forEach { i ->
                         val m = months[i]
                         val change = SavingsMath.change(m, months.getOrNull(i - 1))
                         ListRow(
@@ -119,7 +122,7 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
                     ChoiceChips(listOf(3, 6, 12, CUSTOM), window, { if (it == CUSTOM) f.t("Own amount") else f.t("Last %1 months", f.digits("$it")) }) { window = it; extra = 0f }
                     VSpace(8.dp)
                     if (window == CUSTOM) AmountBox(custom, { custom = it }, t("Saved per month"), s.settings.baseCurrency)
-                    else Hint(t("Average per month: %1", f.money(pace, signed = true)))
+                    else Hint(if (early) t("No finished month yet, so this uses what you saved this month: %1", f.money(pace, signed = true)) else t("Average per month: %1", f.money(pace, signed = true)))
                     VSpace(10.dp)
                     val one = project(12)
                     val five = project(60)

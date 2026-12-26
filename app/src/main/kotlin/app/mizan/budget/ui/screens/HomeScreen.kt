@@ -165,7 +165,7 @@ private fun SafeCard(s: FinanceState, go: (String) -> Unit) {
         BigMoney(safe.total, Modifier.fillMaxWidth().testTag("safe_total"), style = MaterialTheme.typography.displayLarge, color = if (negative) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
         VSpace(6.dp)
         Text(
-            if (negative) t("Over by this much until %1", f.date(s.context.period.end)) else t("%1 a day until %2", f.money(safe.dailyAllowance), f.date(s.context.period.end)),
+            if (negative) t("Over by this amount for the period ending %1", f.date(s.context.period.end)) else t("%1 a day until %2", f.money(safe.dailyAllowance), f.date(s.context.period.end)),
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (!negative) {
@@ -237,7 +237,7 @@ private fun AccountsCard(s: FinanceState, go: (String) -> Unit) {
         shown.take(5).forEach { b ->
             ListRow(
                 b.account.name, onClick = { go("transactions?account=${b.account.id}") },
-                subtitle = if (b.projected != b.current) t("After pending: %1", f.money(b.projected, b.account.currency)) else null,
+                subtitle = if (b.projected != b.current) t("After pending entries: %1", f.money(b.projected, b.account.currency)) else null,
                 leading = { Icon(CategoryIcons.account(b.account.type), null, tint = chartColor(b.account.color, 0)) },
                 trailing = { MoneyText(b.current, currency = b.account.currency, color = if (b.current < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface) },
             )
@@ -349,7 +349,7 @@ private fun StreakCard(s: FinanceState) {
 @Composable
 private fun RecentCard(s: FinanceState, go: (String) -> Unit) {
     if (s.transactions.isEmpty()) {
-        EmptyState(Icons.Rounded.ReceiptLong, t("Nothing logged yet"), t("Tap + to add your first expense. Everything stays on this phone."))
+        EmptyState(Icons.Rounded.ReceiptLong, t("No entries yet"), t("Tap + to add your first expense. It stays on this phone unless you make a backup."))
         return
     }
     val f = fmt

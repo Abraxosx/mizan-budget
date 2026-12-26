@@ -128,7 +128,7 @@ fun CopilotScreen(s: FinanceState, vm: CopilotViewModel, plan: PlanViewModel, on
     Screen(t("Ask Mizan"), onBack) { inner ->
         Column(Modifier.fillMaxSize().padding(top = inner.calculateTopPadding()).imePadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             LazyColumn(Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth(), list, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { Hint(t("Answers are worked out on this phone from your own entries. They are scenarios and rules of thumb, not financial advice.")) }
+                item { Hint(t("Answers are worked out on this phone from your own entries. They are estimates and general guidelines, not financial advice.")) }
                 items(turns.size, key = { turns[it].id }) { i -> Turn(turns[i], f, plan, go) }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -189,7 +189,7 @@ fun WhatIfScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             item { SectionCard { AmountBox(price, { price = it }, t("Price"), s.settings.baseCurrency); VSpace(10.dp); ChoiceChips(listOf(30, 60, 90), days, { f.t("%1 days", f.digits("$it")) }) { days = it } } }
             item {
                 SectionCard {
-                    Text(if (cost == 0L) t("Safe to spend now") else if (after >= 0) t("It fits. Left to spend:") else t("Over your safe-to-spend by"), style = MaterialTheme.typography.titleMedium)
+                    Text(if (cost == 0L) t("Safe to spend now") else if (after >= 0) t("It fits. Left to spend:") else t("Over Safe to spend by"), style = MaterialTheme.typography.titleMedium)
                     BigMoney(if (after < 0) -after else after, color = if (after < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
                     if (after >= 0 && s.context.safe.daysRemaining > 0) Hint(t("%1 a day until %2", f.money(after / s.context.safe.daysRemaining), f.date(s.context.period.end)))
                 }
@@ -198,7 +198,7 @@ fun WhatIfScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
                 SectionCard {
                     CardTitle(t("Balance forecast"))
                     TrendChart(bought.points.map { it.balance }.toImmutableList(), t("Today"), f.date(s.today.plusDays(days)), Modifier.padding(vertical = 10.dp))
-                    ListRow(t("Lowest point"), subtitle = f.date(bought.lowest.date), trailing = { Text(f.money(bought.lowest.balance), color = if (bought.goesNegative) moneyColors.expense else MaterialTheme.colorScheme.onSurface) })
+                    ListRow(t("Lowest balance"), subtitle = f.date(bought.lowest.date), trailing = { Text(f.money(bought.lowest.balance), color = if (bought.goesNegative) moneyColors.expense else MaterialTheme.colorScheme.onSurface) })
                     ListRow(t("Balance after %1 days", f.digits("$days")), trailing = { Text(f.money(bought.end)) })
                     if (cost > 0) ListRow(t("Without the purchase"), trailing = { Text(f.money(plain.end)) })
                     Hint(t("Counts your bills and income on their dates and your usual daily spending."))
@@ -207,7 +207,7 @@ fun WhatIfScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             if (cost > 0) item {
                 SectionCard {
                     CardTitle(t("Not sure yet?"))
-                    Hint(if (threshold in 1..cost) t("This is above your impulse limit. Give it %1 hours.", f.digits("${s.settings.coolingHours}")) else t("Put it on the cooling-off list and decide later."))
+                    Hint(if (threshold in 1..cost) t("This is above your impulse limit. Wait %1 hours before you decide.", f.digits("${s.settings.coolingHours}")) else t("Put it on the cooling-off list and decide later."))
                     VSpace(8.dp)
                     app.mizan.budget.ui.TextBox(name, { name = it }, t("What is it?"))
                     VSpace(8.dp)
@@ -231,7 +231,7 @@ fun BlueprintsScreen(s: FinanceState, app: AppViewModel, copilot: Copilot, plan:
                 val assigned = c.budgets.filter { it.budget.categoryIds.isNotEmpty() }.map { it.budget.limit } + listOf(c.safe.input.goalContributions, c.safe.input.sinkingFunds)
                 val free = ZeroBased.unassigned(c.safe.input.income, assigned)
                 SectionCard {
-                    CardTitle(t("Zero-based budget")); Hint(t("Give every unit of income a job until nothing is left over.")); VSpace(8.dp)
+                    CardTitle(t("Zero-based budget")); Hint(t("Plan where all of your income goes, until nothing is left unassigned.")); VSpace(8.dp)
                     Text(t("Unassigned"), style = MaterialTheme.typography.labelLarge); BigMoney(free, style = MaterialTheme.typography.headlineMedium, color = if (free == 0L) moneyColors.income else if (free < 0) moneyColors.expense else moneyColors.warning)
                     ListRow(t("Income this period"), trailing = { Text(f.money(c.safe.input.income)) }); ListRow(t("Budgets"), trailing = { Text(f.money(c.budgets.filter { it.budget.categoryIds.isNotEmpty() }.sumOf { it.budget.limit })) }); ListRow(t("Goals and sinking funds"), trailing = { Text(f.money(c.safe.input.goalContributions + c.safe.input.sinkingFunds)) })
                     Button({ go("budgets") }) { Text(t("Assign to budgets")) }
@@ -240,10 +240,10 @@ fun BlueprintsScreen(s: FinanceState, app: AppViewModel, copilot: Copilot, plan:
             item {
                 val (reserve, rest) = PayYourselfFirst.spendable(income, s.settings.savingsBps)
                 SectionCard {
-                    CardTitle(t("Pay yourself first")); Hint(t("Savings leave before anything else is counted.")); VSpace(8.dp)
+                    CardTitle(t("Pay yourself first")); Hint(t("Savings are set aside before anything else.")); VSpace(8.dp)
                     ChoiceChips(listOf(500L, 1_000L, 1_500L, 2_000L, 2_500L, 3_000L), s.settings.savingsBps, { f.percent(it) }) { v -> app.update { it.copy(savingsBps = v) } }
                     ListRow(t("Average monthly income"), trailing = { Text(f.money(income)) }); ListRow(t("Set aside first"), trailing = { Text(f.money(reserve)) }); ListRow(t("Left to live on"), trailing = { Text(f.money(rest)) })
-                    if (reserve > 0) Button({ plan.accept(ActionProposal.CreateGoal(Msg("Pay yourself first"), Goal(name = f.t("Savings"), kind = GoalKind.SAVINGS, target = reserve * 12, monthly = reserve)), go) }) { Text(t("Reserve %1 a month", f.money(reserve))) }
+                    if (reserve > 0) Button({ plan.accept(ActionProposal.CreateGoal(Msg("Pay yourself first"), Goal(name = f.t("Savings"), kind = GoalKind.SAVINGS, target = reserve * 12, monthly = reserve)), go) }) { Text(t("Set aside %1 a month", f.money(reserve))) }
                 }
             }
             item {
@@ -258,8 +258,8 @@ fun BlueprintsScreen(s: FinanceState, app: AppViewModel, copilot: Copilot, plan:
             }
             item { SectionCard(onClick = { go("debts") }) { CardTitle(t("Snowball or avalanche")); Hint(t("Compare payoff dates and interest on your real debts.")) } }
             item { SectionCard(onClick = { go("goals") }) { CardTitle(t("Sinking funds")); Hint(t("Spread yearly bills over the months before they are due.")) } }
-            item { SectionCard(onClick = { go("planned") }) { CardTitle(t("Cooling-off rule")); Hint(t("Wait a day or three before buying a want.")) } }
-            item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { CardTitle(t("Subscription and creep check")); AnswerCard(remember(s) { copilot.answer("subscription", c).let { a -> a.copy(messages = a.messages + copilot.answer("duplicate", c).messages) } }, null, f, plan, go) } }
+            item { SectionCard(onClick = { go("planned") }) { CardTitle(t("Cooling-off rule")); Hint(t("Wait one to three days before you buy something you want but do not need.")) } }
+            item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { CardTitle(t("Subscriptions and unusual spending")); AnswerCard(remember(s) { copilot.answer("subscription", c).let { a -> a.copy(messages = a.messages + copilot.answer("duplicate", c).messages) } }, null, f, plan, go) } }
         }
     }
 }

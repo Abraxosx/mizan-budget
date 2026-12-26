@@ -134,7 +134,7 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
         val shown = due.map { "${it.id}" }.toSet()
         if (shown != s.notifiedPlanned) settings.update { it.copy(notifiedPlanned = shown) }
         if (s.backupReminder && state.transactions.isNotEmpty() && now - maxOf(s.lastBackupAt, s.lastDriveBackupAt, s.lastReminderAt) > 30 * DAY) {
-            notices.reminder(3, f.t("Time for a backup"), f.t("Your last encrypted backup is more than a month old."), "backup")
+            notices.reminder(3, f.t("Time for a backup"), f.t("There is no encrypted backup from the last month. Save one now."), "backup")
             settings.update { it.copy(lastReminderAt = now) }
         }
     }
@@ -203,7 +203,7 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 // Only the person can approve this again, so retrying is pointless.
                 settings.update { it.copy(driveBackup = false) }
                 val f = Formatter(Strings.load(applicationContext, s.language), s)
-                Notices(applicationContext).reminder(4, f.t("Drive backup is paused"), f.t("Open Backup and connect Google Drive again."), "backup")
+                Notices(applicationContext).reminder(4, f.t("Drive backup is paused"), f.t("Open Backup and restore, then connect Google Drive again."), "backup")
             } catch (e: Exception) {
                 failed = true
             }

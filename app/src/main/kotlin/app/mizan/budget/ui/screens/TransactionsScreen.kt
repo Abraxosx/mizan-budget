@@ -247,7 +247,7 @@ private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Se
     val f = fmt
     val selecting = selection.isNotEmpty()
     if (rows.itemCount == 0 && rows.loadState.refresh is androidx.paging.LoadState.NotLoading) {
-        EmptyState(Icons.AutoMirrored.Rounded.List, t("No entries here"), if (s.transactions.isEmpty()) t("Tap + to add your first expense. Everything stays on this phone.") else t("No entry matches these filters."))
+        EmptyState(Icons.AutoMirrored.Rounded.List, t("No entries here"), if (s.transactions.isEmpty()) t("Tap + to add your first expense. It stays on this phone unless you make a backup.") else t("No entry matches these filters."))
         return
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -377,10 +377,10 @@ private fun BulkEditSheet(ids: Set<Long>, s: FinanceState, vm: TransactionsViewM
     var edit by remember { mutableStateOf(BulkEdit()) }
     val f = fmt
     FormSheet(t("Edit %1 entries", f.digits("${ids.size}")), onDismiss, t("Apply"), edit != BulkEdit(), { vm.edit(ids, edit, onDismiss) }) {
-        Hint(t("Only the fields you fill in are changed. You can undo it afterwards."))
-        Picker(t("Category"), s.activeCategories, s.category(edit.categoryId), { f.t(it.name) }, none = t("Keep")) { edit = edit.copy(categoryId = it?.id) }
-        Picker(t("Account"), s.activeAccounts, s.account(edit.accountId), { it.name }, none = t("Keep")) { edit = edit.copy(accountId = it?.id) }
-        if (s.tags.isNotEmpty()) Picker(t("Add tag"), s.tags, s.tags.firstOrNull { it.id == edit.addTagId }, { it.name }, none = t("Keep")) { edit = edit.copy(addTagId = it?.id) }
+        Hint(t("Only the fields you fill in are changed. You can undo this right afterward."))
+        Picker(t("Category"), s.activeCategories, s.category(edit.categoryId), { f.t(it.name) }, none = t("No change")) { edit = edit.copy(categoryId = it?.id) }
+        Picker(t("Account"), s.activeAccounts, s.account(edit.accountId), { it.name }, none = t("No change")) { edit = edit.copy(accountId = it?.id) }
+        if (s.tags.isNotEmpty()) Picker(t("Add tag"), s.tags, s.tags.firstOrNull { it.id == edit.addTagId }, { it.name }, none = t("No change")) { edit = edit.copy(addTagId = it?.id) }
         DateBox(t("Date"), edit.date, clearable = true) { edit = edit.copy(date = it) }
         ChoiceChips(listOf(null, TxStatus.CLEARED, TxStatus.PENDING), edit.status, { v -> f.t(when (v) { null -> "Keep status"; TxStatus.CLEARED -> "Cleared"; TxStatus.PENDING -> "Pending" }) }) { edit = edit.copy(status = it) }
     }
@@ -408,7 +408,7 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
                 app.mizan.budget.ui.BigMoney(x.amount, currency = x.currency, color = if (x.type == TxType.INCOME) moneyColors.income else MaterialTheme.colorScheme.onSurface)
                 Text(x.payee.ifBlank { f.t(s.category(x.categoryId)?.name ?: f.typeName(x.type)) }, style = MaterialTheme.typography.titleLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (x.type != TxType.ADJUSTMENT) { TextButton(onEdit) { Text(t("Edit")) }; TextButton(onClone) { Text(t("Log again")) } }
+                    if (x.type != TxType.ADJUSTMENT) { TextButton(onEdit) { Text(t("Edit")) }; TextButton(onClone) { Text(t("Add again")) } }
                     TextButton(onDelete) { Text(t("Delete"), color = MaterialTheme.colorScheme.error) }
                 }
             }
@@ -419,11 +419,11 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
                 Fact(t("Account"), s.account(x.accountId)?.name.orEmpty())
                 if (other != null) Fact(if (x.amount < 0) t("To") else t("From"), s.account(other.accountId)?.name.orEmpty() + " (" + f.money(other.amount, other.currency, signed = true) + ")")
                 if (x.type != TxType.TRANSFER && x.type != TxType.ADJUSTMENT) Fact(t("Category"), f.t(s.category(x.categoryId)?.name ?: "Uncategorized"))
-                if (x.currency != x.baseCurrency) Fact(t("Locked rate"), t("1 %1 = %2 %3", x.currency, f.digits(app.mizan.core.math.Fx.formatRate(x.fxRateNanos)), x.baseCurrency) + "\n" + f.money(x.baseAmount, x.baseCurrency))
+                if (x.currency != x.baseCurrency) Fact(t("Rate used"), t("1 %1 = %2 %3", x.currency, f.digits(app.mizan.core.math.Fx.formatRate(x.fxRateNanos)), x.baseCurrency) + "\n" + f.money(x.baseAmount, x.baseCurrency))
                 if (x.tagIds.isNotEmpty()) Fact(t("Tags"), x.tagIds.mapNotNull { id -> s.tags.firstOrNull { it.id == id }?.name }.joinToString())
                 if (x.note.isNotBlank()) Fact(t("Note"), x.note)
                 if (x.taxDeductible) Fact(t("Tax"), t("Tax-deductible"))
-                if (x.scope == app.mizan.core.domain.TxScope.BUSINESS) Fact(t("Scope"), t("Business or freelance"))
+                if (x.scope == app.mizan.core.domain.TxScope.BUSINESS) Fact(t("Used for"), t("Business or freelance"))
                 SwitchRow(t("Pending"), x.status == TxStatus.PENDING) { vm.toggleStatus(x) }
             }
         }

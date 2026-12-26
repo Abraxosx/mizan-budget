@@ -1,7 +1,7 @@
 """Drives the installed app through its screens with adb, saves a picture of each, and fails if the app crashes.
 
     pip install uiautomator2
-    python3 tools/device_tour.py app-release.apk out_folder [screens] [data]
+    python3 tools/device_tour.py app-release.apk out_folder [screens] [data] [modules]
 
 Used on the optimized release build, because code shrinking can break what works in a debug build.
 """
@@ -16,7 +16,7 @@ import uiautomator2
 
 PKG = "app.mizan.budget"
 APK, OUT = sys.argv[1], pathlib.Path(sys.argv[2])
-PARTS = sys.argv[3:] or ["screens", "data"]
+PARTS = sys.argv[3:] or ["screens", "data", "modules"]
 OUT.mkdir(parents=True, exist_ok=True)
 DEADLINE = time.time() + 15 * 60
 START = time.time()
@@ -298,7 +298,98 @@ def data():
         problems.append("the right PIN did not open the app")
 
 
+def setting(row):
+    tap("#tab_home")
+    for _ in range(3):
+        shell("input swipe 540 800 540 1900 150")
+    tap("#open_settings")
+    tap(row, scroll=4, wait=3)
+
+
+def modules():
+    """Shopping lists, buckets, savings and the family space."""
+    add("1500000", "Salary", income=True)
+    setting("Shopping lists")
+    tap("#add_list")
+    tap("Weekly bazaar")
+    tap("#form_save")
+    tap("#add_item")
+    shell("input text '2%skg%srice,bread'")
+    tap("#add_item_button")
+    time.sleep(1)
+    shell("input keyevent 111")
+    tap("Rice")
+    fill("Price of one (kg)", "1500", in_sheet=True)
+    shot("item_form")
+    tap("#form_save", scroll=2)
+    time.sleep(1)
+    shot("shopping_list")
+    if find("IQD 3,000", exact=False) is None:
+        problems.append("the list does not add up to 3,000")
+    tap("#finish_shopping", scroll=1)
+    shot("shopping_finish")
+    tap("#form_save", scroll=2)
+    time.sleep(1)
+    # A sentence for the list, shared from another app, must not open an expense.
+    shell(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Add 2 kg tomatoes and milk to Bazaar list' -n {PKG}/.QuickAddActivity")
+    time.sleep(3)
+    shot("shared_shopping")
+    shell(f"am start -n {PKG}/.MainActivity")
+    time.sleep(2)
+    if find("Tomatoes") is None:
+        problems.append("the shared sentence did not reach the list")
+    back()
+    back()
+
+    tap("#tab_budgets")
+    tap("#mode_buckets")
+    tap("#divide")
+    time.sleep(1)
+    fill("Groceries", "20000", in_sheet=True)
+    shot("divide")
+    tap("#form_save", scroll=8, wait=2)
+    time.sleep(1)
+    shot("buckets")
+    tap("#add")
+    for k in ("2", "5", "000"):
+        tap(f"#key_{k}")
+    tap("Groceries", exact=False)
+    if find("#deduction") is None:
+        problems.append("the bucket was not shown before saving")
+    shot("bucket_warning")
+    tap("#quick_save")
+    time.sleep(1)
+    shot("bucket_over")
+
+    setting("Savings")
+    shot("savings")
+    swipe_up(2)
+    shot("savings_projection")
+    back()
+    back()
+
+    setting("Family budget")
+    shot("family_welcome")
+    tap("#family_demo", scroll=2)
+    time.sleep(3)
+    shot("family_owner")
+    tap("#family_expense")
+    fill("Amount", "15000", in_sheet=True)
+    shot("family_expense")
+    tap("#form_save", scroll=3)
+    time.sleep(2)
+    if find("IQD 525,000") is None:
+        problems.append("the family expense is not in the total")
+    swipe_up(3)
+    shot("family_charts")
+    tap("#family_members")
+    shot("family_members")
+    back()
+
+
 prepare()
+if "modules" in PARTS:
+    modules()
 if "screens" in PARTS:
     screens()
     look()

@@ -69,11 +69,11 @@ abstract class MizanViewModel : ViewModel() {
     } catch (e: BackupException) {
         Messages.show(e.key); false
     } catch (e: ArithmeticException) {
-        Messages.show("That amount is too large."); false
+        Messages.show("That amount is too large. Enter a smaller one."); false
     } catch (e: android.database.sqlite.SQLiteFullException) {
-        Messages.show("There is not enough free storage."); false
+        Messages.show("There is not enough free storage. Free up some space, then try again."); false
     } catch (e: Exception) {
-        Messages.show("Something went wrong. Nothing was changed."); false
+        Messages.show("Something went wrong. Check whether your last change was saved, then try again."); false
     }
 
     protected fun <T> Flow<T>.keep(initial: T): StateFlow<T> = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)

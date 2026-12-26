@@ -100,8 +100,8 @@ class ImportViewModel(
         try {
             val s = store.current()
             val name = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
-            val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } } ?: throw LedgerException("That file could not be read.")
-            if (bytes.size > 40_000_000) throw LedgerException("That file is too large to be a statement.")
+            val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } } ?: throw LedgerException("That file could not be read. Try again, or choose another file.")
+            if (bytes.size > 40_000_000) throw LedgerException("That file is too large for a bank statement. Choose one under 40 MB.")
             text = decode(bytes)
             val account = state.value.accountId ?: s.activeAccounts.firstOrNull()?.id
             state.update { it.copy(fileName = name, accountId = account) }
@@ -110,7 +110,7 @@ class ImportViewModel(
             else if (head.trimStart().startsWith("!TYPE") || head.trimStart().startsWith("!ACCOUNT")) plan(Qif.parse(text, decimals()))
             else {
                 val rows = Csv.parse(text)
-                if (rows.isEmpty()) throw LedgerException("That file is empty.")
+                if (rows.isEmpty()) throw LedgerException("That file is empty. Choose another file.")
                 val saved = planning.importMapping(CsvMapping.signature(rows.first()))?.let(CsvMapping::decode)
                 val mapping = saved ?: StatementCsv.guessMapping(rows) ?: CsvMapping(date = 0, description = minOf(1, rows.first().lastIndex), amount = rows.first().lastIndex)
                 state.update { it.copy(rows = rows, mapping = mapping) }
@@ -188,7 +188,7 @@ fun ImportScreen(s: FinanceState, vm: ImportViewModel, onBack: () -> Unit, go: (
             item {
                 SectionCard {
                     CardTitle(t("Bank statement"))
-                    Hint(t("CSV, OFX and QIF files work. Entries that are already in Mizan are skipped, so overlapping statements are safe."))
+                    Hint(t("Download a CSV, OFX or QIF file from your bank and choose it here. Entries that are already in Mizan are skipped."))
                     VSpace(12.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button({ pick.launch(arrayOf("*/*")) }, enabled = !ui.busy) { Text(t("Choose file")) }; OutlinedButton({ sample.launch("mizan-sample.csv") }) { Text(t("Sample CSV")) } }
                     if (ui.fileName.isNotEmpty()) { VSpace(8.dp); Hint(ui.fileName) }
@@ -215,7 +215,7 @@ fun ImportScreen(s: FinanceState, vm: ImportViewModel, onBack: () -> Unit, go: (
                         if (m.amount == null) { VSpace(8.dp); Picker(t("Money out"), all, m.debit, { names(it) }) { v -> vm.remap { it.copy(debit = v) } }; VSpace(8.dp); Picker(t("Money in"), all, m.credit, { names(it) }) { v -> vm.remap { it.copy(credit = v) } } }
                         VSpace(8.dp)
                         Picker(t("Category"), all, m.category, { names(it) }, none = t("None")) { v -> vm.remap { it.copy(category = v) } }
-                        SwitchRow(t("Spending is written as positive"), m.invertSign) { v -> vm.remap { it.copy(invertSign = v) } }
+                        SwitchRow(t("Spending is shown as positive numbers"), m.invertSign) { v -> vm.remap { it.copy(invertSign = v) } }
                         Hint(t("This layout is remembered for the next file from the same bank."))
                     }
                 }
@@ -230,7 +230,7 @@ fun ImportScreen(s: FinanceState, vm: ImportViewModel, onBack: () -> Unit, go: (
                         p.skipped.take(5).forEach { r -> Hint(t("Line %1: %2", f.digits("${r.line}"), f.t(when (r.reason) { SkippedRow.Reason.MISSING_COLUMNS -> "columns are missing"; SkippedRow.Reason.BAD_DATE -> "the date is unclear"; SkippedRow.Reason.BAD_AMOUNT -> "the amount is unclear" }))) }
                         VSpace(10.dp)
                         Button(vm::run, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = p.drafts.isNotEmpty() && !ui.busy) { Text(t("Import")) }
-                        Hint(t("A rollback point is saved first."), Modifier.padding(top = 6.dp))
+                        Hint(t("A safety copy is saved first."), Modifier.padding(top = 6.dp))
                     }
                 }
                 items(minOf(p.drafts.size, 30)) { i ->

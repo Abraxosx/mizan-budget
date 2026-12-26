@@ -94,7 +94,7 @@ class RoomLedgerRepository(
         if (a.name.isBlank()) throw LedgerException("Give the account a name.")
         val old = if (a.id != 0L) dao.account(a.id) else null
         // Existing entries keep their currency, so it cannot change underneath them.
-        if (old != null && old.currency != a.currency && dao.entryCount(a.id) > 0) throw LedgerException("The currency cannot change once an account has entries.")
+        if (old != null && old.currency != a.currency && dao.entryCount(a.id) > 0) throw LedgerException("The currency cannot change once an account has entries. Add a new account for the other currency.")
         val id = dao.upsertAccount(a.toEntity())
         return if (a.id != 0L) a.id else id
     }
@@ -103,7 +103,7 @@ class RoomLedgerRepository(
 
     override suspend fun saveCategory(c: Category): Long {
         if (c.name.isBlank()) throw LedgerException("Give the category a name.")
-        if (c.parentId != null && c.parentId == c.id) throw LedgerException("A category cannot be its own parent.")
+        if (c.parentId != null && c.parentId == c.id) throw LedgerException("A category cannot be placed inside itself. Choose another one.")
         val id = dao.upsertCategory(c.toEntity())
         return if (c.id != 0L) c.id else id
     }
@@ -129,7 +129,7 @@ class RoomLedgerRepository(
     private suspend fun write(d: EntryDraft): Long {
         if (d.amount <= 0 && d.type != TxType.ADJUSTMENT) throw LedgerException("Enter an amount above zero.")
         val account = dao.openAccount(d.accountId) ?: throw LedgerException("Choose an account.")
-        val old = if (d.id != 0L) dao.transaction(d.id) ?: throw LedgerException("This entry no longer exists.") else null
+        val old = if (d.id != 0L) dao.transaction(d.id) ?: throw LedgerException("This entry no longer exists. If it was deleted, look in the trash.") else null
         if (old != null && (old.tx.type == TxType.TRANSFER) != (d.type == TxType.TRANSFER)) {
             throw LedgerException("A transfer cannot be turned into another type. Delete it and add a new entry.")
         }
@@ -254,7 +254,7 @@ class RoomLedgerRepository(
             if (t.id in ids && t.type != TxType.TRANSFER) {
                 if (edit.categoryId != null && row.splits.isEmpty()) e = e.copy(categoryId = edit.categoryId)
                 if (target != null && target.id != t.accountId) {
-                    if (target.currency != t.currency) throw LedgerException("Entries can only move between accounts with the same currency.")
+                    if (target.currency != t.currency) throw LedgerException("Entries can only move to an account with the same currency. Choose another account.")
                     e = e.copy(accountId = target.id)
                 }
             }
@@ -290,7 +290,7 @@ class RoomLedgerRepository(
 
     override suspend fun restoreTransactions(ids: Set<Long>) = db.withTransaction {
         val all = (ids + dao.linkedLegs(ids.toList())).toList()
-        if (all.chunked(500).flatMap { dao.accountsOf(it) }.any { dao.openAccount(it) == null }) throw LedgerException("Restore the account of this entry first.")
+        if (all.chunked(500).flatMap { dao.accountsOf(it) }.any { dao.openAccount(it) == null }) throw LedgerException("The account of this entry is in the trash. Restore the account first.")
         dao.setDeleted(all, null, now())
     }
 

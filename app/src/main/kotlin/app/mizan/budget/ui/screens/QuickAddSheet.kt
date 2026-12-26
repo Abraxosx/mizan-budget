@@ -164,7 +164,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
                     }
                 }
                 IconButton({ vm.set { it.copy(typing = !it.typing) } }) { Icon(Icons.Rounded.Keyboard, t("Type a sentence")) }
-                IconButton(capture.voice) { Icon(Icons.Rounded.Mic, t("Voice add")) }
+                IconButton(capture.voice) { Icon(Icons.Rounded.Mic, t("Add by voice")) }
                 IconButton(capture.camera) { Icon(Icons.Rounded.DocumentScanner, t("Scan receipt")) }
             }
             if (ui.typing) SentenceBox(vm::sentence)
@@ -179,6 +179,9 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             AmountDisplay(ui, currency, amount)
             if (ui.shareWays > 1 && ui.splits.isEmpty() && amount != null) Hint(t("Shared by %1. Only your share counts as spending: %2", f.digits("${ui.shareWays}"), f.money(MoneyMath.splitEvenly(amount, ui.shareWays)[0], currency)), Modifier.fillMaxWidth().testTag("shared_hint"))
 
+            // Above the long list of categories, where it is seen before saving.
+            vm.deduction(ui, s)?.let { DeductionCard(it, ui.coverFrom, s) { id -> vm.set { it.copy(coverFrom = id) } } }
+
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("+5%", "+10%", "+15%", "÷2", "÷3", "÷4").forEach { c -> Chip(f.digits(c)) { vm.adjust(c) } }
             }
@@ -192,7 +195,6 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             } else {
                 ChoiceChips(accounts, s.account(ui.accountId), { it.name }) { a -> vm.account(a.id, s) }
                 if (ui.splits.isEmpty()) CategoryPicker(s, ui.type, ui.categoryId) { id -> vm.set { it.copy(categoryId = if (it.categoryId == id) null else id, coverFrom = null) } }
-                vm.deduction(ui, s)?.let { DeductionCard(it, ui.coverFrom, s) { id -> vm.set { it.copy(coverFrom = id) } } }
                 TextBox(ui.payee, vm::payee, if (ui.type == TxType.INCOME) t("Received from") else t("Paid to"))
                 if (ui.suggestions.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ui.suggestions.take(5).forEach { x -> Chip(x.payee) { vm.choose(x, s) } }
@@ -214,7 +216,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
         LaunchedEffect(rateNeeded) { if (rateNeeded != null) vm.set { it.copy(more = true) } }
         val ready = amount != null && ui.accountId != null && !ui.saving && (ui.splits.isEmpty() || (vm.remaining(ui, currency) == 0L && ui.splits.all { it.amount > 0 })) && (ui.type != TxType.TRANSFER || ui.toAccountId != null)
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (ui.editId == 0L) OutlinedButton({ vm.save(andNew = true) }, Modifier.heightIn(min = 52.dp), enabled = ready) { Text(t("Save and add")) }
+            if (ui.editId == 0L) OutlinedButton({ vm.save(andNew = true) }, Modifier.heightIn(min = 52.dp), enabled = ready) { Text(t("Save and add more")) }
             Button({ if (vm.isImpulse(ui, s)) impulse = true else vm.save(onDone = onDone) }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("quick_save"), enabled = ready) { Text(t("Save")) }
         }
     }
@@ -323,7 +325,7 @@ private fun MoreOptions(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
     var templateName by rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TextBox(ui.note, { v -> vm.set { it.copy(note = v) } }, t("Note"), singleLine = false)
-        SwitchRow(t("Pending"), ui.pending, t("Not cleared yet, such as an expected refund or an uncashed cheque")) { v -> vm.set { it.copy(pending = v) } }
+        SwitchRow(t("Pending"), ui.pending, t("The money has not moved yet, such as an expected refund or an uncashed check")) { v -> vm.set { it.copy(pending = v) } }
 
         if (ui.type != TxType.TRANSFER) {
             if (ui.type == TxType.EXPENSE && ui.splits.isEmpty()) {
@@ -358,7 +360,7 @@ private fun MoreOptions(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
         if (foreign != null) {
             TextBox(ui.rate, { v -> vm.set { it.copy(rate = v) } }, t("Rate: 1 %1 in %2", foreign, s.settings.baseCurrency), keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
             val typed = AmountParser.parse(ui.rate, 9)
-            Hint(if (typed != null && typed > 0) t("1 %1 = %2 %3. The rate is locked to this entry.", foreign, f.digits(Fx.formatRate(typed)), s.settings.baseCurrency) else t("Leave empty to use the saved rate. The rate is locked to this entry."))
+            Hint(if (typed != null && typed > 0) t("1 %1 = %2 %3. The rate is locked to this entry.", foreign, f.digits(Fx.formatRate(typed)), s.settings.baseCurrency) else t("Leave empty to use the saved rate. This entry keeps its rate, even if rates change later."))
         }
         ui.receipt?.let { bitmap ->
             Box {
@@ -458,12 +460,12 @@ private fun rememberCapture(vm: QuickAddViewModel): Capture {
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) photo?.let(vm::scan) }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::scan) }
     if (choosing) androidx.compose.material3.AlertDialog(
-        { choosing = false }, title = { Text(t("Scan receipt")) }, text = { Text(t("The photo is read on this phone and never uploaded. Printed Latin letters and digits work best.")) },
+        { choosing = false }, title = { Text(t("Scan receipt")) }, text = { Text(t("The photo is read on this phone. It is uploaded only if you turn on Google Drive backup, and then it is encrypted. Only Latin letters and digits can be read.")) },
         confirmButton = {
             TextButton({
                 choosing = false
                 val file = File(File(context.cacheDir, "capture").apply { mkdirs() }, "receipt.jpg")
-                photo = FileProvider.getUriForFile(context, "${context.packageName}.files", file).also { uri -> runCatching { camera.launch(uri) }.onFailure { Messages.show("No camera app was found.") } }
+                photo = FileProvider.getUriForFile(context, "${context.packageName}.files", file).also { uri -> runCatching { camera.launch(uri) }.onFailure { Messages.show("No camera app was found. Choose a photo from the gallery instead.") } }
             }) { Icon(Icons.Rounded.PhotoCamera, null); Text(t("Camera")) }
         },
         dismissButton = { TextButton({ choosing = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Icon(Icons.Rounded.PhotoLibrary, null); Text(t("Gallery")) } },

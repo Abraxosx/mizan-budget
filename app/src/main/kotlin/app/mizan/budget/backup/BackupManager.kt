@@ -59,7 +59,7 @@ object BackupCrypto {
             data.readFully(magic)
             if (!magic.contentEquals(MAGIC)) throw BackupException(NOT_A_BACKUP)
             val version = data.readInt()
-            if (version > VERSION) throw BackupException("This backup was made by a newer version of the app. Update first.")
+            if (version > VERSION) throw BackupException("This backup was made by a newer version of the app. Update Mizan, then try again.")
             if (version != VERSION) throw BackupException(NOT_A_BACKUP)
             val iterations = data.readInt()
             if (iterations !in 1_000..2_000_000) throw BackupException(NOT_A_BACKUP)
@@ -77,8 +77,8 @@ object BackupCrypto {
     private fun cipher(password: CharArray, salt: ByteArray, iterations: Int): AesGcmHkdfStreaming =
         AesGcmHkdfStreaming(PasswordHash.derive(password, salt, iterations), "HmacSha256", 32, SEGMENT, 0)
 
-    const val NOT_A_BACKUP = "This file is not a Mizan backup."
-    const val WRONG_PASSWORD = "Wrong password, or the file is damaged."
+    const val NOT_A_BACKUP = "This file is not a Mizan backup. Choose a file that ends in .bak."
+    const val WRONG_PASSWORD = "Wrong password, or the file is damaged. Check the password and try again."
 }
 
 /** Writes and reads every table generically, so a new table is covered as soon as it is listed. */
@@ -172,7 +172,7 @@ class BackupManager(
         } catch (e: BackupException) {
             throw e
         } catch (e: IOException) {
-            if (context.cacheDir.usableSpace < LOW_SPACE) throw BackupException("There is not enough free storage.", e)
+            if (context.cacheDir.usableSpace < LOW_SPACE) throw BackupException("There is not enough free storage. Free up some space, then try again.", e)
             throw BackupException(BackupCrypto.WRONG_PASSWORD, e)
         }
     }
@@ -230,7 +230,7 @@ class BackupManager(
                         e.name == "schema" -> {
                             sawSchema = true
                             val version = zip.readBytes().decodeToString().trim().toIntOrNull() ?: throw BackupException(BackupCrypto.NOT_A_BACKUP)
-                            if (version > MizanDatabase.VERSION) throw BackupException("This backup was made by a newer version of the app. Update first.")
+                            if (version > MizanDatabase.VERSION) throw BackupException("This backup was made by a newer version of the app. Update Mizan, then try again.")
                         }
                         e.name == "settings.json" -> preferences = zip.readBytes().decodeToString()
                         e.name.startsWith("tables/") -> {

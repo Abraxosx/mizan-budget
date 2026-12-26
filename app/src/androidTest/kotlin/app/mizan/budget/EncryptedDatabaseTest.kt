@@ -89,7 +89,7 @@ class EncryptedDatabaseTest {
     @Test
     fun aLostKeyIsReportedInsteadOfReplaced() {
         write()
-        DatabaseKey(context).delete()
+        assertTrue(File(directory, "db.key").delete())
         assertThrows(IOException::class.java) { DatabaseKey(context).passphrase() }
     }
 }

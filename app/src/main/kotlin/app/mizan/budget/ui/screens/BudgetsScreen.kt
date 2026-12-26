@@ -93,7 +93,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                     BigMoney(limit - spent, color = if (limit < spent) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
                     Hint(t("%1 spent of %2 · %3 to %4", f.money(spent), f.money(limit), f.date(s.context.period.start), f.date(s.context.period.end)))
                     val free = ZeroBased.unassigned(s.context.safe.input.income, views.filter { it.budget.categoryIds.isNotEmpty() }.map { it.budget.limit } + s.context.safe.input.goalContributions + s.context.safe.input.sinkingFunds)
-                    if (s.context.safe.input.income > 0) { VSpace(6.dp); Hint(if (free >= 0) t("Income without a job yet: %1", f.money(free)) else t("Assigned beyond your income: %1", f.money(-free))) }
+                    if (s.context.safe.input.income > 0) { VSpace(6.dp); Hint(if (free >= 0) t("Income not assigned yet: %1", f.money(free)) else t("Assigned above your income: %1", f.money(-free))) }
                 }
             }
             views.forEach { v ->
@@ -114,7 +114,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                         BudgetBar(st.usedBps, st.paceBps, st.level, height = 16.dp)
                         VSpace(4.dp)
                         Hint(t("%1 of %2", f.money(st.spent), f.money(st.available)) + if (st.carriedIn != 0L) " · " + t("%1 carried over", f.money(st.carriedIn, signed = true)) else "")
-                        if (st.level != BudgetLevel.OVER && st.projectedSpend > st.available && st.paceBps > 1_500) Text(t("At this pace you end at %1", f.money(st.projectedSpend)), style = MaterialTheme.typography.bodySmall, color = moneyColors.warning)
+                        if (st.level != BudgetLevel.OVER && st.projectedSpend > st.available && st.paceBps > 1_500) Text(t("At this pace you will spend %1", f.money(st.projectedSpend)), style = MaterialTheme.typography.bodySmall, color = moneyColors.warning)
                         TextButton({
                             val p = s.context.period
                             val only = v.budget.categoryIds.singleOrNull()
@@ -182,7 +182,7 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
                     }
                 }
             }
-            item { SectionCard(onClick = { plan.planSinkingFunds {} }) { CardTitle(t("Sinking funds from your bills")); Hint(t("Creates a monthly set-aside for every bill that repeats less than once a month.")) } }
+            item { SectionCard(onClick = { plan.planSinkingFunds {} }) { CardTitle(t("Sinking funds from your bills")); Hint(t("Sets money aside every month for each bill that is due less often than monthly.")) } }
         }
     }
     editing?.let { g ->

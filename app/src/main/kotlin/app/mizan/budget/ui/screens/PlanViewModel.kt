@@ -114,7 +114,7 @@ class PlanViewModel(
     fun queuePurchase(name: String, amount: Long, done: () -> Unit = {}) = work(done) {
         val now = Clock.now()
         planning.savePlanned(PlannedPurchase(name = name, amount = amount, createdAt = now, decideAt = now + settings.now().coolingHours * 3_600_000L))
-        Messages.show("Queued. You will be asked again after the waiting time.")
+        Messages.show("Added to the cooling-off list. Mizan will ask you again after the waiting time.")
     }
     fun decide(p: PlannedPurchase, status: PlannedStatus) = work { planning.savePlanned(p.copy(status = status)) }
 

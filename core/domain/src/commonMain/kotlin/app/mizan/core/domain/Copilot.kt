@@ -212,7 +212,7 @@ class Copilot(private val knowledge: KnowledgeBase) {
             Intent.COMPARE -> compare(q, c)
             Intent.SPENDING -> spending(q, c, payees)
             Intent.CHECKUP -> AnomalyDetector.scan(c.analytics, c.transactions, c.period, c.cycle, c.today, c.recurring).let { f ->
-                CopilotAnswer(if (f.isEmpty()) listOf(Msg("Nothing unusual found. No duplicates, price rises or spending spikes.")) else f.take(6).map { it.message }, proposals = subscriptions(c).proposals)
+                CopilotAnswer(if (f.isEmpty()) listOf(Msg("Nothing unusual found. No duplicates, price increases or unusually high spending.")) else f.take(6).map { it.message }, proposals = subscriptions(c).proposals)
             }
             Intent.HELP -> help(q)
         }
@@ -286,9 +286,9 @@ class Copilot(private val knowledge: KnowledgeBase) {
         val messages = ArrayList<Msg>()
         messages += if (after >= 0 && f.goesNegative) Msg("It is within Safe to spend (%1 to %2), but your balance could run out first.", Arg.Money(c.safe.total), Arg.Money(after))
         else if (after >= 0) Msg("It fits. Safe to spend drops from %1 to %2.", Arg.Money(c.safe.total), Arg.Money(after))
-        else Msg("It is over your safe-to-spend by %1.", Arg.Money(-after))
+        else Msg("This costs %1 more than you can safely spend.", Arg.Money(-after))
         if (after >= 0 && c.safe.daysRemaining > 0) messages += Msg("That leaves %1 a day for the next %2 days.", Arg.Money(after / c.safe.daysRemaining), Arg.Count(c.safe.daysRemaining.toLong()))
-        messages += if (f.goesNegative) Msg("Your balance would dip to %1 on %2.", Arg.Money(f.lowest.balance), Arg.Day(f.lowest.date))
+        messages += if (f.goesNegative) Msg("Your balance would fall below zero, to %1 on %2.", Arg.Money(f.lowest.balance), Arg.Day(f.lowest.date))
         else Msg("Lowest balance in the next 30 days would be %1 on %2.", Arg.Money(f.lowest.balance), Arg.Day(f.lowest.date))
         return CopilotAnswer(
             messages, series = f.points.map { it.balance },
@@ -317,9 +317,9 @@ class Copilot(private val knowledge: KnowledgeBase) {
         val total = monthly.sumOf { it.second }
         val messages = arrayListOf(
             if (monthly.isEmpty()) Msg("No recurring bills are tracked yet.")
-            else Msg("%1 recurring bills cost %2 a month, %3 a year.", Arg.Count(monthly.size.toLong()), Arg.Money(total), Arg.Money(total * 12)),
+            else Msg("Bills and subscriptions: %1. Together they cost %2 a month, %3 a year.", Arg.Count(monthly.size.toLong()), Arg.Money(total), Arg.Money(total * 12)),
         )
-        if (found.isNotEmpty()) messages += Msg("%1 untracked charges look like subscriptions.", Arg.Count(found.size.toLong()))
+        if (found.isNotEmpty()) messages += Msg("Possible subscriptions not tracked yet: %1", Arg.Count(found.size.toLong()))
         return CopilotAnswer(
             messages, monthly.take(8).map { Breakdown(it.first.name, it.second) },
             proposals = found.take(3).map { ActionProposal.CreateRecurring(Msg("Track %1", Arg.Text(it.payee)), it.toRecurring()) },
@@ -359,8 +359,8 @@ class Copilot(private val knowledge: KnowledgeBase) {
         }
         return CopilotAnswer(
             listOf(
-                if (over.isEmpty()) Msg("All %1 budgets are within their limits.", Arg.Count(c.budgets.size.toLong()))
-                else Msg("%1 of %2 budgets are over. The biggest is %3, by %4.", Arg.Count(over.size.toLong()), Arg.Count(c.budgets.size.toLong()), over.maxBy { -it.status.remaining }.let { Arg.Term(it.budget.name) }, Arg.Money(over.maxOf { -it.status.remaining })),
+                if (over.isEmpty()) Msg("Budgets checked: %1. All are within their limits.", Arg.Count(c.budgets.size.toLong()))
+                else Msg("Budgets over their limit: %1 of %2. The biggest is %3, by %4.", Arg.Count(over.size.toLong()), Arg.Count(c.budgets.size.toLong()), over.maxBy { -it.status.remaining }.let { Arg.Term(it.budget.name) }, Arg.Money(over.maxOf { -it.status.remaining })),
             ),
             c.budgets.sortedBy { it.status.remaining }.map { Breakdown(it.budget.name, it.status.remaining) }, proposals = proposals,
         )
@@ -373,7 +373,7 @@ class Copilot(private val knowledge: KnowledgeBase) {
         val ava = DebtMath.plan(input, 0, PayoffStrategy.AVALANCHE)
         val messages = ArrayList<Msg>()
         messages += Msg("You owe %1 across %2 debts.", Arg.Money(c.debts.sumOf { it.balance }), Arg.Count(c.debts.size.toLong()))
-        if (snow == null || ava == null) messages += Msg("At the current minimum payments these debts never clear. An extra monthly payment is needed.")
+        if (snow == null || ava == null) messages += Msg("With only the minimum payments, these debts are never paid off. Add an extra monthly payment.")
         else {
             messages += Msg("Snowball clears them in %1 months with %2 interest. Avalanche takes %3 months with %4 interest.", Arg.Count(snow.months.toLong()), Arg.Money(snow.totalInterest), Arg.Count(ava.months.toLong()), Arg.Money(ava.totalInterest))
             if (snow.totalInterest > ava.totalInterest) messages += Msg("Avalanche saves %1 in interest in this estimate.", Arg.Money(snow.totalInterest - ava.totalInterest))
@@ -383,15 +383,15 @@ class Copilot(private val knowledge: KnowledgeBase) {
 
     private fun runway(c: FinanceContext): CopilotAnswer {
         val essential = c.analytics.averageEssential(c.today)
-        if (essential <= 0) return CopilotAnswer(listOf(Msg("I need some spending in categories marked as Needs before I can work out a runway.")))
+        if (essential <= 0) return CopilotAnswer(listOf(Msg("I need some spending in categories marked as Needs before I can work out how long your money would last.")))
         val r = EmergencyFund.runway(c.liquid, essential, c.runwayMonths)
         val proposals = if (r.shortfall > 0 && c.goals.none { it.kind == GoalKind.EMERGENCY }) listOf(
             ActionProposal.CreateGoal(Msg("Create an emergency fund goal of %1", Arg.Money(r.target)), Goal(name = "Emergency fund", kind = GoalKind.EMERGENCY, target = r.target, saved = r.target - r.shortfall, monthly = (r.shortfall + 11) / 12)),
         ) else emptyList()
         return CopilotAnswer(
             listOf(
-                Msg("Your cash covers %1 months of essential spending (%2 a month).", Arg.Hundredths(r.centiMonths), Arg.Money(essential)),
-                if (r.shortfall > 0) Msg("A %1-month cushion needs %2 more.", Arg.Count(c.runwayMonths.toLong()), Arg.Money(r.shortfall)) else Msg("That already meets your %1-month target.", Arg.Count(c.runwayMonths.toLong())),
+                Msg("Your available money covers %1 months of essential spending (%2 a month).", Arg.Hundredths(r.centiMonths), Arg.Money(essential)),
+                if (r.shortfall > 0) Msg("You need %2 more to cover %1 months.", Arg.Count(c.runwayMonths.toLong()), Arg.Money(r.shortfall)) else Msg("That already meets your %1-month target.", Arg.Count(c.runwayMonths.toLong())),
             ),
             proposals = proposals,
         )
@@ -409,8 +409,8 @@ class Copilot(private val knowledge: KnowledgeBase) {
         return CopilotAnswer(
             listOf(
                 Msg("If nothing changes, your balance in %1 days would be about %2.", Arg.Count(days.toLong()), Arg.Money(f.end)),
-                Msg("The low point is %1 on %2.", Arg.Money(f.lowest.balance), Arg.Day(f.lowest.date)),
-                Msg("This assumes your recurring items and your usual daily spending continue."),
+                Msg("Your lowest balance should be about %1 on %2.", Arg.Money(f.lowest.balance), Arg.Day(f.lowest.date)),
+                Msg("This assumes that your bills, income and usual daily spending continue."),
             ),
             series = f.points.map { it.balance },
         )

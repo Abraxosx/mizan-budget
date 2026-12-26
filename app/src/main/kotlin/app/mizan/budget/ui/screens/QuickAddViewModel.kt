@@ -231,11 +231,11 @@ class QuickAddViewModel(
         ))
     }
 
-    /** [asNew] is "Log again": the same entry, dated today. */
+    /** [asNew] is "Add again": the same entry, dated today. */
     fun openExisting(id: Long, asNew: Boolean) = work {
         val s = store.current()
-        val t = ledger.transaction(id) ?: throw LedgerException("This entry no longer exists.")
-        if (t.type == TxType.ADJUSTMENT) throw LedgerException("Balance adjustments cannot be edited. Delete it and reconcile again.")
+        val t = ledger.transaction(id) ?: throw LedgerException("This entry no longer exists. If it was deleted, look in the trash.")
+        if (t.type == TxType.ADJUSTMENT) throw LedgerException("A balance adjustment cannot be edited. Delete it, then use Adjust balance again.")
         val legs = if (t.transferGroup != null) s.transactions.filter { it.transferGroup == t.transferGroup } else emptyList()
         val from = legs.firstOrNull { it.amount < 0 } ?: t
         val to = legs.firstOrNull { it.amount > 0 && it.id != from.id }
@@ -291,7 +291,7 @@ class QuickAddViewModel(
         val sentence = source == TxSource.VOICE || (spoken != null && (spoken.splitWays > 1 || spoken.toAccountHint != null || (spoken.date != null && spoken.date != s.today)))
         val entry = if (sentence) spoken ?: BankAlertParser.parse(text, currency, s.today) else BankAlertParser.parse(text, currency, s.today) ?: spoken
         if (entry == null) {
-            Messages.show("No amount found in that text.")
+            Messages.show("No amount was found in that text. Type the amount yourself.")
             if (fresh) show(QuickAddUi(open = true, accountId = defaultAccount(s), note = text.take(500), date = s.today))
             return
         }
@@ -484,7 +484,7 @@ class QuickAddViewModel(
         val amount = s.context.toBase(account, amount(u, currencyOf(s, account)) ?: throw LedgerException("Enter an amount above zero."))
         val now = Clock.now()
         planning.savePlanned(PlannedPurchase(name = u.payee.ifBlank { s.category(u.categoryId)?.name ?: u.note.take(60).ifBlank { "?" } }, amount = amount, createdAt = now, decideAt = now + s.settings.coolingHours * 3_600_000L))
-        Messages.show("Queued. You will be asked again after the waiting time.")
+        Messages.show("Added to the cooling-off list. Mizan will ask you again after the waiting time.")
     }
 
     fun save(andNew: Boolean = false, onDone: () -> Unit = {}) {
@@ -506,7 +506,7 @@ class QuickAddViewModel(
         val s = store.current()
         val account = s.account(u.accountId) ?: throw LedgerException("Choose an account.")
         val amount = amount(u, account.currency) ?: throw LedgerException("Enter an amount above zero.")
-        val rate = u.rate.trim().takeIf { it.isNotEmpty() && rateCurrency(u, s) != null }?.let { AmountParser.parse(it, 9)?.takeIf { r -> r > 0 } ?: throw LedgerException("That exchange rate is not a number.") }
+        val rate = u.rate.trim().takeIf { it.isNotEmpty() && rateCurrency(u, s) != null }?.let { AmountParser.parse(it, 9)?.takeIf { r -> r > 0 } ?: throw LedgerException("Enter the exchange rate as a number above zero.") }
         val people = u.sharePeople.split(',', '،').map { it.trim() }.filter { it.isNotEmpty() }
         val shares = if (u.shareWays > 1 && u.type == TxType.EXPENSE && u.splits.isEmpty()) MoneyMath.splitEvenly(amount, u.shareWays) else emptyList()
         val splits = if (shares.isNotEmpty()) {

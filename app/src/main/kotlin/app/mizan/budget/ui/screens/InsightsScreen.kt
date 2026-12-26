@@ -168,7 +168,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
             }
             item(key = "kpi", contentType = "kpi") { Totals(r, f) { entries(it) } }
             item(key = "ring", contentType = "ring") { CategoriesRing(r, f) { id -> entries("&category=${id ?: 0}") } }
-            if (r.pace.isNotEmpty()) item(key = "pace", contentType = "pace") { SectionCard { CardTitle(t("Spending pace")); Hint(t("Your running total against an even pace")); VSpace(8.dp); PaceChart(r.pace, period.days, r.planned) } }
+            if (r.pace.isNotEmpty()) item(key = "pace", contentType = "pace") { SectionCard { CardTitle(t("Spending pace")); Hint(t("Your spending so far, compared with an even pace")); VSpace(8.dp); PaceChart(r.pace, period.days, r.planned) } }
             if (r.sankey.total > 0) item(key = "sankey", contentType = "sankey") {
                 SectionCard { CardTitle(t("Where the money went")); VSpace(10.dp); SankeyChart(r.sankey) { name -> r.categories.firstOrNull { it.name == name }?.let { entries("&category=${it.categoryId ?: 0}") } } }
             }
@@ -191,7 +191,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
                         RankedBar(m.name, f.money(m.total), t("%1 visits · %2 on average", f.digits("${m.visits}"), f.money(m.average)), m.total, max, chartColor(0, i)) { entries("&payee=" + android.net.Uri.encode(m.name)) }
                     }
                     VSpace(8.dp)
-                    Hint(t("A typical day costs %1 (median). The average is %2; a gap means a few big days pull it up.", f.money(r.medianDay), f.money(r.averageDay)))
+                    Hint(t("On a typical day you spend %1. The average is %2. A few expensive days can push the average up.", f.money(r.medianDay), f.money(r.averageDay)))
                 }
             }
             if (r.worth.size > 1) item(key = "worth", contentType = "worth") {
@@ -203,7 +203,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
     if (picking == 2) DateDialog(period.end, { picking = 0; draft = null }) { d -> val a = CalendarDate(draft ?: d.epochDay); show(Period(minOf(a, d), maxOf(a, d))); kind = RangeKind.CUSTOM }
 }
 
-private fun rangeName(k: RangeKind) = when (k) { RangeKind.WEEK -> "Week"; RangeKind.CYCLE -> "Payday cycle"; RangeKind.MONTH -> "Month"; RangeKind.QUARTER -> "Quarter"; RangeKind.YEAR -> "Year"; RangeKind.ALL -> "All time"; RangeKind.CUSTOM -> "Custom" }
+private fun rangeName(k: RangeKind) = when (k) { RangeKind.WEEK -> "Week"; RangeKind.CYCLE -> "Budget period"; RangeKind.MONTH -> "Month"; RangeKind.QUARTER -> "Quarter"; RangeKind.YEAR -> "Year"; RangeKind.ALL -> "All time"; RangeKind.CUSTOM -> "Custom" }
 
 @Composable
 private fun Totals(r: Report, f: Formatter, open: (String) -> Unit) {
@@ -213,7 +213,7 @@ private fun Totals(r: Report, f: Formatter, open: (String) -> Unit) {
             Column(Modifier.weight(1f)) { Hint(t("Spent")); BigMoney(r.spend, style = MaterialTheme.typography.headlineMedium); DeltaChip(r.spendDelta, goodWhenUp = false, Modifier.padding(top = 4.dp)) }
         }
         VSpace(8.dp)
-        ListRow(t("Net"), onClick = { open("") }, trailing = { Text(f.money(r.income - r.spend, signed = true), style = MaterialTheme.typography.titleMedium) })
+        ListRow(t("Difference"), onClick = { open("") }, trailing = { Text(f.money(r.income - r.spend, signed = true), style = MaterialTheme.typography.titleMedium) })
         Hint(t("Compared with %1 to %2", f.date(r.previous.start), f.date(r.previous.end)))
     }
 }
@@ -247,7 +247,7 @@ private fun NeedsRing(r: Report, f: Formatter) {
     val values = r.buckets.map { b -> b to if (b.bucket == Bucket.SAVINGS) b.actual + kept else b.actual }
     SectionCard {
         CardTitle(t("Needs, wants, savings"))
-        Hint(t("Rule of thumb: 50/30/20 of income"))
+        Hint(t("Guideline: 50% needs, 30% wants, 20% savings"))
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             RingChart(values.filter { it.second > 0 }.map { (b, v) -> RingSlice(null, f.t(names.getValue(b.bucket)), v, colors.getValue(b.bucket)) }.toImmutableList(), size = 170.dp) { Text(f.percent(r.savings ?: 0), style = MaterialTheme.typography.titleLarge); Hint(t("kept")) }
         }
@@ -307,11 +307,11 @@ private fun SavingsAndRunway(r: Report, s: FinanceState, f: Formatter) {
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 val months = r.runway.centiMonths
-                Gauge(months / (s.settings.runwayMonths * 100f), if (r.runway.shortfall == 0L) good else if (months >= 300) warn else bad, t("Runway")) { Text(t("%1 months", f.digits("${months / 100}.${months % 100 / 10}")), style = MaterialTheme.typography.titleMedium) }
-                Row(verticalAlignment = Alignment.CenterVertically) { Text(t("Runway"), style = MaterialTheme.typography.labelLarge); InfoButton({ math = 2 }, t("Show the math")) }
+                Gauge(months / (s.settings.runwayMonths * 100f), if (r.runway.shortfall == 0L) good else if (months >= 300) warn else bad, t("Money lasts")) { Text(t("%1 months", f.digits("${months / 100}.${months % 100 / 10}")), style = MaterialTheme.typography.titleMedium) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(t("Money lasts"), style = MaterialTheme.typography.labelLarge); InfoButton({ math = 2 }, t("Show the math")) }
             }
         }
     }
     if (math == 1) MathDialog(t("Savings rate"), listOf(MathLine(t("Income"), f.money(r.income)), MathLine(t("Spent"), f.money(-r.spend)), MathLine(t("Kept"), f.money(r.income - r.spend)), MathLine(t("Savings rate"), r.savings?.let { f.percent(it) } ?: "–", strong = true)), t("Kept divided by income.")) { math = 0 }
-    if (math == 2) MathDialog(t("Runway"), listOf(MathLine(t("Cash you can reach"), f.money(r.runway.liquid)), MathLine(t("Essential spending a month"), f.money(r.essential)), MathLine(t("Runway"), t("%1 months", f.digits("${r.runway.centiMonths / 100}.${r.runway.centiMonths % 100 / 10}")), strong = true)), t("Only categories marked as Needs count as essential, averaged over up to three full months.")) { math = 0 }
+    if (math == 2) MathDialog(t("Money lasts"), listOf(MathLine(t("Money available now"), f.money(r.runway.liquid)), MathLine(t("Essential spending a month"), f.money(r.essential)), MathLine(t("Money lasts"), t("%1 months", f.digits("${r.runway.centiMonths / 100}.${r.runway.centiMonths % 100 / 10}")), strong = true)), t("Only categories marked as Needs count as essential, averaged over up to three full months.")) { math = 0 }
 }

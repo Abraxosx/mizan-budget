@@ -337,7 +337,7 @@ object AnomalyDetector {
             .groupBy { Triple(it.payee.trim().lowercase(), it.amount, it.date) }
             .filterValues { it.size > 1 }
             .forEach { (_, v) ->
-                out += Finding(Finding.Kind.DUPLICATE, Msg("%1 was charged %2 times on %3 for %4 each. Possible duplicate.", Arg.Text(v[0].payee), Arg.Count(v.size.toLong()), Arg.Day(v[0].date), Arg.Money(-v[0].amount, v[0].currency)), v.map { it.id }, 3)
+                out += Finding(Finding.Kind.DUPLICATE, Msg("%1 charged you %2 times on %3, %4 each time. This may be a duplicate.", Arg.Text(v[0].payee), Arg.Count(v.size.toLong()), Arg.Day(v[0].date), Arg.Money(-v[0].amount, v[0].currency)), v.map { it.id }, 3)
             }
 
         for (s in detectSubscriptions(expenses, today)) {

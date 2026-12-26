@@ -157,7 +157,7 @@ class FamilyViewModel(private val context: Context, private val family: FamilyRe
         context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
     fun openUpdate(uri: Uri) = busyWork {
-        val n = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { family.importFrom(it) } } ?: throw LedgerException("That file could not be read.")
+        val n = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { family.importFrom(it) } } ?: throw LedgerException("That file could not be read. Try again, or choose another file.")
         Messages.show("New from the family: %1", "$n")
     }
 }
@@ -265,7 +265,7 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
                 SectionCard {
                     CardTitle(t("Monthly budgets"), action = if (can(FamilyAction.EDIT_BUDGET)) t("Add") else null) { budget = FamilyBudget("", "", "", 0, 8_000) }
                     r.budgets.forEach { b ->
-                        ListRow(b.budget.name, subtitle = if (b.budget.category.isEmpty()) t("All family spending") else f.t(b.budget.category), onClick = if (can(FamilyAction.EDIT_BUDGET)) ({ budget = b.budget }) else null, trailing = {
+                        ListRow(b.budget.name, subtitle = (if (b.budget.category.isEmpty()) t("All family spending") else f.t(b.budget.category)).takeIf { it != b.budget.name }, onClick = if (can(FamilyAction.EDIT_BUDGET)) ({ budget = b.budget }) else null, trailing = {
                             Text(if (b.remaining >= 0) t("%1 left", f.money(b.remaining, currency)) else t("%1 over", f.money(-b.remaining, currency)), style = MaterialTheme.typography.titleSmall, color = when (b.level) { AlertLevel.OVER -> moneyColors.expense; AlertLevel.WARNING -> moneyColors.warning; AlertLevel.NONE -> MaterialTheme.colorScheme.onSurface })
                         })
                         BudgetBar(MoneyMath.ratioBps(b.spent, b.budget.limit) ?: 0, null, b.level.bar())

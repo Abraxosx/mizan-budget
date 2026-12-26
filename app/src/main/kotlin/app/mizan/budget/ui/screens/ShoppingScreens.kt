@@ -262,6 +262,7 @@ private fun TotalCard(list: ShoppingList, items: List<ShoppingItem>, s: FinanceS
         Text(t("Estimated total"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         BigMoney(total.all, Modifier.testTag("list_total"))
         Hint(t("%1 ticked · %2 still open", f.money(total.checked), f.money(total.open)) + if (total.withoutPrice > 0) " · " + t("%1 without a price", f.digits("${total.withoutPrice}")) else "")
+        VSpace(8.dp)
         // The buckets first; a category without one falls back to its budget limit.
         fun source(c: Long?): Long? = s.bucketOf(c)?.categoryId ?: c?.let { id -> (listOf(id) + listOfNotNull(s.category(id)?.parentId)).firstOrNull { x -> s.context.budgets.any { it.budget.categoryIds == listOf(x) } } }
         fun left(id: Long): Long? = s.buckets[id]?.remaining ?: s.context.budgets.firstOrNull { it.budget.categoryIds == listOf(id) }?.status?.remaining
