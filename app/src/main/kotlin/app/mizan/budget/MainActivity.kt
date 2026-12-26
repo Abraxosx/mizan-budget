@@ -1,0 +1,188 @@
+package app.mizan.budget
+
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.metrics.performance.JankStats
+import app.mizan.budget.data.AppSettings
+import app.mizan.budget.platform.FrameWatch
+import app.mizan.budget.ui.AppLock
+import app.mizan.budget.ui.AppUi
+import app.mizan.budget.ui.AppViewModel
+import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.Messages
+import app.mizan.budget.ui.MizanNavigation
+import app.mizan.budget.ui.MizanTheme
+import app.mizan.budget.ui.isDark
+import app.mizan.budget.ui.screens.LockScreen
+import app.mizan.budget.ui.screens.QuickAddHost
+import app.mizan.budget.ui.screens.QuickAddUi
+import app.mizan.budget.ui.screens.QuickAddViewModel
+import app.mizan.core.domain.TxType
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.koin.android.ext.android.inject
+import org.koin.androidx.viewmodel.ext.android.viewModel
+
+/** Asks for the fastest refresh rate the panel offers. */
+private fun FragmentActivity.requestSmoothest() {
+    val display = if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+    val current = display?.mode ?: return
+    val best = display.supportedModes.filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
+    window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId; preferredRefreshRate = best.refreshRate }
+}
+
+/** Theme, language, lock and window flags shared by both windows. */
+@Composable
+private fun FragmentActivity.Shell(app: AppViewModel, lock: AppLock, floating: Boolean, content: @Composable (AppUi) -> Unit) {
+    val ui by app.ui.collectAsStateWithLifecycle()
+    val state = ui ?: return
+    val unlocked by lock.unlocked.collectAsStateWithLifecycle()
+    val s: AppSettings = state.settings
+    val dark = isDark(s.theme)
+    LaunchedEffect(dark, floating) {
+        val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        enableEdgeToEdge(style, style)
+    }
+    LaunchedEffect(s.secureScreen, s.locked, unlocked) {
+        val secure = s.secureScreen || (s.locked && !unlocked)
+        if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+    MizanTheme(s, state.formatter) {
+        Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+            if (s.locked && !unlocked) LockScreen(s, lock) else content(state)
+        }
+    }
+}
+
+@Composable
+private fun MessageHost(host: SnackbarHostState, f: Formatter, app: AppViewModel) {
+    val formatter by rememberUpdatedState(f)
+    LaunchedEffect(Unit) {
+        Messages.all.collect { m ->
+            host.currentSnackbarData?.dismiss()
+            val text = formatter.t(m.key, *m.args.map(formatter::digits).toTypedArray())
+            val result = host.showSnackbar(text, if (m.undo != null) formatter.t("Undo") else null, duration = if (m.undo != null) SnackbarDuration.Long else SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) app.undoable(m)
+        }
+    }
+}
+
+class MainActivity : FragmentActivity() {
+    private val app: AppViewModel by viewModel()
+    private val quick: QuickAddViewModel by viewModel()
+    private val lock: AppLock by inject()
+    private val route = MutableStateFlow<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestSmoothest()
+        if (savedInstanceState == null) route.value = intent.getStringExtra(ROUTE)?.takeIf { it in ROUTES }
+        setContent {
+            Shell(app, lock, floating = false) { ui ->
+                val host = remember { SnackbarHostState() }
+                val target by route.collectAsStateWithLifecycle()
+                MessageHost(host, ui.formatter, app)
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val finance = ui.finance
+                    if (ui.settings.onboarded && finance == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    else MizanNavigation(ui, app, quick, maxWidth, target) { route.value = null }
+                    SnackbarHost(host, Modifier.align(Alignment.BottomCenter).then(MizanNavigation.snackbarPadding(maxWidth)))
+                }
+                Jank()
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Only known screens can be opened from outside.
+        route.value = intent.getStringExtra(ROUTE)?.takeIf { it in ROUTES }
+    }
+
+    @Composable
+    private fun Jank() {
+        val view = LocalView.current
+        DisposableEffect(view) {
+            val stats = JankStats.createAndTrack(window, FrameWatch)
+            onDispose { stats.isTrackingEnabled = false }
+        }
+    }
+
+    companion object {
+        const val ROUTE = "route"
+        val ROUTES = setOf("home", "review", "planned", "backup")
+    }
+}
+
+/** Quick-Add on its own, floating over whatever app is open. */
+class QuickAddActivity : FragmentActivity() {
+    private val app: AppViewModel by viewModel()
+    private val quick: QuickAddViewModel by viewModel()
+    private val lock: AppLock by inject()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestSmoothest()
+        if (savedInstanceState == null) handle(intent)
+        setContent {
+            Shell(app, lock, floating = true) { ui ->
+                val finance = ui.finance
+                val host = remember { SnackbarHostState() }
+                MessageHost(host, ui.formatter, app)
+                Box(Modifier.fillMaxSize()) {
+                    if (!ui.settings.onboarded) LaunchedEffect(Unit) { startActivity(Intent(this@QuickAddActivity, MainActivity::class.java)); finish() }
+                    else if (finance != null) QuickAddHost(quick, finance) { finish() }
+                    SnackbarHost(host, Modifier.align(Alignment.TopCenter))
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND) {
+            val stream = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+            when {
+                // A foreign app must not be able to point us at our own private files.
+                stream != null && stream.scheme == "content" && stream.authority?.startsWith(packageName) != true -> quick.scan(stream)
+                !text.isNullOrBlank() -> quick.openText(text)
+                else -> quick.openNew()
+            }
+            return
+        }
+        val data = intent.data
+        if (data != null && data.scheme == "mizan") quick.openFrom(data) else quick.openNew(TxType.EXPENSE, ask = QuickAddUi.AskFor.NOTHING)
+    }
+}

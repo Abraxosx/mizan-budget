@@ -1,0 +1,661 @@
+package app.mizan.budget.ui.screens
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CurrencyExchange
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoneyOff
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mizan.budget.BuildConfig
+import app.mizan.budget.ai.LocalLlm
+import app.mizan.budget.backup.BackupManager
+import app.mizan.budget.backup.DriveBlobStore
+import app.mizan.budget.backup.ExportFormat
+import app.mizan.budget.backup.Exporter
+import app.mizan.budget.backup.Snapshot
+import app.mizan.budget.data.AppSettings
+import app.mizan.budget.data.Clock
+import app.mizan.budget.data.Digest
+import app.mizan.budget.data.FinanceState
+import app.mizan.budget.data.FinanceStore
+import app.mizan.budget.data.MizanDatabase
+import app.mizan.budget.data.RoomFxRepository
+import app.mizan.budget.data.RoomLedgerRepository
+import app.mizan.budget.data.SettingsStore
+import app.mizan.budget.data.ThemeMode
+import app.mizan.budget.platform.BankNotificationListener
+import app.mizan.budget.platform.CrashReports
+import app.mizan.budget.platform.Schedule
+import app.mizan.budget.platform.SmsScanner
+import app.mizan.budget.security.KeystoreCipher
+import app.mizan.budget.security.PinHasher
+import app.mizan.budget.ui.AccentChoices
+import app.mizan.budget.ui.AmountBox
+import app.mizan.budget.ui.AppViewModel
+import app.mizan.budget.ui.CardTitle
+import app.mizan.budget.ui.ChoiceChips
+import app.mizan.budget.ui.ColorChoice
+import app.mizan.budget.ui.ConfirmDialog
+import app.mizan.budget.ui.DateBox
+import app.mizan.budget.ui.FormSheet
+import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.Hint
+import app.mizan.budget.ui.ListRow
+import app.mizan.budget.ui.Messages
+import app.mizan.budget.ui.MizanViewModel
+import app.mizan.budget.ui.NavRow
+import app.mizan.budget.ui.Picker
+import app.mizan.budget.ui.Screen
+import app.mizan.budget.ui.ScreenList
+import app.mizan.budget.ui.SectionCard
+import app.mizan.budget.ui.Strings
+import app.mizan.budget.ui.SwitchRow
+import app.mizan.budget.ui.TextBox
+import app.mizan.budget.ui.VSpace
+import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.moneyColors
+import app.mizan.budget.ui.t
+import app.mizan.core.data.EncryptedBlobStore
+import app.mizan.core.data.IntegrityReport
+import app.mizan.core.data.LedgerException
+import app.mizan.core.math.BudgetCycle
+import app.mizan.core.math.Currencies
+import app.mizan.core.math.Fx
+import app.mizan.core.math.Period
+import app.mizan.core.math.Weekday
+import app.mizan.core.parsing.DateOrder
+import app.mizan.core.parsing.Numerals
+import java.io.ByteArrayInputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+
+class ToolsViewModel(
+    private val context: Context,
+    private val settings: SettingsStore,
+    private val store: FinanceStore,
+    private val ledger: RoomLedgerRepository,
+    private val backup: BackupManager,
+    private val drive: DriveBlobStore,
+    private val fx: RoomFxRepository,
+    val llm: LocalLlm,
+    private val sms: SmsScanner,
+    private val pins: PinHasher,
+    private val db: MizanDatabase,
+) : MizanViewModel() {
+    val quotes = fx.quotes().keep(emptyList())
+    val download = llm.download.keep(LocalLlm.Download.Idle)
+    private val busyState = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = busyState.asStateFlow()
+    private val report = MutableStateFlow<IntegrityReport?>(null)
+    val integrity: StateFlow<IntegrityReport?> = report.asStateFlow()
+    private val remote = MutableStateFlow<List<EncryptedBlobStore.Blob>?>(null)
+    val driveFiles: StateFlow<List<EncryptedBlobStore.Blob>?> = remote.asStateFlow()
+    private val points = MutableStateFlow<List<Snapshot>>(emptyList())
+    val snapshots: StateFlow<List<Snapshot>> = points.asStateFlow()
+    private val installed = MutableStateFlow(llm.installed)
+    val modelInstalled: StateFlow<Boolean> = installed.asStateFlow()
+
+    private fun busyWork(after: () -> Unit = {}, block: suspend () -> Unit) = work(after) {
+        busyState.value = true
+        try { block() } finally { busyState.value = false }
+    }
+
+    fun export(uri: Uri, format: ExportFormat, period: Period, f: Formatter) = busyWork {
+        val s = store.current()
+        withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { Exporter(s, f).write(format, period, it) } }
+        Messages.show("Export saved")
+    }
+
+    fun backupTo(uri: Uri, password: String) = busyWork {
+        withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { backup.export(it, password) } ?: throw LedgerException("That file could not be written.") }
+        Messages.show("Encrypted backup saved")
+    }
+
+    fun restoreFrom(uri: Uri, password: String) = busyWork {
+        val rows = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { backup.restore(it, password) } ?: throw LedgerException("That file could not be read.") }
+        settings.update { it.copy(onboarded = true) }
+        matchBaseCurrency()
+        Messages.show("Backup restored. Records: %1", "$rows")
+    }
+
+    /** A restored ledger may have been kept in another main currency. */
+    private suspend fun matchBaseCurrency() {
+        val used = db.ledger().allRaw().groupingBy { it.baseCurrency }.eachCount().maxByOrNull { it.value }?.key ?: return
+        settings.update { it.copy(baseCurrency = used) }
+    }
+
+    fun loadSnapshots() = work { points.value = withContext(Dispatchers.IO) { backup.listSnapshots() } }
+    fun rollback(s: Snapshot) = busyWork { backup.rollback(s); matchBaseCurrency(); Messages.show("Rolled back"); points.value = backup.listSnapshots() }
+
+    private suspend fun withDrive(consent: (IntentSenderRequest) -> Unit, block: suspend () -> Unit) {
+        try { block() } catch (e: DriveBlobStore.NeedsConsent) {
+            withContext(Dispatchers.Main) { consent(IntentSenderRequest.Builder(e.intent.intentSender).build()) }
+        } catch (e: java.io.IOException) {
+            Messages.show("Google Drive could not be reached. Check the connection and try again.")
+        } catch (e: com.google.android.gms.common.api.ApiException) {
+            Messages.show("Google Drive is not set up for this build of the app. See the README.")
+        }
+    }
+
+    fun connectDrive(password: String, consent: (IntentSenderRequest) -> Unit) = busyWork {
+        withDrive(consent) {
+            backup.rememberPassword(password)
+            remote.value = drive.list()
+            settings.update { it.copy(driveBackup = true) }
+            Schedule.onlineNow(context)
+            Messages.show("Google Drive is connected. The first backup runs in the background.")
+        }
+    }
+
+    fun disconnectDrive() = work { backup.rememberPassword(null); settings.update { it.copy(driveBackup = false) } }
+    fun loadDrive(consent: (IntentSenderRequest) -> Unit) = busyWork { withDrive(consent) { remote.value = drive.list() } }
+    fun restoreDrive(b: EncryptedBlobStore.Blob, password: String, consent: (IntentSenderRequest) -> Unit) = busyWork {
+        withDrive(consent) { backup.restore(ByteArrayInputStream(drive.download(b.id)), password); settings.update { it.copy(onboarded = true) }; matchBaseCurrency(); Messages.show("Backup restored") }
+    }
+
+    fun check() = busyWork { report.value = ledger.checkIntegrity() }
+
+    fun setPin(pin: String?, done: () -> Unit) = work(done) {
+        val hash = pin?.let(pins::hash).orEmpty()
+        settings.update { it.copy(pinHash = hash, biometric = it.biometric && pin != null) }
+    }
+
+    fun changeBase(code: String) = busyWork {
+        backup.snapshot("currency")
+        ledger.rebase(code)
+        settings.update { it.copy(baseCurrency = code) }
+        Messages.show("Main currency changed to %1", code)
+    }
+
+    fun setRate(from: String, to: String, text: String, done: () -> Unit) = work(done) {
+        fx.setManual(from, to, Fx.parseRate(Numerals.clean(text).replace(',', '.')) ?: throw LedgerException("That exchange rate is not a number."), Clock.today())
+    }
+    fun clearRate(from: String, to: String) = work { fx.clearManual(from, to) }
+    fun refreshRates() = busyWork { Messages.show(if (fx.refresh(settings.now().baseCurrency)) "Rates updated" else "Rates could not be downloaded. The saved ones stay in use.") }
+
+    fun scanSms() = busyWork { val n = sms.scan(); Messages.show("Bank messages found: %1", "$n") }
+    fun installModel(uri: Uri) = busyWork { llm.install(uri); installed.value = true; settings.update { it.copy(llmEnabled = true) }; Messages.show("Model installed") }
+    fun removeModel() = work { llm.remove(); installed.value = false; settings.update { it.copy(llmEnabled = false) } }
+    fun checkModel() { installed.value = llm.installed }
+
+    /** Erases the ledger, photos, rollback points, model, settings and every key, then restarts empty. */
+    fun wipe(done: () -> Unit) = work(done) {
+        withContext(Dispatchers.IO) {
+            androidx.work.WorkManager.getInstance(context).cancelAllWork()
+            llm.remove()
+            db.close()
+            KeystoreCipher.deleteAll()
+            settings.clear()
+            context.deleteDatabase(MizanDatabase.FILE)
+            listOf(context.filesDir, context.cacheDir, context.noBackupFilesDir).forEach { dir -> dir.listFiles().orEmpty().filter { it.name != "datastore" }.forEach { it.deleteRecursively() } }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: (String) -> Unit) {
+    var changelog by rememberSaveable { mutableStateOf(false) }
+    Screen(t("Settings"), onBack) { inner ->
+        ScreenList(inner) {
+            item { SectionCard {
+                CardTitle(t("Your money"))
+                NavRow(t("Accounts"), Icons.Rounded.AccountBalance) { go("accounts") }
+                NavRow(t("Categories"), Icons.Rounded.Category) { go("categories") }
+                NavRow(t("Bills and subscriptions"), Icons.Rounded.EventRepeat) { go("recurring") }
+                NavRow(t("Goals and sinking funds"), Icons.Rounded.Flag) { go("goals") }
+                NavRow(t("Debts"), Icons.Rounded.MoneyOff) { go("debts") }
+                NavRow(t("Shared bills and IOUs"), Icons.Rounded.Group) { go("ious") }
+                NavRow(t("Cooling-off list"), Icons.Rounded.HourglassTop) { go("planned") }
+                NavRow(t("Business and tax"), Icons.Rounded.Storefront) { go("business") }
+                NavRow(t("Receipts and warranties"), Icons.Rounded.ReceiptLong) { go("receipts") }
+            } }
+            item { SectionCard {
+                CardTitle(t("Automation"))
+                NavRow(t("Bank alerts"), Icons.Rounded.NotificationsActive, t("Read alerts, SMS and reminders")) { go("alerts") }
+                NavRow(t("Automatic rules"), Icons.Rounded.AutoFixHigh) { go("rules") }
+                NavRow(t("Templates"), Icons.Rounded.Bolt) { go("templates") }
+                NavRow(t("Exchange rates"), Icons.Rounded.CurrencyExchange) { go("rates") }
+                NavRow(t("Assistant"), Icons.Rounded.Psychology) { go("assistant") }
+            } }
+            item { SectionCard {
+                CardTitle(t("App"))
+                NavRow(t("Appearance and formats"), Icons.Rounded.Palette) { go("appearance") }
+                NavRow(t("Security and privacy"), Icons.Rounded.Lock) { go("security") }
+                NavRow(t("Backup and restore"), Icons.Rounded.Backup) { go("backup") }
+                NavRow(t("Import"), Icons.Rounded.FileDownload) { go("import") }
+                NavRow(t("Export"), Icons.Rounded.FileUpload) { go("export") }
+                NavRow(t("Check the ledger"), Icons.Rounded.Verified) { go("integrity") }
+                NavRow(t("Trash"), Icons.Rounded.Delete) { go("trash") }
+                NavRow(t("Help"), Icons.AutoMirrored.Rounded.HelpOutline) { go("copilot") }
+            } }
+            item { TextButton({ changelog = true }) { Text("Mizan " + fmt.digits(BuildConfig.VERSION_NAME) + " · " + t("What is new")) } }
+        }
+    }
+    if (changelog) ChangelogDialog { changelog = false }
+}
+
+@Composable
+fun ChangelogDialog(onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
+    onDismiss, title = { Text(t("What is new")) }, confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
+    text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf("First release.", "Everything is free, works offline and has no limits.", "English, Arabic and Kurdish.").forEach { Text("•  " + t(it)) } } },
+)
+
+@Composable
+fun AppearanceScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack: () -> Unit) {
+    val f = fmt
+    val c = s.settings
+    var newBase by rememberSaveable { mutableStateOf<String?>(null) }
+    fun set(change: (AppSettings) -> AppSettings) = app.update(change)
+    Screen(t("Appearance and formats"), onBack) { inner ->
+        ScreenList(inner) {
+            item { SectionCard {
+                CardTitle(t("Language"))
+                ChoiceChips(listOf("" to f.t("Phone language")) + Strings.LANGUAGES, (listOf("" to f.t("Phone language")) + Strings.LANGUAGES).first { it.first == c.language }, { it.second }) { (code, _) -> set { it.copy(language = code) } }
+            } }
+            item { SectionCard {
+                CardTitle(t("Theme"))
+                ChoiceChips(ThemeMode.entries.toList(), c.theme, { f.t(when (it) { ThemeMode.SYSTEM -> "System"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"; ThemeMode.OLED -> "OLED black" }) }) { v -> set { it.copy(theme = v) } }
+                if (Build.VERSION.SDK_INT >= 31) SwitchRow(t("Use wallpaper colors"), c.dynamicColor) { v -> set { it.copy(dynamicColor = v) } }
+                if (!c.dynamicColor || Build.VERSION.SDK_INT < 31) ColorChoice(AccentChoices, c.accent) { v -> set { it.copy(accent = v) } }
+                SwitchRow(t("Compact layout"), c.compact) { v -> set { it.copy(compact = v) } }
+                SwitchRow(t("Celebrate no-spend days"), c.streaks) { v -> set { it.copy(streaks = v) } }
+            } }
+            item { SectionCard {
+                CardTitle(t("Numbers and dates"))
+                Text(f.money(1_234_567_89, "USD", reveal = true) + "   " + f.money(1_250_000, "IQD", reveal = true) + "   " + f.date(s.today), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+                SwitchRow(t("Eastern Arabic digits (٠١٢٣)"), c.easternDigits) { v -> set { it.copy(easternDigits = v) } }
+                SwitchRow(t("Hide decimals"), c.hideDecimals) { v -> set { it.copy(hideDecimals = v) } }
+                SwitchRow(t("Currency symbol after the number"), c.symbolAfter) { v -> set { it.copy(symbolAfter = v) } }
+                val separators = listOf("," to ".", "." to ",", " " to ",", "'" to ".")
+                ChoiceChips(separators, c.thousandSeparator to c.decimalSeparator, { (a, b) -> f.digits("1${a}234${b}56") }) { (a, b) -> set { it.copy(thousandSeparator = a, decimalSeparator = b) } }
+                VSpace(8.dp)
+                ChoiceChips(DateOrder.entries.toList(), c.dateOrder, { when (it) { DateOrder.DMY -> "DD/MM/YYYY"; DateOrder.MDY -> "MM/DD/YYYY"; DateOrder.YMD -> "YYYY-MM-DD" } }) { v -> set { it.copy(dateOrder = v) } }
+                VSpace(8.dp)
+                Text(t("First day of the week"), style = MaterialTheme.typography.titleSmall)
+                ChoiceChips(listOf(Weekday.SATURDAY, Weekday.SUNDAY, Weekday.MONDAY), c.firstWeekday, { f.t(f.weekdayName(it)) }) { v -> set { it.copy(firstWeekday = v) } }
+            } }
+            item { SectionCard {
+                CardTitle(t("Main currency"))
+                Hint(t("Totals and charts use this currency. Changing it converts your history with the saved rates."))
+                VSpace(8.dp)
+                Picker(t("Currency"), Currencies.all, s.base, { "${it.code} · ${it.name}" }) { v -> if (v != null && v.code != c.baseCurrency) newBase = v.code }
+            } }
+            item { SectionCard { CardTitle(t("Budget period")); CycleEditor(c.cycle, s.today) { v -> set { it.copy(cycle = v) } } } }
+        }
+    }
+    newBase?.let { code -> ConfirmDialog(t("Change the main currency?"), t("Every entry is converted to %1. A rollback point is saved first.", code), t("Change"), { newBase = null }) { vm.changeBase(code) } }
+}
+
+@Composable
+fun CycleEditor(cycle: BudgetCycle, today: app.mizan.core.math.CalendarDate, onChange: (BudgetCycle) -> Unit) {
+    val f = fmt
+    val kinds = listOf("Monthly", "Every two weeks", "Every week", "My paydays")
+    val kind = when (cycle) { is BudgetCycle.Monthly -> 0; is BudgetCycle.EveryDays -> if (cycle.length == 7) 2 else 1; is BudgetCycle.Paydays -> 3 }
+    ChoiceChips(kinds, kinds[kind], { f.t(it) }) { k -> onChange(when (kinds.indexOf(k)) { 0 -> BudgetCycle.Monthly(1); 1 -> BudgetCycle.EveryDays(today, 14); 2 -> BudgetCycle.EveryDays(today, 7); else -> BudgetCycle.Paydays(listOf(today)) }) }
+    VSpace(8.dp)
+    when (cycle) {
+        is BudgetCycle.Monthly -> Picker(t("Starts on day"), (1..31).toList(), cycle.startDay, { f.digits("$it") }) { d -> d?.let { onChange(BudgetCycle.Monthly(it)) } }
+        is BudgetCycle.EveryDays -> DateBox(t("A recent payday"), cycle.anchor) { d -> d?.let { onChange(cycle.copy(anchor = it)) } }
+        is BudgetCycle.Paydays -> {
+            cycle.dates.sorted().forEach { d -> ListRow(f.date(d), trailing = { if (cycle.dates.size > 1) TextButton({ onChange(BudgetCycle.Paydays(cycle.dates - d)) }) { Text(t("Remove")) } }) }
+            DateBox(t("Add a payday"), null) { d -> d?.let { onChange(BudgetCycle.Paydays(cycle.dates + it)) } }
+        }
+    }
+    val p = cycle.periodContaining(today)
+    Hint(t("Current period: %1 to %2", f.date(p.start), f.date(p.end)), Modifier.padding(top = 6.dp))
+}
+
+@Composable
+fun SecurityScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack: () -> Unit) {
+    val f = fmt
+    val c = s.settings
+    val context = LocalContext.current
+    var settingPin by rememberSaveable { mutableStateOf(false) }
+    var wiping by rememberSaveable { mutableStateOf(false) }
+    val biometrics = remember { androidx.biometric.BiometricManager.from(context).canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS }
+    Screen(t("Security and privacy"), onBack) { inner ->
+        ScreenList(inner) {
+            item { SectionCard {
+                CardTitle(t("App lock"))
+                SwitchRow(t("Lock with a PIN"), c.locked) { on -> if (on) settingPin = true else vm.setPin(null) {} }
+                if (c.locked) {
+                    if (biometrics) SwitchRow(t("Unlock with fingerprint or face"), c.biometric) { v -> app.update { it.copy(biometric = v) } }
+                    Text(t("Lock again after"), style = MaterialTheme.typography.titleSmall)
+                    ChoiceChips(listOf(0, 30, 60, 300), c.lockTimeoutSeconds, { f.t(when (it) { 0 -> "Immediately"; 30 -> "30 seconds"; 60 -> "1 minute"; else -> "5 minutes" }) }) { v -> app.update { it.copy(lockTimeoutSeconds = v) } }
+                    TextButton({ settingPin = true }) { Text(t("Change PIN")) }
+                }
+                Hint(t("There is no way to recover a forgotten PIN. Keep an encrypted backup."))
+            } }
+            item { SectionCard {
+                CardTitle(t("Privacy"))
+                SwitchRow(t("Block screenshots"), c.secureScreen, t("Also hides Mizan in the list of recent apps")) { v -> app.update { it.copy(secureScreen = v) } }
+                SwitchRow(t("Hide balances"), c.hideBalances) { v -> app.update { it.copy(hideBalances = v) } }
+                if (BuildConfig.HAS_FIREBASE) SwitchRow(t("Send crash reports"), c.crashReports, t("Only code lines. Never amounts, names or notes.")) { v -> CrashReports.setEnabled(v); app.update { it.copy(crashReports = v) } }
+                Hint(t("The database is encrypted with a key kept in this phone's secure hardware. Mizan has no server and no ads."))
+            } }
+            item { SectionCard { CardTitle(t("Delete all data")); Hint(t("Erases every entry, photo, backup point, setting and key from this phone. Files you exported and Drive backups are not touched.")); TextButton({ wiping = true }) { Text(t("Delete everything"), color = MaterialTheme.colorScheme.error) } } }
+        }
+    }
+    if (wiping) ConfirmDialog(t("Delete everything?"), t("This cannot be undone."), t("Delete everything"), { wiping = false }, danger = true) {
+        vm.wipe { context.startActivity(Intent.makeRestartActivityTask(context.packageManager.getLaunchIntentForPackage(context.packageName)!!.component)); Runtime.getRuntime().exit(0) }
+    }
+    if (settingPin) {
+        var first by remember { mutableStateOf("") }
+        var second by remember { mutableStateOf("") }
+        FormSheet(t("Choose a PIN"), { settingPin = false }, t("Save"), first.length in 4..12 && first == second, { vm.setPin(first) { settingPin = false } }) {
+            SecretBox(first, { first = it.filter(Char::isDigit).take(12) }, t("PIN, at least 4 digits"), digits = true)
+            SecretBox(second, { second = it.filter(Char::isDigit).take(12) }, t("Repeat the PIN"), digits = true)
+        }
+    }
+}
+
+@Composable
+fun SecretBox(value: String, onChange: (String) -> Unit, label: String, digits: Boolean = false) = OutlinedTextField(
+    value, { onChange(Numerals.normalize(it)) }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, shape = MaterialTheme.shapes.medium, visualTransformation = PasswordVisualTransformation(),
+    keyboardOptions = KeyboardOptions(keyboardType = if (digits) KeyboardType.NumberPassword else KeyboardType.Password),
+)
+
+@Composable
+fun BackupScreen(s: FinanceState?, vm: ToolsViewModel, onBack: () -> Unit) {
+    val f = fmt
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val drive by vm.driveFiles.collectAsStateWithLifecycle()
+    val points by vm.snapshots.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.loadSnapshots() }
+    var password by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    var restoring by remember { mutableStateOf<Uri?>(null) }
+    var restoringDrive by remember { mutableStateOf<EncryptedBlobStore.Blob?>(null) }
+    var rolling by remember { mutableStateOf<Snapshot?>(null) }
+    var driveSetup by rememberSaveable { mutableStateOf(false) }
+    var pending by remember { mutableStateOf("") }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> uri?.let { vm.backupTo(it, password); password = ""; repeat = "" } }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { restoring = it }
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r -> if (r.resultCode == Activity.RESULT_OK && pending.isNotEmpty()) vm.connectDrive(pending) { } }
+    fun time(ms: Long) = f.date(app.mizan.core.math.CalendarDate.fromUtcMillis(ms, Clock.offset(ms))) + " " + f.digits(java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(ms)))
+    Screen(t("Backup and restore"), onBack) { inner ->
+        ScreenList(inner) {
+            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (s != null) item { SectionCard {
+                CardTitle(t("Encrypted backup file"))
+                Hint(if (s.settings.lastBackupAt == 0L) t("No backup yet.") else t("Last backup: %1", time(s.settings.lastBackupAt)))
+                VSpace(8.dp)
+                SecretBox(password, { password = it }, t("Backup password, at least 8 characters"))
+                VSpace(8.dp)
+                SecretBox(repeat, { repeat = it }, t("Repeat the password"))
+                VSpace(10.dp)
+                Button({ save.launch("mizan-${s.today}.bak") }, Modifier.fillMaxWidth(), enabled = password.length >= 8 && password == repeat && !busy) { Text(t("Save backup")) }
+                Hint(t("Without this password nobody can open the file, not even you. Write it down."), Modifier.padding(top = 6.dp))
+            } }
+            item { SectionCard { CardTitle(t("Restore a backup")); Hint(t("Replaces everything in the app. The current state is kept as a rollback point.")); OutlinedButton({ open.launch(arrayOf("*/*")) }, Modifier.padding(top = 8.dp), enabled = !busy) { Text(t("Choose backup file")) } } }
+            if (s != null) item { SectionCard {
+                CardTitle(t("Google Drive"))
+                Hint(t("Optional. Uploads the encrypted file to a hidden folder in your own Drive once a day. Google only sees unreadable data."))
+                if (s.settings.driveBackup) {
+                    if (s.settings.lastDriveBackupAt > 0) Text(t("Last backup: %1", time(s.settings.lastDriveBackupAt)), Modifier.padding(top = 6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { TextButton({ vm.loadDrive { consent.launch(it) } }) { Text(t("Show backups")) }; TextButton({ vm.disconnectDrive() }) { Text(t("Disconnect")) } }
+                    drive?.forEach { b -> ListRow(b.name, subtitle = time(b.modifiedAt), trailing = { TextButton({ restoringDrive = b }) { Text(t("Restore")) } }) }
+                } else OutlinedButton({ driveSetup = true }, Modifier.padding(top = 8.dp), enabled = !busy) { Text(t("Connect Google Drive")) }
+            } }
+            if (points.isNotEmpty()) item { SectionCard {
+                CardTitle(t("Rollback points"))
+                Hint(t("Saved automatically before imports, bulk changes and restores. Receipt photos are not included."))
+                points.forEach { p -> ListRow(f.t(when (p.reason) { "import" -> "Before an import"; "bulk-edit" -> "Before a bulk edit"; "bulk-delete" -> "Before a bulk delete"; "restore" -> "Before a restore"; else -> "Before a currency change" }), subtitle = time(p.createdAt), trailing = { TextButton({ rolling = p }) { Text(t("Go back")) } }) }
+            } }
+        }
+    }
+    rolling?.let { p -> ConfirmDialog(t("Go back to this point?"), t("Everything entered since %1 is replaced.", time(p.createdAt)), t("Go back"), { rolling = null }) { vm.rollback(p) } }
+    if (restoring != null || restoringDrive != null) {
+        var secret by remember { mutableStateOf("") }
+        FormSheet(t("Restore a backup"), { restoring = null; restoringDrive = null }, t("Restore"), secret.isNotEmpty(), {
+            restoring?.let { vm.restoreFrom(it, secret) }
+            restoringDrive?.let { vm.restoreDrive(it, secret) { r -> consent.launch(r) } }
+            restoring = null; restoringDrive = null
+        }) { SecretBox(secret, { secret = it }, t("Backup password")) }
+    }
+    if (driveSetup) {
+        var secret by remember { mutableStateOf("") }
+        var again by remember { mutableStateOf("") }
+        FormSheet(t("Connect Google Drive"), { driveSetup = false }, t("Connect"), secret.length >= 8 && secret == again, { pending = secret; vm.connectDrive(secret) { consent.launch(it) }; driveSetup = false }) {
+            Hint(t("Choose a password for the encryption. You need it to restore on another phone."))
+            SecretBox(secret, { secret = it }, t("Backup password, at least 8 characters"))
+            SecretBox(again, { again = it }, t("Repeat the password"))
+        }
+    }
+}
+
+@Composable
+fun ExportScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack: () -> Unit) {
+    val f = fmt
+    val context = LocalContext.current
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    var from by remember { mutableStateOf(s.context.period.start) }
+    var to by remember { mutableStateOf(s.today) }
+    var format by rememberSaveable { mutableStateOf(ExportFormat.XLSX) }
+    var warning by rememberSaveable { mutableStateOf(false) }
+    val period = Period(minOf(from, to), maxOf(from, to))
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(format.mime)) { uri -> uri?.let { vm.export(it, format, period, f) } }
+    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION); app.update { it.copy(monthlyReport = true, reportFolder = uri.toString()) } }
+    }
+    Screen(t("Export"), onBack) { inner ->
+        ScreenList(inner) {
+            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            item { SectionCard {
+                CardTitle(t("Export entries"))
+                ChoiceChips(ExportFormat.entries.toList(), format, { when (it) { ExportFormat.CSV -> "CSV"; ExportFormat.XLSX -> "Excel"; ExportFormat.PDF -> "PDF" } }) { format = it }
+                VSpace(8.dp); DateBox(t("From"), from) { d -> d?.let { from = it } }; VSpace(8.dp); DateBox(t("To"), to) { d -> d?.let { to = it } }; VSpace(8.dp)
+                Hint(t("Entries: %1", f.digits("${s.transactions.count { it.date in period }}")))
+                Button({ warning = true }, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy) { Text(t("Export")) }
+            } }
+            item { SectionCard {
+                CardTitle(t("Report for every period"))
+                SwitchRow(t("Save a PDF when a period ends"), s.settings.monthlyReport, t("Written to a folder you choose")) { on -> if (on) folder.launch(null) else app.update { it.copy(monthlyReport = false) } }
+            } }
+        }
+    }
+    if (warning) ConfirmDialog(t("This file is not encrypted"), t("Anyone who can open it sees your entries. For safekeeping use an encrypted backup instead."), t("Export"), { warning = false }) { save.launch("mizan-${period.start}-${period.end}.${format.extension}") }
+}
+
+@Composable
+fun IntegrityScreen(vm: ToolsViewModel, onBack: () -> Unit) {
+    val f = fmt
+    val r by vm.integrity.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.check() }
+    Screen(t("Check the ledger"), onBack) { inner ->
+        ScreenList(inner) {
+            item { Hint(t("Recomputes every balance from the raw entries and looks for broken transfers and splits.")) }
+            if (busy) item { CircularProgressIndicator() }
+            r?.let { x ->
+                item { SectionCard {
+                    Text(if (x.clean) t("Everything adds up") else t("Problems were found"), style = MaterialTheme.typography.headlineSmall, color = if (x.clean) moneyColors.income else moneyColors.expense)
+                    listOf("Accounts checked" to x.accountsChecked, "Entries checked" to x.transactionsChecked, "Balance differences" to x.balanceMismatches, "Broken transfers" to x.brokenTransfers, "Broken splits" to x.brokenSplits, "Entries without an account" to x.orphans).forEach { (k, v) -> ListRow(t(k), trailing = { Text(f.digits("$v")) }) }
+                    if (!x.clean) Hint(t("Go back to a rollback point, or restore your last backup."))
+                    OutlinedButton({ vm.check() }) { Text(t("Check again")) }
+                } }
+            }
+        }
+    }
+}
+
+@Composable
+fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack: () -> Unit) {
+    val f = fmt
+    val quotes by vm.quotes.collectAsStateWithLifecycle()
+    val links = LocalUriHandler.current
+    val base = s.settings.baseCurrency
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val used = (s.accounts.map { it.currency } + quotes.filter { it.manual }.flatMap { listOf(it.base, it.quote) } + s.missingRates).distinct().filter { it != base }
+    Screen(t("Exchange rates"), onBack) { inner ->
+        ScreenList(inner) {
+            item { SectionCard {
+                SwitchRow(t("Download rates once a day"), s.settings.fxAuto, t("Optional. Only currency codes are requested, nothing about you.")) { v -> app.update { it.copy(fxAuto = v) }; if (v) vm.refreshRates() }
+                TextButton({ vm.refreshRates() }) { Text(t("Update now")) }
+                TextButton({ runCatching { links.openUri(RoomFxRepository.ATTRIBUTION) } }) { Text("Rates By Exchange Rate API") }
+            } }
+            items(used.size, key = { used[it] }) { i ->
+                val code = used[i]
+                val manual = quotes.firstOrNull { it.manual && ((it.base == code && it.quote == base) || (it.base == base && it.quote == code)) }
+                val sample = if (base == "USD") quotes.firstOrNull { !it.manual && it.quote == code } else null
+                SectionCard {
+                    ListRow(code, onClick = { editing = code }, subtitle = when { manual != null -> t("Your own rate: 1 %1 = %2 %3", manual.base, f.digits(Fx.formatRate(manual.rateNanos)), manual.quote); code in s.missingRates -> t("No rate yet"); sample != null -> t("Downloaded on %1", f.date(sample.date)); else -> t("Downloaded rate") }, trailing = { TextButton({ editing = code }) { Text(t("Set my rate")) } })
+                    if (manual != null) TextButton({ vm.clearRate(code, base) }) { Text(t("Use the downloaded rate")) }
+                }
+            }
+            item { SectionCard { Picker(t("Add a currency"), Currencies.all.filter { it.code != base }, null, { "${it.code} · ${it.name}" }) { c -> editing = c?.code } } }
+            item { Hint(t("Your own rate, such as the street rate, always wins. Each entry keeps the rate it was saved with.")) }
+        }
+    }
+    editing?.let { code ->
+        var text by rememberSaveable { mutableStateOf("") }
+        FormSheet(t("Set my rate"), { editing = null }, t("Save"), text.isNotBlank(), { vm.setRate(code, base, text) { editing = null } }) { TextBox(text, { text = it }, t("1 %1 in %2", code, base), keyboard = KeyboardType.Decimal) }
+    }
+}
+
+@Composable
+fun AlertsScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack: () -> Unit, go: (String) -> Unit) {
+    val f = fmt
+    val context = LocalContext.current
+    val c = s.settings
+    var granted by remember { mutableStateOf(BankNotificationListener.isGranted(context)) }
+    var disclosure by rememberSaveable { mutableStateOf<String?>(null) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = BankNotificationListener.isGranted(context) }
+    val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.scanSms() else Messages.show("SMS access was not given. You can still share a message to Mizan.") }
+    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun allowNotifications() { if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    Screen(t("Bank alerts"), onBack) { inner ->
+        ScreenList(inner) {
+            item { SectionCard {
+                SwitchRow(t("Read bank notifications"), c.alertsEnabled && granted, t("Suggests an entry when your bank app reports a payment")) { on -> if (on) disclosure = "notifications" else app.update { it.copy(alertsEnabled = false) } }
+                if (c.alertsEnabled && !granted) { Hint(t("Notification access is off, so nothing is read.")); TextButton({ context.startActivity(BankNotificationListener.settingsIntent(context)) }) { Text(t("Open phone settings")) } }
+                TextButton({ go("review") }) { Text(t("Alerts to review")) }
+            } }
+            item { SectionCard { CardTitle(t("Bank SMS")); Hint(t("Looks through the last 60 days once, when you ask.")); OutlinedButton({ disclosure = "sms" }, Modifier.padding(top = 8.dp)) { Text(t("Scan bank SMS")) }; Hint(t("Or share a single message to Mizan from your SMS app. That needs no permission."), Modifier.padding(top = 6.dp)) } }
+            item { SectionCard {
+                CardTitle(t("Reminders"))
+                SwitchRow(t("Quiet mode"), c.quietHours, t("No single nudges, only the summary below")) { v -> app.update { it.copy(quietHours = v) }; if (!v) allowNotifications() }
+                ChoiceChips(Digest.entries.toList(), c.digest, { f.t(when (it) { Digest.OFF -> "No summary"; Digest.DAILY -> "Daily summary"; Digest.WEEKLY -> "Weekly summary" }) }) { v -> app.update { it.copy(digest = v) }; if (v != Digest.OFF) allowNotifications() }
+                if (c.digest != Digest.OFF) { VSpace(8.dp); ChoiceChips(listOf(8, 12, 18, 20, 22), c.digestHour, { f.t("After %1", f.digits("$it:00")) }) { v -> app.update { it.copy(digestHour = v) } } }
+                SwitchRow(t("Remind me to back up"), c.backupReminder) { v -> app.update { it.copy(backupReminder = v) } }
+            } }
+            item { SectionCard {
+                CardTitle(t("Impulse limit"))
+                Hint(t("Purchases above this amount get a cooling-off suggestion."))
+                VSpace(8.dp)
+                AmountBox(c.coolingThreshold, { v -> app.update { it.copy(coolingThreshold = v ?: 0) } }, t("Amount"), c.baseCurrency)
+                VSpace(8.dp)
+                ChoiceChips(listOf(24, 48, 72), c.coolingHours, { f.t("%1 hours", f.digits("$it")) }) { v -> app.update { it.copy(coolingHours = v) } }
+            } }
+        }
+    }
+    disclosure?.let { kind ->
+        val sms = kind == "sms"
+        // Prominent disclosure, shown before the system asks for anything.
+        FormSheet(if (sms) t("Before you allow SMS access") else t("Before you allow notification access"), { disclosure = null }, t("I agree"), onSave = {
+            disclosure = null
+            if (sms) smsPermission.launch(Manifest.permission.READ_SMS)
+            else { app.update { it.copy(alertsEnabled = true) }; if (!granted) context.startActivity(BankNotificationListener.settingsIntent(context)) }
+        }) {
+            Text(if (sms) t("Mizan reads your SMS messages from the last 60 days to find bank payments, even though they may contain private text.") else t("Mizan reads the text of notifications from all apps to find bank payments, also while the app is closed."))
+            listOf("Reading happens only on this phone.", "Messages that are not about a payment are dropped at once and never stored.", "From a payment, only the amount, shop, date and last four card digits are kept.", "Nothing is sent or shared with anyone.", "You can switch this off at any time.").forEach { Text("•  " + t(it), style = MaterialTheme.typography.bodyMedium) }
+            TextButton({ disclosure = null }) { Text(t("No thanks")) }
+        }
+    }
+}
+
+@Composable
+fun AssistantScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack: () -> Unit) {
+    val f = fmt
+    val download by vm.download.collectAsStateWithLifecycle()
+    val installed by vm.modelInstalled.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    LaunchedEffect(download) { vm.checkModel() }
+    val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::installModel) }
+    var url by rememberSaveable { mutableStateOf(s.settings.llmUrl) }
+    Screen(t("Assistant"), onBack) { inner ->
+        ScreenList(inner) {
+            item { SectionCard { CardTitle(t("Built-in assistant")); Text(t("Always on. It answers from your own entries with exact arithmetic and the bundled help, without any download."), style = MaterialTheme.typography.bodyMedium) } }
+            item { SectionCard {
+                CardTitle(t("Language model (optional)"))
+                Text(t("Adds friendlier wording. It runs on this phone, needs about 1.6 GB and downloads on Wi-Fi only. Every figure still comes from the built-in engine."), style = MaterialTheme.typography.bodyMedium)
+                if (!vm.llm.deviceIsCapable()) Hint(t("This phone has little memory. The model may be slow or fail to start."), Modifier.padding(top = 6.dp))
+                VSpace(8.dp)
+                if (installed) {
+                    SwitchRow(t("Use the model"), s.settings.llmEnabled) { v -> app.update { it.copy(llmEnabled = v) } }
+                    Hint(t("Size: %1 MB", f.digits("${vm.llm.sizeBytes / 1_048_576}")))
+                    TextButton({ vm.removeModel() }) { Text(t("Remove the model")) }
+                } else when (val d = download) {
+                    is LocalLlm.Download.Running -> { LinearProgressIndicator({ d.percent / 100f }, Modifier.fillMaxWidth()); Hint(f.digits("${d.percent}%")); TextButton({ vm.llm.cancelDownload() }) { Text(t("Cancel")) } }
+                    LocalLlm.Download.Waiting -> { Hint(t("Waiting for Wi-Fi")); TextButton({ vm.llm.cancelDownload() }) { Text(t("Cancel")) } }
+                    else -> {
+                        if (d is LocalLlm.Download.Failed) Text(t("The download failed. Check the address and free storage, then try again."), color = moneyColors.expense)
+                        Button({ app.update { it.copy(llmUrl = url.trim(), llmEnabled = true) }; vm.llm.startDownload(url.trim()) }, enabled = !busy) { Text(t("Download on Wi-Fi")) }
+                        TextButton({ file.launch(arrayOf("*/*")) }, enabled = !busy) { Text(t("Use a model file from this phone")) }
+                        TextBox(url, { url = it }, t("Other model address (optional)"), keyboard = KeyboardType.Uri)
+                    }
+                }
+            } }
+        }
+    }
+}

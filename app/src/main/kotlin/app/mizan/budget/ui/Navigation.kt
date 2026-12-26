@@ -1,0 +1,240 @@
+package app.mizan.budget.ui
+
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import app.mizan.budget.BuildConfig
+import app.mizan.budget.data.FinanceState
+import app.mizan.budget.data.TransactionFilter
+import app.mizan.budget.ui.screens.AccountsScreen
+import app.mizan.budget.ui.screens.AlertsScreen
+import app.mizan.budget.ui.screens.AppearanceScreen
+import app.mizan.budget.ui.screens.AssistantScreen
+import app.mizan.budget.ui.screens.BackupScreen
+import app.mizan.budget.ui.screens.BlueprintsScreen
+import app.mizan.budget.ui.screens.BudgetsScreen
+import app.mizan.budget.ui.screens.BusinessScreen
+import app.mizan.budget.ui.screens.CategoriesScreen
+import app.mizan.budget.ui.screens.ChangelogDialog
+import app.mizan.budget.ui.screens.CopilotScreen
+import app.mizan.budget.ui.screens.CopilotViewModel
+import app.mizan.budget.ui.screens.DebtsScreen
+import app.mizan.budget.ui.screens.ExportScreen
+import app.mizan.budget.ui.screens.GoalsScreen
+import app.mizan.budget.ui.screens.HomeScreen
+import app.mizan.budget.ui.screens.ImportScreen
+import app.mizan.budget.ui.screens.ImportViewModel
+import app.mizan.budget.ui.screens.InsightsScreen
+import app.mizan.budget.ui.screens.IntegrityScreen
+import app.mizan.budget.ui.screens.IousScreen
+import app.mizan.budget.ui.screens.OnboardingScreen
+import app.mizan.budget.ui.screens.PlanViewModel
+import app.mizan.budget.ui.screens.PlannedScreen
+import app.mizan.budget.ui.screens.QuickAddHost
+import app.mizan.budget.ui.screens.QuickAddViewModel
+import app.mizan.budget.ui.screens.RatesScreen
+import app.mizan.budget.ui.screens.ReceiptsScreen
+import app.mizan.budget.ui.screens.RecurringScreen
+import app.mizan.budget.ui.screens.ReviewScreen
+import app.mizan.budget.ui.screens.RulesScreen
+import app.mizan.budget.ui.screens.SecurityScreen
+import app.mizan.budget.ui.screens.SettingsScreen
+import app.mizan.budget.ui.screens.TemplatesScreen
+import app.mizan.budget.ui.screens.ToolsViewModel
+import app.mizan.budget.ui.screens.TransactionScreen
+import app.mizan.budget.ui.screens.TransactionsScreen
+import app.mizan.budget.ui.screens.TransactionsViewModel
+import app.mizan.budget.ui.screens.TrashScreen
+import app.mizan.budget.ui.screens.WhatIfScreen
+import app.mizan.core.domain.Copilot
+import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Period
+import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
+
+private data class Tab(val route: String, val label: String, val icon: ImageVector)
+
+private val tabs = listOf(
+    Tab("home", "Home", Icons.Rounded.Home), Tab("transactions", "Transactions", Icons.AutoMirrored.Rounded.List),
+    Tab("budgets", "Budgets", Icons.Rounded.PieChart), Tab("insights", "Insights", Icons.Rounded.Insights),
+)
+
+object MizanNavigation {
+    private val WIDE = 840.dp
+    fun isWide(width: Dp) = width >= WIDE
+    fun snackbarPadding(width: Dp): Modifier = Modifier.padding(bottom = if (isWide(width)) 16.dp else 96.dp)
+
+    /** `transactions?category=3&from=2026-12-01&to=2026-12-31` */
+    fun filterFrom(route: String): TransactionFilter {
+        val uri = android.net.Uri.parse("mizan://x/$route")
+        fun q(name: String) = uri.getQueryParameter(name)
+        val from = q("from")?.let(CalendarDate::parseOrNull)
+        val to = q("to")?.let(CalendarDate::parseOrNull)
+        val category = q("category")?.toLongOrNull()
+        return TransactionFilter(
+            accountId = q("account")?.toLongOrNull(), categoryId = category?.takeIf { it > 0 }, uncategorized = category == 0L, payee = q("payee"),
+            period = if (from != null && to != null && from <= to) Period(from, to) else null, taxOnly = q("tax") == "1", businessOnly = q("business") == "1",
+        )
+    }
+
+    @Composable
+    operator fun invoke(ui: AppUi, app: AppViewModel, quick: QuickAddViewModel, width: Dp, target: String?, onTarget: () -> Unit) {
+        val tools = koinViewModel<ToolsViewModel>()
+        var restoring by rememberSaveable { mutableStateOf(false) }
+        if (!ui.settings.onboarded) {
+            if (restoring) BackupScreen(null, tools) { restoring = false } else OnboardingScreen(ui.settings, app) { restoring = true }
+            return
+        }
+        val s = ui.finance ?: return
+        val nav = rememberNavController()
+        val ledger = koinViewModel<TransactionsViewModel>()
+        val entry by nav.currentBackStackEntryAsState()
+        val here = entry?.destination?.route ?: "home"
+        val wide = isWide(width)
+        val onTab = tabs.any { it.route == here }
+
+        fun go(route: String) {
+            if (route.startsWith("transactions")) {
+                ledger.setFilter { filterFrom(route) }
+                if (route == "transactions" || here == "transactions") nav.tab("transactions") else nav.navigate("entries") { launchSingleTop = true }
+            } else if (tabs.any { it.route == route }) nav.tab(route)
+            else nav.navigate(route) { launchSingleTop = true }
+        }
+        LaunchedEffect(target) { if (target != null) { go(target); onTarget() } }
+
+        Row(Modifier.fillMaxSize()) {
+            if (wide) NavigationRail(containerColor = MaterialTheme.colorScheme.background, header = { AddButton { quick.openNew() } }) {
+                tabs.forEach { x -> NavigationRailItem(x.route == here, { if (x.route == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x.route) }, { Icon(x.icon, null) }, Modifier.testTag("tab_${x.route}"), label = { Text(t(x.label), maxLines = 1) }) }
+            }
+            Box(Modifier.weight(1f)) {
+                val bottom = if (onTab && !wide) 80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                Graph(nav, s, app, quick, ledger, tools, PaddingValues(bottom = bottom), wide, ::go)
+                if (onTab && !wide) BottomBar(here, Modifier.align(Alignment.BottomCenter), { x -> if (x == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x) }) { quick.openNew() }
+            }
+        }
+        QuickAddHost(quick, s)
+        if (ui.settings.seenVersion < BuildConfig.VERSION_CODE) ChangelogDialog { app.update { it.copy(seenVersion = BuildConfig.VERSION_CODE) } }
+    }
+
+    private fun NavHostController.tab(route: String) = navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+@Composable
+private fun AddButton(onClick: () -> Unit) = FloatingActionButton(onClick, Modifier.size(60.dp).testTag("add"), shape = MaterialTheme.shapes.large, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Icon(Icons.Rounded.Add, t("Add entry"), Modifier.size(30.dp)) }
+
+@Composable
+private fun BottomBar(here: String, modifier: Modifier, onTab: (String) -> Unit, onAdd: () -> Unit) {
+    NavigationBar(modifier.fillMaxWidth(), containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
+        tabs.take(2).forEach { x -> Item(x, here, onTab) }
+        Box(Modifier.weight(1f).align(Alignment.CenterVertically), contentAlignment = Alignment.Center) { AddButton(onAdd) }
+        tabs.drop(2).forEach { x -> Item(x, here, onTab) }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.Item(x: Tab, here: String, onTab: (String) -> Unit) =
+    NavigationBarItem(x.route == here, { onTab(x.route) }, { Icon(x.icon, null) }, Modifier.testTag("tab_${x.route}"), label = { Text(t(x.label), maxLines = 1, style = MaterialTheme.typography.labelSmall) })
+
+@Composable
+private fun Graph(
+    nav: NavHostController, s: FinanceState, app: AppViewModel, quick: QuickAddViewModel, ledger: TransactionsViewModel, tools: ToolsViewModel, padding: PaddingValues, wide: Boolean, go: (String) -> Unit,
+) {
+    val plan = koinViewModel<PlanViewModel>()
+    val copilot = koinInject<Copilot>()
+    val back: () -> Unit = { nav.popBackStack() }
+    // Slides follow the reading direction.
+    val sign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    val isTab = remember { { route: String? -> tabs.any { it.route == route } } }
+    NavHost(
+        nav, "home", Modifier.fillMaxSize(),
+        enterTransition = { if (isTab(targetState.destination.route)) fadeIn(tween(Motion.ENTER)) else slideInHorizontally(tween(Motion.ENTER)) { sign * it / 8 } + fadeIn(tween(Motion.ENTER)) },
+        exitTransition = { fadeOut(tween(Motion.EXIT)) },
+        popEnterTransition = { fadeIn(tween(Motion.ENTER)) },
+        popExitTransition = { slideOutHorizontally(tween(Motion.EXIT)) { sign * it / 8 } + fadeOut(tween(Motion.EXIT)) },
+    ) {
+        composable("home") { HomeScreen(s, app, plan, quick, padding, go) }
+        composable("transactions") { TransactionsScreen(s, ledger, quick, padding, wide, null, go) }
+        composable("entries") { TransactionsScreen(s, ledger, quick, padding, wide, back, go) }
+        composable("budgets") { BudgetsScreen(s, plan, padding, go) }
+        composable("insights") { InsightsScreen(s, padding, go) }
+        composable("tx/{id}") { e -> TransactionScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, ledger, quick, back) }
+        composable("accounts") { AccountsScreen(s, plan, back, go) }
+        composable("categories") { CategoriesScreen(s, plan, back) }
+        composable("goals") { GoalsScreen(s, plan, back) }
+        composable("debts") { DebtsScreen(s, plan, back) }
+        composable("recurring") { RecurringScreen(s, plan, back) }
+        composable("ious") { IousScreen(s, plan, back) }
+        composable("rules") { RulesScreen(s, plan, back) }
+        composable("templates") { TemplatesScreen(s, plan, quick, back) }
+        composable("planned") { PlannedScreen(s, plan, back) }
+        composable("review") { ReviewScreen(s, plan, quick, back) }
+        composable("business") { BusinessScreen(s, plan, back, go) }
+        composable("receipts") { ReceiptsScreen(s, plan, back, go) }
+        composable("trash") { TrashScreen(plan, back) }
+        composable("copilot") { CopilotScreen(s, koinViewModel<CopilotViewModel>(), plan, back, go) }
+        composable("whatif") { WhatIfScreen(s, plan, back) }
+        composable("blueprints") { BlueprintsScreen(s, app, copilot, plan, back, go) }
+        composable("import") { ImportScreen(s, koinViewModel<ImportViewModel>(), back, go) }
+        composable("export") { ExportScreen(s, app, tools, back) }
+        composable("backup") { BackupScreen(s, tools, back) }
+        composable("integrity") { IntegrityScreen(tools, back) }
+        composable("settings") { SettingsScreen(s, tools, back, go) }
+        composable("appearance") { AppearanceScreen(s, app, tools, back) }
+        composable("security") { SecurityScreen(s, app, tools, back) }
+        composable("alerts") { AlertsScreen(s, app, tools, back, go) }
+        composable("assistant") { AssistantScreen(s, app, tools, back) }
+        composable("rates") { RatesScreen(s, app, tools, back) }
+    }
+}

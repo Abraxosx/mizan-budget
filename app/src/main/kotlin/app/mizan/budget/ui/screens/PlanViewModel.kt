@@ -1,0 +1,144 @@
+package app.mizan.budget.ui.screens
+
+import app.mizan.budget.data.Clock
+import app.mizan.budget.data.FinanceStore
+import app.mizan.budget.data.RoomLedgerRepository
+import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.data.SettingsStore
+import app.mizan.budget.data.SuggestionEntity
+import app.mizan.budget.ui.Messages
+import app.mizan.budget.ui.MizanViewModel
+import app.mizan.core.data.TrashItem
+import app.mizan.core.data.TrashKind
+import app.mizan.core.domain.Account
+import app.mizan.core.domain.ActionProposal
+import app.mizan.core.domain.Budget
+import app.mizan.core.domain.Category
+import app.mizan.core.domain.Debt
+import app.mizan.core.domain.EntryDraft
+import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.Goal
+import app.mizan.core.domain.GoalKind
+import app.mizan.core.domain.Invoice
+import app.mizan.core.domain.Iou
+import app.mizan.core.domain.MileageTrip
+import app.mizan.core.domain.PlannedPurchase
+import app.mizan.core.domain.PlannedStatus
+import app.mizan.core.domain.Receipt
+import app.mizan.core.domain.RecurringItem
+import app.mizan.core.domain.Rule
+import app.mizan.core.domain.TxType
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+
+/** Accounts, categories and every planning list. All edits go through [work], so failures are always explained. */
+class PlanViewModel(
+    private val planning: RoomPlanningRepository,
+    private val ledger: RoomLedgerRepository,
+    private val store: FinanceStore,
+    private val settings: SettingsStore,
+) : MizanViewModel() {
+    val templates: StateFlow<List<EntryTemplate>> = planning.templates().keep(emptyList())
+    val ious: StateFlow<List<Iou>> = planning.ious().keep(emptyList())
+    val rules: StateFlow<List<Rule>> = planning.rules().keep(emptyList())
+    val trips: StateFlow<List<MileageTrip>> = planning.trips().keep(emptyList())
+    val invoices: StateFlow<List<Invoice>> = planning.invoices().keep(emptyList())
+    val planned: StateFlow<List<PlannedPurchase>> = planning.planned().keep(emptyList())
+    val suggestions: StateFlow<List<SuggestionEntity>> = planning.suggestions().keep(emptyList())
+    val receipts: StateFlow<List<Receipt>> = planning.receipts(null).keep(emptyList())
+    val trash: StateFlow<List<TrashItem>> = ledger.trash().keep(emptyList())
+
+    fun saveAccount(a: Account, done: () -> Unit) = work(done) { ledger.saveAccount(a) }
+    fun archiveAccount(a: Account) = work { ledger.setAccountArchived(a.id, !a.archived); Messages.show(if (a.archived) "Account restored to the list" else "Account archived", undo = { ledger.setAccountArchived(a.id, a.archived) }) }
+    fun reconcile(a: Account, actual: Long, done: () -> Unit) = work(done) {
+        val id = ledger.reconcile(a.id, actual, Clock.today())
+        if (id == null) Messages.show("The balance already matches.") else Messages.show("Balance adjusted", undo = { ledger.trashTransactions(setOf(id)) })
+    }
+
+    fun saveCategory(c: Category, done: () -> Unit) = work(done) { ledger.saveCategory(c) }
+    fun archiveCategory(c: Category) = work { ledger.setCategoryArchived(c.id, !c.archived) }
+
+    fun trash(kind: TrashKind, id: Long, name: String) = work {
+        val at = System.currentTimeMillis()
+        ledger.moveToTrash(kind, id)
+        Messages.show("%1 moved to the trash", name, undo = {
+            val item = ledger.trash().first { l -> l.any { it.kind == kind && it.id == id } }.first { it.kind == kind && it.id == id }
+            if (item.deletedAt >= at) ledger.restore(item)
+        })
+    }
+    fun restore(item: TrashItem) = work { ledger.restore(item); Messages.show("Restored") }
+    fun emptyTrash() = work { ledger.purgeTrash(Long.MAX_VALUE); Messages.show("Trash emptied") }
+
+    fun saveBudget(b: Budget, done: () -> Unit) = work(done) { planning.saveBudget(b) }
+    fun saveGoal(g: Goal, done: () -> Unit) = work(done) { planning.saveGoal(g) }
+    fun contribute(g: Goal, amount: Long, done: () -> Unit) = work(done) { planning.contribute(g.id, amount, Clock.today()) }
+    fun saveDebt(d: Debt, done: () -> Unit) = work(done) { planning.saveDebt(d) }
+    fun deleteDebt(d: Debt) = work { planning.deleteDebt(d.id); Messages.show("Deleted", undo = { planning.saveDebt(d) }) }
+    fun saveRecurring(r: RecurringItem, done: () -> Unit) = work(done) { planning.saveRecurring(r); planning.postDueItems(Clock.today(), Clock.now()) }
+    fun deleteRecurring(r: RecurringItem) = work { planning.deleteRecurring(r.id); Messages.show("Deleted", undo = { planning.saveRecurring(r) }) }
+    fun saveTemplate(t: EntryTemplate, done: () -> Unit) = work(done) { planning.saveTemplate(t) }
+    fun deleteTemplate(t: EntryTemplate) = work { planning.deleteTemplate(t.id); Messages.show("Deleted", undo = { planning.saveTemplate(t) }) }
+    fun saveRule(r: Rule, done: () -> Unit) = work(done) { planning.saveRule(r) }
+    fun deleteRule(r: Rule) = work { planning.deleteRule(r.id); Messages.show("Deleted", undo = { planning.saveRule(r) }) }
+    fun saveTrip(t: MileageTrip, done: () -> Unit) = work(done) { planning.saveTrip(t) }
+    fun deleteTrip(t: MileageTrip) = work { planning.deleteTrip(t.id); Messages.show("Deleted", undo = { planning.saveTrip(t) }) }
+    fun saveInvoice(i: Invoice, done: () -> Unit) = work(done) { planning.saveInvoice(i) }
+    fun deleteInvoice(i: Invoice) = work { planning.deleteInvoice(i.id); Messages.show("Deleted", undo = { planning.saveInvoice(i) }) }
+    fun saveIou(i: Iou, done: () -> Unit) = work(done) { planning.saveIou(i) }
+    fun deleteIou(i: Iou) = work { planning.deleteIou(i.id); Messages.show("Deleted", undo = { planning.saveIou(i) }) }
+
+    /** Repayments move real money but are not income or spending, so they stay out of the statistics. */
+    fun settle(i: Iou, accountId: Long?) = work {
+        val today = Clock.today()
+        planning.saveIou(i.copy(settledOn = today))
+        val entry = accountId?.let {
+            ledger.save(
+                EntryDraft(
+                    type = if (i.amount > 0) TxType.INCOME else TxType.EXPENSE, accountId = it, amount = kotlin.math.abs(i.amount), date = today, utcMillis = Clock.now(),
+                    payee = i.person, note = i.note, excludeFromStats = true,
+                ),
+            )
+        }
+        Messages.show("Settled", undo = { planning.saveIou(i); entry?.let { ledger.trashTransactions(setOf(it)) } })
+    }
+
+    fun queuePurchase(name: String, amount: Long, done: () -> Unit = {}) = work(done) {
+        val now = Clock.now()
+        planning.savePlanned(PlannedPurchase(name = name, amount = amount, createdAt = now, decideAt = now + settings.now().coolingHours * 3_600_000L))
+        Messages.show("Queued. You will be asked again after the waiting time.")
+    }
+    fun decide(p: PlannedPurchase, status: PlannedStatus) = work { planning.savePlanned(p.copy(status = status)) }
+
+    fun dismissSuggestion(s: SuggestionEntity) = work { planning.removeSuggestion(s.id); Messages.show("Dismissed", undo = { planning.addSuggestion(s) }) }
+
+    /** Carries out a proposal the user tapped. */
+    fun accept(p: ActionProposal, navigate: (String) -> Unit) {
+        if (p is ActionProposal.Open) return navigate(p.destination)
+        work {
+            val s = store.current()
+            when (p) {
+                is ActionProposal.CreateBudgets -> {
+                    val taken = s.context.budgets.flatMap { it.budget.categoryIds }.toSet()
+                    val ids = p.limits.filterKeys { it !in taken }.map { (id, limit) -> planning.saveBudget(Budget(name = s.category(id)?.name.orEmpty(), categoryIds = listOf(id), limit = limit, startDate = s.context.period.start)) }
+                    Messages.show("%1 budgets created", "${ids.size}", undo = { ids.forEach { ledger.moveToTrash(TrashKind.BUDGET, it) } })
+                }
+                is ActionProposal.MoveToGoal -> {
+                    planning.moveBudgetToGoal(p.budgetId, p.goalId, p.amount, s.context.period.start)
+                    Messages.show("Moved to your goal", undo = { planning.moveBudgetToGoal(p.budgetId, p.goalId, -p.amount, s.context.period.start) })
+                }
+                is ActionProposal.CreateGoal -> planning.saveGoal(p.goal).let { id -> Messages.show("Goal created", undo = { ledger.moveToTrash(TrashKind.GOAL, id) }) }
+                is ActionProposal.CreateRecurring -> planning.saveRecurring(p.item).let { id -> Messages.show("Now tracked as a subscription", undo = { planning.deleteRecurring(id) }) }
+                is ActionProposal.QueuePurchase -> queuePurchase(p.name.ifBlank { "?" }, p.amount)
+                is ActionProposal.Open -> Unit
+            }
+        }
+    }
+
+    /** Turns yearly and quarterly bills into sinking funds with a monthly set-aside. */
+    fun planSinkingFunds(done: () -> Unit) = work(done) {
+        val s = store.current()
+        val irregular = s.context.recurring.filter { r -> r.active && r.type == TxType.EXPENSE && r.recurrence.monthlyEquivalent(r.amount) < r.amount && s.context.goals.none { it.name == r.name } }
+        irregular.forEach { r -> planning.saveGoal(Goal(name = r.name, kind = GoalKind.SINKING_FUND, target = s.context.toBase(r.accountId, r.amount), due = r.nextDate)) }
+        Messages.show("Sinking funds created: %1", "${irregular.size}")
+    }
+}

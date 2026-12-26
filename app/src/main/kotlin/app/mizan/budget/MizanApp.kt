@@ -84,7 +84,7 @@ val appModule: Module = module {
     viewModel { PlanViewModel(get(), get(), get(), get()) }
     viewModel { CopilotViewModel(get(), get(), get(), get()) }
     viewModel { ImportViewModel(get(), get(), get(), get(), get()) }
-    viewModel { ToolsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { ToolsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 }
 
 private fun knowledge(context: Context): KnowledgeBase {

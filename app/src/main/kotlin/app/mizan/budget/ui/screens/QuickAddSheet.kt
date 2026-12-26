@@ -1,0 +1,375 @@
+package app.mizan.budget.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mizan.budget.data.FinanceState
+import app.mizan.budget.ui.AmountBox
+import app.mizan.budget.ui.Chip
+import app.mizan.budget.ui.ChoiceChips
+import app.mizan.budget.ui.ConfirmDialog
+import app.mizan.budget.ui.DateDialog
+import app.mizan.budget.ui.Hint
+import app.mizan.budget.ui.Messages
+import app.mizan.budget.ui.Picker
+import app.mizan.budget.ui.SwitchRow
+import app.mizan.budget.ui.TextBox
+import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.moneyColors
+import app.mizan.budget.ui.t
+import app.mizan.core.domain.TxType
+import app.mizan.core.math.Currencies
+import app.mizan.core.math.MoneyMath
+import app.mizan.core.parsing.AmountParser
+import app.mizan.core.parsing.Calculator
+import java.io.File
+
+@Composable
+fun QuickAddHost(vm: QuickAddViewModel, finance: FinanceState, onClosed: () -> Unit = {}) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    if (!ui.open) return
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet({ vm.close(); onClosed() }, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface, contentWindowInsets = { WindowInsets.statusBars }) {
+        QuickAddForm(ui, finance, vm) { onClosed() }
+    }
+}
+
+@Composable
+private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, onDone: () -> Unit) {
+    val f = fmt
+    val currency = s.account(ui.accountId)?.currency ?: s.settings.baseCurrency
+    val amount = vm.amount(ui, currency)
+    var pickDate by remember { mutableStateOf(false) }
+    val capture = rememberCapture(vm)
+
+    LaunchedEffect(ui.askFor) {
+        when (ui.askFor) {
+            QuickAddUi.AskFor.VOICE -> capture.voice()
+            QuickAddUi.AskFor.PHOTO -> capture.camera()
+            QuickAddUi.AskFor.NOTHING -> Unit
+        }
+        if (ui.askFor != QuickAddUi.AskFor.NOTHING) vm.set { it.copy(askFor = QuickAddUi.AskFor.NOTHING) }
+    }
+
+    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val editingTransfer = ui.editId != 0L && ui.type == TxType.TRANSFER
+                val types = if (editingTransfer) listOf(TxType.TRANSFER) else if (ui.editId != 0L) listOf(TxType.EXPENSE, TxType.INCOME) else listOf(TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER)
+                ChoiceChips(types, ui.type, { f.t(f.typeName(it)) }, Modifier.weight(1f)) { type -> vm.set { it.copy(type = type, categoryId = null, splits = emptyList(), shareWays = 1) } }
+                IconButton(capture.voice) { Icon(Icons.Rounded.Mic, t("Voice add")) }
+                IconButton(capture.camera) { Icon(Icons.Rounded.DocumentScanner, t("Scan receipt")) }
+            }
+            if (ui.listening) ListeningCard(ui.heard) { vm.stopListening() }
+            if (ui.scanning) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(Modifier.size(22.dp)); Text(t("Reading the receipt on this phone…")) }
+
+            AmountDisplay(ui, currency, amount)
+
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("+5%", "+10%", "+15%", "÷2", "÷3", "÷4").forEach { c -> Chip(f.digits(c)) { vm.adjust(c) } }
+            }
+
+            val accounts = s.activeAccounts.sortedByDescending { it.pinned }
+            if (ui.type == TxType.TRANSFER) {
+                Picker(t("From"), accounts, s.account(ui.accountId), { it.name }) { a -> vm.set { it.copy(accountId = a?.id, toAmount = null) } }
+                Picker(t("To"), accounts.filter { it.id != ui.accountId }, s.account(ui.toAccountId), { it.name }) { a -> vm.set { it.copy(toAccountId = a?.id, toAmount = null) } }
+                val to = s.account(ui.toAccountId)
+                if (to != null && to.currency != currency) AmountBox(ui.toAmount, { v -> vm.set { it.copy(toAmount = v) } }, t("Amount received"), to.currency)
+            } else {
+                ChoiceChips(accounts, s.account(ui.accountId), { it.name }) { a -> vm.set { it.copy(accountId = a.id) } }
+                if (ui.splits.isEmpty()) CategoryPicker(s, ui.type, ui.categoryId) { id -> vm.set { it.copy(categoryId = if (it.categoryId == id) null else id) } }
+                TextBox(ui.payee, vm::payee, if (ui.type == TxType.INCOME) t("Received from") else t("Paid to"))
+                if (ui.suggestions.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ui.suggestions.take(5).forEach { x -> Chip(x.payee) { vm.choose(x) } }
+                }
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0 to "Today", 1 to "Yesterday", 2 to "2 days ago").forEach { (back, name) -> Chip(f.t(name), ui.date == s.today.plusDays(-back)) { vm.set { it.copy(date = s.today.plusDays(-back)) } } }
+                Chip(if (s.today.daysUntil(ui.date) in -2..0) t("Other date") else f.date(ui.date), s.today.daysUntil(ui.date) !in -2..0) { pickDate = true }
+            }
+            TextButton({ vm.set { it.copy(more = !it.more) } }) {
+                Icon(if (ui.more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+                Text(if (ui.more) t("Fewer options") else t("More options"))
+            }
+            AnimatedVisibility(ui.more) { MoreOptions(ui, s, vm, currency, amount) }
+        }
+        Keypad(vm::key)
+        val ready = amount != null && ui.accountId != null && !ui.saving && (ui.splits.isEmpty() || vm.remaining(ui, currency) == 0L) && (ui.type != TxType.TRANSFER || ui.toAccountId != null)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (ui.editId == 0L) OutlinedButton({ vm.save(andNew = true) }, Modifier.heightIn(min = 52.dp), enabled = ready) { Text(t("Save and add")) }
+            Button({ vm.save(onDone = onDone) }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("quick_save"), enabled = ready) { Text(t("Save")) }
+        }
+    }
+    if (pickDate) DateDialog(ui.date, { pickDate = false }) { d -> vm.set { it.copy(date = d) } }
+}
+
+@Composable
+private fun AmountDisplay(ui: QuickAddUi, currency: String, amount: Long?) {
+    val f = fmt
+    val c = Currencies.of(currency)
+    val isSum = Calculator.isExpression(ui.expression)
+    val color = when (ui.type) { TxType.INCOME -> moneyColors.income; TxType.TRANSFER -> MaterialTheme.colorScheme.onSurface; else -> MaterialTheme.colorScheme.onSurface }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("amount_display"), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
+            val shown = if (ui.expression.isEmpty()) f.digits("0") else if (isSum) f.digits(ui.expression) else grouped(ui.expression, f.digits("0").first() != '0')
+            BasicText(
+                "\u2066$shown\u2069", style = MaterialTheme.typography.displayMedium.copy(color = if (ui.expression.isEmpty()) MaterialTheme.colorScheme.outline else color, textAlign = TextAlign.Center),
+                maxLines = 1, autoSize = TextAutoSize.StepBased(16.sp, 40.sp, 1.sp),
+            )
+        }
+        Text(
+            if (isSum && amount != null) "= " + f.money(amount, currency, reveal = true) else c.code,
+            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Thousands separators while typing, without touching the raw expression. */
+private fun grouped(e: String, eastern: Boolean): String {
+    val whole = e.substringBefore('.').ifEmpty { "0" }
+    val body = whole.reversed().chunked(3).joinToString(",").reversed() + if ('.' in e) "." + e.substringAfter('.') else ""
+    return if (eastern) app.mizan.core.parsing.Numerals.toEastern(body) else body
+}
+
+@Composable
+fun CategoryPicker(s: FinanceState, type: TxType, selected: Long?, onPick: (Long) -> Unit) {
+    val f = fmt
+    val all = QuickAddViewModel.categoriesFor(s.activeCategories, type)
+    val parent = s.category(selected)?.let { it.parentId ?: it.id }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            all.filter { it.parentId == null }.forEach { c -> Chip(f.t(c.name), c.id == parent, app.mizan.budget.ui.CategoryIcons.of(c.icon)) { onPick(c.id) } }
+        }
+        val children = all.filter { it.parentId != null && it.parentId == parent }
+        if (children.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { children.forEach { c -> Chip(f.t(c.name), c.id == selected) { onPick(c.id) } } }
+    }
+}
+
+@Composable
+private fun MoreOptions(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, currency: String, amount: Long?) {
+    val f = fmt
+    var tagName by rememberSaveable { mutableStateOf("") }
+    var naming by remember { mutableStateOf(false) }
+    var templateName by rememberSaveable { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TextBox(ui.note, { v -> vm.set { it.copy(note = v) } }, t("Note"), singleLine = false)
+        SwitchRow(t("Pending"), ui.pending, t("Not cleared yet, such as an expected refund or an uncashed cheque")) { v -> vm.set { it.copy(pending = v) } }
+
+        if (ui.type != TxType.TRANSFER) {
+            if (ui.type == TxType.EXPENSE && ui.splits.isEmpty()) {
+                Text(t("Share this bill"), style = MaterialTheme.typography.titleSmall)
+                ChoiceChips(listOf(1, 2, 3, 4, 5, 6, 8, 10), ui.shareWays, { n -> if (n == 1) f.t("Just me") else f.t("%1 people", f.digits("$n")) }) { n -> vm.set { it.copy(shareWays = n) } }
+                if (ui.shareWays > 1) {
+                    TextBox(ui.sharePeople, { v -> vm.set { it.copy(sharePeople = v) } }, t("Who owes you? Separate names with commas"))
+                    if (amount != null) Hint(t("Your share is %1. The rest goes to the IOU list and stays out of your spending.", f.money(MoneyMath.splitEvenly(amount, ui.shareWays)[0], currency, reveal = true)))
+                }
+            }
+            SplitEditor(ui, s, vm, currency, amount)
+            Text(t("Tags"), style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                s.tags.forEach { tag -> Chip(tag.name, tag.id in ui.tagIds) { vm.set { it.copy(tagIds = if (tag.id in it.tagIds) it.tagIds - tag.id else it.tagIds + tag.id) } } }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextBox(tagName, { tagName = it }, t("New tag"), Modifier.weight(1f))
+                IconButton({ vm.newTag(tagName); tagName = "" }, enabled = tagName.isNotBlank()) { Icon(Icons.Rounded.Add, t("Add tag")) }
+            }
+            SwitchRow(t("Business or freelance"), ui.business) { v -> vm.set { it.copy(business = v) } }
+            SwitchRow(t("Tax-deductible"), ui.taxDeductible) { v -> vm.set { it.copy(taxDeductible = v) } }
+            SwitchRow(t("Leave out of statistics"), ui.excludeFromStats) { v -> vm.set { it.copy(excludeFromStats = v) } }
+        }
+        if (currency != s.settings.baseCurrency) {
+            TextBox(ui.rate, { v -> vm.set { it.copy(rate = v) } }, t("Rate: 1 %1 in %2", currency, s.settings.baseCurrency), keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
+            Hint(t("Leave empty to use the saved rate. The rate is locked to this entry."))
+        }
+        ui.receipt?.let { bitmap ->
+            Box {
+                Image(bitmap.asImageBitmap(), t("Receipt photo"), Modifier.fillMaxWidth().height(180.dp).clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Crop)
+                IconButton({ vm.set { it.copy(receipt = null) } }, Modifier.align(Alignment.TopEnd)) { Icon(Icons.Rounded.Close, t("Remove photo")) }
+            }
+        }
+        if (naming) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextBox(templateName, { templateName = it }, t("Template name"), Modifier.weight(1f))
+            TextButton({ vm.saveAsTemplate(templateName); naming = false }, enabled = templateName.isNotBlank()) { Text(t("Save")) }
+        } else TextButton({ templateName = ui.payee; naming = true }) { Text(t("Save as template")) }
+    }
+}
+
+@Composable
+private fun SplitEditor(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, currency: String, amount: Long?) {
+    val f = fmt
+    if (ui.splits.isEmpty()) {
+        TextButton({
+            val total = amount ?: 0
+            vm.set { it.copy(shareWays = 1, splits = MoneyMath.splitEvenly(total, 2).mapIndexed { i, v -> SplitRow(categoryId = if (i == 0) it.categoryId else null, amount = v) }) }
+        }, enabled = amount != null && amount > 1) { Text(t("Split across categories")) }
+        return
+    }
+    val categories = QuickAddViewModel.categoriesFor(s.activeCategories, ui.type)
+    Text(t("Split across categories"), style = MaterialTheme.typography.titleSmall)
+    ui.splits.forEach { row ->
+        fun change(edit: (SplitRow) -> SplitRow) = vm.set { u -> u.copy(splits = u.splits.map { if (it.key == row.key) edit(it) else it }) }
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Picker(t("Category"), categories, s.category(row.categoryId), { f.t(it.name) }, Modifier.weight(1f), none = t("Uncategorized")) { c -> change { it.copy(categoryId = c?.id) } }
+                    IconButton({ vm.set { u -> u.copy(splits = u.splits.filter { it.key != row.key }) } }) { Icon(Icons.Rounded.Close, t("Remove part")) }
+                }
+                androidx.compose.runtime.key(row.key) { AmountBox(row.amount, { v -> change { it.copy(amount = v ?: 0) } }, t("Amount"), currency) }
+                TextBox(row.note, { v -> change { it.copy(note = v) } }, t("Note"))
+            }
+        }
+    }
+    val left = vm.remaining(ui, currency)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(t("Remaining to allocate: %1", f.money(left, currency, reveal = true)), Modifier.weight(1f).testTag("split_remaining"), color = if (left == 0L) moneyColors.income else moneyColors.expense, style = MaterialTheme.typography.titleSmall)
+        TextButton({ vm.set { it.copy(splits = it.splits + SplitRow(amount = maxOf(0, left))) } }) { Text(t("Add part")) }
+    }
+}
+
+@Composable
+private fun ListeningCard(heard: String, onStop: () -> Unit) {
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Rounded.Mic, null)
+            Text(heard.ifEmpty { t("Listening. Try: lunch 12,000 yesterday") }, Modifier.weight(1f))
+            TextButton(onStop) { Text(t("Stop")) }
+        }
+    }
+}
+
+/** Always laid out left to right, as calculators are in Arabic and Kurdish too. */
+@Composable
+private fun Keypad(onKey: (String) -> Unit) {
+    val f = fmt
+    val haptics = LocalHapticFeedback.current
+    val spoken = mapOf("⌫" to t("Delete last digit"), "C" to t("Clear"), "÷" to t("Divide"), "×" to t("Multiply"), "-" to t("Minus"), "+" to t("Plus"))
+    androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(listOf("7", "8", "9", "÷", "C"), listOf("4", "5", "6", "×", "⌫"), listOf("1", "2", "3", "-", "."), listOf("0", "00", "000", "+")).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { k ->
+                        val operator = k in "÷×-+C⌫"
+                        Box(
+                            Modifier.weight(if (row.size == 4) 1.25f else 1f).height(48.dp).clip(MaterialTheme.shapes.small)
+                                .background(if (operator) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                                .clickable { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onKey(k) }
+                                .semantics { spoken[k]?.let { contentDescription = it } }.testTag("key_$k"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (k == "⌫") Icon(Icons.AutoMirrored.Rounded.Backspace, null, Modifier.size(20.dp)) else Text(f.digits(if (k == "-") "−" else k), style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class Capture(val voice: () -> Unit, val camera: () -> Unit, val gallery: () -> Unit)
+
+@Composable
+private fun rememberCapture(vm: QuickAddViewModel): Capture {
+    val context = LocalContext.current
+    val language = fmt.strings.language
+    var choosing by remember { mutableStateOf(false) }
+    var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.listen(language) else Messages.show("Microphone access is off. You can turn it on in the phone's settings.") }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) photo?.let(vm::scan) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::scan) }
+    if (choosing) androidx.compose.material3.AlertDialog(
+        { choosing = false }, title = { Text(t("Scan receipt")) }, text = { Text(t("The photo is read on this phone and never uploaded. Printed Latin letters and digits work best.")) },
+        confirmButton = {
+            TextButton({
+                choosing = false
+                val file = File(File(context.cacheDir, "capture").apply { mkdirs() }, "receipt.jpg")
+                photo = FileProvider.getUriForFile(context, "${context.packageName}.files", file).also { uri -> runCatching { camera.launch(uri) }.onFailure { Messages.show("No camera app was found.") } }
+            }) { Icon(Icons.Rounded.PhotoCamera, null); Text(t("Camera")) }
+        },
+        dismissButton = { TextButton({ choosing = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Icon(Icons.Rounded.PhotoLibrary, null); Text(t("Gallery")) } },
+    )
+    return Capture(
+        voice = {
+            when {
+                !vm.voiceAvailable -> Messages.show("Voice input is not available right now. Type the sentence instead.")
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> vm.listen(language)
+                else -> microphone.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        },
+        camera = { choosing = true },
+        gallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+    )
+}

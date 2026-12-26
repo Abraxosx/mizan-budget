@@ -1,0 +1,437 @@
+package app.mizan.budget.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemContentType
+import androidx.paging.compose.itemKey
+import androidx.paging.insertSeparators
+import androidx.paging.map
+import app.mizan.budget.data.FinanceState
+import app.mizan.budget.data.FinanceStore
+import app.mizan.budget.data.RoomLedgerRepository
+import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.data.TransactionFilter
+import app.mizan.budget.data.toDomain
+import app.mizan.budget.ui.CardTitle
+import app.mizan.budget.ui.CategoryDot
+import app.mizan.budget.ui.Chip
+import app.mizan.budget.ui.ChoiceChips
+import app.mizan.budget.ui.DateBox
+import app.mizan.budget.ui.EmptyState
+import app.mizan.budget.ui.FormSheet
+import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.Hint
+import app.mizan.budget.ui.LocalDensityMode
+import app.mizan.budget.ui.Messages
+import app.mizan.budget.ui.MizanViewModel
+import app.mizan.budget.ui.MoneyText
+import app.mizan.budget.ui.MonthGrid
+import app.mizan.budget.ui.Picker
+import app.mizan.budget.ui.Screen
+import app.mizan.budget.ui.ScreenPadding
+import app.mizan.budget.ui.SectionCard
+import app.mizan.budget.ui.SwipeRow
+import app.mizan.budget.ui.SwitchRow
+import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.moneyColors
+import app.mizan.budget.ui.t
+import app.mizan.core.data.BulkEdit
+import app.mizan.core.domain.ScheduleBuilder
+import app.mizan.core.domain.Transaction
+import app.mizan.core.domain.TxStatus
+import app.mizan.core.domain.TxType
+import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Period
+import app.mizan.core.math.TimeRanges
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+sealed interface LedgerRow {
+    data class Heading(val date: CalendarDate) : LedgerRow
+    data class Entry(val transaction: Transaction) : LedgerRow
+}
+
+class TransactionsViewModel(
+    private val ledger: RoomLedgerRepository,
+    private val planning: RoomPlanningRepository,
+    private val store: FinanceStore,
+    private val backup: app.mizan.budget.backup.BackupManager,
+) : MizanViewModel() {
+    private val current = MutableStateFlow(TransactionFilter())
+    val filter: StateFlow<TransactionFilter> = current.asStateFlow()
+    private val picked = MutableStateFlow<Set<Long>>(emptySet())
+    val selection: StateFlow<Set<Long>> = picked.asStateFlow()
+
+    val rows: Flow<PagingData<LedgerRow>> = current.debounce { if (it.text.isEmpty()) 0L else 220L }.distinctUntilChanged().flatMapLatest { f ->
+        Pager(PagingConfig(pageSize = 40, prefetchDistance = 40, enablePlaceholders = false)) { ledger.page(f) }.flow.map { page ->
+            page.map { LedgerRow.Entry(it.toDomain()) as LedgerRow }.insertSeparators { a, b ->
+                val before = (a as? LedgerRow.Entry)?.transaction?.date
+                val after = (b as? LedgerRow.Entry)?.transaction?.date
+                if (after != null && after != before) LedgerRow.Heading(after) else null
+            }
+        }
+    }.cachedIn(viewModelScope)
+
+    fun setFilter(change: (TransactionFilter) -> TransactionFilter) = current.update(change)
+    fun toggle(id: Long) = picked.update { if (id in it) it - id else it + id }
+    fun clearSelection() { picked.value = emptySet() }
+
+    fun delete(ids: Set<Long>) = work {
+        if (ids.size > SNAPSHOT_FROM) backup.snapshot("bulk-delete")
+        val gone = ledger.trashTransactions(ids)
+        picked.value = emptySet()
+        Messages.show("Moved to the trash: %1", "${ids.size}", undo = { ledger.restoreTransactions(gone) })
+    }
+
+    fun edit(ids: Set<Long>, change: BulkEdit, done: () -> Unit = {}) = work(done) {
+        if (ids.size > SNAPSHOT_FROM) backup.snapshot("bulk-edit")
+        val before = ledger.bulkEdit(ids, change)
+        picked.value = emptySet()
+        Messages.show("Changed: %1", "${ids.size}", undo = { ledger.restoreState(before) })
+    }
+
+    fun history(id: Long) = ledger.history(id)
+    fun receipts(id: Long) = planning.receipts(id)
+    fun setWarranty(r: app.mizan.core.domain.Receipt, until: CalendarDate?) = work { planning.saveReceipt(r.copy(warrantyUntil = until)) }
+    fun toggleStatus(t: Transaction) = edit(setOf(t.id), BulkEdit(status = if (t.status == TxStatus.PENDING) TxStatus.CLEARED else TxStatus.PENDING))
+
+    private companion object { const val SNAPSHOT_FROM = 1 }
+}
+
+@Composable
+fun TransactionsScreen(s: FinanceState, vm: TransactionsViewModel, quick: QuickAddViewModel, padding: PaddingValues, wide: Boolean, onBack: (() -> Unit)?, go: (String) -> Unit) {
+    val filter by vm.filter.collectAsStateWithLifecycle()
+    val selection by vm.selection.collectAsStateWithLifecycle()
+    var calendar by rememberSaveable { mutableStateOf(false) }
+    var filtering by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf<Long?>(null) }
+    androidx.activity.compose.BackHandler(selection.isNotEmpty()) { vm.clearSelection() }
+
+    Screen(
+        if (selection.isEmpty()) t("Transactions") else t("%1 selected", fmt.digits("${selection.size}")), onBack,
+        actions = {
+            if (selection.isEmpty()) {
+                IconButton({ searching = !searching; if (!searching) vm.setFilter { it.copy(text = "") } }) { Icon(Icons.Rounded.Search, t("Search")) }
+                IconButton({ filtering = true }) { Icon(Icons.Rounded.FilterList, t("Filter"), tint = if (filter.activeCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton({ calendar = !calendar }, Modifier.testTag("toggle_calendar")) { Icon(if (calendar) Icons.AutoMirrored.Rounded.List else Icons.Rounded.CalendarMonth, if (calendar) t("Show list") else t("Show calendar")) }
+            } else {
+                IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, t("Edit selected")) }
+                IconButton({ vm.delete(selection) }) { Icon(Icons.Rounded.Delete, t("Delete selected")) }
+                IconButton({ vm.clearSelection() }) { Icon(Icons.Rounded.Close, t("Clear selection")) }
+            }
+        },
+    ) { inner ->
+        val body = PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding())
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(top = body.calculateTopPadding()), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (searching) OutlinedTextField(
+                    filter.text, { x -> vm.setFilter { it.copy(text = x) } }, Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 4.dp).testTag("search"),
+                    placeholder = { Text(t("Payee or note")) }, singleLine = true, shape = MaterialTheme.shapes.medium, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                )
+                ActiveFilters(filter, s, vm)
+                if (calendar) CalendarView(s, body.calculateBottomPadding()) { id -> if (wide) open = id else go("tx/$id") }
+                else LedgerList(s, vm, selection, body.calculateBottomPadding(), onOpen = { id -> if (wide) open = id else go("tx/$id") }, onEdit = { quick.openExisting(it, asNew = false) }, onClone = { quick.openExisting(it, asNew = true) })
+            }
+            if (wide) Surface(Modifier.weight(1f).fillMaxHeight().padding(top = body.calculateTopPadding(), end = 16.dp, bottom = 16.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                val shown = s.transactions.firstOrNull { it.id == open }
+                if (shown == null) EmptyState(Icons.AutoMirrored.Rounded.List, t("Nothing selected"), t("Choose an entry to see its details here."))
+                else TransactionDetail(shown, s, vm, PaddingValues(16.dp), onEdit = { quick.openExisting(shown.id, false) }, onClone = { quick.openExisting(shown.id, true) }, onDelete = { vm.delete(setOf(shown.id)); open = null })
+            }
+        }
+    }
+    if (filtering) FilterSheet(filter, s, vm) { filtering = false }
+    if (editing) BulkEditSheet(selection, s, vm) { editing = false }
+}
+
+@Composable
+private fun ActiveFilters(f: TransactionFilter, s: FinanceState, vm: TransactionsViewModel) {
+    if (f.activeCount == 0) return
+    val x = fmt
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        @Composable fun chip(label: String, clear: (TransactionFilter) -> TransactionFilter) = Chip(label, true, Icons.Rounded.Close) { vm.setFilter(clear) }
+        f.period?.let { p -> chip("${x.date(p.start)} – ${x.date(p.end)}") { it.copy(period = null) } }
+        f.accountId?.let { id -> chip(s.account(id)?.name.orEmpty()) { it.copy(accountId = null) } }
+        f.categoryId?.let { id -> chip(x.t(s.category(id)?.name.orEmpty())) { it.copy(categoryId = null) } }
+        f.payee?.let { p -> chip(p) { it.copy(payee = null) } }
+        f.type?.let { v -> chip(x.t(x.typeName(v))) { it.copy(type = null) } }
+        f.status?.let { v -> chip(x.t(if (v == TxStatus.PENDING) "Pending" else "Cleared")) { it.copy(status = null) } }
+        f.tagId?.let { id -> chip(s.tags.firstOrNull { it.id == id }?.name.orEmpty()) { it.copy(tagId = null) } }
+        if (f.taxOnly) chip(x.t("Tax-deductible")) { it.copy(taxOnly = false) }
+        if (f.businessOnly) chip(x.t("Business or freelance")) { it.copy(businessOnly = false) }
+        if (f.uncategorized) chip(x.t("Uncategorized")) { it.copy(uncategorized = false) }
+    }
+}
+
+@Composable
+private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Set<Long>, bottom: androidx.compose.ui.unit.Dp, onOpen: (Long) -> Unit, onEdit: (Long) -> Unit, onClone: (Long) -> Unit) {
+    val rows = vm.rows.collectAsLazyPagingItems()
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val far by remember { derivedStateOf { list.firstVisibleItemIndex > 12 } }
+    val f = fmt
+    val selecting = selection.isNotEmpty()
+    if (rows.itemCount == 0 && rows.loadState.refresh is androidx.paging.LoadState.NotLoading) {
+        EmptyState(Icons.AutoMirrored.Rounded.List, t("No entries here"), if (s.transactions.isEmpty()) t("Tap + to add your first expense. Everything stays on this phone.") else t("No entry matches these filters."))
+        return
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize().testTag("ledger"), list, PaddingValues(ScreenPadding, 4.dp, ScreenPadding, bottom + 96.dp)) {
+            items(
+                rows.itemCount,
+                key = rows.itemKey { r -> when (r) { is LedgerRow.Heading -> "h${r.date.epochDay}"; is LedgerRow.Entry -> r.transaction.id } },
+                contentType = rows.itemContentType { r -> if (r is LedgerRow.Heading) "heading" else "entry" },
+            ) { i ->
+                when (val r = rows[i]) {
+                    is LedgerRow.Heading -> Text(f.dayHeading(r.date, s.today), Modifier.padding(top = 18.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    is LedgerRow.Entry -> {
+                        val x = r.transaction
+                        SwipeRow(Icons.Rounded.ContentCopy, Icons.Rounded.Delete, { onClone(x.id) }, { vm.delete(setOf(x.id)) }, enabled = !selecting) {
+                            TransactionLine(
+                                x, s, f, Modifier.background(if (x.id in selection) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background),
+                                onClick = { if (selecting) vm.toggle(x.id) else onOpen(x.id) }, onLongClick = { vm.toggle(x.id) }, selected = x.id in selection,
+                            )
+                        }
+                    }
+                    null -> Unit
+                }
+            }
+        }
+        if (far) SmallFloatingActionButton({ scope.launch { list.animateScrollToItem(0) } }, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 88.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) { Icon(Icons.Rounded.KeyboardArrowUp, t("Back to top")) }
+    }
+}
+
+@Composable
+fun TransactionLine(x: Transaction, s: FinanceState, f: Formatter, modifier: Modifier = Modifier, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, selected: Boolean = false) {
+    val category = s.category(x.categoryId)
+    val title = x.payee.ifBlank { x.note }.ifBlank { category?.let { f.t(it.name) } ?: f.t(f.typeName(x.type)) }
+    val detail = buildList {
+        if (x.type == TxType.TRANSFER) add(f.t(if (x.amount < 0) "Transfer out" else "Transfer in"))
+        else if (x.type == TxType.ADJUSTMENT) add(f.t("Balance adjustment"))
+        else add(if (x.splits.size > 1) f.t("Split in %1", f.digits("${x.splits.size}")) else category?.let { f.t(it.name) } ?: f.t("Uncategorized"))
+        s.account(x.accountId)?.let { add(it.name) }
+        if (x.status == TxStatus.PENDING) add(f.t("Pending"))
+    }.joinToString(" · ")
+    Row(
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).combinedClickable(onLongClick = onLongClick, onLongClickLabel = if (onLongClick != null) f.t("Select") else null, onClick = onClick)
+            .heightIn(min = LocalDensityMode.current.rowHeight).padding(vertical = 6.dp, horizontal = 4.dp).semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = selected },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (x.type == TxType.TRANSFER) Icon(Icons.Rounded.SwapHoriz, null, Modifier.padding(8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) else CategoryDot(category?.icon, category?.color ?: 0)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (x.hasReceipt) Icon(Icons.Rounded.AttachFile, f.t("Has a receipt"), Modifier.padding(start = 4.dp).heightIn(max = 15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        MoneyText(
+            x.amount, currency = x.currency, signed = x.amount > 0,
+            color = when { x.status == TxStatus.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant; x.type == TxType.INCOME -> moneyColors.income; else -> MaterialTheme.colorScheme.onSurface },
+        )
+    }
+}
+
+@Composable
+private fun CalendarView(s: FinanceState, bottom: androidx.compose.ui.unit.Dp, onOpen: (Long) -> Unit) {
+    var anchor by rememberSaveable { mutableStateOf(s.today.epochDay) }
+    var day by rememberSaveable { mutableStateOf<Long?>(s.today.epochDay) }
+    val month = TimeRanges.monthOf(CalendarDate(anchor))
+    val f = fmt
+    val bills = remember(s, month) { if (month.end < s.today) emptyMap() else ScheduleBuilder.upcoming(s.context.recurring, Period(maxOf(month.start, s.today), month.end), s.context.toBase).groupBy { it.date }.mapValues { (_, v) -> v.sumOf { it.amount } } }
+    val picked = day?.let(::CalendarDate)?.takeIf { it in month }
+    LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(), contentPadding = PaddingValues(ScreenPadding, 4.dp, ScreenPadding, bottom + 96.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ anchor = month.start.plusDays(-1).epochDay }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, t("Previous month")) }
+                Text(f.month(month.start), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                IconButton({ anchor = month.end.plusDays(1).epochDay }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, t("Next month")) }
+            }
+            MonthGrid(month, s.settings.firstWeekday, s.today, s.analytics.perDay(month), income = s.analytics.incomePerDay(month), upcoming = bills, selected = picked, detailed = true) { day = it.epochDay }
+        }
+        if (picked != null) {
+            item { Text(f.dayHeading(picked, s.today), Modifier.padding(top = 18.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            val entries = s.transactions.filter { it.date == picked }
+            items(entries.size, key = { entries[it].id }, contentType = { "entry" }) { i -> TransactionLine(entries[i], s, f, onClick = { onOpen(entries[i].id) }) }
+            val due = if (picked >= s.today) ScheduleBuilder.upcoming(s.context.recurring, Period(picked, picked), s.context.toBase) else emptyList()
+            items(due.size) { i -> app.mizan.budget.ui.ListRow(due[i].label, subtitle = f.t("Scheduled"), trailing = { MoneyText(due[i].amount, signed = true, color = moneyColors.warning) }) }
+            if (entries.isEmpty() && due.isEmpty()) item { Hint(t("Nothing on this day."), Modifier.padding(vertical = 12.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun FilterSheet(f: TransactionFilter, s: FinanceState, vm: TransactionsViewModel, onDismiss: () -> Unit) {
+    val x = fmt
+    FormSheet(t("Filter"), onDismiss) {
+        ChoiceChips(listOf(null, TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER), f.type, { v -> if (v == null) x.t("All types") else x.t(x.typeName(v)) }) { v -> vm.setFilter { it.copy(type = v) } }
+        ChoiceChips(listOf(null, TxStatus.CLEARED, TxStatus.PENDING), f.status, { v -> x.t(when (v) { null -> "Any status"; TxStatus.CLEARED -> "Cleared"; TxStatus.PENDING -> "Pending" }) }) { v -> vm.setFilter { it.copy(status = v) } }
+        Picker(t("Account"), s.accounts, s.account(f.accountId), { it.name }, none = t("All accounts")) { v -> vm.setFilter { it.copy(accountId = v?.id) } }
+        Picker(t("Category"), s.categories, s.category(f.categoryId), { x.t(it.name) }, none = t("All categories")) { v -> vm.setFilter { it.copy(categoryId = v?.id) } }
+        if (s.tags.isNotEmpty()) Picker(t("Tag"), s.tags, s.tags.firstOrNull { it.id == f.tagId }, { it.name }, none = t("Any tag")) { v -> vm.setFilter { it.copy(tagId = v?.id) } }
+        DateBox(t("From"), f.period?.start, clearable = true) { d -> vm.setFilter { it.copy(period = d?.let { a -> Period(a, maxOf(a, it.period?.end ?: s.today)) }) } }
+        DateBox(t("To"), f.period?.end, clearable = true) { d -> vm.setFilter { it.copy(period = d?.let { b -> Period(minOf(b, it.period?.start ?: s.analytics.earliest ?: b), b) }) } }
+        SwitchRow(t("Uncategorized"), f.uncategorized) { v -> vm.setFilter { it.copy(uncategorized = v) } }
+        SwitchRow(t("Tax-deductible"), f.taxOnly) { v -> vm.setFilter { it.copy(taxOnly = v) } }
+        SwitchRow(t("Business or freelance"), f.businessOnly) { v -> vm.setFilter { it.copy(businessOnly = v) } }
+        TextButton({ vm.setFilter { TransactionFilter(text = it.text) } }) { Text(t("Clear filters")) }
+    }
+}
+
+@Composable
+private fun BulkEditSheet(ids: Set<Long>, s: FinanceState, vm: TransactionsViewModel, onDismiss: () -> Unit) {
+    var edit by remember { mutableStateOf(BulkEdit()) }
+    val f = fmt
+    FormSheet(t("Edit %1 entries", f.digits("${ids.size}")), onDismiss, t("Apply"), edit != BulkEdit(), { vm.edit(ids, edit, onDismiss) }) {
+        Hint(t("Only the fields you fill in are changed. You can undo it afterwards."))
+        Picker(t("Category"), s.activeCategories, s.category(edit.categoryId), { f.t(it.name) }, none = t("Keep")) { edit = edit.copy(categoryId = it?.id) }
+        Picker(t("Account"), s.activeAccounts, s.account(edit.accountId), { it.name }, none = t("Keep")) { edit = edit.copy(accountId = it?.id) }
+        if (s.tags.isNotEmpty()) Picker(t("Add tag"), s.tags, s.tags.firstOrNull { it.id == edit.addTagId }, { it.name }, none = t("Keep")) { edit = edit.copy(addTagId = it?.id) }
+        DateBox(t("Date"), edit.date, clearable = true) { edit = edit.copy(date = it) }
+        ChoiceChips(listOf(null, TxStatus.CLEARED, TxStatus.PENDING), edit.status, { v -> f.t(when (v) { null -> "Keep status"; TxStatus.CLEARED -> "Cleared"; TxStatus.PENDING -> "Pending" }) }) { edit = edit.copy(status = it) }
+    }
+}
+
+@Composable
+fun TransactionScreen(id: Long, s: FinanceState, vm: TransactionsViewModel, quick: QuickAddViewModel, onBack: () -> Unit) {
+    val x = s.transactions.firstOrNull { it.id == id }
+    LaunchedEffect(x == null) { if (x == null) onBack() }
+    Screen(t("Details"), onBack) { inner ->
+        if (x != null) TransactionDetail(x, s, vm, PaddingValues(ScreenPadding, inner.calculateTopPadding(), ScreenPadding, inner.calculateBottomPadding() + 24.dp), { quick.openExisting(id, false) }, { quick.openExisting(id, true) }, { vm.delete(setOf(id)) })
+    }
+}
+
+@Composable
+private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsViewModel, padding: PaddingValues, onEdit: () -> Unit, onClone: () -> Unit, onDelete: () -> Unit) {
+    val f = fmt
+    val history by remember(x.id) { vm.history(x.id) }.collectAsStateWithLifecycle(emptyList())
+    val receipts by remember(x.id) { vm.receipts(x.id) }.collectAsStateWithLifecycle(emptyList())
+    val other = x.transferGroup?.let { g -> s.transactions.firstOrNull { it.transferGroup == g && it.id != x.id } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        item {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
+                app.mizan.budget.ui.BigMoney(x.amount, currency = x.currency, color = if (x.type == TxType.INCOME) moneyColors.income else MaterialTheme.colorScheme.onSurface)
+                Text(x.payee.ifBlank { f.t(s.category(x.categoryId)?.name ?: f.typeName(x.type)) }, style = MaterialTheme.typography.titleLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (x.type != TxType.ADJUSTMENT) { TextButton(onEdit) { Text(t("Edit")) }; TextButton(onClone) { Text(t("Log again")) } }
+                    TextButton(onDelete) { Text(t("Delete"), color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+        item {
+            SectionCard(Modifier.widthIn(max = 720.dp)) {
+                Fact(t("Date"), f.dayHeading(x.date, s.today))
+                Fact(t("Account"), s.account(x.accountId)?.name.orEmpty())
+                if (other != null) Fact(if (x.amount < 0) t("To") else t("From"), s.account(other.accountId)?.name.orEmpty() + " (" + f.money(other.amount, other.currency, signed = true) + ")")
+                if (x.type != TxType.TRANSFER && x.type != TxType.ADJUSTMENT) Fact(t("Category"), f.t(s.category(x.categoryId)?.name ?: "Uncategorized"))
+                if (x.currency != x.baseCurrency) Fact(t("Locked rate"), t("1 %1 = %2 %3", x.currency, f.digits(app.mizan.core.math.Fx.formatRate(x.fxRateNanos)), x.baseCurrency) + "\n" + f.money(x.baseAmount, x.baseCurrency))
+                if (x.tagIds.isNotEmpty()) Fact(t("Tags"), x.tagIds.mapNotNull { id -> s.tags.firstOrNull { it.id == id }?.name }.joinToString())
+                if (x.note.isNotBlank()) Fact(t("Note"), x.note)
+                if (x.taxDeductible) Fact(t("Tax"), t("Tax-deductible"))
+                if (x.scope == app.mizan.core.domain.TxScope.BUSINESS) Fact(t("Scope"), t("Business or freelance"))
+                SwitchRow(t("Pending"), x.status == TxStatus.PENDING) { vm.toggleStatus(x) }
+            }
+        }
+        if (x.splits.isNotEmpty()) item {
+            SectionCard(Modifier.widthIn(max = 720.dp)) {
+                CardTitle(t("Split"))
+                x.splits.forEach { p -> app.mizan.budget.ui.ListRow(if (p.excluded) t("Paid for others") else f.t(s.category(p.categoryId)?.name ?: "Uncategorized"), subtitle = p.note, trailing = { MoneyText(p.amount, currency = x.currency) }) }
+            }
+        }
+        if (receipts.isNotEmpty()) item {
+            SectionCard(Modifier.widthIn(max = 720.dp)) {
+                CardTitle(t("Receipts"))
+                receipts.forEach { r -> ReceiptImage(r); DateBox(t("Warranty until"), r.warrantyUntil, Modifier.padding(top = 8.dp), clearable = true) { d -> vm.setWarranty(r, d) } }
+            }
+        }
+        if (history.isNotEmpty()) item {
+            SectionCard(Modifier.widthIn(max = 720.dp)) {
+                CardTitle(t("Edit history"))
+                history.forEach { h ->
+                    fun show(v: String) = when (h.field) { "category" -> f.t(s.category(v.toLongOrNull())?.name ?: "Uncategorized"); "account" -> s.account(v.toLongOrNull())?.name ?: v; "status" -> f.t(if (v == "PENDING") "Pending" else "Cleared"); else -> v.ifBlank { "–" } }
+                    val at = CalendarDate.fromUtcMillis(h.atUtcMillis, app.mizan.budget.data.Clock.offset(h.atUtcMillis))
+                    Fact(f.t(h.field.replaceFirstChar { it.uppercase() }) + " · " + f.date(at), show(h.before) + " → " + show(h.after))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Fact(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(label, Modifier.weight(0.4f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+    }
+}
