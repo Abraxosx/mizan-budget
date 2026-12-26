@@ -233,8 +233,8 @@ if find("No backup yet.") is not None:
     problems.append("the backup was not saved")
 back()
 tap("Export", scroll=2, wait=3)
-for _ in range(2):  # the button under the title "Export", then the one in the warning
-    x1, y1, x2, y2 = box([n for n in nodes() if n.get("text") == "Export"][-1])
+for _ in range(2):  # the lowest one: the button, then the one in the warning
+    x1, y1, x2, y2 = max((box(n) for n in nodes() if n.get("text") == "Export"), key=lambda b: b[3], default=[0, 0, 0, 0])
     shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
     time.sleep(2)
 tap("SAVE") if find("SAVE") is not None else tap("Save")
@@ -248,7 +248,13 @@ tap("I have a backup", scroll=4, wait=3)
 tap("Choose backup file")
 time.sleep(4)
 shot("restore_picker")
-tap(".bak", exact=False)
+file = find(".bak", exact=False)
+if file is None:
+    problems.append("the backup is not in the file picker")
+else:
+    x1, y1, x2, y2 = box(file)
+    shell(f"input tap {x1} {y1 - 250}")  # the tile above the name opens the file
+    time.sleep(3)
 fill("Backup password", "tour-pass-1")
 tap("Restore")
 time.sleep(6)
