@@ -52,12 +52,13 @@ def plain(text):
     return text.replace("\u2066", "").replace("\u2069", "").replace("\u00a0", " ")
 
 
-def fill(label, text):
+def fill(label, text, in_sheet=False):
     tap(label)
     shell(f"input text '{text}'")
-    time.sleep(0.6)
-    shell("input keyevent 111")
     time.sleep(0.8)
+    if not in_sheet:  # Escape hides the keyboard on a screen, but closes a sheet
+        shell("input keyevent 111")
+        time.sleep(0.8)
 
 
 def find(want, exact=True):
@@ -255,7 +256,8 @@ else:
     x1, y1, x2, y2 = box(file)
     shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
     time.sleep(3)
-fill("Backup password", "tour-pass-1")
+fill("Backup password", "tour-pass-1", in_sheet=True)
+shot("restore_password")
 tap("Restore")
 time.sleep(6)
 shot("restored")
@@ -265,8 +267,9 @@ if find("IQD 1,362,500") is None:
 tap("#open_settings")
 tap("Security and privacy", scroll=4, wait=3)
 tap("Lock with a PIN")
-fill("PIN, at least 4 digits", "4821")
-fill("Repeat the PIN", "4821")
+fill("PIN, at least 4 digits", "4821", in_sheet=True)
+fill("Repeat the PIN", "4821", in_sheet=True)
+shot("pin_form")
 tap("Save")
 time.sleep(3)
 shell(f"am force-stop {PKG}")
