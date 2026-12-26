@@ -103,7 +103,7 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
             if (!settings.now().llmEnabled) return@work
             // The computed answer is already on screen; the model may replace its wording, never its figures.
             val facts = (answer.messages.map(f::plainMessage) + answer.breakdown.map { "${f.t(it.label)}: ${f.money(it.amount, reveal = true)}" } + answer.articles.take(1).map { it.title + ". " + it.body }).joinToString("\n")
-            val language = when (f.strings.language) { "ar" -> "Arabic"; "ckb" -> "Central Kurdish"; else -> "English" }
+            val language = Locale.forLanguageTag(f.strings.language).getDisplayLanguage(Locale.ENGLISH)
             if (!s.settings.hideBalances) llm.reword(question, facts, language)?.let { text -> set { it.copy(reworded = text) } }
         }
     }

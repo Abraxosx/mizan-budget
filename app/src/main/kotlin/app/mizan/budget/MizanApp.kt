@@ -79,7 +79,7 @@ val appModule: Module = module {
     single { AppLock(get(), get()) }
     single { Copilot(knowledge(get())) }
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get()) }
-    viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get()) }
     viewModel { PlanViewModel(get(), get(), get(), get()) }
     viewModel { CopilotViewModel(get(), get(), get(), get()) }

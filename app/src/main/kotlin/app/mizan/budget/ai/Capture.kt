@@ -22,7 +22,7 @@ import kotlinx.coroutines.tasks.await
 
 /**
  * Offline receipt reading with the bundled ML Kit model. That model reads Latin script and
- * digits; item names printed only in Arabic or Kurdish are not recognised by ML Kit.
+ * digits; item names printed only in Arabic are not recognised by ML Kit.
  */
 class ReceiptScanner {
     suspend fun lines(bitmap: Bitmap): List<String> {
@@ -84,7 +84,7 @@ class VoiceInput(private val context: Context) {
             override fun onEndOfSpeech() = Unit
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
         })
-        val tag = when (language) { "ar" -> "ar-IQ"; "ckb" -> "ckb-IQ"; else -> "en-US" }
+        val tag = if (language == "en") "en-US" else language
         recognizer.startListening(
             Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)

@@ -297,7 +297,7 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
 @Composable
 fun ChangelogDialog(onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
     onDismiss, title = { Text(t("What is new")) }, confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
-    text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf("First release.", "Everything is free, works offline and has no limits.", "English, Arabic and Kurdish.").forEach { Text("•  " + t(it)) } } },
+    text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf("First release.", "Everything is free, works offline and has no limits.").forEach { Text("•  " + t(it)) } } },
 )
 
 @Composable
@@ -308,7 +308,7 @@ fun AppearanceScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onB
     fun set(change: (AppSettings) -> AppSettings) = app.update(change)
     Screen(t("Appearance and formats"), onBack) { inner ->
         ScreenList(inner) {
-            item { SectionCard {
+            if (Strings.LANGUAGES.size > 1) item { SectionCard {
                 CardTitle(t("Language"))
                 ChoiceChips(listOf("" to f.t("Phone language")) + Strings.LANGUAGES, (listOf("" to f.t("Phone language")) + Strings.LANGUAGES).first { it.first == c.language }, { it.second }) { (code, _) -> set { it.copy(language = code) } }
             } }

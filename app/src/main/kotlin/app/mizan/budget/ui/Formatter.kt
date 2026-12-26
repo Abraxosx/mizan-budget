@@ -1,7 +1,9 @@
 package app.mizan.budget.ui
 
 import android.content.Context
+import android.text.TextUtils
 import android.util.JsonReader
+import android.view.View
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -22,12 +24,12 @@ import app.mizan.core.parsing.Numerals
 import java.util.Locale
 
 /**
- * In-app text. English sentences are the keys, and the other languages are flat JSON files that a
- * future iOS or desktop app can reuse as they are.
+ * In-app text. English sentences are the keys, and every further language is one flat JSON file that
+ * a future iOS or desktop app can reuse as it is. Right-to-left languages mirror the layout.
  */
 @Immutable
 class Strings(val language: String, private val table: Map<String, String>) {
-    val rtl: Boolean get() = language == "ar" || language == "ckb"
+    val rtl: Boolean = TextUtils.getLayoutDirectionFromLocale(Locale.forLanguageTag(language)) == View.LAYOUT_DIRECTION_RTL
 
     fun get(key: String, vararg args: String): String {
         val s = table[key] ?: key
@@ -37,11 +39,12 @@ class Strings(val language: String, private val table: Map<String, String>) {
 
     companion object {
         private val PLACEHOLDER = Regex("%([1-9])")
-        val LANGUAGES = listOf("en" to "English", "ar" to "العربية", "ckb" to "کوردیی ناوەندی")
+        /** To add a language: put `i18n/<code>.json` in assets and list it here. */
+        val LANGUAGES = listOf("en" to "English")
         val English = Strings("en", emptyMap())
 
         fun resolve(setting: String): String = setting.ifEmpty {
-            when (Locale.getDefault().language) { "ar" -> "ar"; "ckb", "ku" -> "ckb"; else -> "en" }
+            Locale.getDefault().language.takeIf { code -> LANGUAGES.any { it.first == code } } ?: "en"
         }
 
         fun load(context: Context, setting: String): Strings {

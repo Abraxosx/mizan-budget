@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Collects every user-facing English sentence into assets/i18n/en.json and reports gaps.
+
+    python3 tools/i18n_keys.py          rewrite en.json
+    python3 tools/i18n_keys.py --check  exit 1 when en.json is stale or a language misses a key
+"""
+import json
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / "app/src/main/assets/i18n"
+APP = ROOT / "app/src/main/kotlin/app/mizan/budget"
+DOMAIN = ROOT / "core/domain/src/commonMain/kotlin/app/mizan/core/domain"
+
+LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+# Raw strings, plain strings and comments in one pass, so "*/*" is not taken for a comment.
+TOKENS = re.compile(r'"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|//[^\n]*|/\*[\s\S]*?\*/')
+# Files whose strings are labels or sentences shown through t(), Msg(), Messages.show() or an exception key.
+FILES = [*sorted((APP / "ui").rglob("*.kt")), *sorted((APP / "platform").glob("*.kt")), *sorted((APP / "backup").glob("*.kt")),
+         *sorted((APP / "data").glob("Room*.kt")), APP / "ai/Capture.kt", *(DOMAIN / f for f in ("Copilot.kt", "Analytics.kt", "Starter.kt"))]
+CALLS = re.compile(r'(?:\bt|\.t|Msg|show|Exception|Failed|get|MathLine|chip|named|subtitle)\(\s*(?:if \([^"]*\)\s*)?$')
+NOT_TEXT = re.compile(r'^(?:[a-z_/{}$.:?&=0-9%-]+|https?:.*|.*\$\{?.*|SELECT .*|PRAGMA .*|DELETE .*|[A-Z_]+|[A-Z]{3}|\W*)$')
+SKIP = {
+    "UNCHECKED_CAST", "DEPRECATION", "StartActivityAndCollapseDeprecated", "Alerts", "Summary and reminders", "Helvetica", "Rates By Exchange Rate API", "New bank alerts to review",
+    "Open Mizan to confirm them.", "Mizan ", "Date", "HmacSha256", "Authorization", "Content-Type", "Bearer ", "Drive access has to be approved first", "Color.", "Range", "Location",
+    "Only HTTPS is allowed", "Excel", "PDF", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "YYYY", "DD", "MM", "HH:mm", "TLSv1.3", "no file", "Arabic", "Central Kurdish", "Tax deductible", "Amount in main currency", "Google Drive",
+}
+EXTRA = ["OK", "Undo", "Date", "Mizan", "Amount", "Category", "Account", "Payee", "Note", "Status"]
+
+
+def domain_queries(text):
+    """Copilot trigger words are matched, not shown."""
+    start, end = text.find("private val words"), text.find("fun classify")
+    return text[:start] + text[end:] if start >= 0 else text
+
+
+def main():
+    keys = set(EXTRA)
+    for path in FILES:
+        text = path.read_text(encoding="utf-8")
+        if path.name == "Copilot.kt":
+            text = domain_queries(text)
+            text = re.sub(r"fun any\(vararg.*?else -> c\.period", "", text, flags=re.S)
+        text = TOKENS.sub(lambda m: m.group(0) if m.group(0).startswith('"') and not m.group(0).startswith('"""') else " ", text)
+        for m in LITERAL.finditer(text):
+            s = m.group(1).replace('\\"', '"').replace("\\n", "\n")
+            before = text[max(0, m.start() - 60):m.start()]
+            shown = bool(CALLS.search(before))
+            looks_like_text = bool(re.match(r"^[A-Z0-9%][^{}$<>|\\]*$", s)) and len(s) > 1
+            if s in SKIP or (s not in EXTRA and NOT_TEXT.match(s)) and not (shown and re.search("[a-z]", s) and "$" not in s and "/" not in s and len(s) > 2):
+                continue
+            if any(x in before for x in ("testTag(", "Regex(", "getQueryParameter(", "PreferencesKey(", "Channel(", "file(", "File(", "mapOf(\"⌫\"")) and not shown:
+                continue
+            if shown or looks_like_text:
+                keys.add(s)
+    names = "Saturday Sunday Monday Tuesday Wednesday Thursday Friday".split()
+    keys |= set(names) | {n[:3] for n in names} | {"Expense", "Income", "Transfer", "Adjustment"}
+    data = {k: k for k in sorted(keys)}
+    target = OUT / "en.json"
+    rendered = json.dumps(data, ensure_ascii=False, indent=0) + "\n"
+    if "--check" not in sys.argv:
+        target.write_text(rendered, encoding="utf-8")
+        print(f"{len(data)} keys")
+    problems = []
+    if target.read_text(encoding="utf-8") != rendered:
+        problems.append("en.json is stale, run tools/i18n_keys.py")
+    for lang in sorted(p.stem for p in OUT.glob("*.json") if p.stem != "en"):
+        table = json.loads((OUT / f"{lang}.json").read_text(encoding="utf-8"))
+        missing = [k for k in data if not table.get(k)]
+        broken = [k for k in data if table.get(k) and sorted(re.findall(r"%\d", k)) != sorted(re.findall(r"%\d", table[k]))]
+        if missing:
+            problems.append(f"{lang}: {len(missing)} missing, e.g. {missing[:5]}")
+        if broken:
+            problems.append(f"{lang}: placeholders differ in {broken[:5]}")
+    print("\n".join(problems) or "all languages complete")
+    if "--check" in sys.argv and problems:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

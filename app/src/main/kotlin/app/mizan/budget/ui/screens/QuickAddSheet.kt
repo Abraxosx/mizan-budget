@@ -311,7 +311,7 @@ private fun ListeningCard(heard: String, onStop: () -> Unit) {
     }
 }
 
-/** Always laid out left to right, as calculators are in Arabic and Kurdish too. */
+/** Always laid out left to right, as calculators are in Arabic too. */
 @Composable
 private fun Keypad(onKey: (String) -> Unit) {
     val f = fmt

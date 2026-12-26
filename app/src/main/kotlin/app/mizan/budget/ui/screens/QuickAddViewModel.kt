@@ -1,6 +1,5 @@
 package app.mizan.budget.ui.screens
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.Immutable
@@ -17,7 +16,6 @@ import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SuggestionEntity
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanViewModel
-import app.mizan.budget.ui.Strings
 import app.mizan.core.data.FxRepository
 import app.mizan.core.data.LedgerException
 import app.mizan.core.domain.Category
@@ -109,7 +107,6 @@ class QuickAddViewModel(
     private val scanner: ReceiptScanner,
     private val voice: VoiceInput,
     private val fx: FxRepository,
-    private val context: Context,
 ) : MizanViewModel() {
     private val state = MutableStateFlow(QuickAddUi())
     val ui: StateFlow<QuickAddUi> = state.asStateFlow()
@@ -236,18 +233,12 @@ class QuickAddViewModel(
         )
     }
 
-    /** Matches the parser's English hint against the user's own, possibly translated, category names. */
-    private suspend fun categoryFor(hint: String?, type: TxType, s: FinanceState): Long? {
+    /** Matches the parser's English hint against the user's own category names. */
+    private fun categoryFor(hint: String?, type: TxType, s: FinanceState): Long? {
         if (hint == null || type == TxType.TRANSFER) return null
         val kind = if (type == TxType.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
-        val names = listOf(hint) + listOf("ar", "ckb").map { translated(it).get(hint) }
-        return s.activeCategories.firstOrNull { c -> c.kind == kind && names.any { it.equals(c.name, true) } }?.id
+        return s.activeCategories.firstOrNull { it.kind == kind && it.name.equals(hint, true) }?.id
     }
-
-    private val tables = HashMap<String, Strings>()
-    private suspend fun translated(language: String): Strings = tables[language] ?: withContext(Dispatchers.IO) {
-        Strings.load(context, language)
-    }.also { tables[language] = it }
 
     fun key(k: String) = state.update { s ->
         val e = s.expression

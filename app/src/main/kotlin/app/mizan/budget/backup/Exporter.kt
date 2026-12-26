@@ -98,7 +98,7 @@ class Exporter(private val state: FinanceState, private val f: Formatter) {
             page = doc.startPage(PdfDocument.PageInfo.Builder(WIDTH, HEIGHT, number).create())
             y = MARGIN
         }
-        // StaticLayout shapes Arabic and Kurdish correctly, which Canvas.drawText alone does not.
+        // StaticLayout shapes Arabic correctly, which Canvas.drawText alone does not.
         fun cell(s: String, x: Float, width: Float, paint: TextPaint, end: Boolean = false) {
             val left = if (rtl) WIDTH - x - width else x
             val clipped = TextUtils.ellipsize(s, paint, width, TextUtils.TruncateAt.END)

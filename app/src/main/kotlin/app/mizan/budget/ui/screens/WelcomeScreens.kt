@@ -85,7 +85,7 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onRestore: () -> 
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(t("Know what you can spend"), style = MaterialTheme.typography.headlineLarge)
                     Text(t("No account, no ads, no limits. Your entries stay encrypted on this phone."), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ChoiceChips(Strings.LANGUAGES, Strings.LANGUAGES.first { it.first == f.strings.language }, { it.second }) { (code, _) -> app.update { it.copy(language = code) } }
+                    if (Strings.LANGUAGES.size > 1) ChoiceChips(Strings.LANGUAGES, Strings.LANGUAGES.first { it.first == f.strings.language }, { it.second }) { (code, _) -> app.update { it.copy(language = code) } }
                     Picker(t("Main currency"), Currencies.all, Currencies.of(currency), { "${it.code} · ${it.name}" }) { c -> c?.let { currency = it.code } }
                     Text(t("Start with"), style = MaterialTheme.typography.titleMedium)
                     StarterTemplate.entries.forEach { x ->
