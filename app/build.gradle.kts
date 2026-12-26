@@ -193,4 +193,5 @@ dependencies {
     androidTestImplementation(libs.room.testing)
     androidTestImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.uiautomator)
+    androidTestImplementation(kotlin("test"))
 }
