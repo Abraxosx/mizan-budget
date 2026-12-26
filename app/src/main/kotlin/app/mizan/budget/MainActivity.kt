@@ -47,6 +47,7 @@ import app.mizan.budget.ui.screens.QuickAddUi
 import app.mizan.budget.ui.screens.QuickAddViewModel
 import app.mizan.core.domain.TxType
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
@@ -85,8 +86,8 @@ private fun FragmentActivity.Shell(app: AppViewModel, lock: AppLock, floating: B
 private fun MessageHost(host: SnackbarHostState, f: Formatter, app: AppViewModel) {
     val formatter by rememberUpdatedState(f)
     LaunchedEffect(Unit) {
-        Messages.all.collect { m ->
-            host.currentSnackbarData?.dismiss()
+        // The newest message replaces the one on screen instead of waiting behind it.
+        Messages.all.collectLatest { m ->
             val text = formatter.t(m.key, *m.args.map(formatter::digits).toTypedArray())
             val result = host.showSnackbar(text, if (m.undo != null) formatter.t("Undo") else null, duration = if (m.undo != null) SnackbarDuration.Long else SnackbarDuration.Short)
             if (result == SnackbarResult.ActionPerformed) app.undoable(m)

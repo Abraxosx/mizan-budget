@@ -150,6 +150,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             if (ui.scanning) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(Modifier.size(22.dp)); Text(t("Reading the receipt on this phone…")) }
 
             AmountDisplay(ui, currency, amount)
+            if (ui.shareWays > 1 && amount != null) Hint(t("Shared by %1. Only your share counts as spending: %2", f.digits("${ui.shareWays}"), f.money(app.mizan.core.math.MoneyMath.mulDiv(amount, 1, ui.shareWays.toLong()), currency)), Modifier.fillMaxWidth().testTag("shared_hint"))
 
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("+5%", "+10%", "+15%", "÷2", "÷3", "÷4").forEach { c -> Chip(f.digits(c)) { vm.adjust(c) } }
