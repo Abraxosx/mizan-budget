@@ -14,7 +14,7 @@ import app.mizan.core.domain.TxType
 import app.mizan.core.math.CalendarDate
 import kotlinx.coroutines.flow.Flow
 
-data class BalanceRow(val accountId: Long, val current: Long, val projected: Long)
+data class BalanceRow(val accountId: Long, val currentBalance: Long, val projectedBalance: Long)
 
 @Dao
 interface LedgerDao {
@@ -33,16 +33,16 @@ interface LedgerDao {
     /** Balances are never cached: they are always summed from the ledger. */
     @Query(
         """SELECT a.id AS accountId,
-    a.openingBalance + IFNULL(SUM(CASE WHEN t.status = 'CLEARED' THEN t.amount ELSE 0 END), 0) AS current,
-    a.openingBalance + IFNULL(SUM(t.amount), 0) AS projected
+    a.openingBalance + IFNULL(SUM(CASE WHEN t.status = 'CLEARED' THEN t.amount ELSE 0 END), 0) AS currentBalance,
+    a.openingBalance + IFNULL(SUM(t.amount), 0) AS projectedBalance
     FROM accounts a LEFT JOIN transactions t ON t.accountId = a.id AND t.deletedAt IS NULL
     WHERE a.deletedAt IS NULL GROUP BY a.id""",
     )
     fun balances(): Flow<List<BalanceRow>>
     @Query(
         """SELECT a.id AS accountId,
-    a.openingBalance + IFNULL(SUM(CASE WHEN t.status = 'CLEARED' THEN t.amount ELSE 0 END), 0) AS current,
-    a.openingBalance + IFNULL(SUM(t.amount), 0) AS projected
+    a.openingBalance + IFNULL(SUM(CASE WHEN t.status = 'CLEARED' THEN t.amount ELSE 0 END), 0) AS currentBalance,
+    a.openingBalance + IFNULL(SUM(t.amount), 0) AS projectedBalance
     FROM accounts a LEFT JOIN transactions t ON t.accountId = a.id AND t.deletedAt IS NULL
     WHERE a.deletedAt IS NULL GROUP BY a.id""",
     )

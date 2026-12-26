@@ -69,10 +69,10 @@ class RoomLedgerRepository(
             val byId = rows.associateBy { it.accountId }
             accounts.map { a ->
                 val r = byId[a.id]
-                val current = r?.current ?: a.openingBalance
+                val current = r?.currentBalance ?: a.openingBalance
                 val rate = if (a.currency == base) Fx.SCALE else fx.rate(a.currency, base)
                 val inBase = rate?.let { Fx.convert(current, Currencies.of(a.currency), Currencies.of(base), it) } ?: 0L
-                AccountBalance(a.toDomain(), current, r?.projected ?: a.openingBalance, inBase)
+                AccountBalance(a.toDomain(), current, r?.projectedBalance ?: a.openingBalance, inBase)
             }
         }.flowOn(Dispatchers.IO)
 
@@ -288,7 +288,7 @@ class RoomLedgerRepository(
         candidates.chunked(500).flatMap { dao.knownFingerprints(it) }.toSet()
 
     override suspend fun reconcile(accountId: Long, actualBalance: Long, date: CalendarDate): Long? {
-        val current = dao.balancesNow().first { it.accountId == accountId }.current
+        val current = dao.balancesNow().first { it.accountId == accountId }.currentBalance
         val difference = LedgerMath.reconciliationEntry(current, actualBalance) ?: return null
         return save(
             EntryDraft(type = TxType.ADJUSTMENT, accountId = accountId, amount = difference, date = date, utcMillis = now(), excludeFromStats = true, source = TxSource.RECONCILE),
@@ -298,7 +298,7 @@ class RoomLedgerRepository(
     /** Recomputes everything from the raw rows in Kotlin and compares it with what SQL reports. */
     override suspend fun checkIntegrity(): IntegrityReport = db.withTransaction {
         val accounts = dao.accountsNow()
-        val reported = dao.balancesNow().associate { it.accountId to it.projected }
+        val reported = dao.balancesNow().associate { it.accountId to it.projectedBalance }
         val live = dao.allRaw().filter { it.deletedAt == null }
         val byAccount = live.groupBy { it.accountId }
         val splits = dao.allSplits().groupBy { it.transactionId }

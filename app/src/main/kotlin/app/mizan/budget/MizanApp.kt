@@ -2,6 +2,9 @@ package app.mizan.budget
 
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import app.mizan.budget.ai.LocalLlm
 import app.mizan.budget.ai.ReceiptScanner
 import app.mizan.budget.ai.VoiceInput
@@ -23,6 +26,7 @@ import app.mizan.budget.platform.Schedule
 import app.mizan.budget.platform.SmsScanner
 import app.mizan.budget.security.DatabaseKey
 import app.mizan.budget.security.PinHasher
+import app.mizan.budget.ui.AppLock
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.screens.CopilotViewModel
 import app.mizan.budget.ui.screens.ImportViewModel
@@ -41,8 +45,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
@@ -73,9 +76,10 @@ val appModule: Module = module {
     single { ReceiptScanner() }
     single { VoiceInput(get()) }
     single { PinHasher() }
+    single { AppLock(get(), get()) }
     single { Copilot(knowledge(get())) }
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get()) }
-    viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get()) }
     viewModel { PlanViewModel(get(), get(), get(), get()) }
     viewModel { CopilotViewModel(get(), get(), get(), get()) }
@@ -100,11 +104,19 @@ class MizanApp : Application() {
         Notices(this).createChannels()
         CrashReports.start(this)
         Schedule.start(this)
-        // The widget follows the ledger without the app being on screen.
-        koin.get<FinanceStore>().state.filterNotNull()
-            .distinctUntilChangedBy { Triple(it.context.safe.total, it.context.safe.leftToday, it.settings) }
-            .debounce(1_000)
-            .onEach { SafeToSpendWidget.refresh(this) }
-            .launchIn(koin.get())
+        val scope = koin.get<CoroutineScope>()
+        val lock = koin.get<AppLock>()
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) { scope.launch { lock.onForeground() } }
+            override fun onStop(owner: LifecycleOwner) = lock.onBackground()
+        })
+        // Opening the encrypted database takes a moment, so it starts off the main thread. The
+        // widget then follows the ledger without the app being on screen.
+        scope.launch {
+            koin.get<FinanceStore>().state.filterNotNull()
+                .distinctUntilChangedBy { Triple(it.context.safe.total, it.context.safe.leftToday, it.settings) }
+                .debounce(1_000)
+                .collect { SafeToSpendWidget.refresh(this@MizanApp) }
+        }
     }
 }
