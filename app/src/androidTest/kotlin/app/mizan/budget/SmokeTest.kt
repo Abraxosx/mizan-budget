@@ -26,7 +26,7 @@ class SmokeTest {
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
 
         // The app keeps its data between runs on the same device.
-        val first = assertNotNull(device.wait(Until.findObject(By.res(Pattern.compile("onboarding_start|add"))), FIRST_START), "The app did not start")
+        val first = assertNotNull(device.wait(Until.findObject(By.res(Pattern.compile("onboarding_start|add"))), FIRST_START), "The app did not start. ${onScreen()}")
         if (first.resourceName == "onboarding_start") first.click()
 
         find(By.res("add")).click()
@@ -45,7 +45,12 @@ class SmokeTest {
         assertNotNull(device.findObject(By.res("tab_home")))
     }
 
-    private fun find(what: BySelector): UiObject2 = assertNotNull(device.wait(Until.findObject(what), WAIT), "Not on screen: $what")
+    private fun onScreen(): String {
+        val texts = device.findObjects(By.text(Pattern.compile(".+"))).mapNotNull { runCatching { it.text }.getOrNull() }.take(12)
+        return "In front: ${device.currentPackageName}, showing $texts"
+    }
+
+    private fun find(what: BySelector): UiObject2 = assertNotNull(device.wait(Until.findObject(what), WAIT), "Not on screen: $what. ${onScreen()}")
 
     private companion object {
         const val WAIT = 20_000L
