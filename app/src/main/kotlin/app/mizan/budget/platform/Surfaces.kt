@@ -1,0 +1,119 @@
+package app.mizan.budget.platform
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.service.quicksettings.TileService
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.LocalContext
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
+import androidx.glance.background
+import androidx.glance.color.ColorProvider
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import app.mizan.budget.MainActivity
+import app.mizan.budget.QuickAddActivity
+import app.mizan.budget.data.FinanceStore
+import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.Strings
+import app.mizan.core.domain.EntryTemplate
+import kotlinx.coroutines.flow.first
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+
+fun quickAddIntent(context: Context, query: String = ""): Intent =
+    Intent(Intent.ACTION_VIEW, Uri.parse("mizan://add$query"), context, QuickAddActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+class QuickAddTileService : TileService() {
+    override fun onClick() {
+        super.onClick()
+        val intent = quickAddIntent(this, "?type=expense")
+        unlockAndRun {
+            if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            else @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated") startActivityAndCollapse(intent)
+        }
+    }
+}
+
+class SafeToSpendWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = SafeToSpendWidget()
+}
+
+class SafeToSpendWidget : GlanceAppWidget(), KoinComponent {
+    private val store: FinanceStore by inject()
+    private val planning: RoomPlanningRepository by inject()
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val state = store.current()
+        val s = state.settings
+        val f = Formatter(Strings.load(context, s.language), s)
+        // With an app lock on, the home screen must not show what the lock protects.
+        val amount = if (s.locked) "••••" else f.money(state.context.safe.total)
+        val today = if (s.locked) "" else f.t("Left today: %1", f.money(state.context.safe.leftToday))
+        val templates = planning.templates().first().filter { it.pinned }.take(3)
+        val negative = !s.locked && state.context.safe.total < 0
+        provideContent { Content(f, amount, today, negative, templates) }
+    }
+
+    @Composable
+    private fun Content(f: Formatter, amount: String, today: String, negative: Boolean, templates: List<EntryTemplate>) {
+        val context = LocalContext.current
+        val surface = ColorProvider(Color(0xFFFFFFFF), Color(0xFF1B1D1C))
+        val chip = ColorProvider(Color(0xFFE3F1EE), Color(0xFF243330))
+        val strong = ColorProvider(Color(0xFF17201D), Color(0xFFEFF3F1))
+        val soft = ColorProvider(Color(0xFF5F6B67), Color(0xFFA3AEAA))
+        val accent = ColorProvider(Color(0xFF0F766E), Color(0xFF6FD3C6))
+        val alert = ColorProvider(Color(0xFFB5483A), Color(0xFFF2A093))
+        Column(GlanceModifier.fillMaxSize().background(surface).cornerRadius(22.dp).padding(14.dp).clickable(actionStartActivity(Intent(context, MainActivity::class.java)))) {
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(GlanceModifier.defaultWeight()) {
+                    Text(f.t("Safe to spend"), style = TextStyle(color = soft, fontSize = 12.sp))
+                    Text(amount, maxLines = 1, style = TextStyle(color = if (negative) alert else strong, fontSize = 22.sp, fontWeight = FontWeight.Bold))
+                    if (today.isNotEmpty()) Text(today, maxLines = 1, style = TextStyle(color = soft, fontSize = 12.sp))
+                }
+                Box(GlanceModifier.width(48.dp).height(48.dp).cornerRadius(16.dp).background(accent).clickable(actionStartActivity(quickAddIntent(context))), contentAlignment = Alignment.Center) {
+                    Text("+", style = TextStyle(color = surface, fontSize = 24.sp, fontWeight = FontWeight.Bold))
+                }
+            }
+            if (templates.isNotEmpty()) {
+                Spacer(GlanceModifier.height(10.dp))
+                Row(GlanceModifier.fillMaxWidth()) {
+                    templates.forEach { t ->
+                        Box(GlanceModifier.height(48.dp).padding(end = 6.dp).clickable(actionStartActivity(quickAddIntent(context, "?template=${t.id}"))), contentAlignment = Alignment.Center) {
+                            Text(t.name, maxLines = 1, style = TextStyle(color = accent, fontSize = 13.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.background(chip).cornerRadius(12.dp).padding(horizontal = 12.dp, vertical = 8.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    companion object {
+        suspend fun refresh(context: Context) { runCatching { SafeToSpendWidget().updateAll(context) } }
+    }
+}

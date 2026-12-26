@@ -127,6 +127,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore)
     implementation(libs.androidx.biometric)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.work)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)

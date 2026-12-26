@@ -1,0 +1,110 @@
+package app.mizan.budget
+
+import android.app.Application
+import android.content.Context
+import app.mizan.budget.ai.LocalLlm
+import app.mizan.budget.ai.ReceiptScanner
+import app.mizan.budget.ai.VoiceInput
+import app.mizan.budget.backup.BackupManager
+import app.mizan.budget.backup.DriveBlobStore
+import app.mizan.budget.data.Clock
+import app.mizan.budget.data.FinanceStore
+import app.mizan.budget.data.MizanDatabase
+import app.mizan.budget.data.ReceiptVault
+import app.mizan.budget.data.RoomFxRepository
+import app.mizan.budget.data.RoomLedgerRepository
+import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.data.SettingsStore
+import app.mizan.budget.platform.AlertIntake
+import app.mizan.budget.platform.CrashReports
+import app.mizan.budget.platform.Notices
+import app.mizan.budget.platform.SafeToSpendWidget
+import app.mizan.budget.platform.Schedule
+import app.mizan.budget.platform.SmsScanner
+import app.mizan.budget.security.DatabaseKey
+import app.mizan.budget.security.PinHasher
+import app.mizan.budget.ui.AppViewModel
+import app.mizan.budget.ui.screens.CopilotViewModel
+import app.mizan.budget.ui.screens.ImportViewModel
+import app.mizan.budget.ui.screens.PlanViewModel
+import app.mizan.budget.ui.screens.QuickAddViewModel
+import app.mizan.budget.ui.screens.ToolsViewModel
+import app.mizan.budget.ui.screens.TransactionsViewModel
+import app.mizan.core.data.FxRepository
+import app.mizan.core.data.LedgerRepository
+import app.mizan.core.data.PlanningRepository
+import app.mizan.core.domain.Copilot
+import app.mizan.core.domain.KnowledgeBase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import org.koin.android.ext.koin.androidContext
+import org.koin.android.ext.koin.androidLogger
+import org.koin.core.context.startKoin
+import org.koin.core.logger.Level
+import org.koin.core.module.Module
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.bind
+import org.koin.dsl.module
+
+/** The database is opened by [databaseModule] only, so tests can swap in an in-memory one. */
+val databaseModule = module {
+    single { MizanDatabase.open(get(), DatabaseKey(get())) }
+}
+
+val appModule: Module = module {
+    single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+    single { SettingsStore(get()) }
+    single { ReceiptVault(get()) }
+    single { RoomFxRepository(get()) { Clock.today() } } bind FxRepository::class
+    single { RoomLedgerRepository(get(), get(), get<SettingsStore>().baseCurrency) } bind LedgerRepository::class
+    single { RoomPlanningRepository(get(), get()) } bind PlanningRepository::class
+    single { FinanceStore(get(), get(), get(), get(), get()) }
+    single { BackupManager(get(), get(), get(), get()) }
+    single { DriveBlobStore(get()) }
+    single { AlertIntake(get(), get()) }
+    single { SmsScanner(get(), get(), get()) }
+    single { LocalLlm(get()) }
+    single { ReceiptScanner() }
+    single { VoiceInput(get()) }
+    single { PinHasher() }
+    single { Copilot(knowledge(get())) }
+    viewModel { AppViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { TransactionsViewModel(get(), get(), get(), get()) }
+    viewModel { PlanViewModel(get(), get(), get(), get()) }
+    viewModel { CopilotViewModel(get(), get(), get(), get()) }
+    viewModel { ImportViewModel(get(), get(), get(), get(), get()) }
+    viewModel { ToolsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+}
+
+private fun knowledge(context: Context): KnowledgeBase {
+    val language = app.mizan.budget.ui.Strings.resolve("")
+    fun text(name: String) = runCatching { context.assets.open("kb/$name.md").use { it.readBytes().decodeToString() } }.getOrNull()
+    return KnowledgeBase.parse(text(language) ?: text("en").orEmpty())
+}
+
+class MizanApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        val koin = startKoin {
+            if (BuildConfig.DEBUG) androidLogger(Level.ERROR)
+            androidContext(this@MizanApp)
+            modules(databaseModule, appModule)
+        }.koin
+        Notices(this).createChannels()
+        CrashReports.start(this)
+        Schedule.start(this)
+        // The widget follows the ledger without the app being on screen.
+        koin.get<FinanceStore>().state.filterNotNull()
+            .distinctUntilChangedBy { Triple(it.context.safe.total, it.context.safe.leftToday, it.settings) }
+            .debounce(1_000)
+            .onEach { SafeToSpendWidget.refresh(this) }
+            .launchIn(koin.get())
+    }
+}

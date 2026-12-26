@@ -1,0 +1,171 @@
+package app.mizan.budget.ui
+
+import android.content.Context
+import android.util.JsonReader
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.em
+import app.mizan.budget.data.AppSettings
+import app.mizan.core.domain.Arg
+import app.mizan.core.domain.Msg
+import app.mizan.core.domain.TxType
+import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Currencies
+import app.mizan.core.math.MoneyMath
+import app.mizan.core.math.Weekday
+import app.mizan.core.parsing.DateOrder
+import app.mizan.core.parsing.Numerals
+import java.util.Locale
+
+/**
+ * In-app text. English sentences are the keys, and the other languages are flat JSON files that a
+ * future iOS or desktop app can reuse as they are.
+ */
+@Immutable
+class Strings(val language: String, private val table: Map<String, String>) {
+    val rtl: Boolean get() = language == "ar" || language == "ckb"
+
+    fun get(key: String, vararg args: String): String {
+        val s = table[key] ?: key
+        // One pass, so text the user typed can never be mistaken for another placeholder.
+        return if (args.isEmpty()) s else PLACEHOLDER.replace(s) { m -> args.getOrNull(m.groupValues[1].toInt() - 1) ?: m.value }
+    }
+
+    companion object {
+        private val PLACEHOLDER = Regex("%([1-9])")
+        val LANGUAGES = listOf("en" to "English", "ar" to "العربية", "ckb" to "کوردیی ناوەندی")
+        val English = Strings("en", emptyMap())
+
+        fun resolve(setting: String): String = setting.ifEmpty {
+            when (Locale.getDefault().language) { "ar" -> "ar"; "ckb", "ku" -> "ckb"; else -> "en" }
+        }
+
+        fun load(context: Context, setting: String): Strings {
+            val language = resolve(setting)
+            if (language == "en") return English
+            val table = HashMap<String, String>()
+            JsonReader(context.assets.open("i18n/$language.json").reader(Charsets.UTF_8)).use { r ->
+                r.beginObject()
+                while (r.hasNext()) table[r.nextName()] = r.nextString()
+                r.endObject()
+            }
+            return Strings(language, table)
+        }
+    }
+}
+
+/** Turns stored values into text the way the user chose in Settings. */
+@Immutable
+class Formatter(val strings: Strings, private val s: AppSettings) {
+    val baseCurrency: String get() = s.baseCurrency
+    val hidden: Boolean get() = s.hideBalances
+
+    fun t(key: String, vararg args: String): String = strings.get(key, *args)
+
+    fun digits(text: String): String = if (s.easternDigits) Numerals.toEastern(text) else text
+
+    /** Digits only, with the chosen separators. */
+    fun number(minor: Long, decimals: Int): String {
+        val magnitude = MoneyMath.abs(minor)
+        var unit = 1L
+        repeat(decimals) { unit *= 10 }
+        val shown = if (s.hideDecimals && decimals > 0) MoneyMath.mulDiv(magnitude, 1, unit) else magnitude / unit
+        val whole = shown.toString().reversed().chunked(3).joinToString(s.thousandSeparator.reversed()).reversed()
+        val fraction = if (s.hideDecimals || decimals == 0) "" else s.decimalSeparator + (magnitude % unit).toString().padStart(decimals, '0')
+        return digits(whole + fraction)
+    }
+
+    fun money(minor: Long, currency: String = s.baseCurrency, signed: Boolean = false, reveal: Boolean = false): String {
+        val c = Currencies.of(currency)
+        val body = if (s.hideBalances && !reveal) "••••" else number(minor, c.decimals)
+        val sign = if (s.hideBalances && !reveal) "" else if (minor < 0) "−" else if (signed && minor > 0) "+" else ""
+        val symbol = c.symbol
+        // The isolate keeps a mixed-direction symbol from reordering the sentence around it.
+        return if (s.symbolAfter || symbol.length > 1 && symbol.any { it in '\u0600'..'\u06FF' }) "$LRI$sign$body\u00A0$symbol$PDI" else "$LRI$sign$symbol$body$PDI"
+    }
+
+    /** The currency symbol is smaller and lighter than the digits. */
+    fun styledMoney(minor: Long, currency: String = s.baseCurrency, signed: Boolean = false): AnnotatedString {
+        val full = money(minor, currency, signed)
+        val symbol = Currencies.of(currency).symbol
+        val at = full.indexOf(symbol)
+        return buildAnnotatedString {
+            if (at < 0) { append(full); return@buildAnnotatedString }
+            append(full.substring(0, at))
+            withStyle(SpanStyle(fontSize = 0.62.em, fontWeight = FontWeight.Medium)) { append(symbol) }
+            append(full.substring(at + symbol.length))
+        }
+    }
+
+    fun compact(minor: Long, currency: String = s.baseCurrency): String {
+        if (s.hideBalances) return "••"
+        var unit = 1L
+        repeat(Currencies.of(currency).decimals) { unit *= 10 }
+        val v = MoneyMath.abs(minor) / unit
+        val sign = if (minor < 0) "−" else ""
+        fun tenth(x: Long, d: Long): String = MoneyMath.mulDiv(x, 10, d).let { if (it % 10 == 0L || it >= 1000) "${it / 10}" else "${it / 10}${s.decimalSeparator}${it % 10}" }
+        return digits(LRI + sign + when {
+            v >= 1_000_000_000 -> tenth(v, 1_000_000_000) + "B"
+            v >= 1_000_000 -> tenth(v, 1_000_000) + "M"
+            v >= 10_000 -> tenth(v, 1_000) + "K"
+            else -> "$v"
+        } + PDI)
+    }
+
+    fun percent(bps: Long, signed: Boolean = false): String {
+        val tenths = MoneyMath.mulDiv(MoneyMath.abs(bps), 1, 10)
+        val body = if (tenths % 10 == 0L || tenths >= 1_000) "${tenths / 10}" else "${tenths / 10}${s.decimalSeparator}${tenths % 10}"
+        val sign = if (bps < 0) "−" else if (signed && bps > 0) "+" else ""
+        return digits("$LRI$sign$body%$PDI")
+    }
+
+    fun date(d: CalendarDate): String {
+        val day = d.day.toString().padStart(2, '0')
+        val month = d.month.toString().padStart(2, '0')
+        return digits(
+            LRI + when (s.dateOrder) {
+                DateOrder.DMY -> "$day/$month/${d.year}"
+                DateOrder.MDY -> "$month/$day/${d.year}"
+                DateOrder.YMD -> d.toString()
+            } + PDI,
+        )
+    }
+
+    fun monthName(month: Int): String = t(MONTHS[month - 1])
+    fun month(d: CalendarDate): String = "${monthName(d.month)} ${digits(d.year.toString())}"
+    fun dayHeading(d: CalendarDate, today: CalendarDate): String = when (d) {
+        today -> t("Today")
+        today.plusDays(-1) -> t("Yesterday")
+        else -> t(weekdayName(d.weekday)) + " " + digits(d.day.toString()) + " " + monthName(d.month) + if (d.year != today.year) " " + digits(d.year.toString()) else ""
+    }
+
+    fun weekdayName(w: Weekday): String = w.name.lowercase().replaceFirstChar { it.uppercase() }
+    fun weekdayShort(w: Weekday): String = t(weekdayName(w).take(3))
+    fun typeName(type: TxType): String = type.name.lowercase().replaceFirstChar { it.uppercase() }
+
+    fun message(m: Msg): String = strings.get(m.key, *m.args.map(::arg).toTypedArray())
+
+    /** Same sentence with real figures, for the language model. */
+    fun plainMessage(m: Msg): String = strings.get(m.key, *m.args.map { if (it is Arg.Money) money(it.minor, it.currency ?: s.baseCurrency, reveal = true) else arg(it) }.toTypedArray())
+
+    private fun arg(a: Arg): String = when (a) {
+        is Arg.Money -> money(a.minor, a.currency ?: s.baseCurrency)
+        is Arg.Percent -> percent(a.bps)
+        is Arg.Day -> date(a.date)
+        is Arg.Count -> digits(a.value.toString())
+        is Arg.Hundredths -> digits("${a.value / 100}${s.decimalSeparator}${a.value % 100 / 10}")
+        is Arg.Text -> a.value
+        is Arg.Term -> t(a.key)
+    }
+
+    companion object {
+        private const val LRI = "\u2066"
+        private const val PDI = "\u2069"
+        val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+        val Preview = Formatter(Strings.English, AppSettings())
+    }
+}

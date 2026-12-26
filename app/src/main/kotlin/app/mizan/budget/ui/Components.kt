@@ -1,0 +1,491 @@
+package app.mizan.budget.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.mizan.core.math.BudgetLevel
+import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Currencies
+import app.mizan.core.parsing.AmountParser
+import app.mizan.core.parsing.Calculator
+import kotlinx.coroutines.launch
+
+val ScreenPadding: Dp = 16.dp
+
+@Composable
+fun SectionCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, color: Color = MaterialTheme.colorScheme.surfaceContainerLow, content: @Composable ColumnScope.() -> Unit) {
+    val padding = LocalDensityMode.current.cardPadding
+    val inner: @Composable () -> Unit = { Column(Modifier.fillMaxWidth().padding(padding), content = content) }
+    if (onClick == null) Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, content = inner)
+    else Surface(onClick, modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, content = inner)
+}
+
+@Composable
+fun CardTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        if (action != null) TextButton(onAction, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action) }
+    }
+}
+
+/** Shrinks instead of clipping when the number or the system font size gets large. */
+@Composable
+fun BigMoney(minor: Long, modifier: Modifier = Modifier, currency: String = fmt.baseCurrency, style: TextStyle = MaterialTheme.typography.displayMedium, color: Color = MaterialTheme.colorScheme.onSurface) {
+    val f = fmt
+    val spoken = if (f.hidden) f.t("Hidden") else f.money(minor, currency)
+    AnimatedContent(
+        targetState = minor, modifier = modifier.clearAndSetSemantics { contentDescription = spoken }, label = "money",
+        transitionSpec = {
+            val up = targetState > initialState
+            (slideInVertically(Motion.settle()) { if (up) it / 3 else -it / 3 } + fadeIn(Motion.settle())) togetherWith
+                (slideOutVertically(Motion.settle()) { if (up) -it / 3 else it / 3 } + fadeOut(Motion.settle())) using SizeTransform(clip = false)
+        },
+    ) { value ->
+        BasicText(
+            f.styledMoney(value, currency), style = style.copy(color = color), maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = style.fontSize, stepSize = 1.sp),
+        )
+    }
+}
+
+@Composable
+fun MoneyText(minor: Long, modifier: Modifier = Modifier, currency: String = fmt.baseCurrency, signed: Boolean = false, style: TextStyle = MaterialTheme.typography.titleMedium, color: Color = Color.Unspecified) {
+    Text(fmt.styledMoney(minor, currency, signed), modifier, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** "+12%" versus the previous period. Rising spending is bad, rising income is good. */
+@Composable
+fun DeltaChip(bps: Long?, goodWhenUp: Boolean, modifier: Modifier = Modifier) {
+    if (bps == null) return
+    val colors = moneyColors
+    val color = when { bps == 0L -> MaterialTheme.colorScheme.onSurfaceVariant; (bps > 0) == goodWhenUp -> colors.income; else -> colors.expense }
+    Text(
+        fmt.percent(bps, signed = true), modifier.clip(CircleShape).background(color.copy(alpha = 0.13f)).padding(horizontal = 8.dp, vertical = 3.dp),
+        style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1,
+    )
+}
+
+@Composable
+fun CategoryDot(icon: String?, color: Int, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    val tint = if (color == 0) MaterialTheme.colorScheme.onSurfaceVariant else Color(color).let { c -> if (moneyColors.dark) androidx.compose.ui.graphics.lerp(c, Color.White, 0.4f) else c }
+    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(tint.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+        Icon(CategoryIcons.of(icon), null, Modifier.size(size * 0.52f), tint = tint)
+    }
+}
+
+/** Thick bar with a tick where an even pace would be today. */
+@Composable
+fun BudgetBar(usedBps: Long, paceBps: Long?, level: BudgetLevel, modifier: Modifier = Modifier, height: Dp = 14.dp) {
+    val colors = moneyColors
+    val fill = when (level) { BudgetLevel.OK -> colors.income; BudgetLevel.WARNING -> colors.warning; BudgetLevel.OVER -> colors.expense }
+    val progress by animateFloatAsState((usedBps.coerceIn(0, 10_000) / 10_000f), Motion.settle(), label = "budget")
+    val marker = MaterialTheme.colorScheme.onSurface
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val spoken = fmt.t("%1 used", fmt.percent(usedBps))
+    Canvas(modifier.fillMaxWidth().height(height + 6.dp).clearAndSetSemantics { contentDescription = spoken }) {
+        val bar = height.toPx()
+        val top = (size.height - bar) / 2
+        val radius = CornerRadius(bar / 2)
+        drawRoundRect(colors.track, Offset(0f, top), Size(size.width, bar), radius)
+        val w = size.width * progress
+        if (w > 0) drawRoundRect(fill, Offset(if (rtl) size.width - maxOf(w, bar) else 0f, top), Size(maxOf(w, bar), bar), radius)
+        if (paceBps != null) {
+            val at = size.width * (paceBps.coerceIn(0, 10_000) / 10_000f)
+            val x = (if (rtl) size.width - at else at).coerceIn(1.dp.toPx(), size.width - 1.dp.toPx())
+            drawRoundRect(marker, Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height), CornerRadius(1.dp.toPx()))
+        }
+    }
+}
+
+@Composable
+fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(14.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 340.dp))
+        if (action != null) { Spacer(Modifier.height(18.dp)); Button(onAction) { Text(action) } }
+    }
+}
+
+@Composable
+fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, floating: @Composable () -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("Back")) } },
+                actions = actions, scrollBehavior = scroll,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),
+            )
+        },
+        floatingActionButton = floating, containerColor = MaterialTheme.colorScheme.background, content = content,
+    )
+}
+
+/** Scrollable screen body that stays readable on tablets. */
+@Composable
+fun ScreenList(padding: PaddingValues, modifier: Modifier = Modifier, bottom: Dp = 32.dp, content: LazyListScope.() -> Unit) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            Modifier.widthIn(max = 720.dp).fillMaxHeight(),
+            contentPadding = PaddingValues(ScreenPadding, padding.calculateTopPadding() + 4.dp, ScreenPadding, padding.calculateBottomPadding() + bottom),
+            verticalArrangement = Arrangement.spacedBy(LocalDensityMode.current.gap), content = content,
+        )
+    }
+}
+
+@Composable
+fun ListRow(
+    title: String, modifier: Modifier = Modifier, subtitle: String? = null, onClick: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, titleColor: Color = Color.Unspecified,
+) {
+    Row(
+        modifier.fillMaxWidth().let { if (onClick != null) it.clip(MaterialTheme.shapes.small).clickable(onClick = onClick) else it }.heightIn(min = 52.dp).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        leading?.invoke()
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, color = titleColor)
+            if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun NavRow(title: String, icon: ImageVector, subtitle: String? = null, onClick: () -> Unit) = ListRow(
+    title, subtitle = subtitle, onClick = onClick,
+    leading = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
+    trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+)
+
+@Composable
+fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 52.dp).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked, null, enabled = enabled)
+    }
+}
+
+/** Horizontally scrolling single choice. */
+@Composable
+fun <T> ChoiceChips(options: List<T>, selected: T?, label: @Composable (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { o -> Chip(label(o), o == selected) { onSelect(o) } }
+    }
+}
+
+@Composable
+fun Chip(label: String, selected: Boolean = false, icon: ImageVector? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    FilterChip(
+        selected, onClick, { Text(label, maxLines = 1) }, modifier.heightIn(min = 48.dp), shape = MaterialTheme.shapes.small,
+        leadingIcon = when {
+            icon != null -> ({ Icon(icon, null, Modifier.size(18.dp)) })
+            selected -> ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) })
+            else -> null
+        },
+    )
+}
+
+@Composable
+fun TextBox(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text, singleLine: Boolean = true, error: String? = null) {
+    OutlinedTextField(
+        value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = singleLine, shape = MaterialTheme.shapes.medium,
+        isError = error != null, supportingText = error?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+    )
+}
+
+/** Amount entry that accepts any numeral system and simple sums. Reports minor units, or null while incomplete. */
+@Composable
+fun AmountBox(value: Long?, onChange: (Long?) -> Unit, label: String, currency: String, modifier: Modifier = Modifier) {
+    val decimals = Currencies.of(currency).decimals
+    var text by rememberSaveable(currency) { mutableStateOf(value?.takeIf { it != 0L }?.let { AmountParser.toPlain(it, decimals) }.orEmpty()) }
+    OutlinedTextField(
+        text, { new -> text = new; onChange(Calculator.evaluate(new, decimals) ?: AmountParser.parse(new, decimals)) },
+        modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, shape = MaterialTheme.shapes.medium,
+        suffix = { Text(currency, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
+}
+
+@Composable
+fun <T> Picker(label: String, options: List<T>, selected: T?, text: @Composable (T) -> String, modifier: Modifier = Modifier, none: String? = null, onSelect: (T?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(open, { open = it }, modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            selected?.let { text(it) } ?: none.orEmpty(), {}, Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable), readOnly = true,
+            label = { Text(label) }, singleLine = true, shape = MaterialTheme.shapes.medium, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
+        )
+        ExposedDropdownMenu(open, { open = false }) {
+            if (none != null) DropdownMenuItem({ Text(none) }, { onSelect(null); open = false })
+            options.forEach { o -> DropdownMenuItem({ Text(text(o)) }, { onSelect(o); open = false }) }
+        }
+    }
+}
+
+@Composable
+fun DateBox(label: String, date: CalendarDate?, modifier: Modifier = Modifier, clearable: Boolean = false, onChange: (CalendarDate?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            date?.let { fmt.date(it) }.orEmpty(), {}, Modifier.fillMaxWidth(), readOnly = true, label = { Text(label) }, singleLine = true,
+            shape = MaterialTheme.shapes.medium, trailingIcon = { Icon(Icons.Rounded.CalendarMonth, null) },
+        )
+        Box(Modifier.matchParentSize().clip(MaterialTheme.shapes.medium).clickable(onClickLabel = label) { open = true })
+    }
+    if (open) DateDialog(date, { open = false }, if (clearable) ({ onChange(null) }) else null) { onChange(it) }
+}
+
+@Composable
+fun DateDialog(initial: CalendarDate?, onDismiss: () -> Unit, onClear: (() -> Unit)? = null, onPick: (CalendarDate) -> Unit) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = (initial ?: app.mizan.budget.data.Clock.today()).epochDay * 86_400_000L)
+    DatePickerDialog(
+        onDismiss,
+        confirmButton = { TextButton({ state.selectedDateMillis?.let { onPick(CalendarDate(it.floorDiv(86_400_000L))) }; onDismiss() }) { Text(t("OK")) } },
+        dismissButton = {
+            if (onClear != null) TextButton({ onClear(); onDismiss() }) { Text(t("Clear")) }
+            TextButton(onDismiss) { Text(t("Cancel")) }
+        },
+    ) { DatePicker(state) }
+}
+
+@Composable
+fun FormSheet(title: String, onDismiss: () -> Unit, save: String? = null, enabled: Boolean = true, onSave: () -> Unit = {}, onDelete: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surface, contentWindowInsets = { WindowInsets.statusBars }) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            content()
+            if (save != null) Button(onSave, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("form_save"), enabled = enabled) { Text(save) }
+            if (onDelete != null) TextButton(onDelete, Modifier.fillMaxWidth()) { Text(t("Delete"), color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, danger: Boolean = false, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismiss, title = { Text(title) }, text = { Text(body) },
+        confirmButton = { TextButton({ onDismiss(); onConfirm() }) { Text(confirm, color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) } },
+        dismissButton = { TextButton(onDismiss) { Text(t("Cancel")) } },
+    )
+}
+
+data class MathLine(val label: String, val amount: String, val strong: Boolean = false)
+
+/** "Show the math": the formula with today's figures filled in. */
+@Composable
+fun MathDialog(title: String, lines: List<MathLine>, note: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismiss, title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                lines.forEach { l ->
+                    if (l.strong) HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val weight = if (l.strong) FontWeight.SemiBold else FontWeight.Normal
+                        Text(l.label, Modifier.weight(1f), fontWeight = weight)
+                        Text(l.amount, fontWeight = weight, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(note, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
+    )
+}
+
+@Composable
+fun InfoButton(onClick: () -> Unit, label: String) {
+    IconButton(onClick) { Icon(Icons.Rounded.Info, label, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+/**
+ * Swipe actions. Only the draw layer moves while dragging, so a fling through a long list stays
+ * inside the frame budget. Dragging towards the end runs [onStart], towards the start [onEnd].
+ */
+@Composable
+fun SwipeRow(startIcon: ImageVector, endIcon: ImageVector, onStart: () -> Unit, onEnd: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable BoxScope.() -> Unit) {
+    val offset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val start by rememberUpdatedState(onStart)
+    val end by rememberUpdatedState(onEnd)
+    Box(modifier.fillMaxWidth()) {
+        Row(Modifier.matchParentSize().padding(horizontal = 22.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Icon(startIcon, null, Modifier.graphicsLayer { alpha = ((if (rtl) -offset.value else offset.value) / 160f).coerceIn(0f, 1f) }, tint = moneyColors.income)
+            Icon(endIcon, null, Modifier.graphicsLayer { alpha = ((if (rtl) offset.value else -offset.value) / 160f).coerceIn(0f, 1f) }, tint = moneyColors.expense)
+        }
+        Box(
+            Modifier.fillMaxWidth().graphicsLayer { translationX = offset.value }.pointerInput(enabled, rtl) {
+                if (!enabled) return@pointerInput
+                val trigger = 96.dp.toPx()
+                var armed = false
+                detectHorizontalDragGestures(
+                    onDragStart = { armed = false },
+                    onDragEnd = {
+                        val v = if (rtl) -offset.value else offset.value
+                        if (v > trigger) start() else if (v < -trigger) end()
+                        scope.launch { offset.animateTo(0f, Motion.settle()) }
+                    },
+                    onDragCancel = { scope.launch { offset.animateTo(0f, Motion.settle()) } },
+                ) { change, amount ->
+                    change.consume()
+                    val next = (offset.value + amount).coerceIn(-trigger * 1.6f, trigger * 1.6f)
+                    if (!armed && kotlin.math.abs(next) > trigger) { armed = true; haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+                    scope.launch { offset.snapTo(next) }
+                }
+            },
+            content = content,
+        )
+    }
+}
+
+@Composable
+fun ColorChoice(colors: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
+    val f = fmt
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        colors.forEachIndexed { i, c ->
+            val name = f.t("Color %1", f.digits("${i + 1}"))
+            Box(Modifier.size(48.dp).clip(CircleShape).selectable(c == selected, role = Role.RadioButton) { onSelect(c) }.semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(34.dp).clip(CircleShape).background(Color(c)), contentAlignment = Alignment.Center) { if (c == selected) Icon(Icons.Rounded.Check, null, tint = Color.White) }
+            }
+        }
+    }
+}
+
+@Composable
+fun Hint(text: String, modifier: Modifier = Modifier) = Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+fun LegendDot(color: Color) = Box(Modifier.sizeIn(minWidth = 10.dp).size(10.dp).clip(CircleShape).background(color))
+
+@Composable
+fun HSpace(w: Dp) = Spacer(Modifier.width(w))
+
+@Composable
+fun VSpace(h: Dp) = Spacer(Modifier.height(h))

@@ -1,0 +1,434 @@
+package app.mizan.budget.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import app.mizan.core.domain.Sankey
+import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Period
+import app.mizan.core.math.StatsMath
+import app.mizan.core.math.TimeRanges
+import app.mizan.core.math.Weekday
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlinx.collections.immutable.ImmutableList
+
+/*
+ * All charts are drawn on Canvas from finished numbers. Pixel positions use Float, money never does:
+ * amounts arrive as Long and are only turned into a ratio at the moment of drawing.
+ */
+
+private fun ratio(value: Long, max: Long): Float = if (max <= 0) 0f else (value.toDouble() / max).toFloat().coerceIn(0f, 1f)
+
+/** Fixed palette for entries without their own colour; readable on light and dark. */
+val ChartPalette = listOf(0xFF2A9D8F, 0xFFC4683C, 0xFF4B6FA5, 0xFFB0892F, 0xFF7A6BC4, 0xFFB5545C, 0xFF5B8A72, 0xFFAD5389, 0xFF577590).map { Color(it) }
+
+@Composable
+fun chartColor(argb: Int, index: Int): Color {
+    val c = if (argb != 0) Color(argb) else ChartPalette[index % ChartPalette.size]
+    return if (moneyColors.dark) lerp(c, Color.White, 0.25f) else c
+}
+
+@Composable
+private fun reveal(key: Any?): State<Float> {
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(key) { p.snapTo(0f); p.animateTo(1f, Motion.settle()) }
+    return p.asState()
+}
+
+/** Actual cumulative spending against a straight line to the planned total. */
+@Composable
+fun PaceChart(actual: ImmutableList<Long>, days: Int, target: Long, modifier: Modifier = Modifier, height: Dp = 170.dp) {
+    val shown = reveal(actual)
+    val colors = moneyColors
+    val spent = actual.lastOrNull() ?: 0L
+    val over = target > 0 && actual.isNotEmpty() && spent.toDouble() / target > actual.size.toDouble() / days
+    val line = if (over) colors.expense else colors.income
+    val guide = MaterialTheme.colorScheme.outline
+    val max = maxOf(spent, target, 1L)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val f = fmt
+    val spoken = f.t("Spent %1 of a planned %2", f.money(spent), f.money(target))
+    Column(modifier) {
+        Canvas(Modifier.fillMaxWidth().height(height).semantics { contentDescription = spoken }) {
+            fun x(day: Int) = (size.width * day / days.coerceAtLeast(1)).let { if (rtl) size.width - it else it }
+            fun y(v: Long) = size.height - 4.dp.toPx() - (size.height - 10.dp.toPx()) * ratio(v, max)
+            for (i in 0..3) drawLine(colors.track, Offset(0f, size.height * i / 3.02f + 2), Offset(size.width, size.height * i / 3.02f + 2), 1.dp.toPx())
+            if (target > 0) drawLine(guide, Offset(x(0), y(0)), Offset(x(days), y(target)), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 6.dp.toPx())))
+            if (actual.isEmpty()) return@Canvas
+            val path = Path().apply { moveTo(x(0), y(0)); actual.forEachIndexed { i, v -> lineTo(x(i + 1), y(v)) } }
+            val fill = Path().apply { addPath(path); lineTo(x(actual.size), size.height); lineTo(x(0), size.height); close() }
+            val w = size.width * shown.value
+            clipRect(left = if (rtl) size.width - w else 0f, right = if (rtl) size.width else w) {
+                drawPath(fill, line.copy(alpha = 0.12f))
+                drawPath(path, line, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            if (shown.value > 0.95f) drawCircle(line, 5.dp.toPx(), Offset(x(actual.size), y(spent)))
+        }
+        AxisLabels(f.digits("1"), f.digits("$days"))
+    }
+}
+
+@Composable
+private fun AxisLabels(start: String, end: String) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        val style = MaterialTheme.typography.labelSmall
+        Text(start, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(end, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Line for balances or net worth; draws a zero line when values cross it. */
+@Composable
+fun TrendChart(values: ImmutableList<Long>, startLabel: String, endLabel: String, modifier: Modifier = Modifier, height: Dp = 150.dp) {
+    if (values.size < 2) return
+    val shown = reveal(values)
+    val colors = moneyColors
+    val accent = MaterialTheme.colorScheme.primary
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val high = maxOf(values.max(), 0L)
+    val low = minOf(values.min(), 0L).let { if (values.min() > 0 && values.min() > high / 2) values.min() - (high - values.min()) / 4 - 1 else it }
+    val f = fmt
+    val spoken = f.t("From %1 to %2", f.money(values.first()), f.money(values.last()))
+    Column(modifier) {
+        Canvas(Modifier.fillMaxWidth().height(height).semantics { contentDescription = spoken }) {
+            val span = (high - low).coerceAtLeast(1)
+            val pad = 8.dp.toPx()
+            fun x(i: Int) = (size.width * i / (values.size - 1)).let { if (rtl) size.width - it else it }
+            fun y(v: Long) = size.height - pad - (size.height - 2 * pad) * ratio(v - low, span)
+            if (low < 0) drawLine(colors.expense.copy(alpha = 0.6f), Offset(0f, y(0)), Offset(size.width, y(0)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+            val path = Path().apply { values.forEachIndexed { i, v -> if (i == 0) moveTo(x(0), y(v)) else lineTo(x(i), y(v)) } }
+            val fill = Path().apply { addPath(path); lineTo(x(values.size - 1), size.height); lineTo(x(0), size.height); close() }
+            val w = size.width * shown.value
+            clipRect(left = if (rtl) size.width - w else 0f, right = if (rtl) size.width else w) {
+                drawPath(fill, accent.copy(alpha = 0.10f))
+                drawPath(path, accent, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+        AxisLabels(startLabel, endLabel)
+    }
+}
+
+@Immutable
+data class BarSegment(val key: Long?, val amount: Long, val color: Color)
+
+@Immutable
+data class BarColumn(val label: String, val segments: List<BarSegment>, val spoken: String) { val total: Long get() = segments.sumOf { it.amount } }
+
+/** Stacked columns; tapping a segment reports its column and key. */
+@Composable
+fun StackedBars(columns: ImmutableList<BarColumn>, modifier: Modifier = Modifier, height: Dp = 170.dp, onTap: (Int, Long?) -> Unit = { _, _ -> }) {
+    val shown = reveal(columns)
+    val max = columns.maxOfOrNull { it.total } ?: 0L
+    val track = moneyColors.track
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+        columns.forEachIndexed { index, c ->
+            Column(Modifier.weight(1f).semantics { contentDescription = c.spoken }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Canvas(
+                    Modifier.fillMaxWidth().height(height).pointerInput(columns) {
+                        detectTapGestures { at ->
+                            var top = size.height - size.height * ratio(c.total, max)
+                            if (at.y < top) { onTap(index, null); return@detectTapGestures }
+                            for (s in c.segments.asReversed()) {
+                                top += size.height * ratio(s.amount, max)
+                                if (at.y <= top) { onTap(index, s.key); return@detectTapGestures }
+                            }
+                        }
+                    },
+                ) {
+                    val w = minOf(size.width, 34.dp.toPx())
+                    val left = (size.width - w) / 2
+                    drawRoundRect(track.copy(alpha = 0.5f), Offset(left, size.height - 3.dp.toPx()), Size(w, 3.dp.toPx()), CornerRadius(2.dp.toPx()))
+                    var bottom = size.height
+                    val full = size.height * ratio(c.total, max) * shown.value
+                    val clip = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(Rect(left, size.height - full, left + w, size.height), CornerRadius(7.dp.toPx()))) }
+                    drawContext.canvas.save()
+                    drawContext.canvas.clipPath(clip)
+                    c.segments.forEach { s ->
+                        val h = size.height * ratio(s.amount, max) * shown.value
+                        drawRect(s.color, Offset(left, bottom - h), Size(w, h))
+                        bottom -= h
+                    }
+                    drawContext.canvas.restore()
+                }
+                Text(c.label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Clip)
+            }
+        }
+    }
+}
+
+@Immutable
+data class RingSlice(val key: Long?, val label: String, val amount: Long, val color: Color)
+
+/** Ring with tappable slices and free space in the middle. */
+@Composable
+fun RingChart(slices: ImmutableList<RingSlice>, modifier: Modifier = Modifier, size: Dp = 190.dp, onTap: (RingSlice) -> Unit = {}, center: @Composable () -> Unit) {
+    val shown = reveal(slices)
+    val total = slices.sumOf { it.amount }
+    val track = moneyColors.track
+    val f = fmt
+    val spoken = slices.joinToString { "${it.label} ${f.percent(app.mizan.core.math.MoneyMath.ratioBps(it.amount, total) ?: 0)}" }
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(
+            Modifier.size(size).semantics { contentDescription = spoken }.pointerInput(slices) {
+                detectTapGestures { at ->
+                    val dx = at.x - this.size.width / 2f
+                    val dy = at.y - this.size.height / 2f
+                    if (hypot(dx, dy) < this.size.width * 0.28f) return@detectTapGestures
+                    var angle = Math.toDegrees(atan2(dy, dx).toDouble()).toFloat() + 90f
+                    if (angle < 0) angle += 360f
+                    for (s in slices) {
+                        val sweep = 360f * ratio(s.amount, total)
+                        if (angle <= sweep) { onTap(s); return@detectTapGestures }
+                        angle -= sweep
+                    }
+                }
+            },
+        ) {
+            val stroke = 24.dp.toPx()
+            val inset = stroke / 2
+            val area = Size(this.size.width - stroke, this.size.height - stroke)
+            drawArc(track, 0f, 360f, false, Offset(inset, inset), area, style = Stroke(stroke))
+            var start = -90f
+            slices.forEach { s ->
+                val sweep = 360f * ratio(s.amount, total) * shown.value
+                val gap = if (slices.size > 1 && sweep > 4f) 1.6f else 0f
+                if (sweep > 0) drawArc(s.color, start + gap / 2, sweep - gap, false, Offset(inset, inset), area, style = Stroke(stroke))
+                start += sweep
+            }
+        }
+        Column(Modifier.widthIn(max = size - 64.dp), horizontalAlignment = Alignment.CenterHorizontally) { center() }
+    }
+}
+
+/** Half-circle gauge for the savings rate and the runway. */
+@Composable
+fun Gauge(fraction: Float, color: Color, spoken: String, modifier: Modifier = Modifier, center: @Composable () -> Unit) {
+    val shown = reveal(fraction)
+    val track = moneyColors.track
+    Box(modifier.aspectRatio(1.7f), contentAlignment = Alignment.BottomCenter) {
+        Canvas(Modifier.fillMaxWidth().aspectRatio(1.7f).semantics { contentDescription = spoken }) {
+            val stroke = 14.dp.toPx()
+            val d = minOf(size.width - stroke, (size.height - stroke) * 2)
+            val at = Offset((size.width - d) / 2, stroke / 2)
+            drawArc(track, 180f, 180f, false, at, Size(d, d), style = Stroke(stroke, cap = StrokeCap.Round))
+            val sweep = 180f * fraction.coerceIn(0f, 1f) * shown.value
+            if (sweep > 0.5f) drawArc(color, 180f, sweep, false, at, Size(d, d), style = Stroke(stroke, cap = StrokeCap.Round))
+        }
+        Column(Modifier.padding(bottom = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) { center() }
+    }
+}
+
+/** Income on the start side, destinations on the end side; ribbon widths are proportional. */
+@Composable
+fun SankeyChart(data: Sankey, modifier: Modifier = Modifier, height: Dp = 300.dp, onTap: (String) -> Unit = {}) {
+    if (data.total <= 0) return
+    val shown = reveal(data)
+    val f = fmt
+    val measurer = rememberTextMeasurer()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val label = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurface)
+    val small = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val hub = MaterialTheme.colorScheme.onSurfaceVariant
+    val green = moneyColors.income
+    val sources = data.sources.map { Triple(f.t(it.from), it.amount, green) }
+    val targets = data.targets.mapIndexed { i, t -> Triple(f.t(t.to), t.amount, if (t.to == app.mizan.core.domain.Analytics.SAVED) green else chartColor(t.color, i)) }
+    val spoken = targets.joinToString { "${it.first} ${f.money(it.second)}" }
+    Canvas(
+        modifier.fillMaxWidth().height(height).semantics { contentDescription = spoken }.pointerInput(data) {
+            detectTapGestures { at ->
+                val gap = 8.dp.toPx()
+                val room = size.height - gap * (data.targets.size - 1)
+                var y = 0f
+                for (t in data.targets) {
+                    val h = room * ratio(t.amount, data.total)
+                    if (at.y in y..(y + h + gap)) { onTap(t.to); break }
+                    y += h + gap
+                }
+            }
+        },
+    ) {
+        val node = 9.dp.toPx()
+        val gap = 8.dp.toPx()
+        val textWidth = size.width * 0.27f
+        fun mx(x: Float) = if (rtl) size.width - x else x
+        fun box(x: Float, y: Float, h: Float, c: Color) = drawRoundRect(c, Offset(if (rtl) size.width - x - node else x, y), Size(node, maxOf(h, 2f)), CornerRadius(3.dp.toPx()))
+        fun text(name: String, amount: Long, x: Float, y: Float, h: Float, alignEnd: Boolean) {
+            val box = Constraints(maxWidth = textWidth.toInt())
+            val a = measurer.measure(name, label, TextOverflow.Ellipsis, maxLines = 1, constraints = box)
+            val b = measurer.measure(f.compact(amount), small, TextOverflow.Ellipsis, maxLines = 1, constraints = box)
+            val both = h >= (a.size.height + b.size.height) * 0.8f
+            val total = a.size.height + if (both) b.size.height else 0
+            val top = (y + (h - total) / 2).coerceIn(0f, size.height - total)
+            fun left(w: Int) = if (alignEnd != rtl) mx(x).let { if (rtl) it else it - w } else mx(x).let { if (rtl) it - w else it }
+            drawText(a, topLeft = Offset(left(a.size.width), top))
+            if (both) drawText(b, topLeft = Offset(left(b.size.width), top + a.size.height))
+        }
+        val hubX = size.width * 0.46f
+        val rightX = size.width - textWidth - node - 6.dp.toPx()
+        val leftX = textWidth + 6.dp.toPx()
+        val hubHeight = size.height - gap * (targets.size - 1).coerceAtLeast(0)
+        val hubTop = (size.height - hubHeight) / 2
+
+        fun ribbon(x1: Float, y1: Float, x2: Float, y2: Float, h: Float, c: Color) {
+            val m = (x1 + x2) / 2
+            val p = Path().apply {
+                moveTo(mx(x1), y1)
+                cubicTo(mx(m), y1, mx(m), y2, mx(x2), y2)
+                lineTo(mx(x2), y2 + h)
+                cubicTo(mx(m), y2 + h, mx(m), y1 + h, mx(x1), y1 + h)
+                close()
+            }
+            drawPath(p, c.copy(alpha = 0.30f * shown.value))
+        }
+
+        val sourceRoom = size.height - gap * (sources.size - 1).coerceAtLeast(0)
+        val unit = minOf(sourceRoom, hubHeight)
+        var y = (size.height - unit - gap * (sources.size - 1).coerceAtLeast(0)) / 2
+        var hy = hubTop
+        sources.forEach { (name, amount, c) ->
+            val h = unit * ratio(amount, data.total)
+            ribbon(leftX + node, y, hubX, hy, h, c)
+            box(leftX, y, h, c)
+            text(name, amount, leftX - 6.dp.toPx(), y, h, alignEnd = true)
+            y += h + gap
+            hy += h
+        }
+        box(hubX, hubTop, hubHeight, hub)
+        y = 0f
+        hy = hubTop
+        targets.forEach { (name, amount, c) ->
+            val h = hubHeight * ratio(amount, data.total)
+            ribbon(hubX + node, hy, rightX, y, h, c)
+            box(rightX, y, h, c)
+            text(name, amount, rightX + node + 6.dp.toPx(), y, h, alignEnd = false)
+            y += h + gap
+            hy += h
+        }
+    }
+}
+
+/** Month grid shaded by spending. Also used as the calendar, with income and upcoming bills. */
+@Composable
+fun MonthGrid(
+    month: Period, first: Weekday, today: CalendarDate, spend: Map<CalendarDate, Long>, modifier: Modifier = Modifier,
+    income: Map<CalendarDate, Long> = emptyMap(), upcoming: Map<CalendarDate, Long> = emptyMap(), selected: CalendarDate? = null, detailed: Boolean = false, onDay: (CalendarDate) -> Unit,
+) {
+    val f = fmt
+    val colors = moneyColors
+    val max = spend.values.maxOrNull() ?: 0L
+    val start = TimeRanges.weekOf(month.start, first).start
+    val weeks = (start.daysUntil(month.end) + 7) / 7
+    val scheme = MaterialTheme.colorScheme
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            repeat(7) { i -> Text(f.weekdayShort(start.plusDays(i).weekday), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1) }
+        }
+        repeat(weeks) { w ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                repeat(7) { i ->
+                    val d = start.plusDays(w * 7 + i)
+                    if (d !in month) { Spacer(Modifier.weight(1f)); return@repeat }
+                    val out = spend[d] ?: 0L
+                    val level = StatsMath.heatLevel(out, max)
+                    val into = income[d] ?: 0L
+                    val bill = upcoming[d] ?: 0L
+                    val spoken = buildString {
+                        append(f.dayHeading(d, today))
+                        append(", ").append(if (out == 0L) f.t("No spending") else f.t("Spent %1", f.money(out)))
+                        if (into > 0) append(", ").append(f.t("Received %1", f.money(into)))
+                        if (bill != 0L) append(", ").append(f.t("Due %1", f.money(bill)))
+                    }
+                    Column(
+                        Modifier.weight(1f).heightIn(min = if (detailed) 64.dp else 48.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (level == 0) scheme.surfaceContainer else colors.expense.copy(alpha = 0.10f + 0.13f * level))
+                            .let { if (d == selected) it.border(2.dp, scheme.primary, RoundedCornerShape(10.dp)) else if (d == today) it.border(1.dp, scheme.outline, RoundedCornerShape(10.dp)) else it }
+                            .clickable { onDay(d) }.semantics(mergeDescendants = true) { contentDescription = spoken }.padding(vertical = 5.dp, horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+                    ) {
+                        Text(f.digits("${d.day}"), style = MaterialTheme.typography.labelMedium, color = scheme.onSurface)
+                        if (detailed) {
+                            if (into > 0) DayFigure("+" + f.compact(into), colors.income)
+                            if (out > 0) DayFigure("−" + f.compact(out), colors.expense)
+                            if (bill != 0L) DayFigure("◷ " + f.compact(kotlin.math.abs(bill)), colors.warning)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayFigure(text: String, color: Color) = Text(text, style = MaterialTheme.typography.labelSmall.merge(TextStyle(letterSpacing = MaterialTheme.typography.bodySmall.letterSpacing)), color = color, maxLines = 1, overflow = TextOverflow.Clip)
+
+/** Ranked horizontal bars. */
+@Composable
+fun RankedBar(label: String, value: String, detail: String?, amount: Long, max: Long, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val track = moneyColors.track
+    Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).heightIn(min = 48.dp).padding(vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        }
+        Canvas(Modifier.fillMaxWidth().padding(vertical = 5.dp).height(8.dp)) {
+            val r = CornerRadius(size.height / 2)
+            drawRoundRect(track, cornerRadius = r)
+            val w = size.width * ratio(amount, max)
+            if (w > 0) drawRoundRect(color, Offset(if (rtl) size.width - w else 0f, 0f), Size(w, size.height), r)
+        }
+        if (detail != null) Hint(detail)
+    }
+}
