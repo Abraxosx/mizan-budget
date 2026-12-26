@@ -58,7 +58,7 @@ def find(want, exact=True):
     return None
 
 
-def tap(want, scroll=0, exact=True, wait=20):
+def tap(want, scroll=0, exact=True, wait=12):
     end = time.time() + wait
     while time.time() < end or scroll > 0:
         n = find(want, exact)
@@ -74,6 +74,8 @@ def tap(want, scroll=0, exact=True, wait=20):
         else:
             time.sleep(1)
     problems.append(f"not found: {want}")
+    if len(problems) > 6:
+        sys.exit("::error::Too many problems: " + "; ".join(problems))
     print("NOT FOUND", want, "| on screen:", [n.get("text") for n in nodes() if n.get("text")][:25])
     shot("missing_" + re.sub(r"\W+", "_", want))
     return False
@@ -98,6 +100,12 @@ def back():
     time.sleep(1)
 
 
+# On a slow emulator the system's own apps can freeze and cover everything with an error box. Crashes of this app
+# are read from the log at the end instead.
+shell("settings put global hide_error_dialogs 1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
+if (stuck := find("Wait")) is not None:
+    x1, y1, x2, y2 = box(stuck)
+    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
 print(adb("install", "-r", APK))
 shell(f"pm clear {PKG}")
 adb("logcat", "-c")
@@ -191,6 +199,8 @@ shell("settings put system font_scale 1.0")
 shell("cmd uimode night no")
 time.sleep(2)
 
+if f"ANR in {PKG}" in adb("logcat", "-d"):
+    problems.append("the app stopped responding")
 crash = adb("logcat", "-d", "-b", "crash")
 if PKG in crash:
     problems.append("crash log is not empty")

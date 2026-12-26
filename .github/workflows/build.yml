@@ -107,7 +107,6 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" app/build/outputs/apk/release/*.apk --clobber
 
   device:
-    needs: build
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.device_tests)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -135,6 +134,8 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
+          cores: 4
+          ram-size: 4096M
           script: |
             ./gradlew :app:connectedDebugAndroidTest --stacktrace
             python3 -u tools/device_tour.py app/build/outputs/apk/release/app-universal-release.apk app/build/device-screenshots
