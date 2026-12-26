@@ -78,10 +78,11 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
     override suspend fun postDueItems(today: CalendarDate, nowUtc: Long): Int {
         var posted = 0
         for (row in dao.due(today)) {
-            val item = row.toDomain()
             // One transaction per item: a missing exchange rate on one bill must not block the others.
             posted += runCatching {
                 db.withTransaction {
+                    // Read again inside the transaction: the app and the background job can both start at once.
+                    val item = dao.stillDue(row.id, today)?.toDomain() ?: return@withTransaction 0
                     var next: CalendarDate? = item.nextDate
                     var n = 0
                     while (next != null && next <= today && n < MAX_CATCH_UP) {

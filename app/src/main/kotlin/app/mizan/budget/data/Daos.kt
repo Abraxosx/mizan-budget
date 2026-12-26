@@ -24,6 +24,10 @@ interface LedgerDao {
     @Query("SELECT * FROM accounts WHERE deletedAt IS NULL")
     suspend fun accountsNow(): List<AccountEntity>
 
+    /** Leaves out accounts in the trash, so nothing new can be booked on them. */
+    @Query("SELECT * FROM accounts WHERE id = :id AND deletedAt IS NULL")
+    suspend fun openAccount(id: Long): AccountEntity?
+
     @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun account(id: Long): AccountEntity?
 
@@ -73,6 +77,9 @@ interface LedgerDao {
     @Transaction
     @Query("SELECT * FROM transactions WHERE id IN (:ids)")
     suspend fun transactionsByIds(ids: List<Long>): List<TransactionWithParts>
+
+    @Query("SELECT DISTINCT accountId FROM transactions WHERE id IN (:ids)")
+    suspend fun accountsOf(ids: List<Long>): List<Long>
 
     @Query("SELECT * FROM transactions WHERE transferGroup = :group ORDER BY amount")
     suspend fun transferLegs(group: String): List<TransactionEntity>
@@ -150,6 +157,22 @@ interface LedgerDao {
 
 @Dao
 interface PlanningDao {
+    // Everything kept in the main currency, for changing that currency.
+    @Query("SELECT * FROM budgets") suspend fun allBudgets(): List<BudgetEntity>
+    @Query("SELECT * FROM budget_adjustments") suspend fun allAdjustments(): List<BudgetAdjustmentEntity>
+    @Query("SELECT * FROM goals") suspend fun allGoals(): List<GoalEntity>
+    @Query("SELECT * FROM goal_contributions") suspend fun allContributions(): List<GoalContributionEntity>
+    @Query("SELECT * FROM debts") suspend fun allDebts(): List<DebtEntity>
+    @Query("SELECT * FROM planned_purchases") suspend fun allPlanned(): List<PlannedPurchaseEntity>
+    @Query("SELECT * FROM trips") suspend fun allTrips(): List<TripEntity>
+    @Update suspend fun updateAdjustments(x: List<BudgetAdjustmentEntity>)
+    @Update suspend fun updateContributions(x: List<GoalContributionEntity>)
+    @Update suspend fun updateBudgets(x: List<BudgetEntity>)
+    @Update suspend fun updateGoals(x: List<GoalEntity>)
+    @Update suspend fun updateDebts(x: List<DebtEntity>)
+    @Update suspend fun updatePlanned(x: List<PlannedPurchaseEntity>)
+    @Update suspend fun updateTrips(x: List<TripEntity>)
+
     @Query("SELECT * FROM budgets WHERE deletedAt IS NULL ORDER BY id") fun budgets(): Flow<List<BudgetEntity>>
     @Query("SELECT * FROM budgets WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC") fun trashedBudgets(): Flow<List<BudgetEntity>>
     @Upsert suspend fun upsertBudget(b: BudgetEntity): Long
@@ -171,6 +194,7 @@ interface PlanningDao {
     @Query("DELETE FROM debts WHERE id = :id") suspend fun deleteDebt(id: Long)
 
     @Query("SELECT * FROM recurring ORDER BY nextDate") fun recurring(): Flow<List<RecurringEntity>>
+    @Query("SELECT * FROM recurring WHERE id = :id AND active = 1 AND nextDate <= :today") suspend fun stillDue(id: Long, today: CalendarDate): RecurringEntity?
     @Query("SELECT * FROM recurring WHERE active = 1 AND nextDate <= :today") suspend fun due(today: CalendarDate): List<RecurringEntity>
     @Upsert suspend fun upsertRecurring(r: RecurringEntity): Long
     @Query("DELETE FROM recurring WHERE id = :id") suspend fun deleteRecurring(id: Long)

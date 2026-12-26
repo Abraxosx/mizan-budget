@@ -344,7 +344,7 @@ class QuickAddViewModel(
         val s = store.current()
         val account = s.account(u.accountId) ?: throw LedgerException("Choose an account.")
         val amount = amount(u, account.currency) ?: throw LedgerException("Enter an amount above zero.")
-        val rate = u.rate.trim().takeIf { it.isNotEmpty() }?.let { Fx.parseRate(Numerals.clean(it)) ?: throw LedgerException("That exchange rate is not a number.") }
+        val rate = u.rate.trim().takeIf { it.isNotEmpty() }?.let { Fx.parseRate(Numerals.clean(it).replace(',', '.')) ?: throw LedgerException("That exchange rate is not a number.") }
         val people = u.sharePeople.split(',', '،').map { it.trim() }.filter { it.isNotEmpty() }
         val shares = if (u.shareWays > 1 && u.type == TxType.EXPENSE && u.splits.isEmpty()) MoneyMath.splitEvenly(amount, u.shareWays) else emptyList()
         val splits = if (shares.isNotEmpty()) {

@@ -115,12 +115,14 @@ class PinHasher(private val seal: (ByteArray) -> ByteArray = KeystoreCipher::mac
     fun verify(pin: String, stored: String): Boolean {
         val parts = stored.split(':')
         if (parts.size != 3) return false
-        val actual = seal(PasswordHash.derive(pin.toCharArray(), decode(parts[1]), parts[0].toInt()))
-        return MessageDigest.isEqual(actual, decode(parts[2]))
+        val iterations = parts[0].toIntOrNull()?.takeIf { it > 0 } ?: return false
+        val salt = decodeOrNull(parts[1])?.takeIf { it.isNotEmpty() } ?: return false
+        val expected = decodeOrNull(parts[2]) ?: return false
+        return MessageDigest.isEqual(seal(PasswordHash.derive(pin.toCharArray(), salt, iterations)), expected)
     }
 
     private fun encode(b: ByteArray): String = Base64.getEncoder().encodeToString(b)
-    private fun decode(s: String): ByteArray = Base64.getDecoder().decode(s)
+    private fun decodeOrNull(s: String): ByteArray? = try { Base64.getDecoder().decode(s) } catch (_: IllegalArgumentException) { null }
 
     companion object {
         /** No delay for the first four misses, then 30 s, 1 min, 2 min and so on up to an hour. */

@@ -1,0 +1,170 @@
+package app.mizan.budget
+
+import android.app.Application
+import app.mizan.budget.backup.BackupCrypto
+import app.mizan.budget.backup.BackupException
+import app.mizan.budget.backup.TableDump
+import app.mizan.budget.data.MizanDatabase
+import app.mizan.budget.data.RoomFxRepository
+import app.mizan.budget.data.RoomLedgerRepository
+import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.data.SuggestionEntity
+import app.mizan.core.domain.Account
+import app.mizan.core.domain.AccountType
+import app.mizan.core.domain.Budget
+import app.mizan.core.domain.Category
+import app.mizan.core.domain.CategoryKind
+import app.mizan.core.domain.Debt
+import app.mizan.core.domain.EntryDraft
+import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.Goal
+import app.mizan.core.domain.GoalKind
+import app.mizan.core.domain.Invoice
+import app.mizan.core.domain.Iou
+import app.mizan.core.domain.MileageTrip
+import app.mizan.core.domain.PlannedPurchase
+import app.mizan.core.domain.Receipt
+import app.mizan.core.domain.RecurringItem
+import app.mizan.core.domain.Rule
+import app.mizan.core.domain.Tag
+import app.mizan.core.domain.TxSplit
+import app.mizan.core.domain.TxType
+import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Frequency
+import app.mizan.core.math.Fx
+import app.mizan.core.math.Recurrence
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class BackupTest {
+    private val secret = "Salary 1,500,000 د.ع 💰".repeat(500).toByteArray()
+
+    private fun encrypt(plain: ByteArray, password: String): ByteArray {
+        val out = ByteArrayOutputStream()
+        BackupCrypto.encrypt(out, password.toCharArray(), iterations = 1_000).use { it.write(plain) }
+        return out.toByteArray()
+    }
+
+    private fun decrypt(file: ByteArray, password: String): ByteArray =
+        BackupCrypto.decrypt(ByteArrayInputStream(file), password.toCharArray()).use { it.readBytes() }
+
+    @Test
+    fun theRightPasswordOpensABackup() {
+        val file = encrypt(secret, "correct horse")
+        assertContentEquals(secret, decrypt(file, "correct horse"))
+        assertFalse(String(file, Charsets.ISO_8859_1).contains("Salary"))
+    }
+
+    @Test
+    fun theSameBackupNeverLooksTheSameTwice() = assertFalse(encrypt(secret, "a").contentEquals(encrypt(secret, "a")))
+
+    @Test
+    fun aWrongPasswordFails() {
+        val file = encrypt(secret, "correct horse")
+        assertFailsWith<IOException> { decrypt(file, "correct horsf") }
+    }
+
+    @Test
+    fun aSingleChangedByteFails() {
+        val file = encrypt(secret, "pass")
+        // One byte of the salt, one in the middle and the last one.
+        for (at in listOf(20, file.size / 2, file.size - 1)) {
+            val damaged = file.copyOf().also { it[at] = (it[at].toInt() xor 1).toByte() }
+            assertFailsWith<IOException>("byte $at") { decrypt(damaged, "pass") }
+        }
+        assertFailsWith<IOException> { decrypt(file.copyOf(file.size - 5), "pass") }
+    }
+
+    @Test
+    fun otherFilesAreRecognised() {
+        for (content in listOf("", "PK", "%PDF-1.7 this is some other document entirely", "MIZANBAK")) {
+            val e = assertFailsWith<BackupException>(content) { decrypt(content.toByteArray(), "pass") }
+            assertEquals(BackupCrypto.NOT_A_BACKUP, e.key)
+        }
+    }
+
+    @Test
+    fun everyTableSurvivesARoundTrip() {
+        val source = inMemoryDatabase()
+        val copy = inMemoryDatabase()
+        try {
+            runBlocking { fill(source) }
+            val from = TableDump(source.openHelper.writableDatabase)
+            val to = TableDump(copy.openHelper.writableDatabase)
+            fun dump(d: TableDump, table: String) = ByteArrayOutputStream().also { d.write(table, it) }.toByteArray()
+
+            for (table in MizanDatabase.TABLES) {
+                val rows = to.read(table, ByteArrayInputStream(dump(from, table)))
+                assertTrue(rows > 0, "The test ledger has no rows in $table")
+                assertEquals(dump(from, table).decodeToString(), dump(to, table).decodeToString())
+            }
+            runBlocking {
+                val entries = copy.ledger().allRaw()
+                assertEquals(source.ledger().allRaw(), entries)
+                assertEquals(source.ledger().allSplits(), copy.ledger().allSplits())
+                val dinner = entries.first { it.payee == "مطعم بغداد 🍽️" }
+                assertEquals("عشاء \"العائلة\"\nوالأصدقاء", dinner.note)
+                assertNull(dinner.fingerprint)
+                assertNull(dinner.deletedAt)
+            }
+        } finally {
+            source.close()
+            copy.close()
+        }
+    }
+
+    private suspend fun fill(db: MizanDatabase) {
+        val day = CalendarDate.of(2026, 12, 20)
+        val fx = RoomFxRepository(db) { day }
+        val ledger = RoomLedgerRepository(db, fx, flowOf("IQD")) { 1_000 }
+        val planning = RoomPlanningRepository(db, ledger)
+
+        fx.setManual("USD", "IQD", 1_310 * Fx.SCALE, day)
+        val cash = ledger.saveAccount(Account(name = "نقد 💵", type = AccountType.CASH, currency = "IQD", openingBalance = -5))
+        val dollars = ledger.saveAccount(Account(name = "Dollars", type = AccountType.BANK, currency = "USD", cardTail = "0042"))
+        val food = ledger.saveCategory(Category(name = "طعام", kind = CategoryKind.EXPENSE))
+        val sweets = ledger.saveCategory(Category(parentId = food, name = "Sweets 🍰", kind = CategoryKind.EXPENSE))
+        val tag = ledger.saveTag(Tag(name = "عائلة"))
+
+        val dinner = EntryDraft(
+            type = TxType.EXPENSE, accountId = cash, amount = 48_000, date = day, utcMillis = 1_766_000_000_000, payee = "مطعم بغداد 🍽️", note = "عشاء \"العائلة\"\nوالأصدقاء",
+            tagIds = listOf(tag), splits = listOf(TxSplit(categoryId = food, amount = 40_000), TxSplit(categoryId = null, amount = 8_000, note = "حصة", excluded = true)),
+        )
+        val id = ledger.save(dinner)
+        ledger.save(dinner.copy(id = id, amount = 50_000, splits = listOf(TxSplit(categoryId = sweets, amount = 42_000), TxSplit(categoryId = null, amount = 8_000, excluded = true))))
+        ledger.save(EntryDraft(type = TxType.TRANSFER, accountId = dollars, toAccountId = cash, amount = 10_00, date = day, utcMillis = 5, fingerprint = "row-1"))
+        planning.saveReceipt(Receipt(transactionId = id, fileName = "a.jpg", createdAt = 7, warrantyUntil = day))
+        planning.saveReceipt(Receipt(transactionId = null, fileName = "b.jpg", createdAt = 8))
+
+        val budget = planning.saveBudget(Budget(name = "طعام", categoryIds = listOf(food, sweets), limit = 300_000, startDate = day))
+        val goal = planning.saveGoal(Goal(name = "Trip ✈️", kind = GoalKind.SAVINGS, target = 2_000_000))
+        planning.moveBudgetToGoal(budget, goal, 10_000, day)
+        planning.saveDebt(Debt(name = "Car", balance = 4_000_000, aprBps = 1_250, minimum = 200_000))
+        planning.saveRecurring(RecurringItem(name = "Internet", type = TxType.EXPENSE, amount = 45_000, accountId = cash, recurrence = Recurrence(Frequency.MONTHLY, 1, day), nextDate = day))
+        planning.saveTemplate(EntryTemplate(name = "قهوة ☕", type = TxType.EXPENSE, amount = null, accountId = null, categoryId = food))
+        planning.saveIou(Iou(person = "سارة", amount = -3_000, currency = "IQD", date = day))
+        planning.saveRule(Rule(name = "Restaurants", payeeContains = "مطعم", setCategoryId = food))
+        planning.saveTrip(MileageTrip(date = day, meters = 12_400, purpose = "Client", ratePerKm = 250))
+        planning.saveInvoice(Invoice(number = "7", client = "Studio", amount = 900_00, currency = "USD", issued = day, due = day.plusDays(30)))
+        planning.savePlanned(PlannedPurchase(name = "Headphones 🎧", amount = 150_000, createdAt = 1, decideAt = 2))
+        planning.saveImportMapping("date;amount", "Bank", "{\"date\":0}")
+        planning.addSuggestion(
+            SuggestionEntity(type = TxType.EXPENSE, amount = 9_000, currency = "IQD", payee = "", categoryHint = null, accountHint = "0042", date = day, utcMillis = 9, dedupeKey = "x"),
+        )
+    }
+}

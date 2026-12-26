@@ -12,3 +12,7 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 6 | CI run 7 | Emulator tests: HTTP 429 from Maven Central | Two jobs downloaded every library at once | The emulator job runs after the build and reuses its cache |
 | 7 | CI run 8 | `base64: invalid input` for the signing key | The pasted secret held characters that are not base64 | Stray characters are ignored, and a key that does not open is reported by name |
 | 8 | Android Studio emulator | Crash in `atio6axx.dll` at start | AMD OpenGL driver fault with hardware graphics | The virtual phone uses software graphics |
+| 9 | Code review | A bill could post twice | The due list was read before the transaction, and the app and the background job can start together | The bill is read again inside the transaction; a test runs four at once |
+| 10 | Code review | Changing the main currency turned a 250,000 IQD budget into $2,500.00 | Only the ledger was converted | Budgets, goals, debts, planned purchases and trips are converted too, all or nothing |
+| 11 | Code review | Accounts in the trash still took entries | The lookup ignored the deleted mark | Saving looks up open accounts only, and a transfer cannot come back while either account is in the trash |
+| 12 | Code review | Smaller ones: a rate kept after switching account, a comma rejected in the rate box, a damaged PIN value that crashed, gaps for empty Home cards | Missing checks | Fixed, with a test for the PIN value |

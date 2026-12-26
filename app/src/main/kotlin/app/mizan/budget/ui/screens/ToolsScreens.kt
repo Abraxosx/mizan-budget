@@ -222,8 +222,10 @@ class ToolsViewModel(
 
     fun changeBase(code: String) = busyWork {
         backup.snapshot("currency")
+        val old = settings.now()
         ledger.rebase(code)
-        settings.update { it.copy(baseCurrency = code) }
+        val limit = if (old.coolingThreshold == 0L || old.baseCurrency == code) old.coolingThreshold else fx.rate(old.baseCurrency, code)?.let { Fx.convert(old.coolingThreshold, Currencies.of(old.baseCurrency), Currencies.of(code), it) } ?: 0L
+        settings.update { it.copy(baseCurrency = code, coolingThreshold = limit) }
         Messages.show("Main currency changed to %1", code)
     }
 

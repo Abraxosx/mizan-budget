@@ -1,0 +1,314 @@
+package app.mizan.budget
+
+import android.app.Application
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.work.Configuration
+import androidx.work.WorkManager
+import app.mizan.budget.data.Clock
+import app.mizan.budget.data.FinanceState
+import app.mizan.budget.data.MizanDatabase
+import app.mizan.budget.data.RoomFxRepository
+import app.mizan.budget.data.RoomLedgerRepository
+import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.data.SettingsStore
+import app.mizan.budget.data.ThemeMode
+import app.mizan.budget.ui.AppViewModel
+import app.mizan.budget.ui.MizanTheme
+import app.mizan.budget.ui.screens.BudgetsScreen
+import app.mizan.budget.ui.screens.HomeScreen
+import app.mizan.budget.ui.screens.InsightsScreen
+import app.mizan.budget.ui.screens.PlanViewModel
+import app.mizan.budget.ui.screens.QuickAddHost
+import app.mizan.budget.ui.screens.QuickAddViewModel
+import app.mizan.budget.ui.screens.SettingsScreen
+import app.mizan.budget.ui.screens.ToolsViewModel
+import app.mizan.budget.ui.screens.TransactionsScreen
+import app.mizan.budget.ui.screens.TransactionsViewModel
+import app.mizan.core.domain.Account
+import app.mizan.core.domain.AccountType
+import app.mizan.core.domain.Budget
+import app.mizan.core.domain.Category
+import app.mizan.core.domain.Debt
+import app.mizan.core.domain.EntryDraft
+import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.Goal
+import app.mizan.core.domain.GoalKind
+import app.mizan.core.domain.RecurringItem
+import app.mizan.core.domain.Starter
+import app.mizan.core.domain.StarterTemplate
+import app.mizan.core.domain.TxSplit
+import app.mizan.core.domain.TxStatus
+import app.mizan.core.domain.TxType
+import app.mizan.core.math.BudgetCycle
+import app.mizan.core.math.Frequency
+import app.mizan.core.math.Fx
+import app.mizan.core.math.Recurrence
+import kotlin.test.assertEquals
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koin.android.ext.koin.androidContext
+import org.koin.compose.KoinIsolatedContext
+import org.koin.core.KoinApplication
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val WAIT = 20_000L
+private const val DAY = 86_400_000L
+
+/** Real screens, view models and repositories on an in-memory ledger; only the encrypted database is swapped. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp-xhdpi")
+class ScreensTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    private lateinit var db: MizanDatabase
+    private lateinit var application: KoinApplication
+    private lateinit var settings: SettingsStore
+    private lateinit var ledger: RoomLedgerRepository
+    private lateinit var app: AppViewModel
+    private lateinit var plan: PlanViewModel
+    private lateinit var quick: QuickAddViewModel
+    private lateinit var transactions: TransactionsViewModel
+    private lateinit var tools: ToolsViewModel
+
+    @Before
+    fun start() {
+        // ToolsViewModel reaches WorkManager through the optional language model.
+        if (!WorkManager.isInitialized()) WorkManager.initialize(testContext(), Configuration.Builder().build())
+        db = inMemoryDatabase()
+        application = koinApplication {
+            androidContext(testContext())
+            modules(appModule, module { single { db } })
+        }
+        val koin = application.koin
+        settings = koin.get()
+        ledger = koin.get()
+        val planning = koin.get<RoomPlanningRepository>()
+        val fx = koin.get<RoomFxRepository>()
+        runBlocking {
+            settings.clear()
+            settings.update {
+                it.copy(onboarded = true, theme = ThemeMode.LIGHT, cycle = BudgetCycle.EveryDays(Clock.today().plusDays(-20), 30), seenVersion = BuildConfig.VERSION_CODE)
+            }
+            fill(planning, fx)
+        }
+        app = koin.get()
+        plan = koin.get()
+        quick = koin.get()
+        transactions = koin.get()
+        tools = koin.get()
+    }
+
+    @After
+    fun stop() {
+        val scopes = listOf<ViewModel>(app, plan, quick, transactions, tools).map { it.viewModelScope } + application.koin.get<CoroutineScope>()
+        scopes.forEach { it.cancel() }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); scopes.all { it.coroutineContext.job.isCompleted } }
+        application.close()
+        db.close()
+    }
+
+    @Test
+    fun home() {
+        show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {} }
+        sees("Safe to spend")
+        sees("Accounts")
+        sees("Morning coffee")
+        inBothThemes("home")
+        for (title in listOf("Spending pace", "Budgets", "Coming up", "Phone plan", "Top categories", "Goals", "Last period in three lines", "Recent")) scrollTo(title)
+        rule.saveScreenshot("home_end_dark")
+    }
+
+    @Test
+    fun hiddenBalancesStayHiddenOnHome() {
+        runBlocking { settings.update { it.copy(hideBalances = true) } }
+        show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {} }
+        waitFor(hasTestTag("safe_total") and hasContentDescription("Hidden"))
+        sees("••••", substring = true)
+        rule.saveScreenshot("home_hidden")
+    }
+
+    @Test
+    fun budgets() {
+        show { s -> BudgetsScreen(s, plan, PaddingValues()) {} }
+        sees("Left in all budgets")
+        sees("Groceries")
+        sees(" over", substring = true)
+        inBothThemes("budgets")
+        scrollTo("Goals and sinking funds")
+    }
+
+    @Test
+    fun insights() {
+        show { s -> InsightsScreen(s, PaddingValues()) {} }
+        sees("Worth a look")
+        sees("Income")
+        inBothThemes("insights")
+        for (title in listOf("Categories", "Spending pace")) scrollTo(title)
+        scrollTo("Where the money went")
+        rule.saveScreenshot("insights_sankey_dark")
+        for (title in listOf("Needs, wants, savings", "Month by month")) scrollTo(title)
+        scrollTo("Spending heatmap")
+        rule.saveScreenshot("insights_heatmap_dark")
+        for (title in listOf("Day of the week", "Savings rate", "Top merchants", "Net worth")) scrollTo(title)
+        rule.saveScreenshot("insights_end_dark")
+    }
+
+    @Test
+    fun transactions() {
+        show { s -> TransactionsScreen(s, transactions, quick, PaddingValues(), wide = false, onBack = null) {} }
+        sees("Today")
+        sees("Corner Cafe")
+        sees("Transfer out", substring = true)
+        inBothThemes("transactions")
+        rule.onNodeWithTag("toggle_calendar").performClick()
+        waitFor(hasContentDescription("Next month"))
+        rule.saveScreenshot("calendar_dark")
+    }
+
+    @Test
+    fun settings() {
+        show { s -> SettingsScreen(s, tools, {}) {} }
+        sees("Your money")
+        sees("Bills and subscriptions")
+        inBothThemes("settings")
+        scrollTo("Security and privacy")
+    }
+
+    @Test
+    fun quickAddSavesAnExpense() {
+        show { s -> QuickAddHost(quick, s) }
+        quick.openNew()
+        waitFor(hasTestTag("quick_save"))
+        rule.onNodeWithTag("quick_save").assertIsNotEnabled()
+        for (key in listOf("1", "2", "0", "0", "0")) rule.onNodeWithTag("key_$key").performClick()
+        sees("12,000", substring = true)
+
+        rule.onNode(hasText("Groceries") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).performScrollTo().performClick()
+        rule.runOnIdle { assertEquals("Groceries", app.ui.value?.finance?.category(quick.ui.value.categoryId)?.name) }
+        inBothThemes("quick_add")
+
+        rule.onNodeWithTag("quick_save").assertIsEnabled().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); !quick.ui.value.open }
+        val saved = runBlocking { ledger.transactions().first() }.first { it.amount == -12_000L }
+        assertEquals(TxType.EXPENSE, saved.type)
+        assertEquals(Clock.today(), saved.date)
+    }
+
+    private fun show(content: @Composable (FinanceState) -> Unit) = rule.setContent {
+        KoinIsolatedContext(application) {
+            val ui by app.ui.collectAsStateWithLifecycle()
+            val state = ui
+            val finance = state?.finance
+            if (state != null && finance != null) MizanTheme(state.settings, state.formatter) { content(finance) }
+        }
+    }
+
+    private fun waitFor(matcher: SemanticsMatcher) =
+        rule.waitUntil(WAIT) { rule.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
+
+    private fun sees(text: String, substring: Boolean = false) = waitFor(hasText(text, substring = substring))
+
+    private fun scrollTo(text: String) {
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
+    }
+
+    private fun inBothThemes(name: String) {
+        rule.saveScreenshot("${name}_light")
+        runBlocking { settings.update { it.copy(theme = ThemeMode.DARK) } }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.settings?.theme == ThemeMode.DARK }
+        rule.saveScreenshot("${name}_dark")
+    }
+
+    /** Four 30-day periods of an ordinary household, with the current one starting 20 days ago. */
+    private suspend fun fill(planning: RoomPlanningRepository, fx: RoomFxRepository) {
+        val today = Clock.today()
+        val now = Clock.now()
+        val cash = ledger.saveAccount(Account(name = "Cash", type = AccountType.CASH, currency = "IQD", openingBalance = 350_000, color = 0xFF2E7D6B.toInt(), pinned = true))
+        val bank = ledger.saveAccount(Account(name = "Bank account", type = AccountType.BANK, currency = "IQD", openingBalance = 1_200_000, color = 0xFF3F7CAC.toInt()))
+        val dollars = ledger.saveAccount(Account(name = "Dollar savings", type = AccountType.SAVINGS, currency = "USD", openingBalance = 1_500_00, color = 0xFFB0892F.toInt()))
+        fx.setManual("USD", "IQD", 1_310 * Fx.SCALE, today.plusDays(-200))
+
+        val categories = Starter.setup(StarterTemplate.FIFTY_THIRTY_TWENTY).categories.mapIndexed { i, c ->
+            c.name to ledger.saveCategory(Category(name = c.name, kind = c.kind, bucket = c.bucket, icon = c.icon, color = c.color, sortOrder = i))
+        }.toMap()
+
+        val drafts = ArrayList<EntryDraft>()
+        fun entry(category: String, amount: Long, daysAgo: Int, payee: String, account: Long = cash) {
+            drafts += EntryDraft(
+                type = if (category == "Salary") TxType.INCOME else TxType.EXPENSE, accountId = account, amount = amount, date = today.plusDays(-daysAgo), utcMillis = now - daysAgo * DAY,
+                categoryId = categories.getValue(category), payee = payee,
+            )
+        }
+        for (period in 0..3) {
+            val back = 30 * period
+            entry("Salary", 1_500_000, back + 20, "Monthly salary", bank)
+            entry("Rent", 400_000, back + 19, "Landlord", bank)
+            entry("Groceries", 42_500, back + 17, "City Market")
+            entry("Utilities", 45_000, back + 15, "Home internet", bank)
+            entry("Dining", 18_000, back + 14, "Corner Grill")
+            entry("Transport", 5_000, back + 12, "Taxi")
+            entry("Groceries", 38_000 + 1_500L * period, back + 10, "City Market")
+            entry("Entertainment", if (period == 0) 12_500 else 10_000, back + 9, "Streaming", bank)
+            entry("Dining", 24_500, back + 8, "Corner Grill")
+            entry("Fuel", 30_000, back + 6, "Fuel station")
+            entry("Coffee", 3_500, back, "Corner Cafe")
+        }
+        entry("Dining", 95_000, 2, "Family dinner")
+        drafts += EntryDraft(
+            type = TxType.EXPENSE, accountId = cash, amount = 60_000, date = today.plusDays(-5), utcMillis = now - 5 * DAY, payee = "Hypermarket",
+            splits = listOf(TxSplit(categoryId = categories.getValue("Groceries"), amount = 45_000), TxSplit(categoryId = categories.getValue("Household"), amount = 15_000)),
+        )
+        drafts += EntryDraft(
+            type = TxType.EXPENSE, accountId = bank, amount = 25_000, date = today.plusDays(-1), utcMillis = now - DAY, categoryId = categories.getValue("Shopping"), payee = "Online order",
+            status = TxStatus.PENDING,
+        )
+        drafts += EntryDraft(type = TxType.TRANSFER, accountId = bank, toAccountId = dollars, amount = 131_000, date = today.plusDays(-1), utcMillis = now - DAY, note = "Savings")
+        ledger.saveAll(drafts)
+
+        val start = today.plusDays(-20)
+        planning.saveBudget(Budget(name = "Groceries", categoryIds = listOf(categories.getValue("Groceries")), limit = 250_000, startDate = start))
+        planning.saveBudget(Budget(name = "Dining", categoryIds = listOf(categories.getValue("Dining")), limit = 120_000, startDate = start))
+        planning.saveBudget(Budget(name = "Fuel", categoryIds = listOf(categories.getValue("Fuel")), limit = 60_000, startDate = start))
+        planning.saveGoal(Goal(name = "Emergency fund", kind = GoalKind.EMERGENCY, target = 3_000_000, saved = 900_000, monthly = 150_000))
+        planning.saveGoal(Goal(name = "Car insurance", kind = GoalKind.SINKING_FUND, target = 240_000, saved = 60_000, due = today.plusDays(120)))
+        planning.saveDebt(Debt(name = "Car loan", balance = 4_000_000, aprBps = 1_200, minimum = 200_000))
+        val phone = today.plusDays(4)
+        planning.saveRecurring(
+            RecurringItem(name = "Phone plan", type = TxType.EXPENSE, amount = 25_000, accountId = bank, categoryId = categories.getValue("Utilities"), recurrence = Recurrence(Frequency.MONTHLY, 1, phone), nextDate = phone, subscription = true),
+        )
+        planning.saveTemplate(EntryTemplate(name = "Morning coffee", type = TxType.EXPENSE, amount = 3_500, accountId = cash, categoryId = categories.getValue("Coffee"), payee = "Corner Cafe"))
+    }
+}

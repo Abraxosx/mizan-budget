@@ -91,7 +91,20 @@ import org.koin.compose.koinInject
 @Composable
 fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: QuickAddViewModel, padding: PaddingValues, go: (String) -> Unit) {
     var arranging by rememberSaveable { mutableStateOf(false) }
-    val cards = s.settings.homeCards.filter { it !in s.settings.hiddenCards }
+    val waiting by plan.suggestions.collectAsStateWithLifecycle()
+    val templates by plan.templates.collectAsStateWithLifecycle()
+    // Cards with nothing to show are left out, so they do not leave a gap.
+    val cards = s.settings.homeCards.filter { card ->
+        card !in s.settings.hiddenCards && when (card) {
+            HomeCard.ALERTS -> waiting.isNotEmpty()
+            HomeCard.TEMPLATES -> templates.any { it.pinned } || s.activeAccounts.any { it.pinned } || s.activeCategories.any { it.pinned } || s.settings.savedFilters.isNotEmpty()
+            HomeCard.BUDGETS -> s.context.budgets.isNotEmpty()
+            HomeCard.GOALS -> s.context.goals.isNotEmpty()
+            HomeCard.STREAK -> s.settings.streaks && s.analytics.earliest != null
+            HomeCard.PACE, HomeCard.CATEGORIES -> s.analytics.spend(s.context.period) != 0L
+            else -> true
+        }
+    }
     Screen(
         t("Mizan"), null,
         actions = {

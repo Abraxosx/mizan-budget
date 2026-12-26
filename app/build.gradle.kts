@@ -78,6 +78,13 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.isReturnDefaultValues = true
+        unitTests.all {
+            it.maxHeapSize = "3g"
+            it.testLogging {
+                events("failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
+        }
     }
     sourceSets {
         getByName("androidTest").assets.srcDir("$projectDir/schemas")

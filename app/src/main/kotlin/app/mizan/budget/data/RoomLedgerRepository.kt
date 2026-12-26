@@ -121,7 +121,7 @@ class RoomLedgerRepository(
 
     private suspend fun write(d: EntryDraft): Long {
         if (d.amount <= 0 && d.type != TxType.ADJUSTMENT) throw LedgerException("Enter an amount above zero.")
-        val account = dao.account(d.accountId) ?: throw LedgerException("Choose an account.")
+        val account = dao.openAccount(d.accountId) ?: throw LedgerException("Choose an account.")
         val old = if (d.id != 0L) dao.transaction(d.id) ?: throw LedgerException("This entry no longer exists.") else null
         if (old != null && (old.tx.type == TxType.TRANSFER) != (d.type == TxType.TRANSFER)) {
             throw LedgerException("A transfer cannot be turned into another type. Delete it and add a new entry.")
@@ -162,7 +162,7 @@ class RoomLedgerRepository(
     private suspend fun writeTransfer(d: EntryDraft, from: AccountEntity, old: TransactionWithParts?): Long {
         val toId = d.toAccountId ?: throw LedgerException("Choose where the money goes.")
         if (toId == d.accountId) throw LedgerException("Choose two different accounts.")
-        val to = dao.account(toId) ?: throw LedgerException("Choose where the money goes.")
+        val to = dao.openAccount(toId) ?: throw LedgerException("Choose where the money goes.")
         val explicit = d.toAmount
         val received = when {
             from.currency == to.currency -> d.amount
@@ -230,7 +230,7 @@ class RoomLedgerRepository(
         val linked = if (edit.date != null || edit.status != null) dao.linkedLegs(ids.toList()) else emptyList()
         val before = dao.transactionsByIds((ids + linked).toList())
         val stamp = now()
-        val target = edit.accountId?.let { dao.account(it) ?: throw LedgerException("Choose an account.") }
+        val target = edit.accountId?.let { dao.openAccount(it) ?: throw LedgerException("Choose an account.") }
         val newDate = edit.date
         val newTag = edit.addTagId
         for (row in before) {
@@ -275,7 +275,9 @@ class RoomLedgerRepository(
     }
 
     override suspend fun restoreTransactions(ids: Set<Long>) = db.withTransaction {
-        dao.setDeleted((ids + dao.linkedLegs(ids.toList())).toList(), null, now())
+        val all = (ids + dao.linkedLegs(ids.toList())).toList()
+        if (all.chunked(500).flatMap { dao.accountsOf(it) }.any { dao.openAccount(it) == null }) throw LedgerException("Restore the account of this entry first.")
+        dao.setDeleted(all, null, now())
     }
 
     override fun history(transactionId: Long): Flow<List<AuditEntry>> =
@@ -317,10 +319,32 @@ class RoomLedgerRepository(
 
     /** Re-expresses the whole ledger in a new main currency. Rolls back if any rate is missing. */
     suspend fun rebase(newBase: String) = db.withTransaction {
+        val oldBase = baseCurrency.first()
+        if (oldBase == newBase) return@withTransaction
+        rebasePlans(oldBase, newBase)
         for (t in dao.allRaw()) {
             val rate = if (t.currency == newBase) Fx.SCALE else fx.rate(t.currency, newBase, t.date) ?: throw LedgerException("Add an exchange rate for this currency first.")
             dao.setBase(t.id, Fx.convert(t.amount, Currencies.of(t.currency), Currencies.of(newBase), rate), newBase, rate)
         }
+    }
+
+    /** Budgets, goals and debts are plans, not history, so they move at the newest rate. */
+    private suspend fun rebasePlans(oldBase: String, newBase: String) {
+        val p = db.planning()
+        val budgets = p.allBudgets(); val adjustments = p.allAdjustments(); val goals = p.allGoals(); val contributions = p.allContributions()
+        val debts = p.allDebts(); val planned = p.allPlanned(); val trips = p.allTrips()
+        if (listOf(budgets, goals, debts, planned, trips).all { it.isEmpty() }) return
+        val rate = fx.rate(oldBase, newBase) ?: throw LedgerException("Add an exchange rate for this currency first.")
+        val from = Currencies.of(oldBase)
+        val to = Currencies.of(newBase)
+        fun Long.moved() = Fx.convert(this, from, to, rate)
+        p.updateBudgets(budgets.map { it.copy(limitAmount = it.limitAmount.moved()) })
+        p.updateAdjustments(adjustments.map { it.copy(amount = it.amount.moved()) })
+        p.updateGoals(goals.map { it.copy(target = it.target.moved(), saved = it.saved.moved(), monthly = it.monthly.moved()) })
+        p.updateContributions(contributions.map { it.copy(amount = it.amount.moved()) })
+        p.updateDebts(debts.map { it.copy(balance = it.balance.moved(), minimum = it.minimum.moved()) })
+        p.updatePlanned(planned.map { it.copy(amount = it.amount.moved()) })
+        p.updateTrips(trips.map { it.copy(ratePerKm = it.ratePerKm.moved()) })
     }
 
     override fun trash(): Flow<List<TrashItem>> = combine(

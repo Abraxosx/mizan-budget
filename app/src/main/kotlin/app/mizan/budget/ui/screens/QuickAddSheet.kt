@@ -150,7 +150,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
                 val to = s.account(ui.toAccountId)
                 if (to != null && to.currency != currency) AmountBox(ui.toAmount, { v -> vm.set { it.copy(toAmount = v) } }, t("Amount received"), to.currency)
             } else {
-                ChoiceChips(accounts, s.account(ui.accountId), { it.name }) { a -> vm.set { it.copy(accountId = a.id) } }
+                ChoiceChips(accounts, s.account(ui.accountId), { it.name }) { a -> vm.set { it.copy(accountId = a.id, rate = if (a.currency == currency) it.rate else "") } }
                 if (ui.splits.isEmpty()) CategoryPicker(s, ui.type, ui.categoryId) { id -> vm.set { it.copy(categoryId = if (it.categoryId == id) null else id) } }
                 TextBox(ui.payee, vm::payee, if (ui.type == TxType.INCOME) t("Received from") else t("Paid to"))
                 if (ui.suggestions.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
