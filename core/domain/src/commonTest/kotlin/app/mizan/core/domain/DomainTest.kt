@@ -1,0 +1,307 @@
+package app.mizan.core.domain
+
+import app.mizan.core.math.Bucket
+import app.mizan.core.math.BudgetCycle
+import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Frequency
+import app.mizan.core.math.Period
+import app.mizan.core.math.Recurrence
+import app.mizan.core.math.RolloverMode
+import app.mizan.core.math.TimeRanges
+import app.mizan.core.math.Weekday
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private fun d(s: String) = CalendarDate.parse(s)
+private val today = d("2026-12-20")
+private val december = TimeRanges.monthOf(today)
+private val cycle = BudgetCycle.Monthly(1)
+
+private val cash = Account(1, "Cash", AccountType.CASH, "IQD")
+private val hidden = Account(2, "Side", AccountType.BANK, "IQD", includeInStats = false)
+private val groceries = Category(1, null, "Groceries", CategoryKind.EXPENSE, Bucket.NEEDS)
+private val dining = Category(2, null, "Dining", CategoryKind.EXPENSE, Bucket.WANTS)
+private val pizza = Category(3, 2, "Pizza", CategoryKind.EXPENSE, Bucket.WANTS)
+private val salary = Category(4, null, "Salary", CategoryKind.INCOME, Bucket.SAVINGS)
+private val muted = Category(5, null, "Ignored", CategoryKind.EXPENSE, includeInStats = false)
+private val categories = listOf(groceries, dining, pizza, salary, muted)
+
+private var nextId = 1L
+private fun tx(
+    date: String, amount: Long, category: Long?, payee: String = "", type: TxType = if (amount > 0) TxType.INCOME else TxType.EXPENSE,
+    account: Long = 1, status: TxStatus = TxStatus.CLEARED, splits: List<TxSplit> = emptyList(), base: Long = amount, exclude: Boolean = false,
+) = Transaction(
+    id = nextId++, type = type, accountId = account, amount = amount, currency = "IQD", date = d(date), utcMillis = d(date).epochDay * 86_400_000L + 36_000_000L,
+    categoryId = category, payee = payee, status = status, splits = splits, baseAmount = base, excludeFromStats = exclude,
+)
+
+private fun analytics(vararg t: Transaction) = Analytics(listOf(cash, hidden), categories, t.toList())
+
+class AnalyticsTest {
+    @Test fun onlyPersonalSpendingCounts() {
+        val a = analytics(
+            tx("2026-12-01", 1_000_000, 4),
+            tx("2026-12-02", -50_000, 1),
+            tx("2026-12-03", -20_000, null, type = TxType.TRANSFER),
+            tx("2026-12-03", -7_000, null, type = TxType.ADJUSTMENT),
+            tx("2026-12-04", -9_000, 1, account = 2),
+            tx("2026-12-05", -8_000, 5),
+            tx("2026-12-06", -6_000, 1, exclude = true),
+            tx("2026-12-07", -5_000, 1, status = TxStatus.PENDING),
+        )
+        assertEquals(50_000L, a.spend(december))
+        assertEquals(1_000_000L, a.income(december))
+        assertEquals(9_500L, a.savingsRateBps(december))
+    }
+
+    @Test fun sharedDinnerOnlyCountsMyShare() {
+        val t = tx("2026-12-02", -18_000, 2, splits = listOf(TxSplit(categoryId = 2, amount = 6_000), TxSplit(categoryId = null, amount = 12_000, excluded = true)))
+        assertEquals(6_000L, analytics(t).spend(december))
+    }
+
+    @Test fun splitConversionNeverLosesMoney() {
+        val t = tx("2026-12-02", -1_000, 1, base = -1_333, splits = listOf(TxSplit(categoryId = 1, amount = 333), TxSplit(categoryId = 2, amount = 333), TxSplit(categoryId = 3, amount = 334)))
+        assertEquals(1_333L, analytics(t).spend(december))
+    }
+
+    @Test fun subcategoriesRollUp() {
+        val a = analytics(tx("2026-12-02", -100, 3), tx("2026-12-02", -50, 2), tx("2026-11-02", -70, 2))
+        val row = a.byCategory(december, TimeRanges.monthOf(d("2026-11-05"))).single()
+        assertEquals(150L, row.total)
+        assertEquals(70L, row.previous)
+        assertEquals(100L, a.spendIn(december, listOf(3)))
+        assertEquals(150L, a.spendIn(december, listOf(2)))
+    }
+
+    @Test fun sankeyBalancesBothSides() {
+        for (income in listOf(0L, 100L, 1_000L)) {
+            val list = arrayListOf(tx("2026-12-02", -100, 1), tx("2026-12-02", -250, 2))
+            if (income > 0) list += tx("2026-12-01", income, 4)
+            val s = analytics(*list.toTypedArray()).sankey(december)
+            assertEquals(s.total, s.sources.sumOf { it.amount })
+            assertEquals(s.total, s.targets.sumOf { it.amount })
+        }
+    }
+
+    @Test fun merchantsAndDays() {
+        val a = analytics(tx("2026-12-01", -100, 1, "Shop"), tx("2026-12-05", -300, 1, "shop "), tx("2026-12-05", -50, 2, "Cafe"))
+        val m = a.merchants(december)
+        assertEquals(MerchantTotal("shop", 400, 2), m[0])
+        assertEquals(200L, m[0].average)
+        assertEquals(350L, a.perDay(december)[d("2026-12-05")])
+        assertEquals(350L, a.byWeekday(december)[Weekday.SATURDAY])
+        assertEquals(450L, a.byTimeOfDay(december, 3 * 3_600_000L)[4])
+    }
+
+    @Test fun emptyLedgerIsSafe() {
+        val a = analytics()
+        assertEquals(0L, a.spend(december))
+        assertNull(a.savingsRateBps(december))
+        assertEquals(0L, a.averageEssential(today))
+        assertEquals(0L, a.sankey(december).total)
+        assertTrue(a.months(today, 12).size == 12)
+    }
+}
+
+class PlannerTest {
+    @Test fun budgetCarriesUnusedMoneyForward() {
+        val a = analytics(tx("2026-10-10", -60, 1), tx("2026-11-10", -90, 1), tx("2026-12-10", -50, 1))
+        val b = Budget(1, "Food", listOf(1), 100, RolloverMode.UNUSED_ONLY, d("2026-10-01"))
+        val v = BudgetPlanner.view(b, a, cycle, december, today).status
+        assertEquals(50L, v.carriedIn)
+        assertEquals(100L, v.remaining)
+        assertEquals(0L, BudgetPlanner.view(b.copy(rollover = RolloverMode.NONE), a, cycle, december, today).status.carriedIn)
+    }
+
+    @Test fun safeToSpendReservesBillsGoalsAndFunds() {
+        val a = analytics(tx("2026-12-01", 1_000_000, 4), tx("2026-12-10", -200_000, 1), tx("2026-12-20", -10_000, 2), tx("2026-12-19", -30_000, 2, status = TxStatus.PENDING))
+        val rent = RecurringItem(1, "Rent", TxType.EXPENSE, 250_000, 1, recurrence = Recurrence(Frequency.MONTHLY, 1, d("2026-01-25")), nextDate = d("2026-12-25"))
+        val goals = listOf(
+            Goal(1, "Trip", GoalKind.SAVINGS, 500_000, 0, 100_000),
+            Goal(2, "Car service", GoalKind.SINKING_FUND, 120_000, 0, 0, d("2027-12-01")),
+            Goal(3, "Done", GoalKind.SAVINGS, 100, 100, 50),
+        )
+        val s = SafeToSpendPlanner.compute(a, listOf(cash), listOf(rent), goals, december, today)
+        assertEquals(1_000_000L, s.input.income)
+        assertEquals(280_000L, s.input.upcomingBills)
+        assertEquals(100_000L, s.input.goalContributions)
+        assertEquals(10_000L, s.input.sinkingFunds)
+        assertEquals(210_000L, s.input.spent)
+        assertEquals(400_000L, s.total)
+        assertEquals(12, s.daysRemaining)
+        assertEquals(410_000L / 12, s.dailyAllowance)
+    }
+}
+
+class RulesTest {
+    private fun draft(payee: String, amount: Long = 1_000, category: Long? = null) =
+        EntryDraft(type = TxType.EXPENSE, accountId = 1, amount = amount, date = today, utcMillis = 0, payee = payee, categoryId = category)
+
+    @Test fun briefExampleRule() {
+        val r = Rule(1, "Mart", payeeContains = "mart", minAmount = 500, setCategoryId = 1, setTagId = 9, splitCategoryId = 2, splitBps = 5_000)
+        val out = RulesEngine.apply(listOf(r), draft("City MART", 1_001))
+        assertEquals(1L, out.categoryId)
+        assertEquals(listOf(9L), out.tagIds)
+        assertEquals(1_001L, out.splits.sumOf { it.amount })
+        assertEquals(draft("City Mart", 400), RulesEngine.apply(listOf(r), draft("City Mart", 400)))
+    }
+
+    @Test fun priorityAndEmptyRules() {
+        val low = Rule(1, "a", payeeContains = "shop", setCategoryId = 1)
+        val high = Rule(2, "b", priority = 5, payeeContains = "shop", setCategoryId = 2)
+        assertEquals(2L, RulesEngine.apply(listOf(low, high), draft("Shop")).categoryId)
+        assertNull(RulesEngine.apply(listOf(Rule(3, "empty", setCategoryId = 1)), draft("Shop")).categoryId)
+        assertNull(RulesEngine.apply(listOf(low.copy(enabled = false)), draft("Shop")).categoryId)
+    }
+
+    @Test fun correctionsBecomeRulesOnce() {
+        val parsed = draft("CRF SUL 0042", category = 2)
+        val fixed = parsed.copy(categoryId = 1, payee = "Carrefour")
+        val rule = assertNotNull(RulesEngine.learn(emptyList(), parsed, fixed))
+        val applied = RulesEngine.apply(listOf(rule), parsed)
+        assertEquals(1L, applied.categoryId)
+        assertEquals("Carrefour", applied.payee)
+        assertNull(RulesEngine.learn(listOf(rule), parsed, fixed))
+        assertNull(RulesEngine.learn(emptyList(), parsed, parsed))
+        val again = assertNotNull(RulesEngine.learn(listOf(rule.copy(id = 7)), parsed, fixed.copy(categoryId = 3)))
+        assertEquals(7L, again.id)
+    }
+}
+
+class AnomalyTest {
+    @Test fun findsDuplicatesPriceRisesAndStalePending() {
+        val t = listOf(
+            tx("2026-12-18", -5_000, 2, "Cafe"), tx("2026-12-18", -5_000, 2, "Cafe"),
+            tx("2026-09-05", -10_000, 2, "Netflix"), tx("2026-10-05", -10_000, 2, "Netflix"), tx("2026-11-05", -10_000, 2, "Netflix"), tx("2026-12-05", -13_000, 2, "Netflix"),
+            tx("2026-11-20", 9_000, 4, "Refund", status = TxStatus.PENDING),
+        )
+        val kinds = AnomalyDetector.scan(Analytics(listOf(cash), categories, t), t, december, cycle, today).map { it.kind }
+        assertTrue(Finding.Kind.DUPLICATE in kinds)
+        assertTrue(Finding.Kind.PRICE_HIKE in kinds)
+        assertTrue(Finding.Kind.STALE_PENDING in kinds)
+        assertTrue(Finding.Kind.NEW_SUBSCRIPTION in kinds)
+    }
+
+    @Test fun irregularShoppingIsNotASubscription() {
+        val t = listOf(tx("2026-12-01", -100, 1, "Shop"), tx("2026-12-09", -100, 1, "Shop"), tx("2026-12-18", -100, 1, "Shop"))
+        assertTrue(AnomalyDetector.detectSubscriptions(t, today).isEmpty())
+    }
+}
+
+class CopilotTest {
+    private val kb = KnowledgeBase.parse(
+        "# Help\n\n## csv | Import a CSV file\ntags: csv, import, statement, استيراد\nOpen Settings, then Import.\n\n## sinking | Sinking funds\ntags: annual, irregular\nSave monthly for a yearly bill.\n",
+    )
+    private val copilot = Copilot(kb)
+
+    private fun context(vararg t: Transaction, debts: List<Debt> = emptyList(), goals: List<Goal> = emptyList(), budgets: List<Budget> = emptyList()): FinanceContext {
+        val a = Analytics(listOf(cash), categories, t.toList())
+        val balance = t.sumOf { it.amount }
+        return FinanceContext(
+            today, december, cycle, "IQD", a, t.toList(), listOf(AccountBalance(cash, balance, balance, balance)),
+            budgets.map { BudgetPlanner.view(it, a, cycle, december, today) }, goals, debts, emptyList(),
+            SafeToSpendPlanner.compute(a, listOf(cash), emptyList(), goals, december, today), categories,
+        )
+    }
+
+    private val sample = arrayOf(
+        tx("2026-11-01", 1_000_000, 4), tx("2026-11-10", -300_000, 1), tx("2026-11-12", -400_000, 2, "Grill"),
+        tx("2026-12-01", 1_000_000, 4), tx("2026-12-10", -200_000, 1, "Shop"), tx("2026-12-12", -100_000, 2, "Grill"),
+    )
+
+    @Test fun intentsInThreeLanguages() {
+        assertEquals(Copilot.Intent.SAFE, copilot.classify("How much can I spend today?"))
+        assertEquals(Copilot.Intent.AFFORD, copilot.classify("Can I buy a phone for 300,000?"))
+        assertEquals(Copilot.Intent.NET_WORTH, copilot.classify("ما هو صافي الثروة لدي".replace("ما هو ", "")))
+        assertEquals(Copilot.Intent.SAFE, copilot.classify("ئەمڕۆ چەند خەرج بکەم؟"))
+        assertEquals(Copilot.Intent.SPENDING, copilot.classify("groceries last month", categories))
+        assertEquals(Copilot.Intent.HELP, copilot.classify("how do I import a csv"))
+    }
+
+    @Test fun answersUseLedgerFigures() {
+        val a = copilot.answer("how much did I spend on dining", context(*sample))
+        assertEquals(Msg("You spent %1 on %2.", Arg.Money(100_000), Arg.Term("Dining")), a.messages[0])
+        val last = copilot.answer("spent on groceries last month", context(*sample))
+        assertEquals(Arg.Money(300_000), last.messages[0].args[0])
+    }
+
+    @Test fun affordability() {
+        val yes = copilot.answer("can i buy this", context(*sample), amount = 100_000)
+        assertEquals(listOf(Arg.Money(700_000), Arg.Money(600_000)), yes.messages[0].args)
+        val no = copilot.answer("can i buy this", context(*sample), amount = 900_000)
+        assertEquals(Arg.Money(200_000), no.messages[0].args[0])
+    }
+
+    @Test fun budgetPlanComesAsAProposal() {
+        val a = copilot.answer("create budget", context(*sample))
+        val p = a.proposals.single() as ActionProposal.CreateBudgets
+        assertTrue(p.limits.getValue(2) <= 300_000)
+        assertTrue(copilot.answer("create budget", context()).proposals.isEmpty())
+    }
+
+    @Test fun unusedBudgetCanMoveToAGoal() {
+        val a = copilot.answer(
+            "budget status",
+            context(*sample, goals = listOf(Goal(8, "Emergency Fund", GoalKind.EMERGENCY, 1_000_000)), budgets = listOf(Budget(5, "Dining", listOf(2), 400_000, startDate = d("2026-12-01")))),
+        )
+        val p = a.proposals.single() as ActionProposal.MoveToGoal
+        assertEquals(245_000L, p.amount) // projected 155,000 of 400,000
+        assertEquals(8L, p.goalId)
+    }
+
+    @Test fun compareUsesEqualDays() {
+        val a = copilot.answer("compare with last month", context(*sample))
+        assertEquals(Arg.Money(300_000), a.messages[0].args[0])
+        assertEquals(Arg.Money(700_000), a.messages[0].args[2])
+    }
+
+    @Test fun helpComesFromTheKnowledgeBase() {
+        assertEquals("csv", copilot.answer("how do I import my bank statement", context()).articles.first().id)
+        assertEquals("sinking", copilot.answer("explain annual bills", context()).articles.first().id)
+        assertTrue(copilot.answer("zzz qqq", context()).articles.isEmpty())
+    }
+
+    @Test fun narrativeHasThreeBullets() {
+        val n = copilot.monthlyNarrative(context(*sample), december)
+        assertEquals(3, n.size)
+        assertEquals("Improved: %1 fell by %2.", n[0].key)
+        assertEquals(Arg.Money(300_000), n[0].args[1])
+    }
+
+    @Test fun everyIntentSurvivesAnEmptyLedger() {
+        for (q in listOf(
+            "can i buy", "safe to spend", "net worth", "balance", "merchant", "subscription", "create budget", "budget", "debt", "runway",
+            "forecast", "savings rate", "income", "compare", "spent", "duplicate", "help",
+        )) assertTrue(copilot.answer(q, context()).let { it.messages.isNotEmpty() || it.articles.isNotEmpty() }, q)
+        assertEquals(1, copilot.monthlyNarrative(context(), december).size)
+    }
+
+    @Test fun debtComparison() {
+        val a = copilot.answer("debt", context(debts = listOf(Debt(1, "Card", 100_000, 2_400, 10_000), Debt(2, "Loan", 50_000, 500, 10_000))))
+        assertEquals("Snowball clears them in %1 months with %2 interest. Avalanche takes %3 months with %4 interest.", a.messages[1].key)
+    }
+}
+
+class NumberGuardTest {
+    @Test fun inventedFiguresAreRejected() {
+        val facts = "You spent 45,500 IQD on Dining. That is 12.5% of all spending."
+        assertTrue(NumberGuard.isGrounded("Dining took 45500 IQD, about 12.50% of the total.", facts))
+        assertTrue(NumberGuard.isGrounded("سەرفی ٤٥٬٥٠٠ دینار", facts))
+        assertFalse(NumberGuard.isGrounded("You could save 20,000 a month.", facts))
+    }
+}
+
+class StarterTest {
+    @Test fun templatesAreConsistent() {
+        for (t in StarterTemplate.entries) {
+            val names = Starter.setup(t).categories.map { it.name }
+            assertEquals(names.size, names.toSet().size)
+        }
+        assertTrue(Starter.setup(StarterTemplate.BLANK).categories.isEmpty())
+        assertTrue(Starter.setup(StarterTemplate.FREELANCER).extraUsdAccount)
+    }
+}
