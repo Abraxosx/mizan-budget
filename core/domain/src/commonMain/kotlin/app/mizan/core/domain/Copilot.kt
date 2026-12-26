@@ -1,5 +1,6 @@
 package app.mizan.core.domain
 
+import app.mizan.core.math.Bucket
 import app.mizan.core.math.BudgetCycle
 import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.CalendarDate
@@ -355,8 +356,11 @@ class Copilot(private val knowledge: KnowledgeBase) {
         out += if (better != null) Msg("Improved: %1 fell by %2.", Arg.Term(better.name), Arg.Money(better.previous - better.total))
         else c.analytics.savingsRateBps(finished)?.takeIf { it > 0 }?.let { Msg("Improved: you kept %1 of your income.", Arg.Percent(it)) } ?: Msg("No category fell compared with the period before.")
         out += if (worse != null) Msg("Rose: %1 went up by %2.", Arg.Term(worse.name), Arg.Money(worse.total - worse.previous)) else Msg("Nothing rose compared with the period before.")
-        val target = worse ?: rows.maxByOrNull { it.total }
-        out += if (target != null) Msg("Next step: keep %1 under %2 this period.", Arg.Term(target.name), Arg.Money(if (worse != null) worse.previous else MoneyMath.percentOf(target.total, 9_000)))
+        // Rent and other regular bills are not something to cut next week.
+        val fixed = c.recurring.mapNotNull { it.categoryId }.toSet()
+        fun wanted(id: Long?) = c.categories.firstOrNull { it.id == id }?.bucket == Bucket.WANTS
+        val target = worse?.takeIf { it.categoryId !in fixed } ?: rows.filter { it.categoryId !in fixed && wanted(it.categoryId) }.maxByOrNull { it.total }
+        out += if (target != null) Msg("Next step: keep %1 under %2 this period.", Arg.Term(target.name), Arg.Money(if (target === worse) worse.previous else MoneyMath.percentOf(target.total, 9_000)))
         else Msg("Next step: log every expense for a week.")
         return out
     }

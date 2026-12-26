@@ -131,11 +131,19 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest --stacktrace
+          script: |
+            ./gradlew :app:assembleRelease :app:connectedDebugAndroidTest --stacktrace
+            python3 tools/device_tour.py app/build/outputs/apk/release/app-universal-release.apk app/build/device-screenshots
+      - name: Device screenshots in the log
+        if: always()
+        run: |
+          python3 -m pip install -q pillow
+          python3 tools/log_images.py app/build/device-screenshots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: device-reports
           path: |
             app/build/reports/androidTests/**
+            app/build/device-screenshots/**
             app/build/outputs/connected_android_test_additional_output/**

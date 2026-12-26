@@ -311,7 +311,7 @@ fun SankeyChart(data: Sankey, modifier: Modifier = Modifier, height: Dp = 300.dp
             val both = h >= (a.size.height + b.size.height) * 0.8f
             val total = a.size.height + if (both) b.size.height else 0
             val top = (y + (h - total) / 2).coerceIn(0f, size.height - total)
-            fun left(w: Int) = if (alignEnd != rtl) mx(x).let { if (rtl) it else it - w } else mx(x).let { if (rtl) it - w else it }
+            fun left(w: Int) = if (alignEnd != rtl) mx(x) - w else mx(x)
             drawText(a, topLeft = Offset(left(a.size.width), top))
             if (both) drawText(b, topLeft = Offset(left(b.size.width), top + a.size.height))
         }

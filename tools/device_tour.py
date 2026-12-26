@@ -1,0 +1,198 @@
+"""Drives the installed app through its screens with adb, saves a picture of each, and fails if the app crashes.
+
+    python3 tools/device_tour.py app-release.apk out_folder
+
+Used on the optimized release build, because code shrinking can break what works in a debug build.
+"""
+import pathlib
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+PKG = "app.mizan.budget"
+APK, OUT = sys.argv[1], pathlib.Path(sys.argv[2])
+OUT.mkdir(parents=True, exist_ok=True)
+problems = []
+
+
+def adb(*args, binary=False):
+    r = subprocess.run(["adb", *args], capture_output=True, timeout=120)
+    return r.stdout if binary else r.stdout.decode(errors="replace")
+
+
+def shell(cmd):
+    return adb("shell", cmd)
+
+
+def nodes():
+    for _ in range(8):
+        shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+        text = shell("cat /sdcard/ui.xml")
+        if "<hierarchy" in text:
+            try:
+                return list(ET.fromstring(text[text.index("<?xml"):]).iter("node"))
+            except (ET.ParseError, ValueError):
+                pass
+        time.sleep(1)
+    return []
+
+
+def box(n):
+    return list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
+
+
+def find(want, exact=True):
+    """[want] is `#tag`, or visible text or a spoken label."""
+    for n in nodes():
+        if want.startswith("#"):
+            if n.get("resource-id", "").split("/")[-1] == want[1:]:
+                return n
+        elif any((v == want) if exact else (want in v) for v in (n.get("text", ""), n.get("content-desc", ""))):
+            return n
+    return None
+
+
+def tap(want, scroll=0, exact=True, wait=20):
+    end = time.time() + wait
+    while time.time() < end or scroll > 0:
+        n = find(want, exact)
+        if n is not None:
+            x1, y1, x2, y2 = box(n)
+            if y2 - y1 > 8:
+                shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+                time.sleep(1.2)
+                return True
+        if scroll > 0:
+            swipe_up()
+            scroll -= 1
+        else:
+            time.sleep(1)
+    problems.append(f"not found: {want}")
+    print("NOT FOUND", want, "| on screen:", [n.get("text") for n in nodes() if n.get("text")][:25])
+    shot("missing_" + re.sub(r"\W+", "_", want))
+    return False
+
+
+def swipe_up(times=1):
+    for _ in range(times):
+        shell("input swipe 540 1700 540 800 250")
+        time.sleep(0.7)
+
+
+def shot(name):
+    time.sleep(0.8)
+    (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+    if not shell(f"pidof {PKG}").strip():
+        problems.append(f"the app was not running at: {name}")
+    print("seen", name)
+
+
+def back():
+    shell("input keyevent 4")
+    time.sleep(1)
+
+
+print(adb("install", "-r", APK))
+shell(f"pm clear {PKG}")
+adb("logcat", "-c")
+shell(f"am start -W -n {PKG}/.MainActivity")
+tap("#onboarding_start", scroll=0, wait=40) if find("#onboarding_start") is not None else None
+if find("#add") is None:
+    shot("onboarding")
+    tap("#onboarding_start", scroll=4)
+time.sleep(2)
+shot("home_empty")
+
+for amount, category in (("85000", "Groceries"), ("12500", "Coffee"), ("40000", "Fuel")):
+    tap("#add")
+    for k in amount:
+        tap(f"#key_{k}")
+    tap(category)
+    if category == "Groceries":
+        shot("quick_add")
+    tap("#quick_save")
+tap("#add")
+tap("Income")
+for k in ("1", "5", "000", "00"):
+    tap(f"#key_{k}")
+tap("Salary")
+tap("#quick_save")
+shot("home")
+swipe_up(2)
+shot("home_lower")
+
+for tab in ("transactions", "budgets", "insights"):
+    tap(f"#tab_{tab}")
+    time.sleep(1)
+    shot(f"tab_{tab}")
+swipe_up(2)
+shot("insights_lower")
+tap("#tab_transactions")
+tap("Coffee")
+shot("entry_details")
+back()
+tap("#tab_home")
+
+shell(f"am start -a android.intent.action.VIEW -d 'mizan://add?amount=5000\\&payee=Tea' {PKG}")
+time.sleep(2)
+shot("link_add")
+back()
+shell(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Paid 18,000 for dinner with friends, split 3 ways' -n {PKG}/.QuickAddActivity")
+time.sleep(2)
+shot("shared_text")
+back()
+shell(f"am start -n {PKG}/.MainActivity")
+time.sleep(1)
+
+tap("#open_settings")
+shot("settings")
+for row in (
+    "Accounts", "Categories", "Bills and subscriptions", "Goals and sinking funds", "Debts", "Shared bills and IOUs", "Cooling-off list", "Business and tax", "Receipts and warranties",
+    "Bank alerts", "Automatic rules", "Templates", "Exchange rates", "Assistant",
+):
+    if tap(row, scroll=3, wait=4):
+        shot("screen_" + re.sub(r"\W+", "_", row).lower())
+        back()
+swipe_up(3)
+shot("settings_end")
+labels = [n.get("text") for n in nodes() if n.get("text")]
+print("settings end:", labels)
+for row in ("Import", "Export", "Backup and restore", "Check the ledger", "Trash", "Appearance and formats", "Security and privacy"):
+    if tap(row, scroll=1, wait=4):
+        shot("screen_" + re.sub(r"\W+", "_", row).lower())
+        back()
+back()
+
+shell("cmd uimode night yes")
+time.sleep(3)
+shell(f"am start -n {PKG}/.MainActivity")
+tap("Ask", wait=10)
+tap("#copilot_input")
+shell("input text 'how%smuch%sdid%sI%sspend%son%sgroceries'")
+shell("input keyevent 66")
+time.sleep(3)
+shot("assistant_dark")
+back()
+back()
+shell("settings put system font_scale 1.6")
+time.sleep(3)
+shell(f"am start -n {PKG}/.MainActivity")
+time.sleep(2)
+shot("home_large_text")
+tap("#tab_budgets", wait=8)
+shot("budgets_large_text")
+shell("settings put system font_scale 1.0")
+shell("cmd uimode night no")
+time.sleep(2)
+
+crash = adb("logcat", "-d", "-b", "crash")
+if PKG in crash:
+    problems.append("crash log is not empty")
+    print(crash[-6000:])
+print("\n".join(l for l in shell(f"dumpsys gfxinfo {PKG}").splitlines() if re.search(r"Total frames|Janky frames:|percentile", l)))
+if problems:
+    print("::error::" + "; ".join(problems))
+    sys.exit(1)
+print("Tour finished without problems.")

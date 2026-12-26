@@ -27,11 +27,11 @@ class FormatterTest {
     @Test
     fun everyCurrencyUsesItsOwnDecimals() {
         val f = formatter()
-        assertEquals("1,250,000 د.ع", f.money(1_250_000, "IQD").visible())
+        assertEquals("IQD 1,250,000", f.money(1_250_000, "IQD").visible())
         assertEquals("$1,234.56", f.money(1_234_56, "USD").visible())
-        assertEquals("1,234.567 د.ك", f.money(1_234_567, "KWD").visible())
+        assertEquals("KWD 1,234.567", f.money(1_234_567, "KWD").visible())
         assertEquals("$0.05", f.money(5, "USD").visible())
-        assertEquals("0 د.ع", f.money(0).visible())
+        assertEquals("IQD 0", f.money(0).visible())
     }
 
     @Test
@@ -125,5 +125,13 @@ class FormatterTest {
         assertEquals("Not translated", arabic.get("Not translated"))
         assertTrue(arabic.rtl)
         assertFalse(Strings.English.rtl)
+    }
+
+    @Test
+    fun oneOfSomethingIsSingular() {
+        val f = formatter()
+        assertEquals("1 day left", f.t("%1 days left", "1"))
+        assertEquals("21 days left", f.t("%1 days left", "21"))
+        assertEquals("1 visit · $5", f.t("%1 visits · %2", "1", "$5"))
     }
 }

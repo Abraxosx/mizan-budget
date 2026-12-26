@@ -34,11 +34,16 @@ class Strings(val language: String, private val table: Map<String, String>) {
     fun get(key: String, vararg args: String): String {
         val s = table[key] ?: key
         // One pass, so text the user typed can never be mistaken for another placeholder.
-        return if (args.isEmpty()) s else PLACEHOLDER.replace(s) { m -> args.getOrNull(m.groupValues[1].toInt() - 1) ?: m.value }
+        if (args.isEmpty()) return s
+        val fitting = if (language == "en") COUNTED.replace(s) { m -> if (args.getOrNull(m.groupValues[1].toInt() - 1) in ONE) "%" + m.groupValues[1] + " " + (if (m.groupValues[2] == "entries") "entry" else m.groupValues[2].dropLast(1)) else m.value } else s
+        return PLACEHOLDER.replace(fitting) { m -> args.getOrNull(m.groupValues[1].toInt() - 1) ?: m.value }
     }
 
     companion object {
         private val PLACEHOLDER = Regex("%([1-9])")
+        /** "1 days" reads wrong, so English drops the plural after a one. */
+        private val COUNTED = Regex("%([1-9]) (days|weeks|months|years|hours|seconds|visits|entries|budgets|accounts|debts)\\b")
+        private val ONE = setOf("1", "١")
         /** To add a language: put `i18n/<code>.json` in assets and list it here. */
         val LANGUAGES = listOf("en" to "English")
         val English = Strings("en", emptyMap())
@@ -86,15 +91,23 @@ class Formatter(val strings: Strings, private val s: AppSettings) {
         val c = Currencies.of(currency)
         val body = if (s.hideBalances && !reveal) "••••" else number(minor, c.decimals)
         val sign = if (s.hideBalances && !reveal) "" else if (minor < 0) "−" else if (signed && minor > 0) "+" else ""
-        val symbol = c.symbol
+        val symbol = symbol(c)
         // The isolate keeps a mixed-direction symbol from reordering the sentence around it.
-        return if (s.symbolAfter || symbol.length > 1 && symbol.any { it in '\u0600'..'\u06FF' }) "$LRI$sign$body\u00A0$symbol$PDI" else "$LRI$sign$symbol$body$PDI"
+        return when {
+            s.symbolAfter || symbol.any(::arabic) -> "$LRI$sign$body\u00A0$symbol$PDI"
+            symbol.last().isLetter() -> "$LRI$sign$symbol\u00A0$body$PDI"
+            else -> "$LRI$sign$symbol$body$PDI"
+        }
     }
+
+    /** Arabic-script symbols only suit right-to-left text; elsewhere the code is clearer (IQD). */
+    private fun symbol(c: app.mizan.core.math.Currency): String = if (!strings.rtl && c.symbol.any(::arabic)) c.code else c.symbol
+    private fun arabic(c: Char) = c in '\u0600'..'\u06FF'
 
     /** The currency symbol is smaller and lighter than the digits. */
     fun styledMoney(minor: Long, currency: String = s.baseCurrency, signed: Boolean = false): AnnotatedString {
         val full = money(minor, currency, signed)
-        val symbol = Currencies.of(currency).symbol
+        val symbol = symbol(Currencies.of(currency))
         val at = full.indexOf(symbol)
         return buildAnnotatedString {
             if (at < 0) { append(full); return@buildAnnotatedString }
