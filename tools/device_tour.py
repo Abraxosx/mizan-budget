@@ -1,5 +1,6 @@
 """Drives the installed app through its screens with adb, saves a picture of each, and fails if the app crashes.
 
+    pip install uiautomator2
     python3 tools/device_tour.py app-release.apk out_folder
 
 Used on the optimized release build, because code shrinking can break what works in a debug build.
@@ -11,9 +12,14 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
+import uiautomator2
+
 PKG = "app.mizan.budget"
 APK, OUT = sys.argv[1], pathlib.Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
+DEADLINE = time.time() + 15 * 60
+START = time.time()
+device = uiautomator2.connect()
 problems = []
 
 
@@ -27,16 +33,14 @@ def shell(cmd):
 
 
 def nodes():
-    for _ in range(8):
-        shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
-        text = shell("cat /sdcard/ui.xml")
-        if "<hierarchy" in text:
-            try:
-                return list(ET.fromstring(text[text.index("<?xml"):]).iter("node"))
-            except (ET.ParseError, ValueError):
-                pass
+    if time.time() > DEADLINE:
+        sys.exit("::error::The tour ran out of time.")
+    try:
+        return list(ET.fromstring(device.dump_hierarchy()).iter("node"))
+    except Exception as e:  # the screen changed while it was being read
+        print("retry:", type(e).__name__)
         time.sleep(1)
-    return []
+        return []
 
 
 def box(n):
@@ -86,7 +90,7 @@ def shot(name):
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
     if not shell(f"pidof {PKG}").strip():
         problems.append(f"the app was not running at: {name}")
-    print("seen", name)
+    print(f"seen {name} at {time.time() - START:.0f} s", flush=True)
 
 
 def back():
