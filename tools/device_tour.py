@@ -47,13 +47,26 @@ def box(n):
     return list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
 
 
+def plain(text):
+    """Without the invisible direction marks around amounts."""
+    return text.replace("\u2066", "").replace("\u2069", "").replace("\u00a0", " ")
+
+
+def fill(label, text):
+    tap(label)
+    shell(f"input text '{text}'")
+    time.sleep(0.6)
+    shell("input keyevent 111")
+    time.sleep(0.8)
+
+
 def find(want, exact=True):
     """[want] is `#tag`, or visible text or a spoken label."""
     for n in nodes():
         if want.startswith("#"):
             if n.get("resource-id", "").split("/")[-1] == want[1:]:
                 return n
-        elif any((v == want) if exact else (want in v) for v in (n.get("text", ""), n.get("content-desc", ""))):
+        elif any((v == want) if exact else (want in v) for v in (plain(n.get("text", "")), plain(n.get("content-desc", "")))):
             return n
     return None
 
@@ -185,9 +198,12 @@ for _ in range(3):
 tap("Ask", wait=10)
 tap("#copilot_input")
 shell("input text 'how%smuch%sdid%sI%sspend%son%sgroceries'")
-shell("input keyevent 66")
-time.sleep(3)
+tap("Send")
+time.sleep(2)
+shell("input keyevent 111")
 shot("assistant_dark")
+if find("IQD 85,000", exact=False) is None:
+    problems.append("the assistant did not answer with the groceries total")
 back()
 back()
 shell("settings put system font_scale 1.6")
@@ -200,6 +216,65 @@ shot("budgets_large_text")
 shell("settings put system font_scale 1.0")
 shell("cmd uimode night no")
 time.sleep(2)
+
+# Save an encrypted backup, start again as on a new phone, restore it, and look for the old figures.
+tap("#tab_home")
+tap("#open_settings")
+tap("Backup and restore", scroll=4, wait=3)
+fill("Backup password, at least 8 characters", "tour-pass-1")
+fill("Repeat the password", "tour-pass-1")
+tap("Save backup")
+time.sleep(3)
+shot("backup_save_dialog")
+tap("SAVE") if find("SAVE") is not None else tap("Save")
+time.sleep(4)
+shot("backup_saved")
+if find("No backup yet.") is not None:
+    problems.append("the backup was not saved")
+back()
+tap("Export", scroll=2, wait=3)
+for _ in range(2):  # the button under the title "Export", then the one in the warning
+    x1, y1, x2, y2 = box([n for n in nodes() if n.get("text") == "Export"][-1])
+    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    time.sleep(2)
+tap("SAVE") if find("SAVE") is not None else tap("Save")
+time.sleep(4)
+shot("export_done")
+shell(f"pm clear {PKG}")
+shell(f"am start -W -n {PKG}/.MainActivity")
+time.sleep(3)
+shot("onboarding")
+tap("I have a backup", scroll=4, wait=3)
+tap("Choose backup file")
+time.sleep(4)
+shot("restore_picker")
+tap(".bak", exact=False)
+fill("Backup password", "tour-pass-1")
+tap("Restore")
+time.sleep(6)
+shot("restored")
+if find("IQD 1,362,500") is None:
+    problems.append("the restored total is not on Home")
+
+tap("#open_settings")
+tap("Security and privacy", scroll=4, wait=3)
+tap("Lock with a PIN")
+fill("PIN, at least 4 digits", "4821")
+fill("Repeat the PIN", "4821")
+tap("Save")
+time.sleep(3)
+shell(f"am force-stop {PKG}")
+shell(f"am start -W -n {PKG}/.MainActivity")
+time.sleep(3)
+shot("locked")
+if find("IQD 1,362,500") is not None:
+    problems.append("the locked app shows the balance")
+for k in "4821":
+    tap(k)
+tap("Unlock")
+time.sleep(3)
+if find("IQD 1,362,500") is None:
+    problems.append("the right PIN did not open the app")
 
 if f"ANR in {PKG}" in adb("logcat", "-d"):
     problems.append("the app stopped responding")

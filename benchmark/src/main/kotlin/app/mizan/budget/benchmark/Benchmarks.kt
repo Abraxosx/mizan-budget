@@ -53,12 +53,15 @@ class SmoothnessBenchmark {
     @get:Rule val rule = MacrobenchmarkRule()
 
     @Test
-    fun coldStart() = rule.measureRepeated(PACKAGE, listOf(StartupTimingMetric()), CompilationMode.Partial(), 5, StartupMode.COLD) {
+    fun coldStart() = rule.measureRepeated(
+        packageName = PACKAGE, metrics = listOf(StartupTimingMetric()), compilationMode = CompilationMode.Partial(), startupMode = StartupMode.COLD, iterations = 5,
+    ) {
         startActivityAndWait()
     }
 
     @Test
     fun scrollTabs() = rule.measureRepeated(
-        PACKAGE, listOf(FrameTimingMetric()), CompilationMode.Partial(), 5, StartupMode.WARM, setupBlock = { pastOnboarding() },
+        packageName = PACKAGE, metrics = listOf(FrameTimingMetric()), compilationMode = CompilationMode.Partial(), startupMode = StartupMode.WARM, iterations = 5,
+        setupBlock = { pastOnboarding() },
     ) { visitTabs() }
 }

@@ -261,9 +261,9 @@ private fun Graph(
 private fun SharedTransitionScope.Shared(scope: AnimatedVisibilityScope, content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalSharedScope provides SharedScope(this, scope), content = content)
 
-/** Five labels share one row, so they stop growing at 1.2 times. Screen readers and the icons still cover larger needs. */
+/** Five labels share one row, so they stop growing at 1.05 times. Screen readers and the icons still cover larger needs. */
 @Composable
 private fun tabLabel(): TextStyle {
     val scale = LocalDensity.current.fontScale
-    return MaterialTheme.typography.labelSmall.let { it.copy(fontSize = it.fontSize * (minOf(scale, 1.2f) / scale)) }
+    return MaterialTheme.typography.labelSmall.let { it.copy(fontSize = it.fontSize * (minOf(scale, 1.05f) / scale)) }
 }
