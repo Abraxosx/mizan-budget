@@ -115,7 +115,7 @@ fun EditHomeScreen(settings: AppSettings, app: AppViewModel, onBack: () -> Unit)
                             Row(Modifier.clickable { chosen = if (open) null else card }.heightIn(min = 64.dp).padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.DragHandle, null, Modifier.reorderHandle(reorder, card.name).size(48.dp).padding(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 IconTile(w.icon, w.color)
-                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp)) {
                                     Text(t(w.name), style = MaterialTheme.typography.titleSmall)
                                     if (w.sizes) Hint(if (card in settings.compactCards) t("Compact") else t("Full size"))
                                 }

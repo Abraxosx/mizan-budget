@@ -113,7 +113,20 @@ def up():
 def down_to(tag):
     """From the top of the page to [tag], which is then tapped."""
     up()
-    tap(tag, scroll=16)
+    for _ in range(16):
+        if find(tag) is not None:
+            break
+        swipe_up()
+    # A tap on a list that is still rolling only stops it.
+    last = None
+    for _ in range(12):
+        n = find(tag)
+        place = None if n is None else box(n)
+        if place is not None and place == last:
+            break
+        last = place
+        time.sleep(0.3)
+    tap(tag)
 
 
 def shot(name):
@@ -304,6 +317,8 @@ def edit_home():
     time.sleep(1)
     down_to("#remove_PILLS")
     time.sleep(1)
+    if find("#remove_PILLS") is not None:
+        problems.append("the widget is still in the list after it was removed")
     up()
     tap("#widget_SAFE")
     time.sleep(1)

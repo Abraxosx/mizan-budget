@@ -226,7 +226,7 @@ fun Shortcuts(places: List<Place>, all: Boolean, go: (String) -> Unit) {
     }
 }
 
-private fun short(p: Place) = when (p.route) { "recurring" -> "Bills"; "goals" -> "Goals"; "lists" -> "Shopping"; "family" -> "Family"; "rates" -> "Rates"; "ious" -> "IOUs"; "receipts" -> "Receipts"; "business" -> "Business"; "backup" -> "Backup"; "rules" -> "Rules"; "categories" -> "Categories"; "planned" -> "Wait list"; "year" -> "Year"; "cash" -> "Cash check"; "assets" -> "Invest"; else -> p.name }
+private fun short(p: Place) = when (p.route) { "recurring" -> "Bills"; "goals" -> "Goals"; "lists" -> "Shopping"; "family" -> "Family"; "rates" -> "Rates"; "ious" -> "IOUs"; "receipts" -> "Receipts"; "business" -> "Business"; "backup" -> "Backup"; "monthcost" -> "Month cost"; "rules" -> "Rules"; "categories" -> "Categories"; "planned" -> "Wait list"; "year" -> "Year"; "cash" -> "Cash check"; "assets" -> "Invest"; else -> p.name }
 
 @Composable
 internal fun RowScope.Shortcut(icon: ImageVector, color: Long, label: String, modifier: Modifier, onClick: () -> Unit) {

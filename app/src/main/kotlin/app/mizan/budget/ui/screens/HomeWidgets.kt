@@ -279,7 +279,7 @@ internal fun DebtsWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit
         debts.sortedByDescending { it.balance }.take(4).forEach { d ->
             Row(Modifier.padding(top = 8.dp)) { Text(d.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); Text(f.money(d.balance), style = MaterialTheme.typography.titleSmall) }
             DebtBar(d)
-            plan?.payoffMonths?.firstOrNull { it.first == d.id }?.second?.let { Hint(t("Paid off in %1", f.month(s.today.plusMonths(maxOf(0, it - 1))))) }
+            if (debts.size > 1) plan?.payoffMonths?.firstOrNull { it.first == d.id }?.second?.let { Hint(t("Paid off in %1", f.month(s.today.plusMonths(maxOf(0, it - 1))))) }
         }
     }
 }
