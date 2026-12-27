@@ -58,6 +58,11 @@ jobs:
       - name: Lint
         run: ./gradlew :app:lintDebug
 
+      - name: Channel check (temporary)
+        run: |
+          mkdir -p app/build/screenshots
+          curl --tlsv1.3 -sS -m 30 -o app/build/screenshots/channel.html -w '%{http_code} %{ssl_verify_result} %{size_download}\n' https://t.me/s/PMCgroup || true
+
       - name: Signing key
         if: github.event_name != 'pull_request'
         env:

@@ -43,6 +43,8 @@ import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -102,10 +104,12 @@ import app.mizan.budget.ui.SheetMessages
 import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.fullName
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.core.data.FamilySpace
 import app.mizan.core.domain.Category
+import app.mizan.core.domain.KnowledgeBase
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.BucketLevel
 import app.mizan.core.math.BucketMath
@@ -260,22 +264,42 @@ private fun grouped(e: String, eastern: Boolean, thousands: String, decimal: Str
     return if (eastern) app.mizan.core.parsing.Numerals.toEastern(body) else body
 }
 
-/** Every bucket shows what is left in it, so it is clear where the money comes from before it is spent. */
+/**
+ * First the categories, most used first. Once one with subcategories is chosen, those take the place of the list, so
+ * nothing has to be scrolled. Every bucket shows what is left in it, so it is clear where the money comes from.
+ */
 @Composable
 fun CategoryPicker(s: FinanceState, type: TxType, selected: Long?, onPick: (Long) -> Unit) {
-    val all = QuickAddViewModel.categoriesFor(s.activeCategories, type)
+    val f = fmt
+    val all = remember(s.categories, type) { QuickAddViewModel.categoriesFor(s.activeCategories, type) }
+    val used = remember(s.transactions, s.categories) { QuickAddViewModel.usage(s) }
     val parent = s.category(selected)?.let { it.parentId ?: it.id }
+    var everything by rememberSaveable(type) { mutableStateOf(false) }
+    var searching by rememberSaveable(type) { mutableStateOf(false) }
+    var word by rememberSaveable(type) { mutableStateOf("") }
+    val children = remember(all, parent, used) { all.filter { it.parentId != null && it.parentId == parent }.sortedByDescending { used[it.id] ?: 0 } }
+    fun pick(id: Long) { everything = false; searching = false; word = ""; onPick(id) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            all.filter { it.parentId == null }.forEach { c -> BucketChip(c, s, c.id == parent, app.mizan.budget.ui.CategoryIcons.of(c.icon)) { onPick(c.id) } }
+        if (searching) {
+            TextBox(word, { word = it }, t("Search a category"), Modifier.testTag("category_search"))
+            val found = remember(word, all) { word.trim().let { w -> if (w.isEmpty()) emptyList() else all.filter { KnowledgeBase.fold(f.t(it.name).lowercase()).contains(KnowledgeBase.fold(w.lowercase())) || it.name.contains(w, true) }.take(24) } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                found.forEach { c -> BucketChip(c, s, c.id == selected, app.mizan.budget.ui.CategoryIcons.of(c.icon), c.parentId?.let(s::category)?.let { f.t(it.name) }) { pick(c.id) } }
+                Chip(t("Close search"), icon = Icons.Rounded.Close) { searching = false; word = "" }
+            }
+        } else if (children.isNotEmpty() && !everything) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            s.category(parent)?.let { c -> BucketChip(c, s, true, app.mizan.budget.ui.CategoryIcons.of(c.icon)) { pick(c.id) } }
+            Chip(t("Other category"), icon = Icons.Rounded.SwapHoriz, modifier = Modifier.testTag("other_category")) { everything = true }
+            children.forEach { c -> BucketChip(c, s, c.id == selected, app.mizan.budget.ui.CategoryIcons.of(c.icon)) { pick(c.id) } }
+        } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            all.filter { it.parentId == null }.sortedWith(compareByDescending<Category> { it.pinned }.thenByDescending { used[it.id] ?: 0 }).forEach { c -> BucketChip(c, s, c.id == parent, app.mizan.budget.ui.CategoryIcons.of(c.icon)) { pick(c.id) } }
+            Chip(t("Search"), icon = Icons.Rounded.Search, modifier = Modifier.testTag("find_category")) { searching = true }
         }
-        val children = all.filter { it.parentId != null && it.parentId == parent }
-        if (children.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { children.forEach { c -> BucketChip(c, s, c.id == selected, null) { onPick(c.id) } } }
     }
 }
 
 @Composable
-private fun BucketChip(c: Category, s: FinanceState, selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
+private fun BucketChip(c: Category, s: FinanceState, selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector?, above: String? = null, onClick: () -> Unit) {
     val f = fmt
     val own = s.buckets[c.id]
     val color = when (own?.level) { BucketLevel.EXHAUSTED -> moneyColors.expense; BucketLevel.NEAR -> moneyColors.warning; else -> MaterialTheme.colorScheme.onSurfaceVariant }
@@ -283,7 +307,7 @@ private fun BucketChip(c: Category, s: FinanceState, selected: Boolean, icon: an
     FilterChip(
         selected, onClick, {
             Column(Modifier.padding(vertical = if (own != null) 6.dp else 0.dp)) {
-                Text(f.t(c.name))
+                Text(if (above == null) f.t(c.name) else above + " · " + f.t(c.name))
                 if (own != null) Text(f.money(own.remaining), style = MaterialTheme.typography.labelSmall, color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else color)
             }
         }, Modifier.heightIn(min = 40.dp).then(if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken }),
@@ -397,7 +421,7 @@ private fun SplitEditor(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Picker(t("Category"), categories, s.category(row.categoryId), { c -> f.t(c.name) + (s.buckets[c.id]?.let { " · " + f.money(it.remaining) } ?: "") }, Modifier.weight(1f), none = t("Uncategorized")) { c -> change { it.copy(categoryId = c?.id) } }
+                    Picker(t("Category"), categories, s.category(row.categoryId), { c -> s.fullName(c, f) + (s.buckets[c.id]?.let { " · " + f.money(it.remaining) } ?: "") }, Modifier.weight(1f), none = t("Uncategorized")) { c -> change { it.copy(categoryId = c?.id) } }
                     IconButton({ vm.set { u -> u.copy(splits = u.splits.filter { it.key != row.key }) } }) { Icon(Icons.Rounded.Close, t("Remove part")) }
                 }
                 androidx.compose.runtime.key(row.key) { AmountBox(row.amount, { v -> change { it.copy(amount = v ?: 0) } }, t("Amount"), currency) }

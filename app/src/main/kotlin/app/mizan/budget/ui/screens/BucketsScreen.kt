@@ -44,6 +44,7 @@ import app.mizan.budget.ui.SectionCard
 import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.fullName
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.core.data.LedgerException
@@ -121,10 +122,17 @@ private fun DivideForm(s: FinanceState, vm: BucketsViewModel, onDismiss: () -> U
         Text(if (left >= 0) t("Still to divide: %1", f.money(left)) else t("%1 more than you have", f.money(-left)), style = MaterialTheme.typography.titleMedium, color = if (left >= 0) moneyColors.income else moneyColors.expense, modifier = Modifier.testTag("left_to_divide"))
         val usual = remember { s.analytics.categoryAverages(s.today).mapValues { it.value.second }.filterValues { it > 0 } }
         if (usual.isNotEmpty()) TextButton({ usual.forEach { (id, v) -> amounts[id] = v }; version++ }) { Text(t("Fill in what you usually spend")) }
-        categories.forEach { c ->
-            androidx.compose.runtime.key(c.id, version) {
-                AmountBox(amounts[c.id], { v -> amounts[c.id] = maxOf(0, v ?: 0) }, f.t(c.name), s.settings.baseCurrency, if (c.parentId != null) Modifier.padding(start = 20.dp) else Modifier)
+        // Two hundred fields would be too many, so subcategories open one category at a time. Those with money in them always show.
+        val children = remember(categories) { categories.filter { it.parentId != null }.groupBy { it.parentId } }
+        var opened by rememberSaveable { mutableStateOf(listOf<Long>()) }
+        val filled = remember(version) { amounts.filterValues { it > 0 }.keys.toSet() }
+        categories.filter { it.parentId == null }.forEach { c ->
+            androidx.compose.runtime.key(c.id, version) { AmountBox(amounts[c.id], { v -> amounts[c.id] = maxOf(0, v ?: 0) }, f.t(c.name), s.settings.baseCurrency) }
+            val inside = children[c.id].orEmpty()
+            inside.filter { c.id in opened || it.id in filled }.forEach { x ->
+                androidx.compose.runtime.key(x.id, version) { AmountBox(amounts[x.id], { v -> amounts[x.id] = maxOf(0, v ?: 0) }, f.t(x.name), s.settings.baseCurrency, Modifier.padding(start = 20.dp)) }
             }
+            if (inside.isNotEmpty() && c.id !in opened) TextButton({ opened = opened + c.id }) { Text(t("Subcategories of %1", f.t(c.name))) }
         }
         Hint(t("The plan repeats every period until you change it. An expense is taken from the subcategory's bucket, or from the category above it when it has none."))
     }
@@ -173,7 +181,7 @@ private fun MoveForm(c: Category, b: BucketBalance, s: FinanceState, vm: Buckets
     var out by rememberSaveable { mutableStateOf(short == 0L) }
     var other by rememberSaveable { mutableStateOf(if (short > 0) BucketMath.donors(c.id, short, s.buckets.values).firstOrNull()?.categoryId else null) }
     var amount by rememberSaveable { mutableStateOf<Long?>(short.takeIf { it > 0 }) }
-    val label: @Composable (Category) -> String = { x -> f.t(x.name) + (s.buckets[x.id]?.let { " · " + f.money(it.remaining) } ?: "") }
+    val label: @Composable (Category) -> String = { x -> s.fullName(x, f) + (s.buckets[x.id]?.let { " · " + f.money(it.remaining) } ?: "") }
     val all = QuickAddViewModel.categoriesFor(s.activeCategories, app.mizan.core.domain.TxType.EXPENSE).filter { it.id != c.id }
     FormSheet(f.t(c.name), onDismiss, t("Move"), other != null && (amount ?: 0) > 0, { if (out) vm.move(c.id, other!!, amount ?: 0, onDismiss) else vm.move(other!!, c.id, amount ?: 0, onDismiss) }) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

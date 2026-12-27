@@ -166,19 +166,13 @@ class AppViewModel(
     /** Runs again safely after it was cut short: what is already there is not added twice. */
     private suspend fun applyTemplate(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String>, added: List<String>) {
         val setup = Starter.setup(template)
-        val names = ledger.categories().first().map { it.name }.toSet()
         settings.update { it.copy(baseCurrency = currency, language = language, savingsBps = if (setup.savingsGoalBps > 0) setup.savingsGoalBps else it.savingsBps, cycle = cycle, seenVersion = app.mizan.budget.BuildConfig.VERSION_CODE) }
         if (ledger.accounts().first().isEmpty()) {
             ledger.saveAccount(Account(name = strings.get("Cash"), type = AccountType.CASH, currency = currency, color = 0xFF2E7D6B.toInt()))
             if (setup.extraUsdAccount && currency != "USD") ledger.saveAccount(Account(name = strings.get("Dollar account"), type = AccountType.BANK, currency = "USD", color = 0xFF3F7CAC.toInt()))
         }
         val own = added.map { StarterCategory(it, CategoryKind.EXPENSE, Bucket.WANTS, "category", OWN_COLOR) }
-        (setup.categories.filter { it.name !in skipped } + own).forEachIndexed { i, c ->
-            val name = strings.get(c.name)
-            if (name in names) return@forEachIndexed
-            val id = ledger.saveCategory(Category(name = name, kind = c.kind, bucket = c.bucket, icon = c.icon, color = c.color, sortOrder = i))
-            c.children.forEachIndexed { j, child -> ledger.saveCategory(Category(parentId = id, name = strings.get(child), kind = c.kind, bucket = c.bucket, icon = c.icon, color = c.color, sortOrder = j)) }
-        }
+        ledger.addCategories(setup.categories.filter { it.name !in skipped } + own)
         settings.update { it.copy(onboarded = true) }
     }
 

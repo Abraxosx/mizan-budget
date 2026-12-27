@@ -30,6 +30,7 @@ import app.mizan.core.domain.PlannedStatus
 import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.Rule
+import app.mizan.core.domain.StarterCategory
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
@@ -105,6 +106,11 @@ class PlanViewModel(
     fun deleteTag(x: app.mizan.core.domain.Tag) = work { val had = ledger.deleteTag(x.id); Messages.show("Deleted", undo = { ledger.restoreTag(x, had) }) }
 
     fun saveCategory(c: Category, done: () -> Unit) = work(done) { ledger.saveCategory(c) }
+    fun addCategories(wanted: List<StarterCategory>, done: () -> Unit) = work(done) {
+        val ids = ledger.addCategories(wanted)
+        // Subcategories first, so none of them is left without its category.
+        Messages.show("Categories added: %1", "${ids.size}", undo = { ids.reversed().forEach { ledger.moveToTrash(TrashKind.CATEGORY, it) } })
+    }
     fun archiveCategory(c: Category) = work { ledger.setCategoryArchived(c.id, !c.archived) }
 
     fun trash(kind: TrashKind, id: Long, name: String) = work {

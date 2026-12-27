@@ -28,6 +28,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -84,7 +85,7 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onRestore: () -> 
     var currency by rememberSaveable { mutableStateOf(settings.baseCurrency) }
     var cycle by remember { mutableStateOf<BudgetCycle>(BudgetCycle.Monthly(1)) }
     // Names in English for the template's own categories; the ones typed here are kept as typed.
-    var skipped by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var skipped by rememberSaveable { mutableStateOf(Starter.setup(template).optional.toList()) }
     var added by rememberSaveable { mutableStateOf(listOf<String>()) }
     var typed by rememberSaveable { mutableStateOf("") }
     fun add() {
@@ -100,10 +101,12 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onRestore: () -> 
                     Text(t("Know what you can spend"), style = MaterialTheme.typography.headlineLarge)
                     Text(t("No account, no ads, no limits. Your entries stay encrypted on this phone."), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (Strings.LANGUAGES.size > 1) ChoiceChips(Strings.LANGUAGES, Strings.LANGUAGES.first { it.first == f.strings.language }, { it.second }) { (code, _) -> app.update { it.copy(language = code) } }
+                    // Someone who moves to a new phone should not have to read any further.
+                    OutlinedButton(onRestore, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t("I have a backup")) }
                     CurrencyPicker(t("Main currency"), Currencies.of(currency)) { currency = it.code }
                     Text(t("Start with"), style = MaterialTheme.typography.titleMedium)
                     StarterTemplate.entries.forEach { x ->
-                        Surface(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).selectable(x == template, role = Role.RadioButton) { template = x }, shape = MaterialTheme.shapes.medium, color = if (x == template) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Surface(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).selectable(x == template, role = Role.RadioButton) { template = x; skipped = Starter.setup(x).optional.toList() }, shape = MaterialTheme.shapes.medium, color = if (x == template) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
                             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(x == template, null)
                                 Column(Modifier.padding(start = 12.dp)) { Text(f.t(x.title), style = MaterialTheme.typography.titleSmall); Hint(f.t(x.summary)) }
@@ -111,9 +114,9 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onRestore: () -> 
                         }
                     }
                     Text(t("Categories"), style = MaterialTheme.typography.titleMedium)
-                    Hint(t("Tap one to leave it out, or add your own. You can change all of this later."))
+                    Hint(t("The number shows how many ready subcategories come with it. Tap one to leave it out or take it in, or add your own. You can change all of this later."))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Starter.setup(template).categories.forEach { c -> Chip(f.t(c.name), c.name !in skipped) { skipped = if (c.name in skipped) skipped - c.name else skipped + c.name } }
+                        Starter.setup(template).categories.forEach { c -> Chip(f.t(c.name) + if (c.children.isEmpty()) "" else " · " + f.digits("${c.children.size}"), c.name !in skipped) { skipped = if (c.name in skipped) skipped - c.name else skipped + c.name } }
                         added.forEach { name -> Chip(name, true) { added = added - name } }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,7 +125,6 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onRestore: () -> 
                     }
                     Text(t("When do you get paid?"), style = MaterialTheme.typography.titleMedium)
                     CycleEditor(cycle, Clock.today()) { cycle = it }
-                    TextButton(onRestore) { Text(t("I have a backup")) }
                 }
                 Button({ add(); starting = true; app.finishOnboarding(template, currency, cycle, settings.language, f.strings, skipped.toSet(), added) { starting = false } }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).heightIn(min = 54.dp).testTag("onboarding_start"), enabled = !starting) { Text(t("Start")) }
             }

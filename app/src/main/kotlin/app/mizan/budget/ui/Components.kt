@@ -124,6 +124,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.mizan.core.domain.KnowledgeBase
 import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
@@ -354,6 +355,7 @@ fun AmountBox(value: Long?, onChange: (Long?) -> Unit, label: String, currency: 
 
 @Composable
 fun <T> Picker(label: String, options: List<T>, selected: T?, text: @Composable (T) -> String, modifier: Modifier = Modifier, none: String? = null, onSelect: (T?) -> Unit) {
+    if (options.size > 14) { SearchPicker(label, options, selected, text, modifier, none, onSelect); return }
     var open by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(open, { open = it }, modifier.fillMaxWidth()) {
         OutlinedTextField(
@@ -366,6 +368,37 @@ fun <T> Picker(label: String, options: List<T>, selected: T?, text: @Composable 
         }
     }
 }
+
+/** The same choice for a long list, with a search field on top. */
+@Composable
+private fun <T> SearchPicker(label: String, options: List<T>, selected: T?, text: @Composable (T) -> String, modifier: Modifier, none: String?, onSelect: (T?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    Box(modifier.fillMaxWidth()) {
+        OutlinedTextField(selected?.let { text(it) } ?: none.orEmpty(), {}, Modifier.fillMaxWidth(), readOnly = true, label = { Text(label) }, singleLine = true, shape = MaterialTheme.shapes.medium, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) })
+        Box(Modifier.matchParentSize().clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClickLabel = label) { search = ""; open = true })
+    }
+    if (open) {
+        val names = options.map { text(it) }
+        val wanted = KnowledgeBase.fold(search.trim().lowercase())
+        val shown = options.indices.filter { KnowledgeBase.fold(names[it].lowercase()).contains(wanted) }
+        AlertDialog(
+            { open = false }, title = { Text(label) }, confirmButton = {}, dismissButton = { TextButton({ open = false }) { Text(t("Cancel")) } },
+            text = {
+                Column {
+                    TextBox(search, { search = it }, t("Search"))
+                    LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                        if (none != null && wanted.isEmpty()) item { ListRow(none, onClick = { open = false; onSelect(null) }) }
+                        items(shown.size) { i -> ListRow(names[shown[i]], onClick = { open = false; onSelect(options[shown[i]]) }) }
+                    }
+                }
+            },
+        )
+    }
+}
+
+/** "Vehicle · Fuel", so two subcategories with the same name can be told apart. */
+fun app.mizan.budget.data.FinanceState.fullName(c: app.mizan.core.domain.Category, f: Formatter): String = (category(c.parentId)?.let { f.t(it.name) + " · " } ?: "") + f.t(c.name)
 
 /** All currencies in use, with a search field, because 150 rows are too many to scroll through. */
 @Composable

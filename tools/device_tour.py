@@ -132,8 +132,14 @@ def add(amount, category, income=False):
                 break
     for k in re.findall("000|00|.", amount):
         tap(f"#key_{k}")
-    tap(category)
-    if category == "Groceries":
+    *parents, last = category.split(" > ")
+    for name in parents:
+        tap(name)
+        time.sleep(0.8)
+    if parents:
+        shot("quick_add_" + parents[0].lower())
+    tap(last)
+    if last == "Groceries":
         shot("quick_add")
     tap("#quick_save")
 
@@ -165,7 +171,7 @@ def prepare():
 def screens():
     shot("home_empty")
 
-    for amount, category in (("85000", "Groceries"), ("12500", "Coffee"), ("40000", "Fuel")):
+    for amount, category in (("85000", "Groceries"), ("12500", "Dining > Coffee"), ("40000", "Vehicle > Fuel")):
         add(amount, category)
     add("1500000", "Salary", income=True)
     shot("home")
@@ -281,7 +287,7 @@ def look():
 def data():
     """Backup, export, restore on a wiped app, and the PIN lock."""
     add("1500000", "Salary", income=True)
-    add("12500", "Coffee")
+    add("12500", "Dining > Coffee")
     # Save an encrypted backup, start again as on a new phone, restore it, and look for the old figures.
     tap("#open_settings")
     tap("Backup and restore", scroll=4, wait=3)

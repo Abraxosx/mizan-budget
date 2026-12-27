@@ -38,6 +38,7 @@ import app.mizan.core.domain.Shopping
 import app.mizan.core.domain.ShoppingItem
 import app.mizan.core.domain.ShoppingList
 import app.mizan.core.domain.ShoppingUnit
+import app.mizan.core.domain.Starter
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxScope
@@ -356,7 +357,8 @@ class QuickAddViewModel(
     private fun categoryFor(hint: String?, type: TxType, s: FinanceState): Long? {
         if (hint == null || type == TxType.TRANSFER) return null
         val kind = if (type == TxType.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
-        return s.activeCategories.firstOrNull { it.kind == kind && it.name.equals(hint, true) }?.id
+        // "Parking" when it is there, else "Vehicle", else "Transport".
+        return Starter.path(hint).firstNotNullOfOrNull { name -> s.activeCategories.firstOrNull { it.kind == kind && it.name.equals(name, true) } }?.id
     }
 
     fun key(k: String) = state.update { s ->
@@ -582,7 +584,23 @@ class QuickAddViewModel(
         fun categoriesFor(all: List<Category>, type: TxType): List<Category> {
             val kind = if (type == TxType.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
             val top = all.filter { it.kind == kind && it.parentId == null }.sortedByDescending { it.pinned }
-            return top.flatMap { p -> listOf(p) + all.filter { it.parentId == p.id } }
+            val children = all.groupBy { it.parentId }
+            return top.flatMap { p -> listOf(p) + children[p.id].orEmpty() }
+        }
+
+        /** Every category followed by its subcategories, spending first. */
+        fun grouped(all: List<Category>): List<Category> = all.groupBy { it.parentId }.let { children -> all.filter { it.parentId == null }.sortedBy { it.kind }.flatMap { p -> listOf(p) + children[p.id].orEmpty() } }
+
+        /** How often each category was used lately. The ones used most stand first, so a long list stays quick. */
+        fun usage(s: FinanceState): Map<Long, Int> {
+            val since = s.today.plusDays(-90)
+            val out = HashMap<Long, Int>()
+            val parents = s.categories.associate { it.id to it.parentId }
+            for (t in s.transactions) {
+                if (t.date < since) break
+                for (id in if (t.splits.isEmpty()) listOf(t.categoryId) else t.splits.map { it.categoryId }) if (id != null) { out[id] = (out[id] ?: 0) + 1; parents[id]?.let { p -> out[p] = (out[p] ?: 0) + 1 } }
+            }
+            return out
         }
     }
 }

@@ -178,6 +178,11 @@ class QuickAddTest {
         assertEquals(today, e.date)
     }
 
+    @Test fun narrowCategoriesAreRecognised() {
+        val cases = mapOf("paid 5,000 parking" to "Parking", "oil change 40,000" to "Oil change", "car wash 10,000" to "Car wash", "دفعت 60,000 مولدة" to "Generator", "taxi 5,000" to "Taxi", "netflix 12,000" to "Video streaming", "بنزين 30,000" to "Fuel", "dinner 25,000" to "Dining", "حلاق 10,000" to "Haircut and barber")
+        assertEquals(cases.values.toList(), cases.keys.map { Lexicon.categoryFor(it) })
+    }
+
     @Test fun moreEnglish() {
         val coffee = assertNotNull(p("coffee 3k yesterday"))
         assertEquals(3_000L, coffee.amount)

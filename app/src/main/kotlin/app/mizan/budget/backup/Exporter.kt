@@ -52,10 +52,10 @@ class Exporter(private val state: FinanceState, private val f: Formatter) {
             t.tagIds.mapNotNull { id -> state.tags.firstOrNull { it.id == id }?.name }.joinToString(" "),
             if (t.scope.name == "BUSINESS") "yes" else "", if (t.taxDeductible) "yes" else "", note,
         )
-        if (t.splits.isEmpty()) return listOf(row(state.category(t.categoryId)?.name.orEmpty(), t.amount, t.baseAmount, t.note))
+        if (t.splits.isEmpty()) return listOf(row(state.category(t.categoryId)?.name?.let(f::t).orEmpty(), t.amount, t.baseAmount, t.note))
         val sign = if (t.amount < 0) -1 else 1
         val base = MoneyMath.splitByWeights(t.baseAmount, t.splits.map { it.amount })
-        return t.splits.mapIndexed { i, s -> row(if (s.excluded) "Shared" else state.category(s.categoryId)?.name.orEmpty(), sign * s.amount, base[i], s.note.ifBlank { t.note }) }
+        return t.splits.mapIndexed { i, s -> row(if (s.excluded) "Shared" else state.category(s.categoryId)?.name?.let(f::t).orEmpty(), sign * s.amount, base[i], s.note.ifBlank { t.note }) }
     }
 
     private fun xlsx(rows: List<Transaction>, period: Period, out: OutputStream) {

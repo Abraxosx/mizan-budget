@@ -141,6 +141,14 @@ class Analytics(
         }.sortedByDescending { it.total }
     }
 
+    /** What is inside each category. Entries on the category itself come last, under its own name. */
+    fun bySubcategory(p: Period, previous: Period? = null): Map<Long, List<CategoryTotal>> {
+        val before = previous?.let { x -> totals(x, income = false) { it.categoryId } }.orEmpty()
+        return totals(p, income = false) { it.categoryId }.filterValues { it != 0L }.entries.mapNotNull { (id, total) -> category(id)?.let { c -> CategoryTotal(id, c.name, c.color, total, before[id] ?: 0L) } }
+            .groupBy { topLevel(it.categoryId)!! }.filterValues { l -> l.any { topLevel(it.categoryId) != it.categoryId } }
+            .mapValues { (top, l) -> l.sortedWith(compareBy<CategoryTotal> { it.categoryId == top }.thenByDescending { it.total }) }
+    }
+
     fun byBucket(p: Period): Map<Bucket, Long> = totals(p, income = false) { category(it.categoryId)?.bucket ?: Bucket.WANTS }
     fun perDay(p: Period): Map<CalendarDate, Long> = totals(p, income = false) { it.date }
     fun incomePerDay(p: Period): Map<CalendarDate, Long> = totals(p, income = true) { it.date }

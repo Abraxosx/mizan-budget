@@ -13,10 +13,12 @@ import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountBalance
 import app.mizan.core.domain.AuditEntry
 import app.mizan.core.domain.Category
+import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.EntryDraft
 import app.mizan.core.domain.Iou
 import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.Rule
+import app.mizan.core.domain.StarterCategory
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxScope
@@ -116,6 +118,21 @@ class RoomLedgerRepository(
         if (c.parentId != null && c.parentId == c.id) throw LedgerException("A category cannot be placed inside itself. Choose another one.")
         val id = dao.upsertCategory(c.toEntity())
         return if (c.id != 0L) c.id else id
+    }
+
+    /** Adds what is missing of [wanted] and leaves everything that is there alone. Returns the new ids, for undo. */
+    suspend fun addCategories(wanted: List<StarterCategory>): List<Long> = db.withTransaction {
+        val there = dao.categoriesNow().toMutableList()
+        val added = ArrayList<Long>()
+        fun find(name: String, parent: Long?, kind: CategoryKind) = there.firstOrNull { it.kind == kind && it.parentId == parent && it.name.equals(name, true) }
+        for (c in wanted) {
+            // Someone who had "Fuel" on its own before gets "Vehicle" with the rest; their own "Fuel" stays where it is.
+            val parent = find(c.name, null, c.kind)?.id ?: dao.upsertCategory(Category(name = c.name, kind = c.kind, bucket = c.bucket, icon = c.icon, color = c.color, sortOrder = there.size).toEntity()).also { added += it }
+            c.children.forEachIndexed { i, x ->
+                if (find(x.name, parent, c.kind) == null) added += dao.upsertCategory(Category(parentId = parent, name = x.name, kind = c.kind, bucket = c.bucket, icon = x.icon, color = c.color, sortOrder = i).toEntity())
+            }
+        }
+        added
     }
 
     override suspend fun setCategoryArchived(id: Long, archived: Boolean) = dao.archiveCategory(id, archived)

@@ -42,6 +42,13 @@ private fun tx(
 private fun analytics(vararg t: Transaction) = Analytics(listOf(cash, hidden), categories, t.toList())
 
 class AnalyticsTest {
+    @Test fun aCategoryOpensIntoItsParts() {
+        val tree = listOf(Category(1, null, "Vehicle", CategoryKind.EXPENSE), Category(2, 1, "Fuel", CategoryKind.EXPENSE), Category(3, 1, "Parking", CategoryKind.EXPENSE), Category(4, null, "Rent", CategoryKind.EXPENSE))
+        val parts = Analytics(listOf(cash), tree, listOf(tx("2026-12-05", -3_000, 3), tx("2026-12-04", -9_000, 1), tx("2026-12-03", -20_000, 2), tx("2026-12-02", -50_000, 4), tx("2026-11-20", -15_000, 2))).bySubcategory(december, Period(d("2026-11-01"), d("2026-11-30")))
+        assertEquals(setOf(1L), parts.keys)
+        assertEquals(listOf(Triple(2L, 20_000L, 15_000L), Triple(3L, 3_000L, 0L), Triple(1L, 9_000L, 0L)), parts.getValue(1).map { Triple(it.categoryId, it.total, it.previous) })
+    }
+
     @Test fun onlyPersonalSpendingCounts() {
         val a = analytics(
             tx("2026-12-01", 1_000_000, 4),
@@ -368,6 +375,14 @@ class StarterTest {
             assertEquals(names.size, names.toSet().size)
         }
         assertTrue(Starter.setup(StarterTemplate.BLANK).categories.isEmpty())
+        // A name stands for one category only, or a guess would not know where to go.
+        val all = Starter.library.map { it.name } + Starter.library.flatMap { c -> c.children.map { it.name } }
+        assertEquals(emptyList(), all.groupBy { it }.filter { it.value.size > 1 }.keys.toList())
+        assertTrue(Starter.library.first { it.name == "Vehicle" }.children.map { it.name }.containsAll(listOf("Fuel", "Leasing", "Parking", "Car rental", "Car insurance", "Maintenance")))
+        assertTrue(all.size > 180, "${all.size}")
+        for (t in StarterTemplate.entries) assertTrue(Starter.setup(t).categories.map { it.name }.containsAll(Starter.setup(t).optional))
+        assertEquals(listOf("Parking", "Vehicle", "Transport"), Starter.path("Parking"))
+        assertEquals(listOf("Groceries"), Starter.path("Groceries"))
         assertTrue(Starter.setup(StarterTemplate.FREELANCER).extraUsdAccount)
     }
 }

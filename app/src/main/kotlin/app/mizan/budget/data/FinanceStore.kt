@@ -69,6 +69,7 @@ data class FinanceState(
     val quotes: List<app.mizan.core.data.FxQuote> = emptyList(),
 ) {
     private val parents: Map<Long, Long?> = categories.associate { it.id to it.parentId }
+    private val byId: Map<Long, Category> = categories.associateBy { it.id }
     /** Currencies in use that have no exchange rate yet. */
     val missingRates: List<String> get() = context.missingRates
     val base: Currency get() = Currencies.of(settings.baseCurrency)
@@ -78,7 +79,7 @@ data class FinanceState(
     fun account(id: Long?): Account? = accounts.firstOrNull { it.id == id }
     /** The bucket an expense in this category is taken from. */
     fun bucketOf(categoryId: Long?): BucketBalance? = BucketMath.source(categoryId, parents, buckets.keys)?.let(buckets::get)
-    fun category(id: Long?): Category? = categories.firstOrNull { it.id == id }
+    fun category(id: Long?): Category? = id?.let(byId::get)
 }
 
 private data class Ledger(val accounts: List<Account>, val balances: List<AccountBalance>, val categories: List<Category>, val tags: List<Tag>, val transactions: List<Transaction>)

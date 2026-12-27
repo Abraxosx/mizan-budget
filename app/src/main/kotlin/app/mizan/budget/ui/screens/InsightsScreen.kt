@@ -3,6 +3,7 @@ package app.mizan.budget.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -104,6 +107,7 @@ private class Report(s: FinanceState, val period: Period, kind: RangeKind, val s
     val savings = a.savingsRateBps(period)
     val savingsDelta = savings?.let { x -> a.savingsRateBps(previous)?.let { x - it } }
     val categories: List<CategoryTotal> = a.byCategory(period, previous)
+    val inside: Map<Long, List<CategoryTotal>> = a.bySubcategory(period, previous)
     val merchants: List<MerchantTotal> = a.merchants(period)
     val perDay = a.perDay(period)
     fun days(p: Period) = a.perDay(p)
@@ -245,6 +249,7 @@ private fun Totals(r: Report, f: Formatter, open: (String) -> Unit) {
 private fun CategoriesRing(r: Report, f: Formatter, open: (Long?) -> Unit) {
     val rows = r.categories.filter { it.total > 0 }
     if (rows.isEmpty()) return
+    var opened by rememberSaveable { mutableStateOf(listOf<Long>()) }
     val colors = rows.mapIndexed { i, c -> chartColor(c.color, i) }
     val slices = remember(rows, colors) { rows.mapIndexed { i, c -> RingSlice(c.categoryId, f.t(c.name), c.total, colors[i]) }.toImmutableList() }
     SectionCard {
@@ -254,9 +259,17 @@ private fun CategoriesRing(r: Report, f: Formatter, open: (Long?) -> Unit) {
         }
         VSpace(8.dp)
         rows.take(8).forEachIndexed { i, c ->
+            val parts = r.inside[c.categoryId].orEmpty()
+            val unfolded = c.categoryId in opened
             ListRow(f.t(c.name), onClick = { open(c.categoryId) }, leading = { LegendDot(colors[i]) }, trailing = {
                 Column(horizontalAlignment = Alignment.End) { Text(f.money(c.total), style = MaterialTheme.typography.titleSmall); DeltaChip(MoneyMath.deltaBps(c.total, c.previous), goodWhenUp = false) }
+                if (parts.isNotEmpty()) IconButton({ opened = if (unfolded) opened - c.categoryId!! else opened + c.categoryId!! }) { Icon(if (unfolded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, t("Subcategories of %1", f.t(c.name))) }
             })
+            if (unfolded) parts.forEach { x ->
+                Box(Modifier.padding(start = 28.dp)) {
+                    ListRow(if (x.categoryId == c.categoryId) t("Without a subcategory") else f.t(x.name), onClick = { open(x.categoryId) }, subtitle = MoneyMath.ratioBps(x.total, c.total)?.let { f.percent(it) }, trailing = { Column(horizontalAlignment = Alignment.End) { Text(f.money(x.total), style = MaterialTheme.typography.bodyMedium); DeltaChip(MoneyMath.deltaBps(x.total, x.previous), goodWhenUp = false) } })
+                }
+            }
         }
     }
 }

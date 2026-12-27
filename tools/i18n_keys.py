@@ -49,6 +49,9 @@ def main():
             before = text[max(0, m.start() - 60):m.start()]
             shown = bool(CALLS.search(before))
             looks_like_text = bool(re.match(r"^[A-Z0-9%][^{}$<>|\\]*$", s)) and len(s) > 1
+            if path.name == "Starter.kt" and re.search(r":[a-z_]+(?:,|$)", s):
+                keys |= {part.split(":")[0].strip() for part in s.split(",")}
+                continue
             if s in SKIP or (s not in EXTRA and NOT_TEXT.match(s)) and not (shown and re.search("[a-z]", s) and "$" not in s and "/" not in s and len(s) > 2):
                 continue
             if any(x in before for x in ("testTag(", "Regex(", "getQueryParameter(", "PreferencesKey(", "Channel(", "file(", "File(", "mapOf(\"⌫\"")) and not shown:

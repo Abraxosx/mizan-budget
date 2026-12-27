@@ -148,7 +148,16 @@ private fun BudgetForm(b: Budget, s: FinanceState, plan: PlanViewModel, onDismis
         Text(t("Categories"), style = MaterialTheme.typography.titleSmall)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip(t("All spending"), ids.isEmpty()) { ids = emptyList() }
-            top.forEach { c -> Chip(f.t(c.name), c.id in ids) { ids = if (c.id in ids) ids - c.id else ids + c.id } }
+            top.forEach { c -> Chip(f.t(c.name), c.id in ids) { ids = if (c.id in ids) ids - c.id else ids - s.categories.filter { it.parentId == c.id }.map { it.id }.toSet() + c.id } }
+        }
+        // A limit for fuel alone is as useful as one for the whole vehicle.
+        val inside = s.activeCategories.filter { it.parentId != null && (it.parentId in ids || s.categories.any { x -> x.parentId == it.parentId && x.id in ids }) }
+        if (inside.isNotEmpty()) {
+            Hint(t("Or only for a part of it"))
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // The part takes the place of the whole, so nothing is counted twice.
+                inside.forEach { c -> Chip(f.t(c.name), c.id in ids) { ids = if (c.id in ids) ids - c.id else ids - setOf(c.parentId!!) + c.id } }
+            }
         }
         val average = remember(ids) { s.analytics.categoryAverages(s.today).filterKeys { ids.isEmpty() || it in ids }.values.sumOf { it.second } }
         if (average > 0) Hint(t("You usually spend %1 a month here.", f.money(average)))

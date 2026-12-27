@@ -50,6 +50,7 @@ import app.mizan.budget.ui.MizanTheme
 import app.mizan.budget.ui.screens.AlertsScreen
 import app.mizan.budget.ui.screens.BudgetsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
+import app.mizan.budget.ui.screens.CategoriesScreen
 import app.mizan.budget.ui.screens.DollarCard
 import app.mizan.budget.ui.screens.FamilyScreen
 import app.mizan.budget.ui.screens.FamilyViewModel
@@ -85,6 +86,7 @@ import app.mizan.core.domain.ShoppingList
 import app.mizan.core.domain.ShoppingUnit
 import app.mizan.core.domain.Starter
 import app.mizan.core.domain.StarterTemplate
+import app.mizan.core.domain.TrashKind
 import app.mizan.core.domain.TxScope
 import app.mizan.core.domain.TxSplit
 import app.mizan.core.domain.TxStatus
@@ -513,6 +515,45 @@ class ScreensTest {
     }
 
     @Test
+    fun aSubcategoryIsTwoTapsAway() {
+        show { s -> QuickAddHost(quick, s) }
+        quick.openNew()
+        waitFor(hasTestTag("quick_save"))
+        val box = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+        fun picked() = app.ui.value?.finance?.category(quick.ui.value.categoryId)?.name
+        rule.onNode(hasText("Vehicle") and box).performScrollTo().performClick()
+        waitFor(hasText("Parking") and box)
+        rule.saveScreenshot("quick_add_vehicle")
+        rule.onNode(hasText("Parking") and box).performScrollTo().performClick()
+        rule.runOnIdle { assertEquals("Parking", picked()) }
+        // The way back shows every category again, and the search finds one by its own name.
+        rule.onNodeWithTag("other_category").performScrollTo().performClick()
+        rule.onNodeWithTag("find_category").performScrollTo().performClick()
+        rule.onNodeWithTag("category_search").performScrollTo().performTextInput("dent")
+        waitFor(hasText("Health · Dentist") and box)
+        rule.onNode(hasText("Health · Dentist") and box).performScrollTo().performClick()
+        rule.runOnIdle { assertEquals("Dentist", picked()) }
+    }
+
+    @Test
+    fun theLibraryAddsOnlyWhatIsMissing() {
+        runBlocking { ledger.categories().first().first { it.name == "Parking" }.let { ledger.moveToTrash(TrashKind.CATEGORY, it.id) } }
+        show { s -> CategoriesScreen(s, plan) {} }
+        sees("Ready categories")
+        rule.saveScreenshot("categories")
+        rule.onNodeWithText("Ready categories").performClick()
+        scrollTo("Parking")
+        rule.saveScreenshot("category_library")
+        rule.onNodeWithText("Parking").performClick()
+        val before = runBlocking { ledger.categories().first().size }
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("add_library"))
+        rule.onNodeWithTag("add_library").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { ledger.categories().first().size } == before + 1 }
+        val all = runBlocking { ledger.categories().first() }
+        assertEquals("Vehicle", all.first { x -> x.id == all.single { it.name == "Parking" }.parentId }.name)
+    }
+
+    @Test
     fun quickAddSavesAnExpense() {
         show { s -> QuickAddHost(quick, s) }
         quick.openNew()
@@ -566,9 +607,9 @@ class ScreensTest {
         val dollars = ledger.saveAccount(Account(name = "Dollar savings", type = AccountType.SAVINGS, currency = "USD", openingBalance = 1_500_00, color = 0xFFB0892F.toInt()))
         fx.setManual("USD", "IQD", 1_310 * Fx.SCALE, today.plusDays(-200))
 
-        val categories = Starter.setup(StarterTemplate.FIFTY_THIRTY_TWENTY).categories.mapIndexed { i, c ->
-            c.name to ledger.saveCategory(Category(name = c.name, kind = c.kind, bucket = c.bucket, icon = c.icon, color = c.color, sortOrder = i))
-        }.toMap()
+        ledger.addCategories(Starter.setup(StarterTemplate.FIFTY_THIRTY_TWENTY).categories)
+        // Subcategories last, so "Books" of Education and the like cannot take the place of a category.
+        val categories = ledger.categories().first().sortedBy { it.parentId == null }.associate { it.name to it.id }
 
         val drafts = ArrayList<EntryDraft>()
         fun entry(category: String, amount: Long, daysAgo: Int, payee: String, account: Long = cash) {

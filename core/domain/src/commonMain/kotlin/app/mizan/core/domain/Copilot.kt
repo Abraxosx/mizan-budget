@@ -136,8 +136,16 @@ class Copilot(knowledge: KnowledgeBase) {
         Intent.SPENDING to listOf("spend", "spent", "expense", "cost", "صرف", "أنفقت", "مصروف", "خەرج"),
     )
 
+    /** Category names are stored in English. This gives the name the person sees, so that is what can be asked about. */
+    @Volatile
+    var shownName: (String) -> String = { it }
+
     /** Everyday words for the starter categories. */
     private val aliases: List<Pair<List<String>, List<String>>> = listOf(
+        listOf("car", "vehicle", "سيارة", "السيارة", "سيارتي") to listOf("Vehicle", "Fuel"),
+        listOf("house", "home", "البيت", "السكن") to listOf("Housing", "Rent"),
+        listOf("بنزين", "الوقود") to listOf("Fuel"),
+        listOf("الطعام", "الأكل", "اكل") to listOf("Groceries", "Dining"),
         listOf("food", "eating", "eat") to listOf("Groceries", "Dining"),
         listOf("taxi", "uber", "careem", "bus") to listOf("Transport"),
         listOf("petrol", "gas", "gasoline") to listOf("Fuel"),
@@ -508,9 +516,9 @@ class Copilot(knowledge: KnowledgeBase) {
 
     private fun findCategories(q: String, categories: List<Category>): List<Category> {
         val expense = categories.filter { it.kind == CategoryKind.EXPENSE && it.name.length > 2 }
-        expense.sortedByDescending { it.name.length }.firstOrNull { hits(q, it.name.lowercase(), true) }?.let { return listOf(it) }
+        expense.sortedByDescending { it.name.length }.firstOrNull { hits(q, it.name.lowercase(), true) || hits(q, shownName(it.name).lowercase(), true) }?.let { return listOf(it) }
         val names = aliases.firstOrNull { (w, _) -> w.any { hits(q, it, true) } }?.second ?: return emptyList()
-        return names.mapNotNull { n -> expense.firstOrNull { it.name == n } }
+        return names.mapNotNull { n -> expense.firstOrNull { it.name == n } }.let { l -> l.filter { x -> l.none { it.id == x.parentId } } }
     }
 
     private fun findPayee(q: String, payees: Collection<String>): String? = payees.sortedByDescending { it.length }.firstOrNull { hits(q, it, true) }

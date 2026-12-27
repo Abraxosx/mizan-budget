@@ -142,6 +142,8 @@ class MizanApp : Application() {
         scope.launch {
             var current = Strings.resolve("")
             koin.get<SettingsStore>().settings.map { Strings.resolve(it.language) }.distinctUntilChanged().collect { language ->
+                val strings = Strings.load(this@MizanApp, language)
+                koin.get<Copilot>().shownName = { strings.get(it) }
                 if (language != current) { current = language; koin.get<Copilot>().knowledge = knowledge(this@MizanApp, language) }
             }
         }

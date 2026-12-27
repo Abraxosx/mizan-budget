@@ -42,6 +42,7 @@ import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.fullName
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.core.data.FxQuote
@@ -164,7 +165,7 @@ fun GeneratorForm(s: FinanceState, plan: PlanViewModel, onDismiss: () -> Unit) {
     var amps by rememberSaveable { mutableStateOf(if (s.settings.generatorAmps > 0) AmountParser.toPlain(s.settings.generatorAmps, 3).trimEnd('0').trimEnd('.') else "") }
     var price by rememberSaveable { mutableStateOf(s.settings.generatorPrice.takeIf { it > 0 }) }
     var accountId by rememberSaveable { mutableStateOf(saved?.accountId ?: s.activeAccounts.firstOrNull { it.type == AccountType.CASH }?.id ?: s.activeAccounts.firstOrNull()?.id) }
-    val guess = s.activeCategories.let { l -> l.firstOrNull { it.name == f.t("Electricity") } ?: l.firstOrNull { it.name == f.t("Utilities") } }
+    val guess = s.activeCategories.let { l -> listOf("Generator", "Electricity", "Utilities").firstNotNullOfOrNull { n -> l.firstOrNull { it.name == n } } }
     var categoryId by rememberSaveable { mutableStateOf(if (saved != null) saved.categoryId else guess?.id) }
     var next by remember { mutableStateOf(saved?.nextDate ?: s.today.withDayClamped(1).plusMonths(1)) }
     val milli = AmountParser.parse(amps, 3)?.takeIf { it > 0 }
@@ -177,7 +178,7 @@ fun GeneratorForm(s: FinanceState, plan: PlanViewModel, onDismiss: () -> Unit) {
         price?.let { SmallNotes.thousands(it, currency) }?.let { v -> Hint(t("Did you mean %1?", f.money(v, currency, reveal = true))) }
         total?.let { Text(t("%1 a month", f.money(it, currency)), Modifier.testTag("generator_total"), style = MaterialTheme.typography.titleLarge) }
         Picker(t("Account"), s.activeAccounts, s.account(accountId), { it.name }) { a -> a?.let { accountId = it.id } }
-        Picker(t("Category"), QuickAddViewModel.categoriesFor(s.activeCategories, TxType.EXPENSE), s.category(categoryId), { f.t(it.name) }, none = t("Uncategorized")) { categoryId = it?.id }
+        Picker(t("Category"), QuickAddViewModel.categoriesFor(s.activeCategories, TxType.EXPENSE), s.category(categoryId), { s.fullName(it, f) }, none = t("Uncategorized")) { categoryId = it?.id }
         DateBox(t("Next date"), next) { d -> d?.let { next = it } }
     }
 }
