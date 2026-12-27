@@ -297,6 +297,44 @@ class CopilotTest {
         assertEquals(8L, p.goalId)
     }
 
+    @Test fun trendsHaveAPictureAndAGuess() {
+        val months = (1..12).map { m -> tx("2026-%02d-10".format(m), -(100_000L + m * 10_000), 2, "Grill") }.toTypedArray()
+        val a = copilot.answer("show dining month by month", context(*months))
+        val chart = assertNotNull(a.chart)
+        assertEquals(AnswerChart.Kind.BARS, chart.kind)
+        assertEquals(listOf(170_000L, 180_000L, 190_000L, 200_000L, 210_000L, 220_000L, 230_000L), chart.points.map { it.value })
+        assertTrue(chart.points.last().planned)
+        assertEquals(Arg.Money(190_000), a.messages[0].args[0])
+        assertEquals(Arg.Money(10_000), a.messages[1].args[0])
+        assertEquals(12, copilot.answer("graph of dining in the last 11 months", context(*months)).chart!!.points.size)
+    }
+
+    @Test fun shortQuestionsContinueTheLastOne() {
+        val c = context(*sample)
+        val first = "how much did i spend on dining this month"
+        assertEquals(Arg.Money(100_000), copilot.answer(first, c).messages[0].args[0])
+        assertEquals(Arg.Money(400_000), copilot.answer("and last month?", c, before = first).messages[0].args[0])
+        assertEquals(Arg.Money(200_000), copilot.answer("what about groceries", c, before = first).messages[0].args[0])
+        assertEquals(AnswerChart.Kind.BARS, copilot.answer("month by month", c, before = first).chart!!.kind)
+        // A full question does not drag the old one along.
+        assertEquals(Arg.Money(300_000), copilot.answer("how much did i spend this month", c, before = first).messages[0].args[0])
+    }
+
+    @Test fun moreQuestionsAboutTheLedger() {
+        val c = context(*sample)
+        assertEquals(Arg.Count(1), copilot.answer("how many times did i pay for dining last month", c).messages[0].args[1])
+        assertEquals(Arg.Day(d("2026-12-12")), copilot.answer("when did i last pay for dining", c).messages[0].args[0])
+        val f = copilot.answer("show my cash flow", c)
+        assertEquals(AnswerChart.Kind.FLOW, f.chart!!.kind)
+        assertEquals(1_000_000 to 700_000, f.chart!!.points[0].let { it.value.toInt() to it.other.toInt() })
+        assertTrue(f.chart!!.points.last().planned)
+        assertEquals(Arg.Money(1_200_000), copilot.answer("what if i save 100000 a month", c, 100_000).messages[1].args[0])
+        assertEquals("You usually spend %1 a month on %2. Cutting %3 saves %4 a month.", copilot.answer("what if i cut dining by half", c).messages[0].key)
+        assertEquals(2, copilot.answer("report of all categories", c).breakdown.size)
+        assertEquals("%1 holds %2.", copilot.answer("balance of cash", c).messages[0].key)
+        assertEquals("You have not added any coins, shares or gold yet.", copilot.answer("how is my portfolio", c).messages[0].key)
+    }
+
     @Test fun compareUsesEqualDays() {
         val a = copilot.answer("compare with last month", context(*sample))
         assertEquals(Arg.Money(300_000), a.messages[0].args[0])
@@ -312,7 +350,10 @@ class CopilotTest {
             "what bills are due this week" to Copilot.Intent.DUE, "who owes me money" to Copilot.Intent.IOU, "biggest expense last month" to Copilot.Intent.BIGGEST,
             "move unused dining to emergency fund" to Copilot.Intent.MOVE, "transfer counted as expense" to Copilot.Intent.HELP, "hello" to Copilot.Intent.HELLO,
             "when is my rent due" to Copilot.Intent.DUE, "how much will I have next year" to Copilot.Intent.FORECAST, "whats my balance" to Copilot.Intent.BALANCE,
-            "did i get paid" to Copilot.Intent.INCOME, "how much do I spend every month" to Copilot.Intent.SPENDING,
+            "did i get paid" to Copilot.Intent.INCOME, "how much do I spend every month" to Copilot.Intent.TREND,
+            "show me a graph of my groceries" to Copilot.Intent.TREND, "what is my cash flow" to Copilot.Intent.CASH_FLOW, "how is my portfolio" to Copilot.Intent.PORTFOLIO, "what if i save 100000 a month" to Copilot.Intent.WHAT_IF,
+            "how many times did i eat out" to Copilot.Intent.COUNT, "when did i last buy fuel" to Copilot.Intent.LAST, "average spending on dining" to Copilot.Intent.AVERAGE, "report of all categories" to Copilot.Intent.REPORT,
+            "should i buy bitcoin" to Copilot.Intent.ADVICE, "كم أصرف على الطعام شهرياً" to Copilot.Intent.TREND, "التدفق النقدي" to Copilot.Intent.CASH_FLOW,
         )
         val wrong = cases.filter { (q, intent) -> copilot.classify(q, categories) != intent }.map { "${it.key}: ${copilot.classify(it.key, categories)}, expected ${it.value}" }
         assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))

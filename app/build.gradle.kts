@@ -31,9 +31,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "HAS_FIREBASE", "$hasFirebase")
         // The optional account server. Both values are public by design; the rules in docs/account.sql protect the data.
-        fun plain(name: String) = "\"" + System.getenv(name).orEmpty().trim().filter { it.isLetterOrDigit() || it in ":/._-" } + "\""
-        buildConfigField("String", "ACCOUNT_URL", plain("MIZAN_ACCOUNT_URL"))
-        buildConfigField("String", "ACCOUNT_KEY", plain("MIZAN_ACCOUNT_KEY"))
+        // Another server is used when both variables are set for the build.
+        fun plain(name: String, usual: String) = "\"" + System.getenv(name).orEmpty().trim().ifEmpty { usual }.filter { it.isLetterOrDigit() || it in ":/._-" } + "\""
+        buildConfigField("String", "ACCOUNT_URL", plain("MIZAN_ACCOUNT_URL", "https://pzvhszaotmgmhmcpwogh.supabase.co"))
+        buildConfigField("String", "ACCOUNT_KEY", plain("MIZAN_ACCOUNT_KEY", "sb_publishable_H7eBGo-EcbhRTF7v-jWhFQ_STf6gvYQ"))
     }
 
     signingConfigs {

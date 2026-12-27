@@ -16,16 +16,6 @@ drop policy if exists mizan_own_delete on storage.objects;
 create policy mizan_own_delete on storage.objects for delete to authenticated
   using (bucket_id = 'backups' and (storage.foldername(name))[1] = (select auth.uid()::text));
 
--- Everyone may delete their own account from inside the app. The app removes the copies first.
-create or replace function public.delete_account() returns void
-  language plpgsql security definer set search_path = '' as $$
-begin
-  if auth.uid() is null then raise exception 'sign in first'; end if;
-  delete from auth.users where id = auth.uid();
-end $$;
-revoke all on function public.delete_account() from public, anon;
-grant execute on function public.delete_account() to authenticated;
-
 -- Login by phone number. The code arrives as a Telegram message from your own bot, which costs nothing.
 -- Turn it on with:  select mizan.telegram('TOKEN_FROM_BOTFATHER');   Turn it off with:  select mizan.telegram(null);
 create extension if not exists http with schema extensions;
@@ -41,6 +31,17 @@ alter table mizan.bot enable row level security;
 alter table mizan.people enable row level security;
 alter table mizan.codes enable row level security;
 insert into mizan.bot (one) values (true) on conflict do nothing;
+
+-- Everyone may delete their own account from inside the app. The app removes the copies first.
+create or replace function public.delete_account() returns void
+  language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'sign in first'; end if;
+  delete from mizan.people p using auth.users u where u.id = auth.uid() and p.phone = regexp_replace(u.phone, '\D', '', 'g');
+  delete from auth.users where id = auth.uid();
+end $$;
+revoke all on function public.delete_account() from public, anon;
+grant execute on function public.delete_account() to authenticated;
 
 -- One call to Telegram. It gives up quickly, because a login waits for it.
 create or replace function mizan.ask(method text, body jsonb) returns jsonb

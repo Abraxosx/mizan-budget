@@ -440,9 +440,11 @@ def everyday():
         time.sleep(1)
     expect("150,000", "the dollar price is not on Home")
 
-    # The real channel, over the network of the test machine.
+    # The real channel, over the network of the test machine. Live prices are on by themselves, but a typed rate stays in use.
+    setting("Exchange rates")
+    tap("#use_street", scroll=2, wait=20)
     home()
-    tap("Turn on live prices", scroll=4, wait=2)
+    swipe_up(1)
     for _ in range(20):
         if find("Market in Sulaymaniyah", exact=False) is not None:
             break
