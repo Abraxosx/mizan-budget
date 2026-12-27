@@ -262,8 +262,8 @@ class ScreensTest {
         sees("Left in all budgets")
         rule.onNodeWithTag("budget_period").performTouchInput { swipeRight() }
         sees("Was left in all budgets")
-        // Two dinners in the period before, without the family dinner of this one.
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("42,500", substring = true))
+        // Two visits to the market in the period before: 42,500 and 39,500.
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("82,000", substring = true))
         rule.saveScreenshot("budgets_earlier_light")
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("budget_period"))
         rule.onNodeWithTag("budget_period").performTouchInput { swipeLeft() }
