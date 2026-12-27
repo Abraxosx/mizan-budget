@@ -102,7 +102,6 @@ import app.mizan.core.math.Fx
 import app.mizan.core.math.Recurrence
 import app.mizan.core.math.TimeRanges
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -345,11 +344,10 @@ class ScreensTest {
         sees("Start with")
         fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
         tap("Freelancer or multi-currency")
-        // Entertainment comes chosen and is left out, pets are only offered and are taken in.
+        // The test household has every category but this one, which comes chosen and is left out.
         fun chip(text: String) = rule.onNode(hasText(text, substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).performScrollTo()
-        waitFor(hasText("Entertainment ·", substring = true))
-        chip("Entertainment ·").performClick()
-        chip("Pets ·").performClick()
+        waitFor(hasText("Business ·", substring = true))
+        chip("Business ·").performClick()
         rule.onNodeWithTag("onboarding_category").performScrollTo().performTextInput("Beekeeping")
         tap("Add")
         sees("Beekeeping")
@@ -357,8 +355,8 @@ class ScreensTest {
         rule.onNodeWithTag("onboarding_start").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { app.ui.value?.settings?.onboarded == true && ledger.categories().first().any { it.name == "Beekeeping" } } }
         val all = runBlocking { ledger.categories().first() }
-        assertTrue(all.any { it.name == "Vet" } && all.any { it.name == "Business" })
-        assertEquals(false, all.any { it.name == "Entertainment" || it.name == "Concerts and events" })
+        assertEquals(false, all.any { it.name == "Business" || it.name == "Advertising" })
+        assertEquals(1, all.count { it.name == "Vehicle" })
     }
 
     @Test
