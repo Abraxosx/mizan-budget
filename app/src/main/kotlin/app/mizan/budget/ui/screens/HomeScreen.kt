@@ -69,6 +69,7 @@ import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.CategoryIcons
 import app.mizan.budget.ui.Chip
 import app.mizan.budget.ui.EmptyState
+import app.mizan.budget.ui.FitMoney
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.HeroButton
@@ -88,6 +89,7 @@ import app.mizan.budget.ui.SectionCard
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.chartColor
 import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.largeText
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.moved
 import app.mizan.budget.ui.rememberReorderState
@@ -271,9 +273,9 @@ private fun RowScope.Pill(label: String, amount: Long, color: Color, tag: String
         Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                MoneyText(amount, style = MaterialTheme.typography.titleSmall, color = if (amount < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
+                FitMoney(amount, color = if (amount < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
             }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = color)
+            if (!largeText) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = color)
         }
     }
 }

@@ -108,6 +108,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -159,6 +160,18 @@ fun CardTitle(text: String, modifier: Modifier = Modifier, action: String? = nul
         if (action != null) TextButton(onAction, Modifier.layout { m, c -> val p = m.measure(c); val cut = 12.dp.roundToPx(); layout(p.width, maxOf(p.height - 2 * cut, 0)) { p.placeRelative(0, -cut) } }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action) }
     }
 }
+
+/** True when the phone shows text so large that two things no longer fit next to each other. */
+val largeText: Boolean @Composable get() = LocalDensity.current.fontScale > 1.3f
+
+/** Short labels in narrow columns stop growing at [cap], because a word broken in two is harder to read than a smaller one. */
+@Composable
+fun TextStyle.upTo(cap: Float): TextStyle { val scale = LocalDensity.current.fontScale; return if (scale <= cap) this else copy(fontSize = fontSize * (cap / scale), lineHeight = lineHeight * (cap / scale)) }
+
+/** An amount that shrinks before it would be cut off. For cards, not for long lists. */
+@Composable
+fun FitMoney(minor: Long, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.titleSmall, color: Color = MaterialTheme.colorScheme.onSurface) =
+    BasicText(fmt.styledMoney(minor, fmt.baseCurrency), modifier, style = style.copy(color = color), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp))
 
 /** Names a group of cards. */
 @Composable

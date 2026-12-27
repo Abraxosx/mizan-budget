@@ -42,6 +42,7 @@ import app.mizan.budget.ui.ScreenList
 import app.mizan.budget.ui.SectionCard
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.largeText
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.core.domain.Category
@@ -143,13 +144,14 @@ fun DivideScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
 @Composable
 private fun AmountRow(name: String, detail: String, icon: String, color: Int, amount: Long?, filled: Int, id: Long, s: FinanceState, part: Boolean, onChange: (Long) -> Unit) {
     SectionCard(if (part) Modifier.padding(start = 20.dp) else Modifier) {
+        val box: @Composable (Modifier) -> Unit = { m -> key(id, filled) { AmountBox(amount, { onChange(maxOf(0L, it ?: 0L)) }, t("Amount"), s.settings.baseCurrency, m.testTag("divide_${s.category(id)?.name ?: "Savings"}")) } }
         Row(verticalAlignment = Alignment.CenterVertically) {
             CategoryDot(icon, color)
             HSpace(10.dp)
             Column(Modifier.weight(1f)) { Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2); Hint(detail) }
-            HSpace(10.dp)
-            key(id, filled) { AmountBox(amount, { onChange(maxOf(0L, it ?: 0L)) }, t("Amount"), s.settings.baseCurrency, Modifier.weight(1.3f).testTag("divide_${s.category(id)?.name ?: "Savings"}")) }
+            if (!largeText) { HSpace(10.dp); box(Modifier.weight(1.3f)) }
         }
+        if (largeText) { VSpace(8.dp); box(Modifier) }
     }
 }
 

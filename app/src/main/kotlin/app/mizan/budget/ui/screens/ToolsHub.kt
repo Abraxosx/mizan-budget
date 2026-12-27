@@ -89,6 +89,7 @@ import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
+import app.mizan.budget.ui.upTo
 import app.mizan.core.domain.KnowledgeBase
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.BudgetLevel
@@ -218,7 +219,7 @@ internal fun RowScope.Shortcut(icon: ImageVector, color: Long, label: String, mo
     Column(modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         IconTile(icon, color, size = 44.dp)
         VSpace(6.dp)
-        Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelMedium.upTo(1.2f), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

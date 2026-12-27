@@ -68,6 +68,7 @@ import app.mizan.budget.ui.Segments
 import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.largeText
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.swipePeriods
 import app.mizan.budget.ui.t
@@ -245,17 +246,19 @@ private fun CategoryCard(
                     Hint(if (spending) t(groupName(c.bucket)) else if (inside.isEmpty()) f.money(used[c.id] ?: 0) else t("%1 subcategories", f.digits("${inside.size}")))
                 }
             }
-            if (spending) InlineLimit(view?.budget?.limit, c.name, running && !c.archived, { typing = it }) { onLimit(c.id, it) } else if (inside.isNotEmpty()) Text(f.money(used[c.id] ?: 0), style = MaterialTheme.typography.titleSmall)
+            val below = largeText
+            if (spending) { if (!below) InlineLimit(view?.budget?.limit, c.name, running && !c.archived, { typing = it }) { onLimit(c.id, it) } } else if (inside.isNotEmpty()) Text(f.money(used[c.id] ?: 0), style = MaterialTheme.typography.titleSmall)
             // The field needs the room while somebody types.
             if (!typing) IconButton(onOpen, Modifier.testTag("open_${c.name}")) { Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, t("Subcategories of %1", f.t(c.name))) }
         }
+        if (spending && largeText) InlineLimit(view?.budget?.limit, c.name, running && !c.archived) { onLimit(c.id, it) }
         if (view != null) {
             val st = view.status
             VSpace(6.dp)
             BudgetBar(st.usedBps, if (running && !saving) st.paceBps else null, st.level, height = 12.dp)
             VSpace(4.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Hint((if (saving) t("%1 put aside", f.money(st.spent)) else t("%1 spent", f.money(st.spent))) + if (st.carriedIn != 0L) " · " + t("%1 carried over", f.money(st.carriedIn, signed = true)) else "", Modifier.weight(1f))
+                Hint((if (saving) t("%1 put aside", f.money(st.spent)) else t("%1 spent", f.money(st.spent))) + if (st.carriedIn != 0L) " · " + t("%1 carried over", f.money(st.carriedIn, signed = true)) else "", Modifier.weight(1f).padding(end = 8.dp))
                 LeftText(st, saving)
             }
             if (!saving && running && st.level != BudgetLevel.OVER && st.projectedSpend > st.available && st.paceBps > 1_500) Text(t("At this pace you will spend %1", f.money(st.projectedSpend)), style = MaterialTheme.typography.bodySmall, color = moneyColors.warning)
