@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Bolt
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoneyOff
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
@@ -88,6 +90,7 @@ import app.mizan.budget.platform.BankNotificationListener
 import app.mizan.budget.platform.CrashReports
 import app.mizan.budget.platform.Schedule
 import app.mizan.budget.platform.SmsScanner
+import app.mizan.budget.platform.UpdateCheck
 import app.mizan.budget.security.KeystoreCipher
 import app.mizan.budget.security.PinHasher
 import app.mizan.budget.ui.AccentChoices
@@ -126,6 +129,7 @@ import app.mizan.core.math.BudgetCycle
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.Fx
 import app.mizan.core.math.Period
+import app.mizan.core.math.Versions
 import app.mizan.core.math.Weekday
 import app.mizan.core.parsing.AmountParser
 import app.mizan.core.parsing.DateOrder
@@ -266,6 +270,11 @@ class ToolsViewModel(
     }
     fun clearRate(from: String, to: String) = work { fx.clearManual(from, to) }
     /** The free service asks not to be called more often than its rates change. */
+    fun setUpdateCheck(on: Boolean) = work { settings.update { it.copy(updateCheck = on) }; if (on) checkUpdate() }
+    fun checkUpdate() = busyWork {
+        val newer = UpdateCheck.run(settings)
+        Messages.show(when (newer) { null -> "GitHub could not be reached. Check your internet connection and try again."; true -> "A new version is ready"; false -> "You have the newest version." })
+    }
     fun refreshRates() = busyWork {
         val s = settings.now()
         if (Clock.now() - s.lastFxAt < 3_600_000L) return@busyWork Messages.show("These rates are less than an hour old.")
@@ -302,8 +311,15 @@ data class AppChoice(val id: String, val name: String, val likely: Boolean)
 @Composable
 fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: (String) -> Unit) {
     var changelog by rememberSaveable { mutableStateOf(false) }
+    val links = LocalUriHandler.current
     Screen(t("Settings"), onBack) { inner ->
         ScreenList(inner) {
+            if (Versions.isNewer(s.settings.latestVersion, BuildConfig.VERSION_NAME)) item(key = "update") {
+                SectionCard(onClick = { runCatching { links.openUri(UpdateCheck.PAGE) } }, color = MaterialTheme.colorScheme.primaryContainer) {
+                    CardTitle(t("Version %1 is ready", fmt.digits(s.settings.latestVersion)))
+                    Hint(t("Tap to download it from GitHub. Your data stays on the phone when you install it."))
+                }
+            }
             item { SectionCard {
                 CardTitle(t("Your money"))
                 NavRow(t("Accounts"), Icons.Rounded.AccountBalance) { go("accounts") }
@@ -314,6 +330,8 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
                 NavRow(t("Debts"), Icons.Rounded.MoneyOff) { go("debts") }
                 NavRow(t("Shopping lists"), Icons.Rounded.ShoppingBasket) { go("lists") }
                 NavRow(t("Savings"), Icons.Rounded.Savings) { go("savings") }
+                NavRow(t("Year in review"), Icons.Rounded.AutoAwesome) { go("year") }
+                NavRow(t("Cash check"), Icons.Rounded.Payments) { go("cash") }
                 NavRow(t("Family budget"), Icons.Rounded.Groups) { go("family") }
                 NavRow(t("Shared bills and IOUs"), Icons.Rounded.Group) { go("ious") }
                 NavRow(t("Cooling-off list"), Icons.Rounded.HourglassTop) { go("planned") }
@@ -339,6 +357,10 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
                 NavRow(t("Trash"), Icons.Rounded.Delete) { go("trash") }
                 NavRow(t("Help"), Icons.AutoMirrored.Rounded.HelpOutline) { go("copilot") }
             } }
+            item { SectionCard {
+                SwitchRow(t("Tell me about new versions"), s.settings.updateCheck, t("Asks GitHub once a day. Nothing about you or your money is sent.")) { v -> vm.setUpdateCheck(v) }
+                TextButton({ vm.checkUpdate() }) { Text(t("Check now")) }
+            } }
             item { TextButton({ changelog = true }) { Text("Mizan " + fmt.digits(BuildConfig.VERSION_NAME) + " · " + t("What is new")) } }
             item { TextButton({ go("licenses") }) { Text(t("Open source licenses")) } }
         }
@@ -349,7 +371,10 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
 @Composable
 fun ChangelogDialog(onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
     onDismiss, title = { Text(t("What is new")) }, confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
-    text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf("First release.", "Everything is free, with no limits. Budgeting works offline.").forEach { Text("•  " + t(it)) } } },
+    text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(
+        "Arabic, with the whole layout from right to left.", "Type 25 and get 25,000 with one tap.", "The market price of 100 dollars on Home, next to the international rate.", "A bill for your generator: amperes times price.",
+        "Shopping lists remember what you paid last time.", "Year in review, with a picture you can share.", "A weekly cash check that finds the gap.", "Home screen widgets for budgets and coming bills.", "Alerts when a budget runs low or a price goes up.",
+    ).forEach { Text("•  " + t(it)) } } },
 )
 
 @Composable
@@ -661,6 +686,8 @@ fun AlertsScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack:
                 }
                 ChoiceChips(Digest.entries.toList(), c.digest, { f.t(when (it) { Digest.OFF -> "No summary"; Digest.DAILY -> "Daily summary"; Digest.WEEKLY -> "Weekly summary" }) }) { v -> app.update { it.copy(digest = v) }; if (v != Digest.OFF) allowNotifications() }
                 if (c.digest != Digest.OFF) { VSpace(8.dp); ChoiceChips(listOf(8, 12, 18, 20, 22), c.digestHour, { f.t("After %1", f.digits("$it:00")) }) { v -> app.update { it.copy(digestHour = v) } } }
+                SwitchRow(t("Alerts about budgets and prices"), c.nudges, t("Tells you once when a budget runs low, a price goes up or something is charged twice. Turn it off to get only the summary.")) { v -> app.update { it.copy(nudges = v) }; if (v) allowNotifications() }
+                SwitchRow(t("Weekly cash check"), c.cashCheck, t("Asks you once a week to count your wallet")) { v -> app.update { it.copy(cashCheck = v) }; if (v) allowNotifications() }
                 SwitchRow(t("Remind me to back up"), c.backupReminder) { v -> app.update { it.copy(backupReminder = v) } }
             } }
             item { SectionCard {

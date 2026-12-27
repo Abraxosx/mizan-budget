@@ -114,6 +114,7 @@ import app.mizan.core.math.Deduction
 import app.mizan.core.math.FamilyAction
 import app.mizan.core.math.Fx
 import app.mizan.core.math.MoneyMath
+import app.mizan.core.math.SmallNotes
 import app.mizan.core.parsing.AmountParser
 import app.mizan.core.parsing.Calculator
 import java.io.File
@@ -183,6 +184,10 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             vm.deduction(ui, s)?.let { DeductionCard(it, ui.coverFrom, s) { id -> vm.set { it.copy(coverFrom = id) } } }
 
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // "25" in dinars is nearly always 25 000.
+                if (ui.expression.isNotEmpty() && ui.expression.all(Char::isDigit)) amount?.let { SmallNotes.thousands(it, currency) }?.let { v ->
+                    Chip(f.money(v, currency, reveal = true), selected = true, icon = Icons.Rounded.Bolt, modifier = Modifier.testTag("thousands")) { vm.set { it.copy(expression = it.expression + "000") } }
+                }
                 listOf("+5%", "+10%", "+15%", "÷2", "÷3", "÷4").forEach { c -> Chip(f.digits(c)) { vm.adjust(c) } }
             }
 

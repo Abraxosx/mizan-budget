@@ -142,10 +142,12 @@ fun SectionCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, co
     else Surface(onClick, modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, content = inner)
 }
 
+/** [delta] is the change of the figure the card is about, against the period before. */
 @Composable
-fun CardTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+fun CardTitle(text: String, modifier: Modifier = Modifier, action: String? = null, delta: Long? = null, goodWhenUp: Boolean = false, onAction: () -> Unit = {}) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        DeltaChip(delta, goodWhenUp)
         if (action != null) TextButton(onAction, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action) }
     }
 }
@@ -418,12 +420,25 @@ fun DateDialog(initial: CalendarDate?, onDismiss: () -> Unit, onClear: (() -> Un
 /** A sheet is a window of its own and would cover the messages of the screen behind it, so it shows them too. */
 val LocalMessages = staticCompositionLocalOf { SnackbarHostState() }
 
+/** One line, only as wide as its text, so it hides as little as possible of the screen behind it. */
+@Composable
+fun MessageBar(host: SnackbarHostState, modifier: Modifier = Modifier) {
+    SnackbarHost(host, modifier) { data ->
+        Surface(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).widthIn(max = 480.dp), shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface, shadowElevation = 3.dp) {
+            Row(Modifier.padding(start = 18.dp, end = if (data.visuals.actionLabel == null) 18.dp else 6.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(data.visuals.message, Modifier.weight(1f, fill = false).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                data.visuals.actionLabel?.let { label -> TextButton({ data.performAction() }, Modifier.heightIn(min = 48.dp)) { Text(label, color = MaterialTheme.colorScheme.inversePrimary) } }
+            }
+        }
+    }
+}
+
 @Composable
 fun SheetMessages() {
     val host = LocalMessages.current
     // What was said about the screen behind has nothing to do with this form.
     LaunchedEffect(host) { host.currentSnackbarData?.dismiss() }
-    SnackbarHost(host)
+    MessageBar(host)
 }
 
 @Composable

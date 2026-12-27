@@ -73,6 +73,8 @@ import app.mizan.core.domain.FamilyKind
 import app.mizan.core.domain.FamilyOp
 import app.mizan.core.domain.FamilyPrivacy
 import app.mizan.core.domain.FrequentItem
+import app.mizan.core.domain.PriceMemory
+import app.mizan.core.domain.Prices
 import app.mizan.core.domain.Shopping
 import app.mizan.core.domain.ShoppingItem
 import app.mizan.core.domain.ShoppingList
@@ -204,6 +206,7 @@ fun ShoppingListScreen(id: Long, s: FinanceState, vm: ShoppingViewModel, onBack:
     var settings by rememberSaveable { mutableStateOf(false) }
     var finishing by rememberSaveable { mutableStateOf(false) }
     val items = remember(all, list?.sort) { Shopping.sorted(all.filter { it.listId == id }, list?.sort ?: ShoppingSort.UNCHECKED_FIRST) { c -> s.category(c ?: list?.categoryId)?.let { f.t(it.name) }.orEmpty() } }
+    val prices = remember(history) { Prices.index(history) }
     val manage = list?.familyId == null || FamilyRepository.can(space?.role, FamilyAction.MANAGE_LISTS)
 
     Screen(
@@ -232,7 +235,7 @@ fun ShoppingListScreen(id: Long, s: FinanceState, vm: ShoppingViewModel, onBack:
                     val spoken = f.t("Tick %1", i.name)
                     ListRow(
                         i.name, Modifier.animateItem(),
-                        subtitle = listOfNotNull(if (i.quantity != 1_000L || i.unit != ShoppingUnit.PIECE) f.digits(Shopping.quantity(i.quantity)) + " " + f.t(i.unit.key) else null, i.categoryId?.let(s::category)?.let { f.t(it.name) }, i.note.ifBlank { null }).joinToString(" · "),
+                        subtitle = listOfNotNull(if (i.quantity != 1_000L || i.unit != ShoppingUnit.PIECE) f.digits(Shopping.quantity(i.quantity)) + " " + f.t(i.unit.key) else null, i.categoryId?.let(s::category)?.let { f.t(it.name) }, i.note.ifBlank { null }, priceNote(i, prices, f)).joinToString(" · "),
                         onClick = if (manage) ({ editing = i }) else null,
                         leading = { Checkbox(i.checked, { vm.tick(i) }, Modifier.semantics { contentDescription = spoken }) },
                         trailing = {
@@ -250,8 +253,16 @@ fun ShoppingListScreen(id: Long, s: FinanceState, vm: ShoppingViewModel, onBack:
         }
     }
     if (list != null && settings) ListForm(list, s, vm, { settings = false }) { saved -> settings = false; if (saved == 0L) onBack() }
-    editing?.let { i -> ItemForm(i, s, vm) { editing = null } }
+    editing?.let { i -> ItemForm(i, s, vm, prices) { editing = null } }
     if (list != null && finishing) FinishForm(list, items, s, vm, space, { finishing = false }) { finishing = false }
+}
+
+/** "25% more than on 12/12", or nothing when the price has not changed. */
+private fun priceNote(i: ShoppingItem, prices: Map<String, PriceMemory>, f: Formatter): String? {
+    val memory = prices[Prices.key(i.name, i.unit)] ?: return null
+    val now = i.price ?: return f.t("Last time: %1 on %2", f.money(memory.last.price), f.date(memory.last.date))
+    val change = memory.change(now)?.takeIf { it != 0L } ?: return null
+    return if (change > 0) f.t("%1 more than on %2", f.percent(change), f.date(memory.last.date)) else f.t("%1 less than on %2", f.percent(-change), f.date(memory.last.date))
 }
 
 @Composable
@@ -277,7 +288,7 @@ private fun TotalCard(list: ShoppingList, items: List<ShoppingItem>, s: FinanceS
 }
 
 @Composable
-private fun ItemForm(i: ShoppingItem, s: FinanceState, vm: ShoppingViewModel, onDismiss: () -> Unit) {
+private fun ItemForm(i: ShoppingItem, s: FinanceState, vm: ShoppingViewModel, prices: Map<String, PriceMemory>, onDismiss: () -> Unit) {
     val f = fmt
     var name by rememberSaveable { mutableStateOf(i.name) }
     var quantity by rememberSaveable { mutableStateOf(Shopping.quantity(i.quantity)) }
@@ -292,6 +303,11 @@ private fun ItemForm(i: ShoppingItem, s: FinanceState, vm: ShoppingViewModel, on
         TextBox(quantity, { quantity = it }, t("Quantity"), keyboard = KeyboardType.Decimal, error = if (amount == null) t("Enter an amount above zero.") else null)
         ChoiceChips(ShoppingUnit.entries.toList(), unit, { f.t(it.key) }) { unit = it }
         AmountBox(price, { price = it }, t("Price of one (%1)", f.t(unit.key)), s.settings.baseCurrency)
+        price?.let { app.mizan.core.math.SmallNotes.thousands(it, s.settings.baseCurrency) }?.let { Hint(t("Did you mean %1?", f.money(it, reveal = true))) }
+        prices[Prices.key(name, unit)]?.let { m ->
+            Hint(t("Last time: %1 on %2", f.money(m.last.price), f.date(m.last.date)), Modifier.testTag("last_price"))
+            if (m.times > 1) Hint(t("Between %1 and %2 in %3 purchases", f.money(m.lowest.price), f.money(m.highest.price), f.digits("${m.times}")))
+        }
         if (amount != null) price?.takeIf { it > 0 }?.let { Hint(t("Together: %1", f.money(app.mizan.core.math.MoneyMath.mulDiv(it, amount, 1_000)))) }
         Picker(t("Category"), QuickAddViewModel.categoriesFor(s.activeCategories, TxType.EXPENSE), s.category(category), { f.t(it.name) }, none = t("Same as the list")) { category = it?.id }
         TextBox(note, { note = it }, t("Note"))

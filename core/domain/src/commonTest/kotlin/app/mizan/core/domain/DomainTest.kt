@@ -361,3 +361,57 @@ class StarterTest {
         assertTrue(Starter.setup(StarterTemplate.FREELANCER).extraUsdAccount)
     }
 }
+
+class EverydayTest {
+    private fun bought(name: String, on: String, price: Long, unit: ShoppingUnit = ShoppingUnit.KG) = ShoppingItem(listId = 1, name = name, unit = unit, price = price, boughtOn = d(on))
+
+    @Test fun pricesAreRememberedPerUnit() {
+        val history = listOf(bought("Tomatoes", "2026-12-10", 1_000), bought("tomatoes ", "2026-11-10", 750), bought("Tomatoes", "2026-12-15", 9_000, ShoppingUnit.BOX), ShoppingItem(listId = 1, name = "Tomatoes", unit = ShoppingUnit.KG, price = 5_000))
+        val m = assertNotNull(Prices.of("TOMATOES", ShoppingUnit.KG, history))
+        assertEquals(PricePoint(d("2026-12-10"), 1_000), m.last)
+        assertEquals(750L, m.lowest.price)
+        assertEquals(2, m.times)
+        assertEquals(2_500L, m.change(1_250))
+        assertEquals(0L, m.change(1_000))
+        assertNull(Prices.of("Tomatoes", ShoppingUnit.PIECE, history))
+    }
+
+    @Test fun netWorthAtAnotherRate() {
+        val dollars = Account(9, "Dollars", AccountType.CASH, "USD")
+        val b = listOf(AccountBalance(cash, 100_000, 100_000, 100_000), AccountBalance(dollars, 100_00, 100_00, 150_000))
+        assertEquals(231_000L, RateView.netWorth(b, "IQD") { app.mizan.core.math.Fx.SCALE * 1_310 })
+        assertNull(RateView.netWorth(b, "IQD") { null })
+        // An empty account needs no rate.
+        assertEquals(100_000L, RateView.netWorth(listOf(b[0], AccountBalance(dollars, 0, 0, 0)), "IQD") { null })
+    }
+
+    @Test fun budgetsAreSuggestedFromRealSpending() {
+        val a = analytics(tx("2026-12-02", -137_250, 1), tx("2026-12-03", -20_000, 2), tx("2026-12-01", 900_000, 4))
+        assertEquals(mapOf(1L to 140_000L, 2L to 20_000L), BudgetIdeas.suggest(a, emptyList(), december, today))
+        assertEquals(setOf(2L), BudgetIdeas.suggest(a, listOf(Budget(1, "G", listOf(1), 5, startDate = december.start)), december, today).keys)
+        assertTrue(BudgetIdeas.suggest(analytics(), emptyList(), december, today).isEmpty())
+        assertEquals(listOf(7L, 100L, 110L, 140_000L), listOf(7L, 100L, 101L, 137_250L).map(BudgetIdeas::neat))
+    }
+
+    @Test fun aYearInReview() {
+        val t = listOf(tx("2025-03-01", -200, 1), tx("2026-01-05", -100, 1, "Shop"), tx("2026-02-01", 1_000, 4), tx("2026-02-10", -300, 2, "Grill"), tx("2026-12-20", -10, 1))
+        val r = YearReview.of(2026, analytics(*t.toTypedArray()), t, today)
+        assertEquals(4, r.entries); assertEquals(1_000L, r.income); assertEquals(410L, r.spend); assertEquals(590L, r.saved); assertEquals(5_900L, r.savedBps)
+        assertEquals("Dining", r.topCategory?.name); assertEquals("grill", r.topMerchant?.name?.lowercase())
+        assertEquals(d("2026-02-10") to 300L, r.dearestDay)
+        // 11 February to 19 December.
+        assertEquals(312, r.longestStreak)
+        assertEquals(354 - 3, r.quietDays)
+        // Records began in March 2025, so that year cannot be compared.
+        assertNull(r.spendChangeBps)
+        assertEquals(2, r.dearestMonth?.month?.start?.month)
+        // An empty year breaks nothing.
+        val empty = YearReview.of(2024, analytics(*t.toTypedArray()), t, today)
+        assertEquals(0, empty.entries); assertNull(empty.topCategory); assertEquals(0, empty.longestStreak)
+    }
+
+    @Test fun runwayIsComparedWithTheStartOfThePeriod() {
+        val t = listOf(tx("2026-12-02", -100, 1), tx("2026-12-03", 500, 4), tx("2026-11-30", -7, 1), tx("2026-12-04", -50, 1, account = 2))
+        assertEquals(600L, RunwayView.liquidAt(1_000, t, setOf(1L), december.start, today))
+    }
+}

@@ -82,6 +82,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                 item {
                     EmptyState(Icons.Rounded.PieChart, t("No budgets yet"), t("Set a limit for a category, or let a blueprint work one out from your history."), action = t("Add budget"), onAction = { editing = fresh })
                 }
+                item(key = "ideas") { BudgetIdeasCard(s, plan, f) }
                 item { SectionCard(onClick = { go("blueprints") }) { CardTitle(t("Blueprints")); Hint(t("50/30/20, zero-based, pay yourself first and more")) } }
                 return@ScreenList
             }

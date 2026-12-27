@@ -23,7 +23,7 @@ import org.json.JSONObject
 enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
 enum class Digest { OFF, DAILY, WEEKLY }
 
-enum class HomeCard { SAFE, ALERTS, TEMPLATES, ACCOUNTS, PACE, BUDGETS, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT, PLANS }
+enum class HomeCard { SAFE, ALERTS, CASH, TEMPLATES, ACCOUNTS, RATE, PACE, BUDGETS, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT, PLANS }
 
 /** A filter kept for the pinned bar on Home, stored as the route that opens it. */
 @Immutable
@@ -90,6 +90,20 @@ data class AppSettings(
     val notifiedPlanned: Set<String> = emptySet(),
     val voiceNoticeSeen: Boolean = false,
     val lastFxAt: Long = 0,
+    /** Asks GitHub once a day whether a newer version exists. */
+    val updateCheck: Boolean = false,
+    val latestVersion: String = "",
+    val lastUpdateCheckAt: Long = 0,
+    /** Alerts about budgets, prices and double charges as they happen, not only in the summary. */
+    val nudges: Boolean = true,
+    val notifiedNudges: Set<String> = emptySet(),
+    val cashCheck: Boolean = false,
+    val lastCashCheckAt: Long = 0,
+    val lastCashNoticeAt: Long = 0,
+    /** The generator subscription: thousandths of an ampere, the price of one, and the bill they belong to. */
+    val generatorAmps: Long = 0,
+    val generatorPrice: Long = 0,
+    val generatorItem: Long = 0,
 ) {
     val locked: Boolean get() = pinHash.isNotEmpty()
 
@@ -139,6 +153,17 @@ class SettingsStore(private val context: Context) {
             p[NOTIFIED] = s.notifiedPlanned
             p[VOICE_OK] = s.voiceNoticeSeen
             p[LAST_FX] = s.lastFxAt
+            p[UPDATE_CHECK] = s.updateCheck
+            p[LATEST] = s.latestVersion
+            p[LAST_UPDATE_CHECK] = s.lastUpdateCheckAt
+            p[NUDGES] = s.nudges
+            p[NOTIFIED_NUDGES] = s.notifiedNudges
+            p[CASH_CHECK] = s.cashCheck
+            p[LAST_CASH] = s.lastCashCheckAt
+            p[LAST_CASH_NOTICE] = s.lastCashNoticeAt
+            p[GEN_AMPS] = s.generatorAmps
+            p[GEN_PRICE] = s.generatorPrice
+            p[GEN_ITEM] = s.generatorItem
             p[BIOMETRIC] = s.biometric
             p[TIMEOUT] = s.lockTimeoutSeconds
             p[SECURE] = s.secureScreen
@@ -238,6 +263,17 @@ class SettingsStore(private val context: Context) {
             notifiedPlanned = p[NOTIFIED] ?: d.notifiedPlanned,
             voiceNoticeSeen = p[VOICE_OK] ?: d.voiceNoticeSeen,
             lastFxAt = p[LAST_FX] ?: d.lastFxAt,
+            updateCheck = p[UPDATE_CHECK] ?: d.updateCheck,
+            latestVersion = p[LATEST] ?: d.latestVersion,
+            lastUpdateCheckAt = p[LAST_UPDATE_CHECK] ?: d.lastUpdateCheckAt,
+            nudges = p[NUDGES] ?: d.nudges,
+            notifiedNudges = p[NOTIFIED_NUDGES] ?: d.notifiedNudges,
+            cashCheck = p[CASH_CHECK] ?: d.cashCheck,
+            lastCashCheckAt = p[LAST_CASH] ?: d.lastCashCheckAt,
+            lastCashNoticeAt = p[LAST_CASH_NOTICE] ?: d.lastCashNoticeAt,
+            generatorAmps = p[GEN_AMPS] ?: d.generatorAmps,
+            generatorPrice = p[GEN_PRICE] ?: d.generatorPrice,
+            generatorItem = p[GEN_ITEM] ?: d.generatorItem,
             biometric = p[BIOMETRIC] ?: d.biometric,
             lockTimeoutSeconds = p[TIMEOUT] ?: d.lockTimeoutSeconds,
             secureScreen = p[SECURE] ?: d.secureScreen,
@@ -297,6 +333,17 @@ class SettingsStore(private val context: Context) {
         val NOTIFIED = stringSetPreferencesKey("notified_planned")
         val VOICE_OK = booleanPreferencesKey("voice_notice")
         val LAST_FX = longPreferencesKey("last_fx")
+        val UPDATE_CHECK = booleanPreferencesKey("update_check")
+        val LATEST = stringPreferencesKey("latest_version")
+        val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
+        val NUDGES = booleanPreferencesKey("nudges")
+        val NOTIFIED_NUDGES = stringSetPreferencesKey("notified_nudges")
+        val CASH_CHECK = booleanPreferencesKey("cash_check")
+        val LAST_CASH = longPreferencesKey("last_cash")
+        val LAST_CASH_NOTICE = longPreferencesKey("last_cash_notice")
+        val GEN_AMPS = longPreferencesKey("generator_amps")
+        val GEN_PRICE = longPreferencesKey("generator_price")
+        val GEN_ITEM = longPreferencesKey("generator_item")
         val FILTERS = stringPreferencesKey("saved_filters")
         val BIOMETRIC = booleanPreferencesKey("biometric")
         val TIMEOUT = intPreferencesKey("timeout")
@@ -325,12 +372,12 @@ class SettingsStore(private val context: Context) {
         val LAST_DIGEST = longPreferencesKey("last_digest")
         val FAILURES = intPreferencesKey("failures")
         val FAILURE_BOOT = intPreferencesKey("failure_boot")
-        val LONGS = setOf("last_report", "last_reminder", "last_fx", "last_backup", "last_drive", "cooling", "savings", "sms", "last_digest", "last_failure")
+        val LONGS = setOf("last_report", "last_reminder", "last_fx", "last_backup", "last_drive", "cooling", "savings", "sms", "last_digest", "last_failure", "last_update_check", "last_cash", "last_cash_notice", "generator_amps", "generator_price", "generator_item")
         val LOCAL_ONLY = setOf(
             "onboarded", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
             "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "sms", "last_digest",
             "failures", "failure_boot", "last_failure", "pending_base", "last_report", "last_reminder", "notified_planned", "voice_notice",
-            "last_fx",
+            "last_fx", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
         )
         val LAST_FAILURE = longPreferencesKey("last_failure")
     }

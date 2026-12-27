@@ -90,7 +90,7 @@ private fun reveal(key: Any?): State<Float> {
 
 /** Actual cumulative spending against a straight line to the planned total. */
 @Composable
-fun PaceChart(actual: ImmutableList<Long>, days: Int, target: Long, modifier: Modifier = Modifier, height: Dp = 170.dp) {
+fun PaceChart(actual: ImmutableList<Long>, days: Int, target: Long, modifier: Modifier = Modifier, height: Dp = 170.dp, onDay: ((Int) -> Unit)? = null) {
     val shown = reveal(actual)
     val colors = moneyColors
     val spent = actual.lastOrNull() ?: 0L
@@ -102,7 +102,10 @@ fun PaceChart(actual: ImmutableList<Long>, days: Int, target: Long, modifier: Mo
     val f = fmt
     val spoken = f.t("Spent %1 of a planned %2", f.money(spent), f.money(target))
     Column(modifier) {
-        Canvas(Modifier.fillMaxWidth().height(height).semantics { contentDescription = spoken }) {
+        val tap = if (onDay == null) Modifier else Modifier.pointerInput(actual, rtl) {
+            detectTapGestures { at -> if (actual.isNotEmpty()) onDay((((if (rtl) size.width - at.x else at.x) * days / size.width).toInt()).coerceIn(0, actual.size - 1)) }
+        }
+        Canvas(Modifier.fillMaxWidth().height(height).semantics { contentDescription = spoken }.then(tap)) {
             fun x(day: Int) = (size.width * day / days.coerceAtLeast(1)).let { if (rtl) size.width - it else it }
             fun y(v: Long) = size.height - 4.dp.toPx() - (size.height - 10.dp.toPx()) * ratio(v, max)
             for (i in 0..3) drawLine(colors.track, Offset(0f, size.height * i / 3.02f + 2), Offset(size.width, size.height * i / 3.02f + 2), 1.dp.toPx())

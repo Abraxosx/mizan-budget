@@ -106,6 +106,8 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
             HomeCard.ALERTS -> waiting.isNotEmpty()
             HomeCard.TEMPLATES -> templates.any { it.pinned } || s.activeAccounts.any { it.pinned } || s.activeCategories.any { it.pinned } || s.settings.savedFilters.isNotEmpty()
             HomeCard.BUDGETS -> s.context.budgets.isNotEmpty()
+            HomeCard.CASH -> cashCheckDue(s)
+            HomeCard.RATE -> wantsDollarRate(s)
             HomeCard.GOALS -> s.context.goals.isNotEmpty()
             HomeCard.STREAK -> s.settings.streaks && s.analytics.earliest != null
             HomeCard.PACE, HomeCard.CATEGORIES -> s.analytics.spend(s.context.period) != 0L
@@ -162,6 +164,8 @@ private fun HomeCardContent(card: HomeCard, s: FinanceState, app: AppViewModel, 
             HomeCard.TEMPLATES -> PinnedBar(s, plan, quick, go)
             HomeCard.ACCOUNTS -> AccountsCard(s, go)
             HomeCard.PACE -> PaceCard(s, go)
+            HomeCard.CASH -> CashCard(go)
+            HomeCard.RATE -> DollarCard(s, plan)
             HomeCard.BUDGETS -> BudgetsCard(s, go)
             HomeCard.UPCOMING -> UpcomingCard(s, go)
             HomeCard.CATEGORIES -> CategoriesCard(s, go)
@@ -279,8 +283,10 @@ private fun PaceCard(s: FinanceState, go: (String) -> Unit) {
     val target = s.context.budgets.filter { it.budget.categoryIds.isEmpty() }.maxOfOrNull { it.status.available }
         ?: s.context.budgets.sumOf { it.status.available }.takeIf { it > 0 } ?: maxOf(0L, s.context.safe.input.income - s.context.safe.input.goalContributions - s.context.safe.input.sinkingFunds)
     if (actual.lastOrNull() ?: 0L == 0L) return
+    // Against the same number of days of the period before.
+    val delta = remember(s.analytics, p, s.today) { s.context.cycle.previous(p).let { b -> MoneyMath.deltaBps(actual.last(), s.analytics.spend(Period(b.start, minOf(b.end, b.start.plusDays(actual.size - 1))))) } }
     SectionCard(onClick = { go("insights") }) {
-        CardTitle(t("Spending pace"))
+        CardTitle(t("Spending pace"), delta = delta)
         VSpace(8.dp)
         PaceChart(actual, p.days, target)
     }
@@ -387,7 +393,7 @@ private fun RecentCard(s: FinanceState, go: (String) -> Unit) {
 private fun ArrangeCards(s: FinanceState, app: AppViewModel, onDismiss: () -> Unit) {
     val f = fmt
     val names = mapOf(
-        HomeCard.SAFE to "Safe to spend", HomeCard.ALERTS to "Bank alerts", HomeCard.TEMPLATES to "Pinned favorites", HomeCard.ACCOUNTS to "Accounts", HomeCard.PACE to "Spending pace", HomeCard.BUDGETS to "Budgets",
+        HomeCard.SAFE to "Safe to spend", HomeCard.ALERTS to "Bank alerts", HomeCard.CASH to "Cash check", HomeCard.RATE to "Dollar rate", HomeCard.TEMPLATES to "Pinned favorites", HomeCard.ACCOUNTS to "Accounts", HomeCard.PACE to "Spending pace", HomeCard.BUDGETS to "Budgets",
         HomeCard.UPCOMING to "Coming up", HomeCard.CATEGORIES to "Top categories", HomeCard.GOALS to "Goals", HomeCard.NARRATIVE to "Last period in three lines", HomeCard.STREAK to "No-spend days", HomeCard.RECENT to "Recent", HomeCard.PLANS to "Lists, savings and family",
     )
     val order by rememberUpdatedState(s.settings.homeCards)

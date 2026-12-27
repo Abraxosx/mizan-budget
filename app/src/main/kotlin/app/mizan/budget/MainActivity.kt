@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -29,6 +28,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -45,6 +45,7 @@ import app.mizan.budget.ui.AppUi
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.Formatter
 import app.mizan.budget.ui.LocalMessages
+import app.mizan.budget.ui.MessageBar
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanNavigation
 import app.mizan.budget.ui.MizanTheme
@@ -57,6 +58,7 @@ import app.mizan.budget.ui.screens.RecoveryScreen
 import app.mizan.core.domain.TxType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
@@ -129,11 +131,14 @@ private fun FragmentActivity.Shell(app: AppViewModel, lock: AppLock, floating: B
 @Composable
 private fun MessageHost(host: SnackbarHostState, f: Formatter, app: AppViewModel) {
     val formatter by rememberUpdatedState(f)
+    val accessibility = LocalAccessibilityManager.current ?: return
     LaunchedEffect(Unit) {
         // The newest message replaces the one on screen instead of waiting behind it.
         Messages.all.collectLatest { m ->
             val text = formatter.t(m.key, *m.args.map(formatter::digits).toTypedArray())
-            val result = host.showSnackbar(text, if (m.undo != null) formatter.t("Undo") else null, duration = if (m.undo != null) SnackbarDuration.Long else SnackbarDuration.Short)
+            // Long enough to read and to reach Undo. Longer when the phone is set to give more time.
+            val wait = accessibility.calculateRecommendedTimeoutMillis(if (m.undo != null) 5_000L else 2_500L, containsIcons = false, containsText = true, containsControls = m.undo != null)
+            val result = withTimeoutOrNull(wait) { host.showSnackbar(text, if (m.undo != null) formatter.t("Undo") else null, duration = SnackbarDuration.Indefinite) }
             if (result == SnackbarResult.ActionPerformed) app.undoable(m)
         }
     }
@@ -147,7 +152,7 @@ class MainActivity : MizanActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestSmoothest()
-        if (savedInstanceState == null) route.value = intent.getStringExtra(ROUTE)?.takeIf { it in ROUTES }
+        if (savedInstanceState == null) route.value = intent.getStringExtra(ROUTE)?.takeIf(::known)
         setContent {
             WhenReady { Shell(app, lock, floating = false) { ui ->
                 val host = remember { SnackbarHostState() }
@@ -158,7 +163,7 @@ class MainActivity : MizanActivity() {
                     val finance = ui.finance
                     if (ui.settings.onboarded && finance == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
                     else MizanNavigation(ui, app, quick, maxWidth, target) { route.value = null }
-                    SnackbarHost(host, Modifier.align(Alignment.BottomCenter).then(MizanNavigation.snackbarPadding(maxWidth)))
+                    MessageBar(host, Modifier.align(Alignment.BottomCenter).then(MizanNavigation.snackbarPadding(maxWidth)))
                 }
                 Jank()
                 }
@@ -169,7 +174,7 @@ class MainActivity : MizanActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Only known screens can be opened from outside.
-        route.value = intent.getStringExtra(ROUTE)?.takeIf { it in ROUTES }
+        route.value = intent.getStringExtra(ROUTE)?.takeIf(::known)
     }
 
     @Composable
@@ -183,7 +188,9 @@ class MainActivity : MizanActivity() {
 
     companion object {
         const val ROUTE = "route"
-        val ROUTES = setOf("home", "review", "planned", "backup", "family", "lists")
+        private val ROUTES = setOf("home", "review", "planned", "backup", "family", "lists", "budgets", "insights", "accounts", "recurring", "settings", "cash")
+        private val ENTRY = Regex("tx/[0-9]{1,18}")
+        private fun known(route: String) = route in ROUTES || ENTRY.matches(route)
     }
 }
 
@@ -208,7 +215,7 @@ class QuickAddActivity : MizanActivity() {
                         val saved = ui.formatter.t("Saved")
                         QuickAddHost(quick, finance, { finish() }) { Toast.makeText(this@QuickAddActivity, saved, Toast.LENGTH_SHORT).show() }
                     }
-                    SnackbarHost(host, Modifier.align(Alignment.TopCenter))
+                    MessageBar(host, Modifier.align(Alignment.TopCenter))
                 } }
             } }
         }

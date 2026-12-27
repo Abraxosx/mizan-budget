@@ -72,6 +72,7 @@ import app.mizan.core.domain.Finding
 import app.mizan.core.domain.MerchantTotal
 import app.mizan.core.domain.MonthTotals
 import app.mizan.core.domain.NetWorth
+import app.mizan.core.domain.RunwayView
 import app.mizan.core.domain.Sankey
 import app.mizan.core.domain.TxScope
 import app.mizan.core.domain.TxStatus
@@ -119,9 +120,16 @@ private class Report(s: FinanceState, val period: Period, kind: RangeKind, val s
     /** What a day cost on average, against the period before. */
     val averageDayDelta: Long? = if (before.isEmpty()) null else a.perDay(previous).let { x -> MoneyMath.deltaBps(averageDay, StatsMath.mean(before.map { x[it] ?: 0L })) }
     val merchantsBefore: Map<String, Long> = a.merchants(previous).associate { it.name to it.total }
+    private val current = TimeRanges.monthOf(s.today)
+    /** This month so far against the same number of days of the month before. */
+    val monthDelta: Long? = TimeRanges.monthOf(current.start.plusDays(-1)).let { b -> MoneyMath.deltaBps(a.spend(Period(current.start, s.today)), a.spend(Period(b.start, minOf(b.end, b.start.plusDays(current.start.daysUntil(s.today)))))) }
+    private val bucketsBefore = a.byBucket(previous)
+    fun bucketDelta(b: Bucket): Long? = MoneyMath.deltaBps(a.byBucket(period)[b] ?: 0L, bucketsBefore[b] ?: 0L)
     val quietDays = elapsed.count { it !in perDay.keys }
     val essential = a.averageEssential(s.today)
     val runway = EmergencyFund.runway(s.context.liquid, essential, s.settings.runwayMonths)
+    /** How long the money lasted when this budget period began. */
+    val runwayDelta: Long? = EmergencyFund.runway(RunwayView.liquidAt(s.context.liquid, s.transactions, s.accounts.filter { it.type.liquid && !it.archived }.map { it.id }.toSet(), s.context.period.start, s.today), essential, s.settings.runwayMonths).let { MoneyMath.deltaBps(runway.centiMonths, it.centiMonths) }
     val findings: List<Finding> = if (scope != null) emptyList() else AnomalyDetector.scan(a, s.transactions, s.context.period, s.context.cycle, s.today, s.context.recurring)
     val worth: ImmutableList<Long> = NetWorth.history(s.context.netWorth, s.accounts, s.transactions.filter { it.status == TxStatus.CLEARED }, s.today).toImmutableList()
     // Budgets cover everything, so one side alone is compared with its own income.
@@ -172,9 +180,9 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
             }
             item(key = "kpi", contentType = "kpi") { Totals(r, f) { entries(it) } }
             item(key = "ring", contentType = "ring") { CategoriesRing(r, f) { id -> entries("&category=${id ?: 0}") } }
-            if (r.pace.isNotEmpty()) item(key = "pace", contentType = "pace") { SectionCard { CardTitle(t("Spending pace")); Hint(t("Your spending so far, compared with an even pace")); VSpace(8.dp); PaceChart(r.pace, period.days, r.planned) } }
+            if (r.pace.isNotEmpty()) item(key = "pace", contentType = "pace") { SectionCard { CardTitle(t("Spending pace"), delta = r.spendDelta); Hint(t("Your spending so far, compared with an even pace")); VSpace(8.dp); PaceChart(r.pace, period.days, r.planned) { day -> period.start.plusDays(day).let { d -> go("transactions?type=EXPENSE&from=$d&to=$d" + (scope?.let { "&scope=${it.name}" } ?: "")) } } } }
             if (r.sankey.total > 0) item(key = "sankey", contentType = "sankey") {
-                SectionCard { CardTitle(t("Where the money went")); VSpace(10.dp); SankeyChart(r.sankey) { x ->
+                SectionCard { CardTitle(t("Where the money went"), delta = r.spendDelta); VSpace(10.dp); SankeyChart(r.sankey) { x ->
                     when {
                         x.categoryId != null -> entries("&type=EXPENSE&category=${x.categoryId}")
                         x.to == Analytics.BILLS -> entries("&type=EXPENSE&bills=1")
@@ -188,17 +196,18 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
             item(key = "heat", contentType = "heat") {
                 val month = TimeRanges.monthOf(minOf(period.end, s.today))
                 SectionCard {
-                    CardTitle(t("Spending heatmap")); Hint(f.month(month.start) + " · " + t("No-spend days in this range: %1", f.digits("${r.quietDays}"))); VSpace(8.dp)
+                    CardTitle(t("Spending heatmap"), delta = r.monthDelta.takeIf { month.start == TimeRanges.monthOf(s.today).start && r.scope == null }); Hint(f.month(month.start) + " · " + t("No-spend days in this range: %1", f.digits("${r.quietDays}"))); VSpace(8.dp)
                     MonthGrid(month, s.settings.firstWeekday, s.today, r.days(month)) { d -> go("transactions?from=$d&to=$d" + (scope?.let { "&scope=${it.name}" } ?: "")) }
                 }
             }
             item(key = "week", contentType = "bars") { WeekAndHours(r, s, f) { entries("&type=EXPENSE$it") } }
             // These describe the whole of your money, not one side of it.
+            if (scope == null) item(key = "year", contentType = "link") { SectionCard(onClick = { go("year") }) { CardTitle(t("Your year in review")); Hint(t("The year in a few figures, with a picture you can share. It shows no amounts.")) } }
             if (scope == null) item(key = "savings", contentType = "link") { SectionCard(onClick = { go("savings") }) { CardTitle(t("Savings and projections")); Hint(t("What you saved each month, and where that leads in 1 and 5 years")) } }
             if (scope == null) item(key = "gauge", contentType = "gauge") { SavingsAndRunway(r, s, f) }
             if (r.merchants.isNotEmpty()) item(key = "merchants", contentType = "merchants") {
                 SectionCard {
-                    CardTitle(t("Top merchants"))
+                    CardTitle(t("Top merchants"), delta = r.spendDelta)
                     val max = r.merchants.first().total
                     r.merchants.take(8).forEachIndexed { i, m ->
                         RankedBar(m.name, f.money(m.total), t("%1 visits · %2 on average", f.digits("${m.visits}"), f.money(m.average)) + (r.merchantsBefore[m.name]?.let { b -> MoneyMath.deltaBps(m.total, b) }?.let { " · " + f.percent(it, signed = true) } ?: ""), m.total, max, chartColor(0, i)) { entries("&payee=" + android.net.Uri.encode(m.name)) }
@@ -239,8 +248,8 @@ private fun CategoriesRing(r: Report, f: Formatter, open: (Long?) -> Unit) {
     val colors = rows.mapIndexed { i, c -> chartColor(c.color, i) }
     val slices = remember(rows, colors) { rows.mapIndexed { i, c -> RingSlice(c.categoryId, f.t(c.name), c.total, colors[i]) }.toImmutableList() }
     SectionCard {
-        CardTitle(t("Categories"))
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        CardTitle(t("Categories"), delta = r.spendDelta)
+        Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             RingChart(slices, onTap = { open(it.key) }) { Hint(t("Spent")); BigMoney(r.spend, style = MaterialTheme.typography.titleLarge) }
         }
         VSpace(8.dp)
@@ -266,7 +275,7 @@ private fun NeedsRing(r: Report, f: Formatter, open: (Bucket) -> Unit) {
             RingChart(values.filter { it.second > 0 }.map { (b, v) -> RingSlice(b.bucket.ordinal.toLong(), f.t(names.getValue(b.bucket)), v, colors.getValue(b.bucket)) }.toImmutableList(), size = 170.dp, onTap = { open(Bucket.entries[it.key!!.toInt()]) }) { Text(f.percent(r.savings ?: 0), style = MaterialTheme.typography.titleLarge); Hint(t("kept")) }
         }
         values.forEach { (b, v) ->
-            ListRow(f.t(names.getValue(b.bucket)), onClick = { open(b.bucket) }, leading = { LegendDot(colors.getValue(b.bucket)) }, subtitle = t("Target %1", f.money(b.target)), trailing = { Text(f.money(v) + "  " + f.percent(MoneyMath.ratioBps(v, r.income) ?: 0), style = MaterialTheme.typography.titleSmall) })
+            ListRow(f.t(names.getValue(b.bucket)), onClick = { open(b.bucket) }, leading = { LegendDot(colors.getValue(b.bucket)) }, subtitle = t("Target %1", f.money(b.target)), trailing = { Column(horizontalAlignment = Alignment.End) { Text(f.money(v) + "  " + f.percent(MoneyMath.ratioBps(v, r.income) ?: 0), style = MaterialTheme.typography.titleSmall); DeltaChip(r.bucketDelta(b.bucket), goodWhenUp = b.bucket == Bucket.SAVINGS) } })
         }
     }
 }
@@ -281,7 +290,7 @@ private fun Months(r: Report, f: Formatter, open: (Period, Long?) -> Unit) {
         r.months.map { m -> BarColumn(f.monthName(m.month.start.month).take(3), order.mapNotNull { id -> m.byCategory[id]?.takeIf { it > 0 }?.let { BarSegment(id, it, palette.getValue(id)) } }, f.month(m.month.start) + " " + f.money(m.spend)) }.toImmutableList()
     }
     SectionCard {
-        CardTitle(t("Month by month"))
+        CardTitle(t("Month by month"), delta = r.monthDelta)
         VSpace(10.dp)
         StackedBars(columns) { i, id -> open(r.months[i].month, id) }
         VSpace(8.dp)
@@ -298,10 +307,10 @@ private fun WeekAndHours(r: Report, s: FinanceState, f: Formatter, open: (String
     val week = remember(r, color) { days.map { d -> BarColumn(f.weekdayShort(d), listOf(BarSegment(null, r.weekdays[d] ?: 0, color)), f.t(f.weekdayName(d)) + " " + f.money(r.weekdays[d] ?: 0)) }.toImmutableList() }
     val hours = remember(r, color) { r.hours.mapIndexed { i, v -> BarColumn(f.digits("${i * 3}"), listOf(BarSegment(null, v, color)), f.digits("${i * 3}:00") + " " + f.money(v)) }.toImmutableList() }
     SectionCard {
-        CardTitle(t("Day of the week")); VSpace(8.dp); StackedBars(week, height = 110.dp) { i, _ -> open("&weekday=${days[i].name}") }
+        CardTitle(t("Day of the week"), delta = r.spendDelta); VSpace(8.dp); StackedBars(week, height = 110.dp) { i, _ -> open("&weekday=${days[i].name}") }
         days.maxByOrNull { r.weekdays[it] ?: 0 }?.let { top -> VSpace(4.dp); Hint(t("Most is spent on %1.", f.t(f.weekdayName(top)))) }
         VSpace(16.dp)
-        CardTitle(t("Time of day")); VSpace(8.dp); StackedBars(hours, height = 90.dp) { i, _ -> open("&hours=$i") }
+        CardTitle(t("Time of day"), delta = r.spendDelta); VSpace(8.dp); StackedBars(hours, height = 90.dp) { i, _ -> open("&hours=$i") }
         // 21:00 to 03:00, the hours in which small orders add up unnoticed.
         val late = r.hours[7] + r.hours[0]
         if (r.spend > 0 && late > 0) { VSpace(4.dp); Hint(t("%1 of your spending is between 21:00 and 03:00.", f.percent(MoneyMath.ratioBps(late, r.spend) ?: 0))) }
@@ -326,6 +335,7 @@ private fun SavingsAndRunway(r: Report, s: FinanceState, f: Formatter) {
                 val months = r.runway.centiMonths
                 Gauge(months / (s.settings.runwayMonths * 100f), if (r.runway.shortfall == 0L) good else if (months >= 300) warn else bad, t("Money lasts")) { Text(t("%1 months", f.digits("${months / 100}.${months % 100 / 10}")), style = MaterialTheme.typography.titleMedium) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(t("Money lasts"), style = MaterialTheme.typography.labelLarge); InfoButton({ math = 2 }, t("Show the math")) }
+                DeltaChip(r.runwayDelta, goodWhenUp = true)
             }
         }
     }

@@ -31,7 +31,9 @@ import app.mizan.budget.data.StartupGate
 import app.mizan.budget.ui.Formatter
 import app.mizan.budget.ui.Strings
 import app.mizan.core.data.FxRepository
+import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.AnomalyDetector
+import app.mizan.core.domain.Nudges
 import app.mizan.core.domain.PlannedStatus
 import app.mizan.core.math.AlertLevel
 import app.mizan.core.math.BudgetLevel
@@ -122,7 +124,7 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
         if (!QuietHours.isQuiet(s, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) { reminders(s, state, f, now); familyAlerts(applicationContext, family, f) }
         if (s.digest != Digest.OFF) digest(Notices(applicationContext), f, s.digest, s.digestHour, s.lastDigestAt, now)
         if (s.monthlyReport && s.reportFolder.isNotEmpty()) report(s, state, f)
-        SafeToSpendWidget.refresh(applicationContext)
+        MoneyWidgets.refresh(applicationContext)
         return Result.success()
     }
 
@@ -133,6 +135,18 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
         for (p in due) if ("${p.id}" !in s.notifiedPlanned) notices.reminder(1_000 + p.id.toInt(), f.t("Still want it?"), f.t("The waiting time for %1 is over.", p.name), "planned")
         val shown = due.map { "${it.id}" }.toSet()
         if (shown != s.notifiedPlanned) settings.update { it.copy(notifiedPlanned = shown) }
+        if (s.nudges) {
+            val found = Nudges.find(state.context, state.buckets.values, AnomalyDetector.scan(state.analytics, state.transactions, state.context.period, state.context.cycle, state.today, state.context.recurring))
+            val fresh = found.filter { it.key !in s.notifiedNudges }
+            fresh.take(MAX_NUDGES).forEach { n -> notices.nudge(NUDGE_IDS + (n.key.hashCode() and 0xFFFF), f.message(n.title), f.message(n.body), n.destination) }
+            // What is over is forgotten, so the list does not grow for ever; facts of this period stay known even if they come and go.
+            val keep = s.notifiedNudges.filter { k -> k.endsWith(state.context.period.start.toString()) || found.any { it.key == k } }.toSet() + fresh.map { it.key }
+            if (keep != s.notifiedNudges) settings.update { it.copy(notifiedNudges = keep) }
+        }
+        if (s.cashCheck && state.balances.any { it.account.type == AccountType.CASH && !it.account.archived } && now - maxOf(s.lastCashCheckAt, s.lastCashNoticeAt) > 7 * DAY) {
+            notices.reminder(6, f.t("Time to count your cash"), f.t("Compare your wallet with Mizan and find what was forgotten."), "cash")
+            settings.update { it.copy(lastCashNoticeAt = now) }
+        }
         if (s.backupReminder && state.transactions.isNotEmpty() && now - maxOf(s.lastBackupAt, s.lastDriveBackupAt, s.lastReminderAt) > 30 * DAY) {
             notices.reminder(3, f.t("Time for a backup"), f.t("There is no encrypted backup from the last month. Save one now."), "backup")
             settings.update { it.copy(lastReminderAt = now) }
@@ -173,6 +187,8 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
     private companion object {
         const val DAY = 86_400_000L
         const val TRASH_DAYS = 30L
+        const val MAX_NUDGES = 4
+        const val NUDGE_IDS = 100_000
     }
 }
 
@@ -192,6 +208,15 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         // Each chore keeps its own time, so a failing one never makes the other run again.
         if (s.fxAuto && now - s.lastFxAt > NEARLY_A_DAY) {
             if (fx.refresh(s.baseCurrency)) settings.update { it.copy(lastFxAt = now) } else failed = true
+        }
+        if (s.updateCheck && now - s.lastUpdateCheckAt > NEARLY_A_DAY) {
+            val before = s.latestVersion
+            when (UpdateCheck.run(settings)) {
+                null -> failed = true
+                // Told once for every version, not every day.
+                true -> if (settings.now().latestVersion != before) { val f = Formatter(Strings.load(applicationContext, s.language), s); Notices(applicationContext).reminder(7, f.t("A new version is ready"), f.t("Open Settings to download it."), "settings") }
+                false -> Unit
+            }
         }
         val password = backup.rememberedPassword()
         if (s.driveBackup && password != null && now - s.lastDriveBackupAt > NEARLY_A_DAY) {

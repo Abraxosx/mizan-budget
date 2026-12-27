@@ -70,6 +70,7 @@ import app.mizan.budget.ui.screens.BlueprintsScreen
 import app.mizan.budget.ui.screens.BucketsViewModel
 import app.mizan.budget.ui.screens.BudgetsScreen
 import app.mizan.budget.ui.screens.BusinessScreen
+import app.mizan.budget.ui.screens.CashCheckScreen
 import app.mizan.budget.ui.screens.CategoriesScreen
 import app.mizan.budget.ui.screens.ChangelogDialog
 import app.mizan.budget.ui.screens.CopilotScreen
@@ -112,6 +113,7 @@ import app.mizan.budget.ui.screens.TransactionsScreen
 import app.mizan.budget.ui.screens.TransactionsViewModel
 import app.mizan.budget.ui.screens.TrashScreen
 import app.mizan.budget.ui.screens.WhatIfScreen
+import app.mizan.budget.ui.screens.YearScreen
 import app.mizan.core.domain.Copilot
 import app.mizan.core.domain.TxScope
 import app.mizan.core.domain.TxSource
@@ -264,6 +266,8 @@ private fun Graph(
         composable("templates") { TemplatesScreen(s, plan, quick, back) }
         composable("planned") { PlannedScreen(s, plan, back) }
         composable("review") { ReviewScreen(s, plan, quick, back) }
+        composable("year") { YearScreen(s, back, go) }
+        composable("cash") { CashCheckScreen(s, plan, back) }
         composable("business") { BusinessScreen(s, plan, back, go) }
         composable("receipts") { ReceiptsScreen(s, plan, back, go) }
         composable("trash") { TrashScreen(plan, back) }

@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -112,6 +114,7 @@ fun AccountsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
     Screen(t("Accounts"), onBack, actions = { AddButton(t("Add account")) { editing = fresh } }) { inner ->
         ScreenList(inner) {
             val (archived, active) = s.balances.partition { it.account.archived }
+            if (cashAccounts(s).isNotEmpty()) item(key = "cash") { SectionCard { app.mizan.budget.ui.NavRow(t("Cash check"), Icons.Rounded.Payments, t("Count your wallet and find the gap")) { go("cash") } } }
             (active + archived).forEach { b ->
                 item(key = b.account.id) {
                     SectionCard {
@@ -232,6 +235,7 @@ fun bucketName(b: Bucket) = when (b) { Bucket.NEEDS -> "Needs"; Bucket.WANTS -> 
 fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val f = fmt
     var editing by remember { mutableStateOf<RecurringItem?>(null) }
+    var generator by rememberSaveable { mutableStateOf(false) }
     val account = s.activeAccounts.firstOrNull()
     fun fresh() = account?.let { RecurringItem(name = "", type = TxType.EXPENSE, amount = 0, accountId = it.id, recurrence = Recurrence(Frequency.MONTHLY, 1, s.today), nextDate = s.today) }
     val active = s.context.recurring.filter { it.active }
@@ -240,15 +244,17 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
         ScreenList(inner) {
             if (s.context.recurring.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, t("No bills yet"), t("Add rent, subscriptions or your salary. They count in Safe to spend before they are due."), action = t("Add bill"), onAction = { editing = fresh() }) }
             else item { SectionCard { Hint(t("Bills cost about")); app.mizan.budget.ui.BigMoney(monthly, style = MaterialTheme.typography.headlineMedium); Hint(t("a month · %1 a year", f.money(monthly * 12))) } }
+            if (account != null && s.context.recurring.none { it.id == s.settings.generatorItem }) item(key = "generator") { SectionCard { app.mizan.budget.ui.NavRow(t("Generator bill"), Icons.Rounded.Bolt, t("Amperes times the price of one")) { generator = true } } }
             s.context.recurring.forEach { r ->
                 item(key = r.id) {
-                    SectionCard(onClick = { editing = r }) {
+                    SectionCard(onClick = { if (r.id == s.settings.generatorItem) generator = true else editing = r }) {
                         ListRow(r.name, subtitle = listOfNotNull(f.t(frequencyName(r.recurrence.frequency, r.recurrence.interval), f.digits("${r.recurrence.interval}")), if (r.active) t("next %1", f.date(r.nextDate)) else t("Paused"), if (r.autoPost) t("added automatically") else t("asks first")).joinToString(" · "), trailing = { MoneyText(if (r.type == TxType.INCOME) r.amount else -r.amount, currency = s.account(r.accountId)?.currency ?: s.settings.baseCurrency, signed = true) })
                     }
                 }
             }
         }
     }
+    if (generator) GeneratorForm(s, plan) { generator = false }
     editing?.let { r ->
         var name by rememberSaveable { mutableStateOf(r.name) }
         var type by rememberSaveable { mutableStateOf(r.type) }

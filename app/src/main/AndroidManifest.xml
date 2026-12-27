@@ -133,6 +133,26 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/shopping_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".platform.BudgetsWidgetReceiver"
+            android:exported="true"
+            android:label="@string/budgets_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/budgets_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".platform.BillsWidgetReceiver"
+            android:exported="true"
+            android:label="@string/bills_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/bills_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

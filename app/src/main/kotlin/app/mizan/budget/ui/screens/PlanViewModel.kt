@@ -3,12 +3,14 @@ package app.mizan.budget.ui.screens
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.ReceiptVault
+import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.SuggestionEntity
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanViewModel
+import app.mizan.core.data.LedgerException
 import app.mizan.core.data.TrashItem
 import app.mizan.core.data.TrashKind
 import app.mizan.core.domain.Account
@@ -29,6 +31,13 @@ import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.Rule
 import app.mizan.core.domain.TxType
+import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Currencies
+import app.mizan.core.math.Frequency
+import app.mizan.core.math.Fx
+import app.mizan.core.math.GeneratorBill
+import app.mizan.core.math.MoneyMath
+import app.mizan.core.math.Recurrence
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 
@@ -39,6 +48,7 @@ class PlanViewModel(
     private val store: FinanceStore,
     private val settings: SettingsStore,
     private val vault: ReceiptVault,
+    private val fx: RoomFxRepository,
 ) : MizanViewModel() {
     val templates: StateFlow<List<EntryTemplate>> = planning.templates().keep(emptyList())
     val ious: StateFlow<List<Iou>> = planning.ious().keep(emptyList())
@@ -55,6 +65,40 @@ class PlanViewModel(
     fun reconcile(a: Account, actual: Long, done: () -> Unit) = work(done) {
         val id = ledger.reconcile(a.id, actual, Clock.today())
         if (id == null) Messages.show("The balance already matches.") else Messages.show("Balance adjusted", undo = { ledger.trashTransactions(setOf(id)) })
+    }
+
+    /** [hundred] is the price of 100 dollars in the main currency, as money changers quote it. */
+    fun saveDollarPrice(hundred: Long, done: () -> Unit) = work(done) {
+        val base = settings.now().baseCurrency
+        var unit = 1L
+        repeat(Currencies.of(base).decimals) { unit *= 10 }
+        fx.setManual("USD", base, MoneyMath.mulDiv(hundred, Fx.SCALE, 100 * unit).takeIf { it > 0 } ?: throw LedgerException("Enter the exchange rate as a number above zero."), Clock.today())
+        Messages.show("Rate saved")
+    }
+
+    /** Brings every counted wallet in line. Missing money becomes an expense when [spending] is on, otherwise a correction. */
+    fun cashCheck(counted: Map<Long, Long>, spending: Boolean, payee: String, done: () -> Unit) = work(done) {
+        val s = store.current()
+        val saved = ArrayList<Long>()
+        for ((id, real) in counted) {
+            val now = s.balances.firstOrNull { it.account.id == id }?.current ?: continue
+            if (real < now && spending) saved += ledger.save(EntryDraft(type = TxType.EXPENSE, accountId = id, amount = now - real, date = Clock.today(), utcMillis = Clock.now(), payee = payee))
+            else ledger.reconcile(id, real, Clock.today())?.let { saved += it }
+        }
+        settings.update { it.copy(lastCashCheckAt = Clock.now()) }
+        if (saved.isEmpty()) Messages.show("Your cash matches.") else Messages.show("Cash corrected", undo = { ledger.trashTransactions(saved.toSet()) })
+    }
+
+    /** One bill that changes its amount whenever the price per ampere does. */
+    fun saveGenerator(milliamps: Long, price: Long, accountId: Long, categoryId: Long?, next: CalendarDate, name: String, done: () -> Unit) = work(done) {
+        val s = store.current()
+        val old = s.context.recurring.firstOrNull { it.id != 0L && it.id == s.settings.generatorItem }
+        val amount = GeneratorBill.total(milliamps, price)
+        val item = old?.copy(amount = amount, accountId = accountId, categoryId = categoryId, nextDate = next, active = true, recurrence = if (next == old.nextDate) old.recurrence else Recurrence(Frequency.MONTHLY, 1, next))
+            ?: RecurringItem(name = name, type = TxType.EXPENSE, amount = amount, accountId = accountId, categoryId = categoryId, recurrence = Recurrence(Frequency.MONTHLY, 1, next), nextDate = next)
+        val id = planning.saveRecurring(item)
+        settings.update { it.copy(generatorAmps = milliamps, generatorPrice = price, generatorItem = old?.id ?: id) }
+        Messages.show("Generator bill saved")
     }
 
     fun saveTag(x: app.mizan.core.domain.Tag, done: () -> Unit) = work(done) { ledger.saveTag(x.copy(name = x.name.trim())) }

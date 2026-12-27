@@ -25,7 +25,7 @@ import app.mizan.budget.data.StartupGate
 import app.mizan.budget.platform.AlertIntake
 import app.mizan.budget.platform.CrashReports
 import app.mizan.budget.platform.Notices
-import app.mizan.budget.platform.SafeToSpendWidget
+import app.mizan.budget.platform.MoneyWidgets
 import app.mizan.budget.platform.Schedule
 import app.mizan.budget.platform.ShoppingWidget
 import app.mizan.budget.platform.SmsScanner
@@ -97,7 +97,7 @@ val appModule: Module = module {
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get()) }
-    viewModel { PlanViewModel(get(), get(), get(), get(), get()) }
+    viewModel { PlanViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { CopilotViewModel(get(), get(), get(), get(), get()) }
     viewModel { ShoppingViewModel(get(), get(), get(), get()) }
     viewModel { BucketsViewModel(get(), get()) }
@@ -143,9 +143,9 @@ class MizanApp : Application() {
             if (!gate.isReady()) return@launch
             launch { koin.get<RoomShoppingRepository>().items().debounce(1_000).collect { ShoppingWidget.refresh(this@MizanApp) } }
             koin.get<FinanceStore>().state.filterNotNull()
-                .distinctUntilChangedBy { Triple(it.context.safe.total, it.context.safe.leftToday, it.settings) }
+                .distinctUntilChangedBy { listOf(it.context.safe.total, it.context.safe.leftToday, it.settings, it.context.budgets, it.buckets, it.context.recurring) }
                 .debounce(1_000)
-                .collect { SafeToSpendWidget.refresh(this@MizanApp) }
+                .collect { MoneyWidgets.refresh(this@MizanApp) }
         }
     }
 }

@@ -23,6 +23,11 @@ object SavingsMath {
         if (l.isEmpty()) 0 else MoneyMath.mulDiv(MoneyMath.sum(l.map { it.saved }), 1, l.size.toLong())
     }
 
+    /** The worst and the best of the last [window] finished months, or null while there are fewer than two to compare. */
+    fun range(finished: List<SavingsMonth>, window: Int): Pair<Long, Long>? = finished.dropWhile { it.income == 0L && it.saved == 0L }.takeLast(window).map { it.saved }.let { l ->
+        if (l.size < 2) null else l.min() to l.max()
+    }
+
     fun change(current: SavingsMonth, previous: SavingsMonth?): SavingsChange? =
         previous?.let { SavingsChange(MoneyMath.sub(current.saved, it.saved), MoneyMath.deltaBps(current.saved, it.saved)) }
 

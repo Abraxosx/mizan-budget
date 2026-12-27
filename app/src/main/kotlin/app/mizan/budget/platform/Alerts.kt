@@ -129,6 +129,7 @@ class Notices(private val context: Context) {
     }
 
     fun reviewAlerts() = post(1, ALERTS, "New bank alerts to review", "Open Mizan to confirm them.", "review")
+    fun nudge(id: Int, title: String, body: String, route: String) = post(id, ALERTS, title, body, route)
     fun digest(title: String, body: String) = post(2, DIGEST, title, body, "home")
     fun reminder(id: Int, title: String, body: String, route: String) = post(id, DIGEST, title, body, route)
 

@@ -9,6 +9,10 @@
     <string name="widget_description">Safe to spend, with one-tap quick add</string>
     <string name="shopping_widget_label">Shopping list</string>
     <string name="shopping_widget_description">Your shopping list. Tap to tick things off.</string>
+    <string name="budgets_widget_label">Budgets</string>
+    <string name="budgets_widget_description">What is left in your budgets</string>
+    <string name="bills_widget_label">Coming bills</string>
+    <string name="bills_widget_description">Your bills in the next 30 days</string>
     <string name="shortcut_expense">Add expense</string>
     <string name="shortcut_income">Add income</string>
     <string name="shortcut_scan">Scan receipt</string>

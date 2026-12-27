@@ -20,6 +20,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.CheckBox
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -53,6 +54,9 @@ import app.mizan.budget.data.StartupGate
 import app.mizan.budget.ui.Formatter
 import app.mizan.budget.ui.Strings
 import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.ScheduleBuilder
+import app.mizan.core.math.BudgetLevel
+import app.mizan.core.math.Period
 import kotlinx.coroutines.flow.first
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -135,6 +139,104 @@ class SafeToSpendWidget : GlanceAppWidget(), KoinComponent {
 
     companion object {
         suspend fun refresh(context: Context) { runCatching { SafeToSpendWidget().updateAll(context) } }
+    }
+}
+
+/** Colours shared by the money widgets. */
+private object Tone {
+    val surface = ColorProvider(Color(0xFFFFFFFF), Color(0xFF1B1D1C))
+    val strong = ColorProvider(Color(0xFF17201D), Color(0xFFEFF3F1))
+    val soft = ColorProvider(Color(0xFF5F6B67), Color(0xFFA3AEAA))
+    val track = ColorProvider(Color(0xFFE1E6E4), Color(0xFF343A38))
+    val good = ColorProvider(Color(0xFF1E7F56), Color(0xFF6FD3A6))
+    val warning = ColorProvider(Color(0xFFA86A00), Color(0xFFF0C36A))
+    val over = ColorProvider(Color(0xFFB5483A), Color(0xFFF2A093))
+}
+
+/** Title, then either rows or one line that says why there are none. */
+@Composable
+private fun MoneyWidget(title: String, route: String, empty: String?, rows: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val open = Intent(context, MainActivity::class.java).putExtra(MainActivity.ROUTE, route).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    Column(GlanceModifier.fillMaxSize().background(Tone.surface).cornerRadius(22.dp).padding(14.dp).clickable(actionStartActivity(open))) {
+        Text(title, maxLines = 1, style = TextStyle(color = Tone.soft, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+        Spacer(GlanceModifier.height(6.dp))
+        if (empty != null) Text(empty, style = TextStyle(color = Tone.soft, fontSize = 13.sp)) else rows()
+    }
+}
+
+class BudgetsWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = BudgetsWidget()
+}
+
+/** What is left in the budgets that need attention first. */
+class BudgetsWidget : GlanceAppWidget(), KoinComponent {
+    private val store: FinanceStore by inject()
+    private val gate: StartupGate by inject()
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        if (!gate.isReady()) return provideContent { Text("Mizan") }
+        val first = store.current()
+        val strings = Strings.load(context, first.settings.language)
+        provideContent {
+            val s = store.state.collectAsState().value ?: first
+            val f = Formatter(strings, s.settings)
+            val views = s.context.budgets.take(4)
+            MoneyWidget(f.t("Budgets"), "budgets", if (s.settings.locked) f.t("Hidden while the app lock is on") else if (views.isEmpty()) f.t("No budgets yet") else null) {
+                views.forEach { v ->
+                    val st = v.status
+                    val color = when (st.level) { BudgetLevel.OVER -> Tone.over; BudgetLevel.WARNING -> Tone.warning; BudgetLevel.OK -> Tone.good }
+                    Column(GlanceModifier.fillMaxWidth().padding(bottom = 7.dp)) {
+                        Row(GlanceModifier.fillMaxWidth()) {
+                            Text(f.t(v.budget.name), maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = TextStyle(color = Tone.strong, fontSize = 13.sp))
+                            Text(if (st.remaining >= 0) f.t("%1 left", f.money(st.remaining)) else f.t("%1 over", f.money(-st.remaining)), maxLines = 1, style = TextStyle(color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                        }
+                        Spacer(GlanceModifier.height(3.dp))
+                        LinearProgressIndicator((st.usedBps / 10_000f).coerceIn(0f, 1f), GlanceModifier.fillMaxWidth().height(6.dp), color = color, backgroundColor = Tone.track)
+                    }
+                }
+            }
+        }
+    }
+}
+
+class BillsWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = BillsWidget()
+}
+
+/** The next bills and what they cost, for the coming 30 days. */
+class BillsWidget : GlanceAppWidget(), KoinComponent {
+    private val store: FinanceStore by inject()
+    private val gate: StartupGate by inject()
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        if (!gate.isReady()) return provideContent { Text("Mizan") }
+        val first = store.current()
+        val strings = Strings.load(context, first.settings.language)
+        provideContent {
+            val s = store.state.collectAsState().value ?: first
+            val f = Formatter(strings, s.settings)
+            val next = ScheduleBuilder.upcoming(s.context.recurring, Period(s.today, s.today.plusDays(30)), s.context.toBase).filter { it.amount < 0 }.take(5)
+            MoneyWidget(f.t("Coming bills"), "recurring", if (s.settings.locked) f.t("Hidden while the app lock is on") else if (next.isEmpty()) f.t("No bills in the next 30 days") else null) {
+                next.forEach { b ->
+                    Row(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                        Column(GlanceModifier.defaultWeight()) {
+                            Text(b.label, maxLines = 1, style = TextStyle(color = Tone.strong, fontSize = 13.sp))
+                            Text(if (b.date == s.today) f.t("Today") else f.date(b.date), maxLines = 1, style = TextStyle(color = Tone.soft, fontSize = 11.sp))
+                        }
+                        Text(f.money(-b.amount), maxLines = 1, style = TextStyle(color = Tone.strong, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                    }
+                }
+            }
+        }
+    }
+}
+
+object MoneyWidgets {
+    suspend fun refresh(context: Context) {
+        SafeToSpendWidget.refresh(context)
+        runCatching { BudgetsWidget().updateAll(context) }
+        runCatching { BillsWidget().updateAll(context) }
     }
 }
 

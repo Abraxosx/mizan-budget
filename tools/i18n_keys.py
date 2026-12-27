@@ -19,13 +19,13 @@ LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 TOKENS = re.compile(r'"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|//[^\n]*|/\*[\s\S]*?\*/')
 # Files whose strings are labels or sentences shown through t(), Msg(), Messages.show() or an exception key.
 FILES = [*sorted((APP / "ui").rglob("*.kt")), *sorted((APP / "platform").glob("*.kt")), *sorted((APP / "backup").glob("*.kt")),
-         *sorted((APP / "data").glob("Room*.kt")), APP / "ai/Capture.kt", *(DOMAIN / f for f in ("Copilot.kt", "Analytics.kt", "Starter.kt"))]
+         *sorted((APP / "data").glob("Room*.kt")), APP / "ai/Capture.kt", *(DOMAIN / f for f in ("Copilot.kt", "Analytics.kt", "Starter.kt", "Everyday.kt"))]
 CALLS = re.compile(r'(?:\bt|\.t|Msg|show|Exception|Failed|get|MathLine|chip|named|subtitle)\(\s*(?:if \([^"]*\)\s*)?$')
 NOT_TEXT = re.compile(r'^(?:[a-z_/{}$.:?&=0-9%-]+|https?:.*|.*\$\{?.*|SELECT .*|PRAGMA .*|DELETE .*|[A-Z_]+|[A-Z]{3}|\W*)$')
 SKIP = {
     "UNCHECKED_CAST", "DEPRECATION", "StartActivityAndCollapseDeprecated", "Alerts", "Summary and reminders", "Helvetica", "Rates By Exchange Rate API", "New bank alerts to review",
     "Open Mizan to confirm them.", "Mizan ", "Date", "HmacSha256", "Authorization", "Content-Type", "Bearer ", "Drive access has to be approved first", "Color.", "Range", "Location",
-    "Only HTTPS is allowed", "Excel", "PDF", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "YYYY", "DD", "MM", "HH:mm", "TLSv1.3", "no file", "Arabic", "Central Kurdish", "Tax deductible", "Amount in main currency", "Google Drive",
+    "Only HTTPS is allowed", "Accept", "User-Agent", "Excel", "PDF", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "YYYY", "DD", "MM", "HH:mm", "TLSv1.3", "no file", "Arabic", "Central Kurdish", "Tax deductible", "Amount in main currency", "Google Drive",
 }
 EXTRA = ["OK", "Undo", "Date", "Mizan", "Amount", "Category", "Account", "Payee", "Note", "Status"]
 

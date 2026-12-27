@@ -66,6 +66,7 @@ data class FinanceState(
     /** Money at hand that no bucket has claimed. */
     val undivided: Long = 0,
     val goalContributions: List<GoalContribution> = emptyList(),
+    val quotes: List<app.mizan.core.data.FxQuote> = emptyList(),
 ) {
     private val parents: Map<Long, Long?> = categories.associate { it.id to it.parentId }
     /** Currencies in use that have no exchange rate yet. */
@@ -108,7 +109,7 @@ class FinanceStore(
         .distinctUntilChanged()
         .flatMapLatest { (s, day) ->
             val period = s.cycle.periodContaining(day)
-            combine(ledgerFlow, plans, combine(planning.budgets(), planning.budgetAdjustments(period.start), ::Pair), money, fx.quotes()) { l, p, (budgets, adjustments), m, _ ->
+            combine(ledgerFlow, plans, combine(planning.budgets(), planning.budgetAdjustments(period.start), ::Pair), money, fx.quotes()) { l, p, (budgets, adjustments), m, quotes ->
                 val rates = l.accounts.map { it.currency }.distinct().associateWith { fx.rate(it, s.baseCurrency) }
                 val byAccount = l.accounts.associateBy { it.id }
                 val toBase: (Long, Long) -> Long = { accountId, amount ->
@@ -133,7 +134,7 @@ class FinanceStore(
                         SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, toBase),
                         l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filterValues { it == null }.keys.toList(), p.ious.filter { it.settledOn == null },
                     ),
-                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions,
+                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes,
                 )
             }
         }

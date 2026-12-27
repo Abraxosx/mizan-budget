@@ -45,6 +45,8 @@ import app.mizan.budget.data.ThemeMode
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.MizanTheme
 import app.mizan.budget.ui.screens.BudgetsScreen
+import app.mizan.budget.ui.screens.CashCheckScreen
+import app.mizan.budget.ui.screens.DollarCard
 import app.mizan.budget.ui.screens.FamilyScreen
 import app.mizan.budget.ui.screens.FamilyViewModel
 import app.mizan.budget.ui.screens.HomeScreen
@@ -53,6 +55,7 @@ import app.mizan.budget.ui.screens.OnboardingScreen
 import app.mizan.budget.ui.screens.PlanViewModel
 import app.mizan.budget.ui.screens.QuickAddHost
 import app.mizan.budget.ui.screens.QuickAddViewModel
+import app.mizan.budget.ui.screens.RecurringScreen
 import app.mizan.budget.ui.screens.SavingsScreen
 import app.mizan.budget.ui.screens.SettingsScreen
 import app.mizan.budget.ui.screens.ShoppingListScreen
@@ -60,6 +63,9 @@ import app.mizan.budget.ui.screens.ShoppingViewModel
 import app.mizan.budget.ui.screens.ToolsViewModel
 import app.mizan.budget.ui.screens.TransactionsScreen
 import app.mizan.budget.ui.screens.TransactionsViewModel
+import app.mizan.budget.ui.screens.YearPicture
+import app.mizan.budget.ui.screens.YearScreen
+import app.mizan.core.data.TrashKind
 import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.Budget
@@ -79,6 +85,7 @@ import app.mizan.core.domain.TxScope
 import app.mizan.core.domain.TxSplit
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
+import app.mizan.core.domain.YearReview
 import app.mizan.core.math.Allocation
 import app.mizan.core.math.BudgetCycle
 import app.mizan.core.math.FamilyRole
@@ -338,6 +345,91 @@ class ScreensTest {
         rule.onNodeWithTag("onboarding_start").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { ledger.categories().first().any { it.name == "Business" } && ledger.categories().first().any { it.name == "Pets" } } }
         assertEquals(false, runBlocking { ledger.categories().first().any { it.name == "Taxes" } })
+    }
+
+    @Test
+    fun smallDinarFiguresBecomeThousands() {
+        show { s -> QuickAddHost(quick, s) }
+        quick.openNew()
+        waitFor(hasTestTag("key_2"))
+        for (k in listOf("2", "5")) rule.onNodeWithTag("key_$k").performClick()
+        waitFor(hasTestTag("thousands"))
+        rule.saveScreenshot("quick_add_thousands_light")
+        rule.onNodeWithTag("thousands").performClick()
+        rule.waitUntil(WAIT) { quick.ui.value.expression == "25000" }
+    }
+
+    @Test
+    fun theDollarCardComparesBothRates() {
+        runBlocking { db.fx().upsert(listOf(app.mizan.budget.data.FxRateEntity("USD", "IQD", Clock.today(), false, 1_200 * Fx.SCALE))) }
+        show { s -> DollarCard(s, plan) }
+        // The street rate of the test household is 1 310.
+        waitFor(hasContentDescription("131,000", substring = true))
+        sees("120,000", substring = true)
+        sees("The market is", substring = true)
+        rule.saveScreenshot("dollar_card_light")
+        rule.onNode(hasText("Today's rate")).performClick()
+        rule.waitForIdle()
+        plan.saveDollarPrice(150_000) {}
+        waitFor(hasContentDescription("150,000", substring = true))
+    }
+
+    @Test
+    fun missingCashBecomesSpending() {
+        var left = false
+        show { s -> CashCheckScreen(s, plan) { left = true } }
+        val cash = runBlocking { ledger.balances().first().first { it.account.name == "Cash" } }
+        waitFor(hasTestTag("counted_${cash.account.id}"))
+        rule.onNodeWithTag("counted_${cash.account.id}").performTextInput("0")
+        rule.waitForIdle()
+        rule.saveScreenshot("cash_check_light")
+        plan.cashCheck(mapOf(cash.account.id to cash.current - 7_000), true, "Not written down") { left = true }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); left }
+        val now = runBlocking { ledger.balances().first().first { it.account.name == "Cash" } }
+        assertEquals(cash.current - 7_000, now.current)
+        assertEquals(TxType.EXPENSE, runBlocking { ledger.transactions().first() }.first { it.payee == "Not written down" }.type)
+    }
+
+    @Test
+    fun generatorBillFollowsThePriceOfAnAmpere() {
+        val account = runBlocking { ledger.accounts().first().first().id }
+        show { s -> RecurringScreen(s, plan) {} }
+        sees("Generator bill")
+        rule.onNode(hasText("Generator bill")).performClick()
+        waitFor(hasTestTag("amps"))
+        rule.saveScreenshot("generator_light")
+        fun bills() = runBlocking { app.ui.value!!.finance!!.context.recurring.filter { it.name == "Generator" } }
+        plan.saveGenerator(5_000, 12_000, account, null, Clock.today().plusDays(9), "Generator") {}
+        rule.waitUntil(WAIT) { rule.waitForIdle(); bills().singleOrNull()?.amount == 60_000L }
+        // Next month's price changes the same bill instead of adding a second one.
+        plan.saveGenerator(5_000, 14_000, account, null, Clock.today().plusDays(9), "Generator") {}
+        rule.waitUntil(WAIT) { rule.waitForIdle(); bills().singleOrNull()?.amount == 70_000L }
+    }
+
+    @Test
+    fun theYearHasAPictureWithoutAmounts() {
+        show { s -> YearScreen(s, {}) {} }
+        sees("Kept")
+        inBothThemes("year")
+        scrollTo("Share your year")
+        val s = app.ui.value!!
+        val review = YearReview.of(Clock.today().year, s.finance!!.analytics, s.finance!!.transactions, Clock.today())
+        val written = YearPicture.facts(review, s.formatter).joinToString { it.first + it.second }
+        for (secret in listOf(review.income, review.spend, review.saved)) assertEquals(false, s.formatter.money(secret) in written)
+        assertEquals(false, review.topMerchant!!.name in written)
+        val picture = YearPicture.draw(review, s.formatter)
+        java.io.File("build/screenshots").mkdirs()
+        java.io.File("build/screenshots/year_picture.png").outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun anEmptyBudgetScreenSuggestsLimits() {
+        runBlocking { application.koin.get<RoomLedgerRepository>().let { l -> application.koin.get<RoomPlanningRepository>().budgets().first().forEach { b -> l.moveToTrash(TrashKind.BUDGET, b.id) } } }
+        show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues()) {} }
+        waitFor(hasTestTag("accept_ideas"))
+        rule.saveScreenshot("budget_ideas_light")
+        rule.onNodeWithTag("accept_ideas").performScrollTo().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { application.koin.get<RoomPlanningRepository>().budgets().first() }.size == 3 }
     }
 
     @Test

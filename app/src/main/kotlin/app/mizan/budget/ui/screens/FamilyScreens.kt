@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -303,7 +304,7 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
                         var chosen by rememberSaveable { mutableStateOf<String?>(null) }
                         val other = t("Uncategorized")
                         val slices = r.byCategory.mapIndexed { i, (c, v) -> RingSlice(i.toLong(), if (c.isEmpty()) other else f.t(c), v, chartColor(0, i)) }.toImmutableList()
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { RingChart(slices, onTap = { slice -> chosen = r.byCategory[slice.key!!.toInt()].first }) { Text(f.compact(r.expenses, currency), style = MaterialTheme.typography.titleMedium) } }
+                        Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) { RingChart(slices, onTap = { slice -> chosen = r.byCategory[slice.key!!.toInt()].first }) { Text(f.compact(r.expenses, currency), style = MaterialTheme.typography.titleMedium) } }
                         val max = r.byCategory.first().second
                         r.byCategory.forEachIndexed { i, (c, v) ->
                             RankedBar(if (c.isEmpty()) other else f.t(c), f.money(v, currency), f.percent(MoneyMath.ratioBps(v, r.expenses) ?: 0), v, max, chartColor(0, i)) { chosen = if (chosen == c) null else c }

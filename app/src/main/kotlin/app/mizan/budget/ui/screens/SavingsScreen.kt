@@ -67,10 +67,12 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
     val total = remember(s) { SavingsAnalytics.total(s.balances, s.context.goals) }
     val months = remember(s, basis) { SavingsAnalytics.months(basis, s.today, 13, s.analytics, s.accounts, s.transactions, s.context.goals, s.goalContributions) }
     val finished = months.dropLast(1)
-    // In the first weeks there is no finished month yet, so the running one has to do.
+    // One unfinished month says nothing about the next five years, so there is no projection before a month is complete.
     val early = finished.all { it.saved == 0L && it.income == 0L }
-    val average = if (early) months.last().saved else SavingsMath.averageMonthly(finished, if (window == CUSTOM) 3 else window)
+    val average = if (early) 0 else SavingsMath.averageMonthly(finished, if (window == CUSTOM) 3 else window)
     val pace = if (window == CUSTOM) custom ?: 0 else average
+    val known = window == CUSTOM || !early
+    val range = if (window == CUSTOM) null else SavingsMath.range(finished, window)
     // The slider moves in steps a person would choose, scaled to what is saved now.
     val step = maxOf(1L, roundStep(maxOf(MoneyMath.abs(pace), s.analytics.averageIncome(s.today) / 10) / 10))
     val monthly = pace + step * extra.toLong()
@@ -122,13 +124,17 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
                     ChoiceChips(listOf(3, 6, 12, CUSTOM), window, { if (it == CUSTOM) f.t("Own amount") else f.t("Last %1 months", f.digits("$it")) }) { window = it; extra = 0f }
                     VSpace(8.dp)
                     if (window == CUSTOM) AmountBox(custom, { custom = it }, t("Saved per month"), s.settings.baseCurrency)
-                    else Hint(if (early) t("No finished month yet, so this uses what you saved this month: %1", f.money(pace, signed = true)) else t("Average per month: %1", f.money(pace, signed = true)))
+                    else Hint(if (early) t("Your projection appears after your first complete month. Until then, choose Own amount to try a figure.") else t("Average per month: %1", f.money(pace, signed = true)))
+                    if (!known) return@SectionCard
                     VSpace(10.dp)
                     val one = project(12)
                     val five = project(60)
                     if (one != null && five != null) {
                         Text(t("At this pace you save %1 in 1 year and %2 in 5 years.", f.money(one.saved), f.money(five.saved)), Modifier.testTag("projection"), style = MaterialTheme.typography.titleMedium)
                         Hint(t("Together with what you have: %1 and %2.", f.money(one.total), f.money(five.total)))
+                        // An average hides how different the months were, so the careful and the best case are shown too.
+                        range?.let { (low, high) -> project(12, low)?.let { a -> project(12, high)?.let { b -> if (a.saved != b.saved) Hint(t("Your months were between %1 and %2. That makes %3 to %4 in 1 year.", f.money(low, signed = true), f.money(high, signed = true), f.money(a.saved), f.money(b.saved))) } } }
+                        if (window != CUSTOM && finished.count { it.saved != 0L || it.income != 0L } < 3) Text(t("Based on fewer than three months, so take it as a first guess."), style = MaterialTheme.typography.bodySmall, color = moneyColors.warning)
                     } else Hint(t("These numbers are too large to calculate."))
                     VSpace(12.dp)
                     val what = t("What if you saved %1 a month?", f.money(monthly))
@@ -141,7 +147,7 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
                     }
                 }
             }
-            item(key = "horizon") {
+            if (known) item(key = "horizon") {
                 SectionCard {
                     CardTitle(t("Look further"))
                     ChoiceChips(listOf(6, 12, 36, 60, CUSTOM), horizon, { f.t(when (it) { 6 -> "6 months"; 12 -> "1 year"; 36 -> "3 years"; 60 -> "5 years"; else -> "Other" }) }) { horizon = it }
