@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -21,12 +23,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +56,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.ui.CategoryDot
 import app.mizan.budget.ui.Hint
@@ -80,11 +84,12 @@ fun CategoryBox(s: FinanceState, options: List<Category>, selected: Category?, m
             Icon(Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    if (open) CategoryDialog(s, options, selected, label, none, { open = false }) { open = false; onSelect(it) }
+    if (open) CategorySheet(s, options, selected, label, none, { open = false }) { open = false; onSelect(it) }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CategoryDialog(s: FinanceState, options: List<Category>, selected: Category?, label: String, none: String?, onDismiss: () -> Unit, onSelect: (Category?) -> Unit) {
+private fun CategorySheet(s: FinanceState, options: List<Category>, selected: Category?, label: String, none: String?, onDismiss: () -> Unit, onSelect: (Category?) -> Unit) {
     val f = fmt
     val used = remember(s.transactions, s.categories) { QuickAddViewModel.usage(s) }
     val ids = remember(options) { options.map { it.id }.toSet() }
@@ -96,15 +101,16 @@ private fun CategoryDialog(s: FinanceState, options: List<Category>, selected: C
     val wanted = KnowledgeBase.fold(word.trim().lowercase())
     val found = remember(wanted, options) { if (wanted.isEmpty()) emptyList() else options.filter { KnowledgeBase.fold(f.t(it.name).lowercase()).contains(wanted) || it.name.lowercase().contains(wanted) } }
     val list = rememberLazyListState(maxOf(0, tops.indexOfFirst { it.id == opened }))
-    Dialog(onDismiss) {
-        Surface(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(vertical = 24.dp).semantics { testTagsAsResourceId = true }, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Column(Modifier.padding(top = 12.dp)) {
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface, contentWindowInsets = { WindowInsets.statusBars }) {
+        // As tall as it can be from the start, so nothing jumps when a category opens.
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f).semantics { testTagsAsResourceId = true }) {
+            Column {
                 Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     IconButton(onDismiss) { Icon(Icons.Rounded.Close, t("Close")) }
                 }
                 TextBox(word, { word = it }, t("Search a category"), Modifier.padding(horizontal = 16.dp).testTag("category_search"))
-                LazyColumn(Modifier.weight(1f, fill = false).testTag("category_list"), list, PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+                LazyColumn(Modifier.weight(1f).testTag("category_list"), list, PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 40.dp)) {
                     if (wanted.isNotEmpty()) {
                         items(found, { "found${it.id}" }) { c -> PickRow(s, c, s.fullName(c, f), c.id == selected?.id, Modifier.testTag("pick_${c.name}")) { onSelect(c) } }
                         if (found.isEmpty()) item(key = "nothing") { Hint(t("Nothing found"), Modifier.padding(12.dp)) }

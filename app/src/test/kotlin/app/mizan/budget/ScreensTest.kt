@@ -767,7 +767,7 @@ class ScreensTest {
         }
         page = "insights"
         sees("نظرة عامة")
-        scrollTo("أين ذهب المال")
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runCatching { scrollTo("أين ذهب المال") }.isSuccess }
         rule.saveScreenshot("ar_insights_flow")
         val s = app.ui.value!!
         assertEquals(true, s.formatter.strings.rtl)

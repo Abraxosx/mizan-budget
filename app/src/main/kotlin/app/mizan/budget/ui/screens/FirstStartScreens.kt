@@ -61,7 +61,6 @@ import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.BudgetBar
 import app.mizan.budget.ui.CategoryDot
 import app.mizan.budget.ui.Chip
-import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.CurrencyPicker
 import app.mizan.budget.ui.HeroCard
 import app.mizan.budget.ui.HeroText
@@ -198,7 +197,9 @@ private fun Welcome(settings: AppSettings, app: AppViewModel, onNext: () -> Unit
             VSpace(4.dp)
             Text(t("Know what you can spend"), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
             Text(t("No ads, no limits. Your entries stay encrypted on this phone, and an account is optional. Only exchange rates are downloaded, and nothing about you is sent."), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (Strings.LANGUAGES.size > 1) ChoiceChips(Strings.LANGUAGES, Strings.LANGUAGES.first { it.first == f.strings.language }, { it.second }) { (code, _) -> app.update { it.copy(language = code) } }
+            if (Strings.LANGUAGES.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Strings.LANGUAGES.forEach { (code, name) -> Chip(name, code == f.strings.language) { app.update { it.copy(language = code) } } }
+            }
         }
         Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             if (settings.accountEmail.isEmpty()) {
