@@ -485,6 +485,12 @@ class LedgerRepositoryTest {
         assertEquals(200_00, planning.budgets().first().single { it.id == budget }.limit)
         assertEquals(listOf(1_000_00L, 100_00L, 10_00L), planning.goals().first().single().let { listOf(it.target, it.saved, it.monthly) })
         assertEquals(500_00L to 50_00L, planning.debts().first().single().let { it.balance to it.minimum })
+        // A debt that comes down keeps the height it came from, and one that grows starts from there.
+        val loan = planning.debts().first().single()
+        planning.saveDebt(loan.copy(balance = 200_00))
+        assertEquals(500_00L to 6_000L, planning.debts().first().single().let { it.original to it.paidBps })
+        planning.saveDebt(planning.debts().first().single().copy(balance = 800_00))
+        assertEquals(800_00L to 0L, planning.debts().first().single().let { it.original to it.paidBps })
     }
 
     @Test

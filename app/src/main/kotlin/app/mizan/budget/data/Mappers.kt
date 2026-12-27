@@ -49,8 +49,8 @@ fun Budget.toEntity() = BudgetEntity(id, name, categoryIds.joinToString(","), li
 fun GoalEntity.toDomain() = Goal(id, name, kind, target, saved, monthly, due, color, accountId)
 fun Goal.toEntity() = GoalEntity(id, name, kind, target, saved, monthly, due, color, accountId)
 
-fun DebtEntity.toDomain() = Debt(id, name, balance, aprBps, minimum, accountId)
-fun Debt.toEntity() = DebtEntity(id, name, balance, aprBps, minimum, accountId)
+fun DebtEntity.toDomain() = Debt(id, name, balance, aprBps, minimum, accountId, original)
+fun Debt.toEntity() = DebtEntity(id, name, balance, aprBps, minimum, accountId, maxOf(original, balance))
 
 fun RecurringEntity.toDomain() = RecurringItem(id, name, type, amount, accountId, toAccountId, categoryId, Recurrence(frequency, intervalCount, anchor, until), nextDate, autoPost, subscription, active)
 fun RecurringItem.toEntity() = RecurringEntity(id, name, type, amount, accountId, toAccountId, categoryId, recurrence.frequency, recurrence.interval, recurrence.anchor, recurrence.until, nextDate, autoPost, subscription, active)

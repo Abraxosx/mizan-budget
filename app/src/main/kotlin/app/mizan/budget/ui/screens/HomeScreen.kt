@@ -436,7 +436,7 @@ private fun NarrativeCard(s: FinanceState, go: (String) -> Unit) {
     if (lines.isEmpty()) return
     SectionCard(onClick = { go("copilot") }) {
         CardTitle(t("Last period in three lines"))
-        lines.forEach { m -> Text("•  " + f.message(m), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium) }
+        lines.forEach { m -> Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text("•", style = MaterialTheme.typography.bodyMedium); Text(f.message(m), style = MaterialTheme.typography.bodyMedium) } }
     }
 }
 

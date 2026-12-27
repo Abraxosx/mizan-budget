@@ -31,14 +31,14 @@ abstract class MizanDatabase : RoomDatabase() {
     abstract fun wealth(): WealthDao
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
         const val FILE = "mizan.db"
 
         /**
          * One entry per schema step. MigrationTest fails the build when [VERSION] goes up without a
          * matching migration, and there is deliberately no destructive fallback.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(ModulesMigration, WealthMigration, SavingsMigration)
+        val MIGRATIONS: Array<Migration> = arrayOf(ModulesMigration, WealthMigration, SavingsMigration, DebtMigration)
 
         /** Parents first, so a restore never trips a foreign key. */
         val TABLES = listOf(

@@ -39,6 +39,7 @@ class MigrationTest {
         helper.createDatabase("migration-test", 1).use { old ->
             old.execSQL("INSERT INTO accounts (id, name, type, currency, openingBalance, color, archived, includeInNetWorth, includeInSafeToSpend, includeInStats, sortOrder, pinned) VALUES (1, 'Box', 'SAVINGS', 'IQD', 5, 0, 0, 1, 1, 1, 0, 0), (2, 'Cash', 'CASH', 'IQD', 7, 0, 0, 1, 1, 1, 0, 0)")
             old.execSQL("INSERT INTO goals (id, name, kind, target, saved, monthly, color) VALUES (1, 'Car', 'SAVINGS', 100, 5, 0, 0)")
+            old.execSQL("INSERT INTO debts (id, name, balance, aprBps, minimum) VALUES (1, 'Car', 900, 0, 50)")
             old.execSQL("INSERT INTO goal_contributions (id, goalId, amount, date) VALUES (1, 1, 5, '2026-12-01')")
         }
         // Validation compares every table, column, key and index with what Room expects.
@@ -48,6 +49,7 @@ class MigrationTest {
                 c.moveToNext(); assertEquals(listOf("Cash", "0", "7"), List(3, c::getString))
             }
             new.query("SELECT saved, accountId FROM goals").use { c -> c.moveToNext(); assertEquals(5, c.getInt(0)); assertTrue(c.isNull(1)) }
+            new.query("SELECT balance, original FROM debts").use { c -> c.moveToNext(); assertEquals(900 to 900, c.getInt(0) to c.getInt(1)) }
             new.query("SELECT amount, transferGroup FROM goal_contributions").use { c -> c.moveToNext(); assertEquals(5, c.getInt(0)); assertTrue(c.isNull(1)) }
         }
     }

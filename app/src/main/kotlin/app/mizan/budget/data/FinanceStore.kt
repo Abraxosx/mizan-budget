@@ -205,7 +205,7 @@ class FinanceStore(
                 }
                 val atHand = l.balances.filter { it.account.type.liquid && it.account.includeInSafeToSpend && !it.account.archived && !it.account.savings }.sumOf { it.base }
                 // A debt that follows an account is as large as that account says today.
-                val debts = p.debts.map { d -> l.balances.firstOrNull { it.account.id == d.accountId }?.let { b -> d.copy(balance = maxOf(0, -b.base)) } ?: d }
+                val debts = p.debts.map { d -> l.balances.firstOrNull { it.account.id == d.accountId }?.let { b -> val owed = maxOf(0L, -b.base); d.copy(balance = owed, original = maxOf(d.original, owed, if (b.base == b.current) -b.account.openingBalance else 0L)) } ?: d }
                 FinanceState(
                     s, day, l.accounts, l.balances, l.categories, l.tags, l.transactions,
                     FinanceContext(

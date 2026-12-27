@@ -225,6 +225,7 @@ data class DebtEntity(
     val aprBps: Long,
     val minimum: Long,
     val accountId: Long?,
+    @ColumnInfo(defaultValue = "0") val original: Long = 0,
 )
 
 @Entity(tableName = "recurring", indices = [Index("nextDate")])

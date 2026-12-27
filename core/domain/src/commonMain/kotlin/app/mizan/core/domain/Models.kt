@@ -1,5 +1,6 @@
 package app.mizan.core.domain
 
+import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Recurrence
@@ -159,7 +160,12 @@ data class Debt(
     val aprBps: Long,
     val minimum: Long,
     val accountId: Long? = null,
-)
+    /** What was owed at the start, or the most that was ever owed here. */
+    val original: Long = 0,
+) {
+    /** How much of it is paid, in hundredths of a percent. */
+    val paidBps: Long get() = if (original <= 0) 0 else (MoneyMath.ratioBps(original - balance, original) ?: 0).coerceIn(0, 10_000)
+}
 
 data class RecurringItem(
     val id: Long = 0,

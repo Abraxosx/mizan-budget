@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
@@ -130,7 +131,7 @@ val homeWidgets: List<HomeWidget> = listOf(
 internal fun PromptCard(title: String, text: String, action: String, onClick: () -> Unit) = SectionCard {
     CardTitle(title)
     Hint(text)
-    TextButton(onClick, Modifier.padding(top = 2.dp)) { Text(action) }
+    TextButton(onClick, Modifier.offset(x = (-12).dp)) { Text(action) }
 }
 
 @Composable
@@ -149,7 +150,7 @@ internal fun SavingsWidget(s: FinanceState, quick: QuickAddViewModel, compact: B
         // The same figures as on the savings page: the average of the last finished months.
         val ahead = remember(s) {
             val done = SavingsAnalytics.months(SavingsBasis.MOVED, s.today, 13, s.analytics, s.accounts, s.transactions, s.context.goals, s.goalContributions).dropLast(1)
-            if (done.all { it.saved == 0L && it.income == 0L }) null else SavingsMath.averageMonthly(done, 3).let { pace -> listOf(12, 60).map { n -> runCatching { SavingsMath.project(total, pace, n, 0) }.getOrNull()?.total } }
+            if (done.all { it.saved == 0L }) null else SavingsMath.averageMonthly(done, 3).let { pace -> listOf(12, 60).map { n -> runCatching { SavingsMath.project(total, pace, n, 0) }.getOrNull()?.total } }
         }
         VSpace(10.dp)
         if (ahead == null || ahead.any { it == null }) Hint(t("After your first complete month you see here where this leads in 1 and 5 years."))
@@ -273,13 +274,12 @@ internal fun DebtsWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit
     SectionCard(onClick = { go("debts") }) {
         CardTitle(t("Debts"))
         BigMoney(total, style = MaterialTheme.typography.headlineMedium)
-        Hint(if (plan == null) t("At these payments the debt never ends. Tap to see what helps.") else t("Free of debt in %1", f.month(s.today.plusMonths(plan.months))))
+        Hint(if (plan == null) t("At these payments the debt never ends. Tap to see what helps.") else t("Free of debt in %1", f.month(s.today.plusMonths(maxOf(0, plan.months - 1)))))
         if (compact) return@SectionCard
         debts.sortedByDescending { it.balance }.take(4).forEach { d ->
             Row(Modifier.padding(top = 8.dp)) { Text(d.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); Text(f.money(d.balance), style = MaterialTheme.typography.titleSmall) }
-            // How much of the way each debt still is, next to the longest one.
-            val month = plan?.payoffMonths?.firstOrNull { it.first == d.id }?.second
-            if (month != null && plan.months > 0) { BudgetBar(MoneyMath.ratioBps(month.toLong(), plan.months.toLong()) ?: 0L, null, BudgetLevel.OK, height = 8.dp); Hint(t("Paid off in %1", f.month(s.today.plusMonths(month)))) }
+            DebtBar(d)
+            plan?.payoffMonths?.firstOrNull { it.first == d.id }?.second?.let { Hint(t("Paid off in %1", f.month(s.today.plusMonths(maxOf(0, it - 1))))) }
         }
     }
 }
@@ -324,7 +324,10 @@ internal fun TipWidget(s: FinanceState, go: (String) -> Unit) {
     val f = fmt
     val (text, route) = remember(s, f) { tipFor(s, f) }
     SectionCard(onClick = { go(route) }, color = MaterialTheme.colorScheme.secondaryContainer) {
-        ListRow(text, leading = { androidx.compose.material3.Icon(Icons.Rounded.Lightbulb, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) }, titleColor = MaterialTheme.colorScheme.onSecondaryContainer)
-        TextButton({ go("copilot") }) { Text(t("Ask the assistant")) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.material3.Icon(Icons.Rounded.Lightbulb, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+        TextButton({ go("copilot") }, Modifier.offset(x = (-12).dp)) { Text(t("Ask the assistant")) }
     }
 }

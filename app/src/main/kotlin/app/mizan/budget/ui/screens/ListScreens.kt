@@ -205,7 +205,7 @@ fun DebtsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
         ScreenList(inner) {
             if (debts.isEmpty()) { item { EmptyState(Icons.Rounded.MoneyOff, t("No debts recorded"), t("Add what you owe to compare two ways to pay it off.")) }; item(key = "loan") { LoanCalculator(s) }; return@ScreenList }
             item(key = "owed") { app.mizan.budget.ui.HeroCard { app.mizan.budget.ui.HeroText(t("Owed in all"), style = MaterialTheme.typography.titleMedium); app.mizan.budget.ui.BigMoney(debts.sumOf { it.balance }, color = androidx.compose.material3.LocalContentColor.current); app.mizan.budget.ui.HeroText(t("%1 a month at least, %2 of it interest now", f.money(debts.sumOf { it.minimum }), f.money(debts.sumOf { DebtMath.monthlyInterest(it.balance, it.aprBps) }))) } }
-            items(debts.size, key = { debts[it].id }) { i -> debts[i].let { d -> SectionCard(onClick = { editing = d }) { ListRow(d.name, subtitle = t("%1 interest a year · minimum %2", f.percent(d.aprBps), f.money(d.minimum)), trailing = { MoneyText(d.balance) }) } } }
+            items(debts.size, key = { debts[it].id }) { i -> debts[i].let { d -> SectionCard(onClick = { editing = d }) { ListRow(d.name, subtitle = t("%1 interest a year · minimum %2", f.percent(d.aprBps), f.money(d.minimum)), trailing = { MoneyText(d.balance) }); DebtBar(d) } } }
             item { SectionCard { CardTitle(t("Extra payment each month")); AmountBox(extra, { extra = it }, t("Amount"), s.settings.baseCurrency) } }
             val input = debts.map { DebtInput(it.id, it.name, it.balance, it.aprBps, it.minimum) }
             val plans = PayoffStrategy.entries.associateWith { DebtMath.plan(input, extra ?: 0, it) }
@@ -236,16 +236,27 @@ fun DebtsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
         var rate by rememberSaveable { mutableStateOf(if (d.aprBps == 0L) "" else AmountParser.toPlain(d.aprBps, 2)) }
         var minimum by rememberSaveable { mutableStateOf<Long?>(d.minimum) }
         var account by rememberSaveable { mutableStateOf(d.accountId) }
+        var original by rememberSaveable { mutableStateOf<Long?>(d.original) }
         val linked = s.balances.firstOrNull { it.account.id == account }
-        FormSheet(if (d.id == 0L) t("Add debt") else t("Edit debt"), { editing = null }, t("Save"), name.isNotBlank() && (linked != null || (balance ?: 0) > 0), { plan.saveDebt(d.copy(name = name.trim(), accountId = account, balance = linked?.let { maxOf(0, -it.base) } ?: balance ?: 0, aprBps = AmountParser.parse(rate, 2) ?: 0, minimum = minimum ?: 0)) { editing = null } }, if (d.id == 0L) null else ({ plan.deleteDebt(d); editing = null })) {
+        FormSheet(if (d.id == 0L) t("Add debt") else t("Edit debt"), { editing = null }, t("Save"), name.isNotBlank() && (linked != null || (balance ?: 0) > 0), { plan.saveDebt(d.copy(name = name.trim(), accountId = account, original = original ?: 0, balance = linked?.let { maxOf(0, -it.base) } ?: balance ?: 0, aprBps = AmountParser.parse(rate, 2) ?: 0, minimum = minimum ?: 0)) { editing = null } }, if (d.id == 0L) null else ({ plan.deleteDebt(d); editing = null })) {
             TextBox(name, { name = it }, t("Name"))
             val loans = s.activeAccounts.filter { it.type.liability || it.type == AccountType.CARD }
             if (loans.isNotEmpty()) app.mizan.budget.ui.Picker(t("Follow the balance of an account"), loans, s.account(account), { it.name }, none = t("No, I enter it myself")) { account = it?.id }
             if (linked == null) AmountBox(balance, { balance = it }, t("Amount owed"), s.settings.baseCurrency) else Hint(t("Owed now: %1", f.money(maxOf(0, -linked.base))))
+            AmountBox(original, { original = it }, t("Owed at the start (optional)"), s.settings.baseCurrency)
             TextBox(rate, { rate = it }, t("Interest per year, %"), keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
             AmountBox(minimum, { minimum = it }, t("Minimum monthly payment"), s.settings.baseCurrency)
         }
     }
+}
+
+/** How far a debt has come down. Without a payment yet there is nothing to show. */
+@Composable
+internal fun DebtBar(d: Debt) {
+    if (d.paidBps <= 0) return
+    VSpace(6.dp)
+    app.mizan.budget.ui.BudgetBar(d.paidBps, null, app.mizan.core.math.BudgetLevel.OK, height = 8.dp)
+    Hint(t("%1 paid off", fmt.percent(d.paidBps)))
 }
 
 /** What a loan would cost, before anybody signs it. */

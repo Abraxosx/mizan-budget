@@ -1364,7 +1364,7 @@ class ScreensTest {
         planning.saveBudget(Budget(name = "Fuel", categoryIds = listOf(categories.getValue("Fuel")), limit = 60_000, startDate = start))
         planning.saveGoal(Goal(name = "Emergency fund", kind = GoalKind.EMERGENCY, target = 3_000_000, saved = 900_000, monthly = 150_000))
         planning.saveGoal(Goal(name = "Car insurance", kind = GoalKind.SINKING_FUND, target = 240_000, saved = 60_000, due = today.plusDays(120)))
-        planning.saveDebt(Debt(name = "Car loan", balance = 4_000_000, aprBps = 1_200, minimum = 200_000))
+        planning.saveDebt(Debt(name = "Car loan", balance = 4_000_000, aprBps = 1_200, minimum = 200_000, original = 6_000_000))
         val phone = today.plusDays(4)
         planning.saveRecurring(
             RecurringItem(name = "Phone plan", type = TxType.EXPENSE, amount = 25_000, accountId = bank, categoryId = categories.getValue("Utilities"), recurrence = Recurrence(Frequency.MONTHLY, 1, phone), nextDate = phone, subscription = true),

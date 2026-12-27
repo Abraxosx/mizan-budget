@@ -422,7 +422,7 @@ class RoomLedgerRepository(
         p.updateAdjustments(adjustments.map { it.copy(amount = it.amount.moved()) })
         p.updateGoals(goals.map { it.copy(target = it.target.moved(), saved = it.saved.moved(), monthly = it.monthly.moved()) })
         p.updateContributions(contributions.map { it.copy(amount = it.amount.moved()) })
-        p.updateDebts(debts.map { it.copy(balance = it.balance.moved(), minimum = it.minimum.moved()) })
+        p.updateDebts(debts.map { it.copy(balance = it.balance.moved(), minimum = it.minimum.moved(), original = it.original.moved()) })
         p.updatePlanned(planned.map { it.copy(amount = it.amount.moved()) })
         p.updateTrips(trips.map { it.copy(ratePerKm = it.ratePerKm.moved()) })
     }

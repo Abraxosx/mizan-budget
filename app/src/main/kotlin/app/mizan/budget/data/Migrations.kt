@@ -53,3 +53,11 @@ object WealthMigration : Migration(2, 3) {
 object SavingsMigration : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE `goal_contributions` ADD COLUMN `transferGroup` TEXT")
 }
+
+/** Version 5 remembers how large a debt once was, so that its way down can be shown. What is owed today is where that begins. */
+object DebtMigration : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `debts` ADD COLUMN `original` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE `debts` SET `original` = `balance`")
+    }
+}
