@@ -257,10 +257,13 @@ def data():
     time.sleep(3)
     shot("backup_save_dialog")
     tap("SAVE") if find("SAVE") is not None else tap("Save")
-    time.sleep(4)
-    shot("backup_saved")
-    if find("No backup yet.") is not None:
+    for _ in range(60):  # stretching the password is slow on an emulator, on purpose
+        if find("Last backup", exact=False) is not None:
+            break
+        time.sleep(1)
+    else:
         problems.append("the backup was not saved")
+    shot("backup_saved")
     back()
     tap("Export", scroll=2, wait=3)
     for _ in range(2):  # the lowest one: the button, then the one in the warning

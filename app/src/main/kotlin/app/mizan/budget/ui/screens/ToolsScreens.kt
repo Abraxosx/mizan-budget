@@ -178,7 +178,20 @@ class ToolsViewModel(
     }
 
     fun backupTo(uri: Uri, password: String) = busyWork {
-        withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { backup.export(it, password) } ?: throw LedgerException("The file could not be saved. Try again, or choose another folder.") }
+        withContext(Dispatchers.IO) {
+            // Preparing the key takes a few seconds. The chosen file is only touched once everything is ready, so an
+            // interruption cannot leave half a backup that looks like a whole one.
+            val ready = java.io.File(context.cacheDir, BackupManager.EXPORT)
+            try {
+                ready.outputStream().use { backup.export(it, password) }
+                context.contentResolver.openOutputStream(uri, "wt")?.use { out -> ready.inputStream().use { it.copyTo(out) } } ?: throw LedgerException("The file could not be saved. Try again, or choose another folder.")
+            } catch (e: Exception) {
+                runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
+                throw e
+            } finally {
+                ready.delete()
+            }
+        }
         // Only now is the file complete and closed, so only now does it count as a backup.
         settings.update { it.copy(lastBackupAt = Clock.now()) }
         Messages.show("Encrypted backup saved")

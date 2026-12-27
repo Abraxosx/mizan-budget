@@ -154,7 +154,7 @@ class BackupManager(
     /** Copies that were being unpacked when the app was stopped hold readable data, so they go first. */
     fun removeLeftovers() {
         File(context.cacheDir, "capture").deleteRecursively()
-        for (name in listOf(RESTORE, ROLLBACK, "shared.pdf")) File(context.cacheDir, name).delete()
+        for (name in listOf(RESTORE, ROLLBACK, EXPORT, "shared.pdf")) File(context.cacheDir, name).delete()
     }
 
     /** Decrypts and checks the whole file before touching the ledger, and keeps a way back. */
@@ -298,10 +298,11 @@ class BackupManager(
         override fun close() = Unit
     }
 
-    private companion object {
-        const val KEEP = 5
-        const val RESTORE = "restore.tmp"
-        const val ROLLBACK = "rollback.tmp"
-        const val LOW_SPACE = 5L * 1024 * 1024
+    companion object {
+        const val EXPORT = "export.tmp"
+        private const val KEEP = 5
+        private const val RESTORE = "restore.tmp"
+        private const val ROLLBACK = "rollback.tmp"
+        private const val LOW_SPACE = 5L * 1024 * 1024
     }
 }
