@@ -487,7 +487,7 @@ class ScreensTest {
         val copilot = application.koin.get<CopilotViewModel>()
         show { s -> CopilotScreen(s, copilot, plan, {}) {} }
         rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance != null }
-        fun ask(q: String, part: String) { copilot.ask(q, app.ui.value!!.finance!!.formatter); waitFor(hasText(part, substring = true)); rule.waitForIdle() }
+        fun ask(q: String, part: String) { copilot.ask(q, app.ui.value!!.formatter); waitFor(hasText(part, substring = true)); rule.waitForIdle() }
         ask("show my cash flow", "On average")
         rule.saveScreenshot("assistant_flow_light")
         ask("show dining month by month", "a month on Dining")
