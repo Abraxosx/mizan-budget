@@ -32,8 +32,8 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
     private fun named(name: String) { if (name.isBlank()) throw LedgerException("Give it a name.") }
 
     override fun budgets(): Flow<List<Budget>> = dao.budgets().each { it.toDomain() }
-    override fun budgetAdjustments(periodStart: CalendarDate): Flow<Map<Long, Long>> =
-        dao.adjustments(periodStart).map { l -> l.groupBy { it.budgetId }.mapValues { (_, v) -> v.sumOf { it.amount } } }.flowOn(Dispatchers.IO)
+    override fun budgetAdjustments(): Flow<Map<Long, Map<CalendarDate, Long>>> =
+        dao.adjustments().map { l -> l.groupBy { it.budgetId }.mapValues { (_, v) -> v.groupBy { it.periodStart }.mapValues { (_, x) -> x.sumOf { it.amount } } } }.flowOn(Dispatchers.IO)
 
     override suspend fun saveBudget(b: Budget): Long {
         named(b.name)

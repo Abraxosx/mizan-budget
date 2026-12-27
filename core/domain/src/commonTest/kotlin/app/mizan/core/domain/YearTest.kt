@@ -243,7 +243,7 @@ private class Replay(private val script: List<String>) {
     private fun budgets(k: String, a: Analytics, p: Period, day: CalendarDate) {
         for ((name, b) in budgets) if (b.startDate <= p.end) {
             val adjustment = moved[name to p.start] ?: 0L
-            val s = BudgetPlanner.view(b, a, cycle, p, day, adjustment).status
+            val s = BudgetPlanner.view(b, a, cycle, p, day, mapOf(p.start to adjustment)).status
             assertEquals(b.limit + adjustment, s.limit)
             assertEquals(s.available - s.spent, s.remaining)
             out("$k.budget.$name", b.limit, s.carriedIn, adjustment, s.spent, s.remaining)

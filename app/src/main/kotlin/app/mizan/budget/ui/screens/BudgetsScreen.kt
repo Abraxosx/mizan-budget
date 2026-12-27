@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PieChart
@@ -49,12 +51,14 @@ import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
+import app.mizan.budget.ui.swipePeriods
 import app.mizan.budget.ui.t
 import app.mizan.core.data.TrashKind
 import app.mizan.core.domain.Budget
 import app.mizan.core.domain.BudgetPlanner
 import app.mizan.core.domain.CategoryKind
 import app.mizan.core.math.BudgetLevel
+import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.RolloverMode
 import app.mizan.core.math.ZeroBased
@@ -63,7 +67,11 @@ import app.mizan.core.math.ZeroBased
 fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, padding: PaddingValues, go: (String) -> Unit) {
     var editing by remember { mutableStateOf<Budget?>(null) }
     val f = fmt
-    val views = s.context.budgets
+    var at by rememberSaveable { mutableStateOf<Long?>(null) }
+    // A period is kept by one of its days, so it survives a change of the payday.
+    val period = at?.let { s.context.cycle.periodContaining(CalendarDate(it)) }?.takeIf { it.end < s.today } ?: s.context.period
+    val running = period == s.context.period
+    val views = remember(s, period) { s.budgetsIn(period) }
     var divided by rememberSaveable { mutableStateOf(false) }
     val fresh = Budget(name = "", categoryIds = emptyList(), limit = 0, startDate = s.context.period.start)
     Screen(
@@ -87,20 +95,30 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                 item { SectionCard(onClick = { go("blueprints") }) { CardTitle(t("Blueprints")); Hint(t("50/30/20, zero-based, pay yourself first and more")) } }
                 return@ScreenList
             }
+            item(key = "period", contentType = "period") {
+                val first = s.analytics.earliest ?: s.today
+                val earlier: () -> Unit = { if (period.start > first) at = s.context.cycle.previous(period).start.epochDay }
+                val later: () -> Unit = { if (!running) at = s.context.cycle.next(period).takeIf { it.end < s.today }?.start?.epochDay }
+                Row(Modifier.fillMaxWidth().swipePeriods(earlier, later).testTag("budget_period"), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(earlier, enabled = period.start > first) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, t("Earlier")) }
+                    TextButton({ at = null }, Modifier.weight(1f)) { Text("${f.date(period.start)} – ${f.date(period.end)}") }
+                    IconButton(later, enabled = !running) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, t("Later")) }
+                }
+            }
             item(key = "total", contentType = "total") {
                 // An overall budget and one for a category describe the same money, so it is counted once.
                 val apart = BudgetPlanner.apart(views, s.categories)
                 val limit = apart.sumOf { it.status.available }
                 val spent = apart.sumOf { it.status.spent }
                 HeroCard(alarm = limit < spent) {
-                    HeroText(t("Left in all budgets"), style = MaterialTheme.typography.titleMedium)
+                    HeroText(if (running) t("Left in all budgets") else t("Was left in all budgets"), style = MaterialTheme.typography.titleMedium)
                     BigMoney(limit - spent, color = LocalContentColor.current)
                     VSpace(10.dp)
                     MoneyMath.ratioBps(spent, limit)?.let { BudgetBar(it, null, if (spent > limit) BudgetLevel.OVER else if (it >= 7_500) BudgetLevel.WARNING else BudgetLevel.OK, height = 10.dp) }
                     VSpace(6.dp)
-                    HeroText(t("%1 spent of %2 · %3 to %4", f.money(spent), f.money(limit), f.date(s.context.period.start), f.date(s.context.period.end)))
+                    HeroText(t("%1 spent of %2 · %3 to %4", f.money(spent), f.money(limit), f.date(period.start), f.date(period.end)))
                     val free = ZeroBased.unassigned(s.context.safe.input.income, BudgetPlanner.apart(views.filter { it.budget.categoryIds.isNotEmpty() }, s.categories).map { it.budget.limit } + s.context.safe.input.goalContributions + s.context.safe.input.sinkingFunds)
-                    if (s.context.safe.input.income > 0) { VSpace(4.dp); HeroText(if (free >= 0) t("Income not assigned yet: %1", f.money(free)) else t("Assigned above your income: %1", f.money(-free))) }
+                    if (running && s.context.safe.input.income > 0) { VSpace(4.dp); HeroText(if (free >= 0) t("Income not assigned yet: %1", f.money(free)) else t("Assigned above your income: %1", f.money(-free))) }
                 }
             }
             views.forEach { v ->
@@ -118,12 +136,12 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                             )
                         }
                         VSpace(10.dp)
-                        BudgetBar(st.usedBps, st.paceBps, st.level, height = 16.dp)
+                        BudgetBar(st.usedBps, if (running) st.paceBps else null, st.level, height = 16.dp)
                         VSpace(4.dp)
                         Hint(t("%1 of %2", f.money(st.spent), f.money(st.available)) + if (st.carriedIn != 0L) " · " + t("%1 carried over", f.money(st.carriedIn, signed = true)) else "")
-                        if (st.level != BudgetLevel.OVER && st.projectedSpend > st.available && st.paceBps > 1_500) Text(t("At this pace you will spend %1", f.money(st.projectedSpend)), style = MaterialTheme.typography.bodySmall, color = moneyColors.warning)
+                        if (running && st.level != BudgetLevel.OVER && st.projectedSpend > st.available && st.paceBps > 1_500) Text(t("At this pace you will spend %1", f.money(st.projectedSpend)), style = MaterialTheme.typography.bodySmall, color = moneyColors.warning)
                         TextButton({
-                            val p = s.context.period
+                            val p = period
                             val ids = v.budget.categoryIds
                             go("transactions?from=${p.start}&to=${p.end}" + when (ids.size) { 0 -> "&type=EXPENSE"; 1 -> "&category=${ids[0]}"; else -> "&categories=" + ids.joinToString(",") })
                         }) { Text(t("See entries")) }

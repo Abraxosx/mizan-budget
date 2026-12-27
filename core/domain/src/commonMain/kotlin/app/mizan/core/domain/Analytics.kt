@@ -276,19 +276,21 @@ object BudgetPlanner {
         return out
     }
 
-    fun view(budget: Budget, analytics: Analytics, cycle: BudgetCycle, period: Period, today: CalendarDate, adjustment: Long = 0): BudgetView {
+    fun view(budget: Budget, analytics: Analytics, cycle: BudgetCycle, period: Period, today: CalendarDate, adjustments: Map<CalendarDate, Long> = emptyMap()): BudgetView {
+        /** The limit of one period, less what was moved out of it into a goal. */
+        fun limitIn(p: Period) = MoneyMath.add(budget.limit, adjustments.entries.sumOf { (day, amount) -> if (day in p) amount else 0L })
         val history = ArrayList<Pair<Long, Long>>()
         // Without rollover nothing is carried over, so the past does not matter.
         if (budget.rollover != RolloverMode.NONE) {
             var p = cycle.periodContaining(budget.startDate)
             while (p.end < period.start) {
-                history += budget.limit to analytics.spendIn(p, budget.categoryIds)
+                history += limitIn(p) to analytics.spendIn(p, budget.categoryIds)
                 p = cycle.next(p)
             }
         }
         val carried = BudgetMath.carryThrough(history, budget.rollover)
         val spent = analytics.spendIn(period, budget.categoryIds)
-        return BudgetView(budget, BudgetMath.status(MoneyMath.add(budget.limit, adjustment), carried, spent, period, today))
+        return BudgetView(budget, BudgetMath.status(limitIn(period), carried, spent, period, today))
     }
 }
 

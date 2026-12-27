@@ -89,7 +89,8 @@ interface LedgerRepository {
 interface PlanningRepository {
     fun budgets(): Flow<List<Budget>>
     /** Extra money moved into or out of a budget for one period. */
-    fun budgetAdjustments(periodStart: CalendarDate): Flow<Map<Long, Long>>
+    /** Per budget: what was moved out of it, by the first day of the period it was taken from. */
+    fun budgetAdjustments(): Flow<Map<Long, Map<CalendarDate, Long>>>
     suspend fun saveBudget(b: Budget): Long
     suspend fun moveBudgetToGoal(budgetId: Long, goalId: Long, amount: Long, periodStart: CalendarDate)
     fun goals(): Flow<List<Goal>>

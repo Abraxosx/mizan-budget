@@ -32,6 +32,7 @@ import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.Currency
 import app.mizan.core.math.Fx
+import app.mizan.core.math.Period
 import java.util.TimeZone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +75,13 @@ data class FinanceState(
     val quotes: List<app.mizan.core.data.FxQuote> = emptyList(),
     /** What the holdings added to each account on each recorded day, oldest first, in the currency of the account. */
     val assetDays: Map<Long, List<Pair<CalendarDate, Long>>> = emptyMap(),
+    /** Per budget: what was moved out of it into a goal, by period. */
+    val budgetMoves: Map<Long, Map<CalendarDate, Long>> = emptyMap(),
 ) {
+    /** The budgets as they stood when [p] ended. For the running period these are the ones of today. */
+    fun budgetsIn(p: Period): List<BudgetPlanner.BudgetView> = if (today in p) context.budgets
+    else context.budgets.map { BudgetPlanner.view(it.budget, analytics, context.cycle, p, p.end, budgetMoves[it.budget.id].orEmpty()) }.sortedByDescending { BudgetMath.urgency(it.status) }
+
     val assets: Map<Long, AssetSum> get() = context.assets
 
     private fun extraOf(id: Long, day: CalendarDate): Long = assetDays[id]?.lastOrNull { it.first <= day }?.second ?: 0L
@@ -148,7 +155,7 @@ class FinanceStore(
         .distinctUntilChanged()
         .flatMapLatest { (s, day) ->
             val period = s.cycle.periodContaining(day)
-            combine(ledgerFlow, plans, combine(planning.budgets(), planning.budgetAdjustments(period.start), ::Pair), money, fx.quotes()) { ledgerNow, p, (budgets, adjustments), m, quotes ->
+            combine(ledgerFlow, plans, combine(planning.budgets(), planning.budgetAdjustments(), ::Pair), money, fx.quotes()) { ledgerNow, p, (budgets, adjustments), m, quotes ->
                 val pairs = (ledgerNow.accounts.map { it.currency } + m.holdings.map { it.priceCurrency } + s.baseCurrency).distinct()
                 val cross = if (m.holdings.isEmpty()) emptyMap() else pairs.flatMap { a -> pairs.filter { it != a }.map { b -> (a to b) to fx.rate(a, b) } }.toMap()
                 val assets = Wealth.value(m.holdings, ledgerNow.accounts, s.baseCurrency) { a, b -> cross[a to b] }
@@ -164,7 +171,7 @@ class FinanceStore(
                     rates[currency]?.let { Fx.convert(amount, Currencies.of(currency), Currencies.of(s.baseCurrency), it) } ?: 0L
                 }
                 val analytics = Analytics(l.accounts, l.categories, l.transactions)
-                val views = budgets.map { BudgetPlanner.view(it, analytics, s.cycle, period, day, adjustments[it.id] ?: 0L) }.sortedByDescending { BudgetMath.urgency(it.status) }
+                val views = budgets.map { BudgetPlanner.view(it, analytics, s.cycle, period, day, adjustments[it.id].orEmpty()) }.sortedByDescending { BudgetMath.urgency(it.status) }
                 val first = m.allocations.minOfOrNull { it.periodStart }
                 // Only as far back as money can roll over from.
                 val periods = if (first == null) emptyList() else generateSequence(period, s.cycle::previous).take(MAX_CARRY).takeWhile { it.start >= first || it == period }.toList().reversed()
@@ -181,7 +188,7 @@ class FinanceStore(
                         SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, toBase),
                         l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filterValues { it == null }.keys.toList(), p.ious.filter { it.settledOn == null }, assets,
                     ),
-                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } },
+                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } }, adjustments,
                 )
             }
         }

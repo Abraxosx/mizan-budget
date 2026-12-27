@@ -257,6 +257,17 @@ class CopilotTest {
         assertEquals(found.map { it.key }, Nudges.find(c, listOf(app.mizan.core.math.BucketBalance(1, 100, 0, 0, 90)), listOf(hike)).map { it.key })
     }
 
+    @Test fun moneyMovedToAGoalDoesNotComeBackWithTheRollover() {
+        val b = Budget(1, "Food", listOf(1), 500_000, RolloverMode.UNUSED_ONLY, startDate = CalendarDate.parse("2026-11-01"))
+        val a = Analytics(listOf(cash), categories, sample.toList())
+        fun carried(moves: Map<CalendarDate, Long>) = BudgetPlanner.view(b, a, cycle, december, december.start, moves).status
+        // 500 000 less 300 000 spent in November.
+        assertEquals(200_000L, carried(emptyMap()).carriedIn)
+        assertEquals(50_000L, carried(mapOf(CalendarDate.parse("2026-11-01") to -150_000L)).carriedIn)
+        // A move in the running period lowers this period only.
+        assertEquals(200_000L to 600_000L, carried(mapOf(december.start to -100_000L)).let { it.carriedIn to it.available })
+    }
+
     @Test fun budgetsThatOverlapAreCountedOnce() {
         val tree = listOf(Category(1, null, "Vehicle", CategoryKind.EXPENSE), Category(2, 1, "Fuel", CategoryKind.EXPENSE), Category(3, null, "Food", CategoryKind.EXPENSE))
         fun view(id: Long, limit: Long, vararg ids: Long) = BudgetPlanner.view(Budget(id, "b$id", ids.toList(), limit, startDate = december.start), Analytics(emptyList(), tree, emptyList()), BudgetCycle.Monthly(1), december, december.start)

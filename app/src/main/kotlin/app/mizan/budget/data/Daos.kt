@@ -194,7 +194,7 @@ interface PlanningDao {
     @Upsert suspend fun upsertBudget(b: BudgetEntity): Long
     @Query("UPDATE budgets SET deletedAt = :at WHERE id = :id") suspend fun setBudgetDeleted(id: Long, at: Long?)
     @Query("DELETE FROM budgets WHERE deletedAt < :before") suspend fun purgeBudgets(before: Long): Int
-    @Query("SELECT * FROM budget_adjustments WHERE periodStart = :start") fun adjustments(start: CalendarDate): Flow<List<BudgetAdjustmentEntity>>
+    @Query("SELECT * FROM budget_adjustments") fun adjustments(): Flow<List<BudgetAdjustmentEntity>>
     @Insert suspend fun insertAdjustment(a: BudgetAdjustmentEntity)
 
     @Query("SELECT * FROM goals WHERE deletedAt IS NULL ORDER BY id") fun goals(): Flow<List<GoalEntity>>
