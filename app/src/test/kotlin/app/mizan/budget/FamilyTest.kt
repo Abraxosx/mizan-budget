@@ -135,6 +135,15 @@ class FamilyTest {
     }
 
     @Test
+    fun everyInvitationCanBeReadFromAPicture() = repeat(40) { i ->
+        val secret = FamilyCrypto.encode(FamilyCrypto.random(60 + i * 4))
+        val code = QrCode.draw(secret)
+        // As a screenshot, and smaller inside a larger picture.
+        val photo = android.graphics.Bitmap.createBitmap(1_100, 1_500, android.graphics.Bitmap.Config.ARGB_8888).also { b -> android.graphics.Canvas(b).apply { drawColor(0xFFD8D2C4.toInt()); drawBitmap(code, 190f, 330f, null) } }
+        assertEquals(secret, QrCode.read(code), "screenshot $i"); assertEquals(secret, QrCode.read(photo), "photo $i")
+    }
+
+    @Test
     fun nothingPrivateLeavesThePhone() = runBlocking<Unit> {
         val mum = Phone(); val dad = Phone()
         mum.family.create("Home", "Mum", "IQD"); dad.join(mum, "Dad", FamilyRole.ADULT)
