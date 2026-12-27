@@ -4,11 +4,17 @@ import androidx.room.withTransaction
 import app.mizan.core.data.LedgerException
 import app.mizan.core.data.LedgerRepository
 import app.mizan.core.data.PlanningRepository
+import app.mizan.core.data.TrashKind
+import app.mizan.core.domain.Account
+import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.Budget
+import app.mizan.core.domain.Category
+import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.Debt
 import app.mizan.core.domain.EntryDraft
 import app.mizan.core.domain.EntryTemplate
 import app.mizan.core.domain.Goal
+import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.Invoice
 import app.mizan.core.domain.Iou
 import app.mizan.core.domain.MileageTrip
@@ -16,9 +22,13 @@ import app.mizan.core.domain.PlannedPurchase
 import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.Rule
+import app.mizan.core.domain.SavingsAnalytics
 import app.mizan.core.domain.TxSource
 import app.mizan.core.domain.TxStatus
+import app.mizan.core.domain.TxType
+import app.mizan.core.math.Bucket
 import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.RolloverMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -39,6 +49,91 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
         named(b.name)
         if (b.limit <= 0) throw LedgerException("Enter an amount above zero.")
         return dao.upsertBudget(b.toEntity()).let { if (b.id != 0L) b.id else it }
+    }
+
+    /** What the limits were before a change, for taking it back. */
+    class LimitsBefore internal constructor(internal val old: List<BudgetEntity>, internal val added: List<Long>, internal val category: Long? = null) { val changed: Boolean get() = old.isNotEmpty() || added.isNotEmpty() }
+
+    /**
+     * One monthly limit for each category, all or nothing. Zero takes a limit away. Limits over several categories stay as
+     * they are. [savings] is the limit of the category that stands for saving, which is made when it is missing.
+     */
+    suspend fun setLimits(chosen: Map<Long, Long>, start: CalendarDate, rollover: RolloverMode? = null, savings: Long? = null): LimitsBefore = db.withTransaction {
+        val there = db.ledger().categoriesNow().map { it.toDomain() }
+        val aside = SavingsAnalytics.category(there)?.id
+        val made = if (savings != null && savings > 0 && aside == null) ledger.saveCategory(Category(name = "Savings", kind = CategoryKind.EXPENSE, bucket = Bucket.SAVINGS, icon = "savings", color = 0xFF2A9D8F.toInt(), sortOrder = there.size)) else null
+        val limits = chosen + listOfNotNull((aside ?: made)?.let { id -> savings?.let { id to it } })
+        if (limits.values.any { it < 0 }) throw LedgerException("Amounts cannot be negative.")
+        val now = dao.budgetsNow()
+        val names = db.ledger().categoriesNow().associate { it.id to it.name }
+        val old = ArrayList<BudgetEntity>()
+        val added = ArrayList<Long>()
+        for ((id, limit) in limits) {
+            val own = now.filter { it.categoryIds == "$id" }
+            val name = names[id] ?: continue
+            if (limit == 0L) own.forEach { old += it; dao.setBudgetDeleted(it.id, System.currentTimeMillis()) }
+            else own.firstOrNull()?.let { b ->
+                val next = b.copy(limitAmount = limit, rollover = rollover ?: b.rollover)
+                if (next != b) { old += b; dao.upsertBudget(next) }
+            } ?: run { added += dao.upsertBudget(BudgetEntity(name = name, categoryIds = "$id", limitAmount = limit, rollover = rollover ?: RolloverMode.NONE, startDate = start)) }
+        }
+        LimitsBefore(old, added, made)
+    }
+
+    suspend fun undoLimits(before: LimitsBefore) = db.withTransaction {
+        before.added.forEach { dao.deleteBudget(it) }
+        before.old.forEach { dao.upsertBudget(it) }
+        before.category?.let { ledger.moveToTrash(TrashKind.CATEGORY, it) }
+        Unit
+    }
+
+    /** A category and its monthly limit in one step. A limit that carries the old name of the category takes the new one. */
+    suspend fun saveCategory(c: Category, limit: Long, rollover: RolloverMode, start: CalendarDate): Long = db.withTransaction {
+        val before = db.ledger().categoriesNow().firstOrNull { it.id == c.id && c.id != 0L }?.name
+        val id = ledger.saveCategory(c)
+        if (before != null && before != c.name) dao.budgetsNow().filter { it.categoryIds == "$id" && it.name == before }.forEach { dao.upsertBudget(it.copy(name = c.name)) }
+        if (c.kind == CategoryKind.EXPENSE) setLimits(mapOf(id to limit), start, rollover)
+        id
+    }
+
+    /** What [putInSavings] stored, for taking it back. */
+    class Saved internal constructor(val transactionId: Long?, internal val contributionId: Long?, internal val goalId: Long?, internal val amount: Long, val newAccountId: Long?)
+
+    /**
+     * Moves money into a savings account or a goal in one step. A goal kept in a savings account gets both the transfer
+     * and the mark, and a goal without an account only the mark. With neither, a first savings account is opened.
+     */
+    suspend fun putInSavings(draft: EntryDraft, goalId: Long?, inBase: Long, newAccount: String): Saved = db.withTransaction {
+        if (draft.amount <= 0) throw LedgerException("Enter an amount above zero.")
+        val goal = goalId?.let { dao.goal(it) ?: throw LedgerException("This goal no longer exists. Choose another one.") }
+        val from = db.ledger().openAccount(draft.accountId) ?: throw LedgerException("Choose an account.")
+        val home = goal?.accountId?.let { db.ledger().openAccount(it) }?.takeIf { it.savings && !it.archived && it.id != from.id }?.id
+        if (goal != null && home == null) {
+            dao.addToGoal(goal.id, inBase)
+            return@withTransaction Saved(null, dao.insertContribution(GoalContributionEntity(goalId = goal.id, amount = inBase, date = draft.date)), goal.id, inBase, null)
+        }
+        val opened = if (goal == null && draft.toAccountId == null) openSavings(newAccount, from.currency) else null
+        val id = ledger.save(draft.copy(type = TxType.TRANSFER, toAccountId = home ?: draft.toAccountId ?: opened))
+        if (goal != null) {
+            dao.insertContribution(GoalContributionEntity(goalId = goal.id, amount = 0, date = draft.date, transferGroup = db.ledger().transaction(id)?.tx?.transferGroup))
+            db.syncGoals()
+        }
+        Saved(id, null, null, 0, opened)
+    }
+
+    suspend fun undoSavings(s: Saved) = db.withTransaction {
+        s.transactionId?.let { ledger.trashTransactions(setOf(it)) }
+        if (s.contributionId != null && s.goalId != null) { dao.deleteContribution(s.contributionId); dao.addToGoal(s.goalId, -s.amount) }
+        s.newAccountId?.let { ledger.moveToTrash(TrashKind.ACCOUNT, it) }
+        Unit
+    }
+
+    private suspend fun openSavings(name: String, currency: String): Long = ledger.saveAccount(Account(name = name, type = AccountType.SAVINGS, currency = currency, color = 0xFF2A9D8F.toInt(), sortOrder = db.ledger().accountsNow().size))
+
+    /** A goal whose money lies in the first savings account, which is opened when there is none yet. */
+    suspend fun startGoal(name: String, target: Long, currency: String, newAccount: String): Long = db.withTransaction {
+        val open = db.ledger().accountsNow().filter { it.savings && !it.archived && it.deletedAt == null }
+        saveGoal(Goal(name = name.trim(), kind = GoalKind.SAVINGS, target = target, accountId = (open.firstOrNull { it.currency == currency } ?: open.firstOrNull())?.id ?: openSavings(newAccount, currency)))
     }
 
     override suspend fun moveBudgetToGoal(budgetId: Long, goalId: Long, amount: Long, periodStart: CalendarDate) = db.withTransaction {

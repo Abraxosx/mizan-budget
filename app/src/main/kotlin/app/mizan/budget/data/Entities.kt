@@ -211,7 +211,11 @@ data class GoalEntity(
     foreignKeys = [ForeignKey(entity = GoalEntity::class, parentColumns = ["id"], childColumns = ["goalId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("goalId")],
 )
-data class GoalContributionEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val goalId: Long, val amount: Long, val date: CalendarDate)
+data class GoalContributionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0, val goalId: Long, val amount: Long, val date: CalendarDate,
+    /** The transfer that brought the money. The amount then follows that transfer when it is edited, deleted or restored. */
+    val transferGroup: String? = null,
+)
 
 @Entity(tableName = "debts")
 data class DebtEntity(

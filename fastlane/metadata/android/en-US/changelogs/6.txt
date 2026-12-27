@@ -1,0 +1,6 @@
+- Four buttons on Home: add expense, add salary, move to savings, categories
+- Categories and monthly limits on one page; tap a number to change it
+- A new category, its limit, group and icon on one sheet
+- Put money in savings with an amount and a place
+- Divide your whole income in one go, with 50/30/20 or last month's limits
+- A question mark on every page, and a short tour

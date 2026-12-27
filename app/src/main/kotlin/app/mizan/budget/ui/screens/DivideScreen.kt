@@ -1,0 +1,163 @@
+package app.mizan.budget.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import app.mizan.budget.data.FinanceState
+import app.mizan.budget.ui.AmountBox
+import app.mizan.budget.ui.CategoryDot
+import app.mizan.budget.ui.Chip
+import app.mizan.budget.ui.FormSheet
+import app.mizan.budget.ui.HSpace
+import app.mizan.budget.ui.HelpPage
+import app.mizan.budget.ui.Hint
+import app.mizan.budget.ui.Screen
+import app.mizan.budget.ui.ScreenList
+import app.mizan.budget.ui.SectionCard
+import app.mizan.budget.ui.VSpace
+import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.moneyColors
+import app.mizan.budget.ui.t
+import app.mizan.core.domain.Category
+import app.mizan.core.domain.CategoryKind
+import app.mizan.core.math.Bucket
+import app.mizan.core.math.DivideMoney
+import app.mizan.core.math.MoneyMath
+
+/** Savings may not have a category of their own yet. */
+private const val SAVINGS = 0L
+
+/** How an ordinary household spends, for somebody without a history. Only the relation between the figures matters. */
+private val typical = mapOf(
+    "Housing" to 30L, "Rent" to 30L, "Groceries" to 30L, "Utilities" to 12L, "Transport" to 10L, "Transportation" to 10L, "Vehicle" to 10L, "Household" to 5L, "Health" to 5L, "Children" to 5L, "Education" to 5L,
+    "Dining" to 10L, "Shopping" to 10L, "Entertainment" to 5L, "Personal care" to 4L, "Subscriptions" to 3L, "Gifts" to 3L,
+)
+
+/** One income over all categories on one page. What is saved here are the monthly limits, all of them at once. */
+@Composable
+fun DivideScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
+    val f = fmt
+    val aside = s.savingsCategory
+    val categories = remember(s.categories) { s.activeCategories.filter { it.kind == CategoryKind.EXPENSE && it.id != aside?.id && it.parentId != aside?.id } }
+    val parents = remember(categories) { categories.associate { it.id to it.parentId } }
+    val saved = remember(s.context.budgets) { categories.mapNotNull { c -> s.limitOf(c.id)?.let { c.id to it.limit } }.toMap() + (SAVINGS to (s.limitOf(aside?.id)?.limit ?: 0L)) }
+    val usual = remember(s.analytics) { s.analytics.categoryAverages(s.today).mapValues { it.value.second }.filter { (id, v) -> v > 0 && id in parents } }
+    val income = s.context.safe.input.income
+    var total by rememberSaveable(income) { mutableStateOf(income) }
+    var amounts by rememberSaveable { mutableStateOf(HashMap(saved)) }
+    // A new number for every field after a button has filled them in.
+    var filled by rememberSaveable { mutableIntStateOf(0) }
+    var all by rememberSaveable { mutableStateOf(false) }
+    val left = MoneyMath.sub(total, DivideMoney.assigned(amounts, parents::get))
+    fun fill(next: Map<Long, Long>) { amounts = HashMap(next); filled++ }
+
+    // What has an amount or was used comes first. The rest is one tap away.
+    val front = remember(filled) { categories.filter { c -> (amounts[c.id] ?: 0L) > 0 || (c.parentId == null && ((usual[c.id] ?: 0L) > 0 || c.name in typical)) } }
+    val rest = categories.filter { it.parentId == null && it !in front }
+    val shown = (front + if (all) rest else emptyList()).let { l -> l.filter { it.parentId == null }.flatMap { m -> listOf(m) + l.filter { it.parentId == m.id } } + l.filter { c -> c.parentId != null && l.none { it.id == c.parentId } } }
+
+    Screen(t("Divide money"), onBack, help = HelpPage.DIVIDE) { inner ->
+        Column(Modifier.fillMaxSize().padding(top = inner.calculateTopPadding()).navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Always in sight, so it is clear what every typed figure does.
+            Surface(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
+                Column(Modifier.padding(14.dp)) {
+                    key(income) { AmountBox(total, { total = maxOf(0L, it ?: 0L) }, t("Total to divide"), s.settings.baseCurrency, Modifier.testTag("divide_total")) }
+                    VSpace(8.dp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (left >= 0) t("Left to assign") else t("Too much by"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(f.money(MoneyMath.abs(left)), Modifier.testTag("divide_left"), style = MaterialTheme.typography.headlineSmall, color = if (left < 0) moneyColors.expense else MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                }
+            }
+            ScreenList(PaddingValues(top = 10.dp), Modifier.weight(1f), bottom = 12.dp) {
+                item(key = "fill") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (total == 0L) Hint(t("Type your income first, or add your salary on Home."))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Chip(t("Apply 50/30/20"), modifier = Modifier.testTag("divide_502030")) {
+                                if (total > 0) {
+                                    fun weight(c: Category) = maxOf(amounts[c.id] ?: 0L, usual[c.id] ?: 0L)
+                                    val mains = categories.filter { it.parentId == null }
+                                    val parts = Bucket.entries.flatMap { b ->
+                                        val group = mains.filter { it.bucket == b }
+                                        // Without any figures yet, an ordinary household is the example.
+                                        val known = group.any { weight(it) > 0 }
+                                        group.map { DivideMoney.Part(it.id, b, if (known) weight(it) else typical[it.name] ?: 0L) }.filter { it.weight > 0 }
+                                    }
+                                    // Limits of subcategories lie inside those of their category and stay as they are.
+                                    fill(amounts.filterKeys { parents[it] != null } + DivideMoney.fiftyThirtyTwenty(total, parts.filter { it.bucket != Bucket.SAVINGS } + DivideMoney.Part(SAVINGS, Bucket.SAVINGS, 1)))
+                                }
+                            }
+                            if (saved.values.any { it > 0 }) Chip(t("Use last month's limits"), modifier = Modifier.testTag("divide_last")) { fill(saved) }
+                            if (usual.isNotEmpty()) Chip(t("What I usually spend"), modifier = Modifier.testTag("divide_usual")) { fill(amounts.filterKeys { parents[it] != null } + usual + (SAVINGS to (amounts[SAVINGS] ?: 0L))) }
+                            if (amounts.values.any { it > 0 }) Chip(t("Clear")) { fill(emptyMap()) }
+                        }
+                    }
+                }
+                item(key = "savings") { AmountRow(t("Savings"), t("Put aside each month"), aside?.icon ?: "savings", aside?.color ?: 0xFF2A9D8F.toInt(), amounts[SAVINGS], filled, SAVINGS, s, false) { v -> amounts = HashMap(amounts).also { it[SAVINGS] = v } } }
+                shown.forEach { c ->
+                    item(key = c.id, contentType = "amount") {
+                        AmountRow(
+                            f.t(c.name), if (c.parentId != null) t("inside %1", f.t(s.category(c.parentId)?.name.orEmpty())) else usual[c.id]?.let { t("usually %1", f.money(it)) } ?: t(groupName(c.bucket)), c.icon, c.color, amounts[c.id], filled, c.id, s, c.parentId != null,
+                        ) { v -> amounts = HashMap(amounts).also { it[c.id] = v } }
+                    }
+                }
+                if (rest.isNotEmpty()) item(key = "all") { TextButton({ all = !all }, Modifier.testTag("divide_all")) { Text(if (all) t("Show fewer") else t("All categories: %1 more", f.digits("${rest.size}"))) } }
+                item(key = "note") { Hint(t("These limits stay the same every month until you change them.")) }
+            }
+            Button(
+                { plan.divideMoney((parents.keys.filter { it in amounts || it in saved }).associateWith { amounts[it] ?: 0L }, amounts[SAVINGS] ?: 0L, onBack) },
+                Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 52.dp).testTag("divide_save"), enabled = amounts.values.any { it > 0 } || saved.values.any { it > 0 },
+            ) { Text(t("Save limits")) }
+        }
+    }
+}
+
+@Composable
+private fun AmountRow(name: String, detail: String, icon: String, color: Int, amount: Long?, filled: Int, id: Long, s: FinanceState, part: Boolean, onChange: (Long) -> Unit) {
+    SectionCard(if (part) Modifier.padding(start = 20.dp) else Modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CategoryDot(icon, color)
+            HSpace(10.dp)
+            Column(Modifier.weight(1f)) { Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2); Hint(detail) }
+            HSpace(10.dp)
+            key(id, filled) { AmountBox(amount, { onChange(maxOf(0L, it ?: 0L)) }, t("Amount"), s.settings.baseCurrency, Modifier.weight(1.3f).testTag("divide_${s.category(id)?.name ?: "Savings"}")) }
+        }
+    }
+}
+
+/** Asked once after a salary: a plan is easiest to make when the money has just arrived. */
+@Composable
+fun DivideOffer(onLater: () -> Unit, onDivide: () -> Unit) {
+    FormSheet(t("Divide this money?"), onLater) {
+        Text(t("Give every category what it may use this month. Then you always see what is left."), style = MaterialTheme.typography.bodyLarge)
+        Button(onDivide, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("offer_divide")) { Text(t("Divide money")) }
+        TextButton(onLater, Modifier.fillMaxWidth().testTag("offer_later")) { Text(t("Not now")) }
+    }
+}

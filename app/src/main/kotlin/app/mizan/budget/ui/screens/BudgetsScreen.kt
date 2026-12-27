@@ -1,18 +1,32 @@
 package app.mizan.budget.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AllInbox
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CallSplit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -27,7 +41,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.ui.AmountBox
@@ -40,9 +56,11 @@ import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.HSpace
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.HeroCard
 import app.mizan.budget.ui.HeroText
 import app.mizan.budget.ui.Hint
+import app.mizan.budget.ui.NavRow
 import app.mizan.budget.ui.Screen
 import app.mizan.budget.ui.ScreenList
 import app.mizan.budget.ui.SectionCard
@@ -56,17 +74,27 @@ import app.mizan.budget.ui.t
 import app.mizan.core.data.TrashKind
 import app.mizan.core.domain.Budget
 import app.mizan.core.domain.BudgetPlanner
+import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
 import app.mizan.core.math.BudgetLevel
+import app.mizan.core.math.BudgetStatus
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.RolloverMode
 import app.mizan.core.math.ZeroBased
 
+/**
+ * Every category with its monthly limit on one page: what may be spent, what was spent, and the number itself to change.
+ * It is the Budgets tab, and with [onBack] the page behind the Categories button of Home.
+ */
 @Composable
-fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, padding: PaddingValues, go: (String) -> Unit) {
-    var editing by remember { mutableStateOf<Budget?>(null) }
+fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, padding: PaddingValues, go: (String) -> Unit, onBack: (() -> Unit)? = null) {
     val f = fmt
+    var editing by remember { mutableStateOf<Budget?>(null) }
+    var category by remember { mutableStateOf<Category?>(null) }
+    var library by rememberSaveable { mutableStateOf(false) }
+    if (library) { androidx.activity.compose.BackHandler { library = false }; CategoryLibraryScreen(s, plan) { library = false }; return }
+    var kind by rememberSaveable { mutableStateOf(CategoryKind.EXPENSE) }
     var at by rememberSaveable { mutableStateOf<Long?>(null) }
     // A period is kept by one of its days, so it survives a change of the payday.
     val period = at?.let { s.context.cycle.periodContaining(CalendarDate(it)) }?.takeIf { it.end < s.today } ?: s.context.period
@@ -74,85 +102,186 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
     val views = remember(s, period) { s.budgetsIn(period) }
     var divided by rememberSaveable { mutableStateOf(false) }
     val fresh = Budget(name = "", categoryIds = emptyList(), limit = 0, startDate = s.context.period.start)
-    Screen(
-        t("Budgets"), null,
-        actions = {
-            IconButton({ go("blueprints") }) { Icon(Icons.Rounded.AutoAwesome, t("Blueprints")) }
-            if (!divided) IconButton({ editing = fresh }, Modifier.testTag("add_budget")) { Icon(Icons.Rounded.Add, t("Add budget")) }
-        },
-    ) { inner ->
+    val freshCategory = Category(name = "", kind = kind, color = AccountColors[s.categories.size % AccountColors.size], sortOrder = s.categories.size)
+
+    val mains = remember(s.categories, kind) { s.categories.filter { it.kind == kind && it.parentId == null }.sortedBy { it.archived } }
+    // Limits first, in the order they had when the page was opened, so that a row does not jump away while it is being changed.
+    val front = remember(kind, period) { views.mapNotNull { v -> v.budget.categoryIds.singleOrNull()?.let { id -> s.category(id)?.let { it.parentId ?: it.id } } }.toSet() }
+    val ordered = remember(mains, front) { mains.filter { it.id in front } + mains.filter { it.id !in front } }
+    val single = remember(views) { views.filter { it.budget.categoryIds.size == 1 }.associateBy { it.budget.categoryIds[0] } }
+    val shared = views.filter { it.budget.categoryIds.size != 1 }
+    val inside = remember(s.categories) { s.categories.filter { it.parentId != null && !it.archived }.groupBy { it.parentId } }
+    val used = remember(s.analytics, period, kind) {
+        val income = kind == CategoryKind.INCOME
+        s.analytics.byCategory(period, income = income).associate { it.categoryId to it.total } + if (income) emptyMap() else s.analytics.bySubcategory(period).flatMap { (main, l) -> l.filter { it.categoryId != main }.map { it.categoryId to it.total } }
+    }
+    var opened by rememberSaveable { mutableStateOf(single.keys.mapNotNull { s.category(it)?.parentId }.distinct()) }
+
+    Screen(t("Categories and limits"), onBack, help = HelpPage.BUDGETS) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp) {
-            item(key = "mode", contentType = "mode") {
+            // The second way of planning only shows up for those who use it.
+            if (divided || s.buckets.isNotEmpty()) item(key = "mode", contentType = "mode") {
                 Segments(listOf(false, true), divided, { if (it) t("Buckets") else t("Limits") }, { if (it) "mode_buckets" else "mode_limits" }) { divided = it }
             }
-            item(key = "shortcuts", contentType = "shortcuts") { Shortcuts(planShortcuts, all = false, go) }
             if (divided) { bucketItems(s, vm, f, go); return@ScreenList }
+            item(key = "actions", contentType = "actions") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button({ go("divide") }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("open_divide")) { Icon(Icons.Rounded.CallSplit, null, Modifier.size(20.dp)); HSpace(8.dp); Text(t("Divide money"), maxLines = 1) }
+                    FilledTonalButton({ category = freshCategory }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("add_category")) { Icon(Icons.Rounded.Add, null, Modifier.size(20.dp)); HSpace(8.dp); Text(t("Add category"), maxLines = 1) }
+                }
+            }
             if (views.isEmpty()) {
-                item {
-                    EmptyState(Icons.Rounded.PieChart, t("No budgets yet"), t("Set a limit for a category, or let a blueprint work one out from your history."), action = t("Add budget"), onAction = { editing = fresh })
-                }
-                item(key = "ideas") { BudgetIdeasCard(s, plan, f) }
-                item { SectionCard(onClick = { go("blueprints") }) { CardTitle(t("Blueprints")); Hint(t("50/30/20, zero-based, pay yourself first and more")) } }
-                return@ScreenList
-            }
-            item(key = "period", contentType = "period") {
-                val first = s.analytics.earliest ?: s.today
-                val earlier: () -> Unit = { if (period.start > first) at = s.context.cycle.previous(period).start.epochDay }
-                val later: () -> Unit = { if (!running) at = s.context.cycle.next(period).takeIf { it.end < s.today }?.start?.epochDay }
-                Row(Modifier.fillMaxWidth().swipePeriods(earlier, later).testTag("budget_period"), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(earlier, enabled = period.start > first) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, t("Earlier")) }
-                    TextButton({ at = null }, Modifier.weight(1f)) { Text("${f.date(period.start)} – ${f.date(period.end)}") }
-                    IconButton(later, enabled = !running) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, t("Later")) }
-                }
-            }
-            item(key = "total", contentType = "total") {
-                // An overall budget and one for a category describe the same money, so it is counted once.
-                val apart = BudgetPlanner.apart(views, s.categories)
-                val limit = apart.sumOf { it.status.available }
-                val spent = apart.sumOf { it.status.spent }
-                HeroCard(alarm = limit < spent) {
-                    HeroText(if (running) t("Left in all budgets") else t("Was left in all budgets"), style = MaterialTheme.typography.titleMedium)
-                    BigMoney(limit - spent, color = LocalContentColor.current)
-                    VSpace(10.dp)
-                    MoneyMath.ratioBps(spent, limit)?.let { BudgetBar(it, null, if (spent > limit) BudgetLevel.OVER else if (it >= 7_500) BudgetLevel.WARNING else BudgetLevel.OK, height = 10.dp) }
-                    VSpace(6.dp)
-                    HeroText(t("%1 spent of %2", f.money(spent), f.money(limit)))
-                    val free = ZeroBased.unassigned(s.context.safe.input.income, BudgetPlanner.apart(views.filter { it.budget.categoryIds.isNotEmpty() }, s.categories).map { it.budget.limit } + s.context.safe.input.goalContributions + s.context.safe.input.sinkingFunds)
-                    if (running && s.context.safe.input.income > 0) { VSpace(4.dp); HeroText(if (free >= 0) t("Income not assigned yet: %1", f.money(free)) else t("Assigned above your income: %1", f.money(-free))) }
-                }
-            }
-            views.forEach { v ->
-                item(key = v.budget.id, contentType = "budget") {
-                    val st = v.status
-                    val icon = s.category(v.budget.categoryIds.firstOrNull())
-                    SectionCard(Modifier.animateItem(), onClick = { editing = v.budget }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CategoryDot(icon?.icon, icon?.color ?: 0)
-                            HSpace(12.dp)
-                            Text(f.t(v.budget.name), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                if (st.remaining >= 0) t("%1 left", f.money(st.remaining)) else t("%1 over", f.money(-st.remaining)), style = MaterialTheme.typography.titleSmall,
-                                color = when (st.level) { BudgetLevel.OVER -> moneyColors.expense; BudgetLevel.WARNING -> moneyColors.warning; BudgetLevel.OK -> MaterialTheme.colorScheme.onSurface },
-                            )
-                        }
-                        VSpace(10.dp)
-                        BudgetBar(st.usedBps, if (running) st.paceBps else null, st.level, height = 16.dp)
-                        VSpace(4.dp)
-                        Hint(t("%1 of %2", f.money(st.spent), f.money(st.available)) + if (st.carriedIn != 0L) " · " + t("%1 carried over", f.money(st.carriedIn, signed = true)) else "")
-                        if (running && st.level != BudgetLevel.OVER && st.projectedSpend > st.available && st.paceBps > 1_500) Text(t("At this pace you will spend %1", f.money(st.projectedSpend)), style = MaterialTheme.typography.bodySmall, color = moneyColors.warning)
-                        TextButton({
-                            val p = period
-                            val ids = v.budget.categoryIds
-                            go("transactions?from=${p.start}&to=${p.end}" + when (ids.size) { 0 -> "&type=EXPENSE"; 1 -> "&category=${ids[0]}"; else -> "&categories=" + ids.joinToString(",") })
-                        }) { Text(t("See entries")) }
+                item(key = "none") {
+                    SectionCard {
+                        CardTitle(t("No monthly limit set yet"))
+                        Hint(t("Tap Set limit next to a category and type how much you want to spend there each month. Or divide your whole income in one go."))
                     }
                 }
+                item(key = "ideas") { BudgetIdeasCard(s, plan, f) }
+            } else {
+                item(key = "period", contentType = "period") {
+                    val first = s.analytics.earliest ?: s.today
+                    val earlier: () -> Unit = { if (period.start > first) at = s.context.cycle.previous(period).start.epochDay }
+                    val later: () -> Unit = { if (!running) at = s.context.cycle.next(period).takeIf { it.end < s.today }?.start?.epochDay }
+                    Row(Modifier.fillMaxWidth().swipePeriods(earlier, later).testTag("budget_period"), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(earlier, enabled = period.start > first) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, t("Earlier")) }
+                        TextButton({ at = null }, Modifier.weight(1f)) { Text("${f.date(period.start)} – ${f.date(period.end)}") }
+                        IconButton(later, enabled = !running) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, t("Later")) }
+                    }
+                }
+                item(key = "total", contentType = "total") { TotalCard(s, views, running) }
             }
-            item(key = "cost") { SectionCard(onClick = { go("monthcost") }) { CardTitle(t("What a month costs")); Hint(t("All of it in one figure, and how far next month is already paid for")) } }
-            item { SectionCard(onClick = { go("blueprints") }) { CardTitle(t("Blueprints")); Hint(t("50/30/20, zero-based, pay yourself first and more")) } }
+            item(key = "kind", contentType = "kind") { ChoiceChips(CategoryKind.entries.toList(), kind, { f.t(if (it == CategoryKind.EXPENSE) "Expense" else "Income") }) { kind = it } }
+            ordered.forEach { c ->
+                item(key = "c${c.id}", contentType = "category") {
+                    val open = c.id in opened
+                    CategoryCard(
+                        c, s, single, inside[c.id].orEmpty(), used, running, open, Modifier.animateItem(),
+                        onOpen = { opened = if (open) opened - c.id else opened + c.id }, onEdit = { category = it },
+                        onAdd = { category = freshCategory.copy(parentId = c.id, icon = c.icon, color = c.color, bucket = c.bucket) },
+                        onLimit = plan::setLimit, onEntries = { go("transactions?category=${c.id}&from=${period.start}&to=${period.end}") }, onSave = { go("savings") },
+                    )
+                }
+            }
+            item(key = "library") { SectionCard { NavRow(t("Ready categories"), Icons.Rounded.LibraryAdd, t("Many options for vehicle, home, health and more. Pick what you need.")) { library = true } } }
+            item(key = "shared") {
+                SectionCard {
+                    CardTitle(t("Limits for several categories together"))
+                    shared.forEach { v ->
+                        VSpace(8.dp)
+                        Column(Modifier.clickable { editing = v.budget }) {
+                            Row { Text(f.t(v.budget.name), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); LeftText(v.status) }
+                            BudgetBar(v.status.usedBps, if (running) v.status.paceBps else null, v.status.level)
+                            Hint(t("%1 of %2", f.money(v.status.spent), f.money(v.status.available)))
+                        }
+                    }
+                    TextButton({ editing = fresh }, Modifier.testTag("add_budget")) { Text(t("Add a limit for several categories or all spending")) }
+                }
+            }
+            item(key = "shortcuts", contentType = "shortcuts") { Shortcuts(planShortcuts, all = false, go) }
+            item(key = "more") {
+                SectionCard {
+                    NavRow(t("What a month costs"), Icons.Rounded.Calculate, t("All of it in one figure, and how far next month is already paid for"), 0xFF2F8F5B) { go("monthcost") }
+                    NavRow(t("Ready plans"), Icons.Rounded.AutoAwesome, t("Proven ways to divide an income, filled in with your own numbers"), 0xFF577590) { go("blueprints") }
+                    if (s.buckets.isEmpty()) Box(Modifier.testTag("mode_buckets")) { NavRow(t("Buckets"), Icons.Rounded.AllInbox, t("Give every category real money instead of a limit"), 0xFF7A6BC4) { divided = true } }
+                }
+            }
         }
     }
     editing?.let { b -> BudgetForm(b, s, plan) { editing = null } }
+    category?.let { c -> androidx.compose.runtime.key(c.id, c.parentId) { CategoryForm(c, s, plan) { category = null } } }
+}
+
+@Composable
+private fun TotalCard(s: FinanceState, views: List<BudgetPlanner.BudgetView>, running: Boolean) {
+    val f = fmt
+    // An overall budget and one for a category describe the same money, so it is counted once.
+    val apart = BudgetPlanner.apart(views, s.categories)
+    val limit = apart.sumOf { it.status.available }
+    val spent = apart.sumOf { it.status.spent }
+    HeroCard(alarm = limit < spent) {
+        HeroText(if (running) t("Left to spend in your limits") else t("Was left to spend in your limits"), style = MaterialTheme.typography.titleMedium)
+        BigMoney(limit - spent, color = LocalContentColor.current)
+        VSpace(10.dp)
+        MoneyMath.ratioBps(spent, limit)?.let { BudgetBar(it, null, if (spent > limit) BudgetLevel.OVER else if (it >= 7_500) BudgetLevel.WARNING else BudgetLevel.OK, height = 10.dp) }
+        VSpace(6.dp)
+        HeroText(t("%1 spent of %2", f.money(spent), f.money(limit)))
+        // What is planned for savings is part of the reserve already.
+        val spending = BudgetPlanner.apart(views.filter { v -> v.budget.categoryIds.isNotEmpty() && v.budget.categoryIds != listOfNotNull(s.savingsCategory?.id) }, s.categories)
+        val free = ZeroBased.unassigned(s.context.safe.input.income, spending.map { it.budget.limit } + s.context.safe.input.goalContributions + s.context.safe.input.sinkingFunds)
+        if (running && s.context.safe.input.income > 0) { VSpace(4.dp); HeroText(if (free >= 0) t("Income not divided yet: %1", f.money(free)) else t("Divided more than your income: %1", f.money(-free))) }
+    }
+}
+
+@Composable
+internal fun LeftText(st: BudgetStatus, saving: Boolean = false) {
+    val f = fmt
+    Text(
+        when { saving && st.remaining <= 0 -> t("Reached!"); saving -> t("%1 to go", f.money(st.remaining)); st.remaining >= 0 -> t("%1 left", f.money(st.remaining)); else -> t("%1 over", f.money(-st.remaining)) }, style = MaterialTheme.typography.titleSmall,
+        color = if (saving) moneyColors.income else when (st.level) { BudgetLevel.OVER -> moneyColors.expense; BudgetLevel.WARNING -> moneyColors.warning; BudgetLevel.OK -> MaterialTheme.colorScheme.onSurface },
+    )
+}
+
+@Composable
+private fun CategoryCard(
+    c: Category, s: FinanceState, limits: Map<Long, BudgetPlanner.BudgetView>, inside: List<Category>, used: Map<Long?, Long>, running: Boolean, open: Boolean, modifier: Modifier,
+    onOpen: () -> Unit, onEdit: (Category) -> Unit, onAdd: () -> Unit, onLimit: (Long, Long) -> Unit, onEntries: () -> Unit, onSave: () -> Unit,
+) {
+    val f = fmt
+    val view = limits[c.id]
+    val spending = c.kind == CategoryKind.EXPENSE
+    val saving = c.id == s.savingsCategory?.id
+    SectionCard(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Edit category")) { onEdit(c) }.testTag("category_${c.name}").heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                CategoryDot(c.icon, c.color)
+                HSpace(10.dp)
+                Column {
+                    Text(f.t(c.name) + if (c.archived) " · " + t("Archived") else "", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Hint(listOfNotNull(if (spending) t(groupName(c.bucket)) else null, if (inside.isEmpty()) null else t("%1 subcategories", f.digits("${inside.size}"))).joinToString(" · ").ifEmpty { f.money(used[c.id] ?: 0) })
+                }
+            }
+            if (spending) InlineLimit(view?.budget?.limit, c.name, running && !c.archived) { onLimit(c.id, it) } else if (inside.isNotEmpty()) Text(f.money(used[c.id] ?: 0), style = MaterialTheme.typography.titleSmall)
+            IconButton(onOpen, Modifier.testTag("open_${c.name}")) { Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, t("Subcategories of %1", f.t(c.name))) }
+        }
+        if (view != null) {
+            val st = view.status
+            VSpace(6.dp)
+            BudgetBar(st.usedBps, if (running && !saving) st.paceBps else null, st.level, height = 12.dp)
+            VSpace(4.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Hint((if (saving) t("%1 put aside", f.money(st.spent)) else t("%1 spent", f.money(st.spent))) + if (st.carriedIn != 0L) " · " + t("%1 carried over", f.money(st.carriedIn, signed = true)) else "", Modifier.weight(1f))
+                LeftText(st, saving)
+            }
+            if (!saving && running && st.level != BudgetLevel.OVER && st.projectedSpend > st.available && st.paceBps > 1_500) Text(t("At this pace you will spend %1", f.money(st.projectedSpend)), style = MaterialTheme.typography.bodySmall, color = moneyColors.warning)
+        } else if (spending && running && !c.archived) {
+            val out = (used[c.id] ?: 0L) + if (saving) maxOf(0L, s.moved(s.context.period)) else 0L
+            Hint(if (saving && out > 0) t("%1 put aside", f.money(out)) else if (out > 0) t("%1 spent, no monthly limit yet", f.money(out)) else t("No monthly limit yet"))
+        }
+        if (open) {
+            VSpace(4.dp)
+            inside.forEach { x ->
+                Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Edit category")) { onEdit(x) }.testTag("category_${x.name}").heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CategoryDot(x.icon, x.color, size = 28.dp)
+                        HSpace(10.dp)
+                        Column {
+                            Text(f.t(x.name), style = MaterialTheme.typography.bodyLarge)
+                            val v = limits[x.id]
+                            val out = used[x.id] ?: 0L
+                            if (v != null) Hint(t("%1 spent", f.money(v.status.spent)) + " · " + if (v.status.remaining >= 0) t("%1 left", f.money(v.status.remaining)) else t("%1 over", f.money(-v.status.remaining))) else if (out > 0) Hint(t("%1 spent", f.money(out)))
+                        }
+                    }
+                    if (spending) InlineLimit(limits[x.id]?.budget?.limit, x.name, running) { onLimit(x.id, it) }
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip(t("Add subcategory"), icon = Icons.Rounded.Add) { onAdd() }
+                Chip(t("See entries"), icon = Icons.Rounded.ReceiptLong) { onEntries() }
+                if (saving) Chip(t("Savings"), icon = Icons.Rounded.Savings) { onSave() }
+            }
+        }
+    }
 }
 
 @Composable
@@ -165,11 +294,12 @@ private fun BudgetForm(b: Budget, s: FinanceState, plan: PlanViewModel, onDismis
     val top = s.activeCategories.filter { it.kind == CategoryKind.EXPENSE && it.parentId == null }
     val auto = ids.singleOrNull()?.let { s.category(it)?.name }?.let(f::t).orEmpty()
     FormSheet(
-        if (b.id == 0L) t("Add budget") else t("Edit budget"), onDismiss, t("Save"), (limit ?: 0) > 0 && (name.isNotBlank() || auto.isNotEmpty() || ids.isEmpty()),
+        if (b.id == 0L) t("Add limit") else t("Edit limit"), onDismiss, t("Save"), (limit ?: 0) > 0 && (name.isNotBlank() || auto.isNotEmpty() || ids.isEmpty()),
         onSave = { plan.saveBudget(b.copy(name = name.ifBlank { auto.ifEmpty { f.t("All spending") } }, limit = limit ?: 0, categoryIds = ids, rollover = rollover), onDismiss) },
         onDelete = if (b.id == 0L) null else ({ plan.trash(TrashKind.BUDGET, b.id, f.t(b.name)); onDismiss() }),
     ) {
-        AmountBox(limit, { limit = it }, t("Limit per period"), s.settings.baseCurrency)
+        AmountBox(limit, { limit = it }, t(limitName(s)), s.settings.baseCurrency)
+        Hint(t("One limit for all the categories you choose here."))
         Text(t("Categories"), style = MaterialTheme.typography.titleSmall)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip(t("All spending"), ids.isEmpty()) { ids = emptyList() }
@@ -188,16 +318,16 @@ private fun BudgetForm(b: Budget, s: FinanceState, plan: PlanViewModel, onDismis
         if (average > 0) Hint(t("You usually spend %1 a month here.", f.money(average)))
         TextBox(name, { name = it }, t("Name (optional)"))
         Text(t("At the end of the period"), style = MaterialTheme.typography.titleSmall)
-        ChoiceChips(RolloverMode.entries.toList(), rollover, { f.t(when (it) { RolloverMode.NONE -> "Start fresh"; RolloverMode.UNUSED_ONLY -> "Carry unused money"; RolloverMode.FULL -> "Carry unused and overspent" }) }) { rollover = it }
+        ChoiceChips(RolloverMode.entries.toList(), rollover, { f.t(rolloverName(it)) }) { rollover = it }
     }
 }
 
 @Composable
-fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
+fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onSave: (Long) -> Unit = {}) {
     val f = fmt
     var editing by remember { mutableStateOf<app.mizan.core.domain.Goal?>(null) }
     var adding by remember { mutableStateOf<app.mizan.core.domain.Goal?>(null) }
-    val fresh = app.mizan.core.domain.Goal(name = "", kind = app.mizan.core.domain.GoalKind.SAVINGS, target = 0)
+    val fresh = app.mizan.core.domain.Goal(name = "", kind = app.mizan.core.domain.GoalKind.SAVINGS, target = 0, accountId = s.activeAccounts.firstOrNull { it.savings }?.id)
     Screen(t("Goals"), onBack, actions = { IconButton({ editing = fresh }) { Icon(Icons.Rounded.Add, t("Add goal")) } }) { inner ->
         ScreenList(inner) {
             if (s.context.goals.isEmpty()) item { EmptyState(Icons.Rounded.PieChart, t("No goals yet"), t("Save for something you want, or spread a yearly bill over the months before it."), action = t("Add goal"), onAction = { editing = fresh }) }
@@ -214,11 +344,11 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
                         Text(t("%1 of %2", f.money(g.saved), f.money(g.target)), style = MaterialTheme.typography.bodyMedium)
                         milestone(MoneyMath.ratioBps(g.saved, g.target) ?: 0)?.let { Text(t(it), style = MaterialTheme.typography.labelLarge, color = moneyColors.income) }
                         if (g.saved < g.target) Hint(if (monthly > 0 && eta != null) t("%1 a month gets you there in %2", f.money(monthly), f.month(eta)) else t("Set a monthly amount or a due date to see when you get there."))
-                        TextButton({ adding = g }) { Text(t("Add money")) }
+                        Row { TextButton({ onSave(g.id) }) { Text(t("Put in savings")) }; TextButton({ adding = g }) { Text(t("Correct the amount")) } }
                     }
                 }
             }
-            item { SectionCard(onClick = { plan.planSinkingFunds {} }) { CardTitle(t("Sinking funds from your bills")); Hint(t("Sets money aside every month for each bill that is due less often than monthly.")) } }
+            item { SectionCard(onClick = { plan.planSinkingFunds {} }) { CardTitle(t("Save up for your bills")); Hint(t("Sets money aside every month for each bill that is due less often than monthly.")) } }
         }
     }
     editing?.let { g ->
@@ -250,4 +380,4 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
 /** Small steps on the way, so a far target does not feel endless. */
 private fun milestone(bps: Long): String? = when { bps >= 10_000 -> "Reached!"; bps >= 7_500 -> "Three quarters done"; bps >= 5_000 -> "Halfway there"; bps >= 2_500 -> "First quarter done"; else -> null }
 
-private fun kindName(k: app.mizan.core.domain.GoalKind) = when (k) { app.mizan.core.domain.GoalKind.SAVINGS -> "Savings goal"; app.mizan.core.domain.GoalKind.SINKING_FUND -> "Sinking fund"; app.mizan.core.domain.GoalKind.EMERGENCY -> "Emergency fund" }
+private fun kindName(k: app.mizan.core.domain.GoalKind) = when (k) { app.mizan.core.domain.GoalKind.SAVINGS -> "Savings goal"; app.mizan.core.domain.GoalKind.SINKING_FUND -> "Saving for a bill"; app.mizan.core.domain.GoalKind.EMERGENCY -> "Emergency fund" }

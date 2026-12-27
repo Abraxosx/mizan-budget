@@ -128,7 +128,7 @@ def add(amount, category, income=False):
     tap("#add")
     if income:
         for _ in range(3):  # a tap on a sheet that is still moving can miss
-            tap("Income")
+            tap("#type_income")
             time.sleep(0.8)
             if find(category) is not None:
                 break
@@ -149,6 +149,9 @@ def add(amount, category, income=False):
     if last == "Groceries":
         shot("quick_add")
     tap("#quick_save")
+    if income:
+        tap("#offer_later", wait=8)
+        time.sleep(0.8)
 
 
 def first_start(pictures=False):
@@ -157,7 +160,20 @@ def first_start(pictures=False):
         if find("#onboarding_start") is not None:
             if pictures:
                 shot("onboarding_last")
-            return tap("#onboarding_start")
+            tap("#onboarding_start")
+            for _ in range(20):  # three cards welcome somebody new
+                if find("#tour_skip") is not None:
+                    break
+                time.sleep(0.5)
+            time.sleep(0.8)
+            if pictures:
+                shot("tour_1")
+                tap("#tour_next")
+                time.sleep(1)
+                shot("tour_2")
+            tap("#tour_skip")
+            time.sleep(0.8)
+            return True
         if pictures and i < 8:
             shot(f"onboarding_{i + 1}")
         tap("#onboarding_next")
@@ -191,32 +207,100 @@ def prepare():
     time.sleep(1)
 
 
+def type_in(tag, text):
+    tap(tag)
+    shell(f"input text '{text}'")
+    time.sleep(0.8)
+
+
+def core():
+    """What a person does in the first five minutes: salary, dividing it, savings, a category with its limit, and help."""
+    tap("#act_income")
+    time.sleep(1)
+    expect("Salary", "the salary category is not chosen")
+    for k in ("1", "5", "00", "000"):
+        tap(f"#key_{k}")
+    shot("core_salary")
+    tap("#quick_save")
+    time.sleep(1.5)
+    shot("core_offer")
+    tap("#offer_divide")
+    time.sleep(1.5)
+    expect("1,500,000", "the salary is not there to be divided")
+    tap("#divide_502030")
+    time.sleep(1)
+    shot("core_divide")
+    tap("#divide_save")
+    time.sleep(1.5)
+    home()
+    expect("1,500,000", "the salary is not on Home")
+
+    tap("#act_savings")
+    time.sleep(1)
+    for k in ("4", "00", "000"):
+        tap(f"#key_{k}")
+    shot("core_savings")
+    tap("#quick_save")
+    time.sleep(2)
+    # 300,000 were planned as savings, so putting 400,000 aside lowers what is safe to spend by another 100,000.
+    expect("400,000", "the savings are not on Home")
+    expect("1,100,000", "what remains is wrong after saving")
+    shot("core_home")
+
+    tap("#act_categories")
+    time.sleep(1.5)
+    shot("core_categories")
+    tap("#add_category")
+    time.sleep(1)
+    type_in("#category_name", "Transportation")
+    type_in("#category_limit", "90000")
+    shot("core_category_form")
+    tap("#form_save", scroll=1)
+    time.sleep(1.5)
+    tap("#help")
+    time.sleep(1)
+    tap("#help_limit")
+    time.sleep(1)
+    shot("core_help")
+    tap("#help_do", scroll=1)
+    time.sleep(1.5)
+    for _ in range(12):
+        if find("Transportation") is not None:
+            break
+        swipe_up()
+    expect("Transportation", "the new category is not in the list")
+    expect("90,000", "the new category has no limit")
+    shot("core_new_category")
+    home()
+
+
 def screens():
     shot("home_empty")
+    core()
 
     for amount, category in (("85000", "Groceries"), ("12500", "Dining > Coffee"), ("40000", "Vehicle > Fuel")):
         add(amount, category)
-    add("1500000", "Salary", income=True)
     shot("home")
-    tap("Hide")
-    time.sleep(1)
+    if find("Hide") is not None:
+        tap("Hide")
+        time.sleep(1)
     shot("home_plain")
     # A card is held and dragged below the next one, and stays there.
-    safe, accounts = find("Safe to spend"), find("All tools")
+    safe, accounts = find("Safe to spend"), find("#act_expense")
     if safe is not None and accounts is not None:
-        y, target = box(safe)[1] + 20, box(safe)[1] + 450
+        y, target = box(safe)[1] + 20, box(safe)[1] + 800
         shell(f"input draganddrop 300 {y} 300 {target} 1500")
         time.sleep(1.5)
         shot("home_dragged")
-        a, b = find("Safe to spend"), find("All tools")
+        a, b = find("Safe to spend"), find("#act_expense")
         if a is not None and b is not None and box(a)[1] < box(b)[1]:
             problems.append("the card did not move")
         # And back up again, over the card that took its place.
-        a, b = find("Safe to spend"), find("All tools")
+        a, b = find("Safe to spend"), find("#act_expense")
         if a is not None and b is not None:
             shell(f"input draganddrop 300 {box(a)[1] + 20} 300 {max(box(b)[1] - 150, 320)} 1500")
             time.sleep(1.5)
-            a, b = find("Safe to spend"), find("All tools")
+            a, b = find("Safe to spend"), find("#act_expense")
             if a is None or (b is not None and box(a)[1] > box(b)[1]):
                 problems.append("the card did not move back up")
         else:
@@ -269,7 +353,7 @@ def screens():
 
     for _ in range(4):
         shell("input swipe 540 800 540 1900 150")
-    tap("#open_tools")
+    tap("#open_tools", scroll=2)
     time.sleep(1)
     shot("tools")
     for row in TOOLS:
@@ -446,7 +530,7 @@ def home():
 
 
 TOOLS = {
-    "Bills and subscriptions": "recurring", "Goals and sinking funds": "goals", "Debts": "debts", "Savings": "savings", "Outlook": "outlook", "Cooling-off list": "planned", "Accounts": "accounts", "Investments": "assets",
+    "Bills and subscriptions": "recurring", "Goals and saving for bills": "goals", "Debts": "debts", "Savings": "savings", "Outlook": "outlook", "Wait-first list": "planned", "Accounts": "accounts", "Investments": "assets",
     "What a month costs": "monthcost", "Exchange rates": "rates", "Cash check": "cash", "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Family budget": "family", "Group costs": "groups", "Shared bills and IOUs": "ious",
     "Business and tax": "business", "Shopping lists": "lists", "Shop cards": "cards", "Templates": "templates",
 }
@@ -456,7 +540,7 @@ def setting(row):
     home()
     for _ in range(3):
         shell("input swipe 540 800 540 1900 150")
-    tap("#open_tools" if row in TOOLS else "#open_settings", scroll=1 if row in TOOLS else 0, wait=3)
+    tap("#open_tools" if row in TOOLS else "#open_settings", scroll=2 if row in TOOLS else 0, wait=3)
     time.sleep(0.6)
     tap("#tool_" + TOOLS[row] if row in TOOLS else row, scroll=4, wait=3)
 
@@ -485,11 +569,13 @@ def everyday():
     setting("Exchange rates")
     tap("#use_street", scroll=2, wait=20)
     home()
-    swipe_up(1)
-    for _ in range(20):
+    for i in range(20):
         if find("Market in Sulaymaniyah", exact=False) is not None:
             break
+        if i < 5:
+            swipe_up(1)
         time.sleep(1)
+    swipe_up(1)
     expect("Market in Sulaymaniyah", "the market price did not arrive")
     expect("to international", "the international rate did not arrive")
     shot("dollar_live")
@@ -498,8 +584,9 @@ def everyday():
     shot("rates_live")
     home()
     setting("Categories")
+    time.sleep(1)
     shot("categories")
-    tap("Ready categories")
+    tap("Ready categories", scroll=22)
     time.sleep(1)
     shot("category_library")
     setting("Bills and subscriptions")
@@ -620,6 +707,16 @@ def arabic():
         tap(f"#tab_{tab}")
         time.sleep(1)
         shot(f"ar_{tab}")
+        if tab == "budgets":
+            tap("#open_divide")
+            time.sleep(1.5)
+            shot("ar_divide")
+            back()
+            time.sleep(0.8)
+            tap("#help")
+            time.sleep(1)
+            shot("ar_help")
+            back()
     swipe_up(2)
     shot("ar_insights_lower")
     tap("#add")
@@ -672,11 +769,11 @@ def modules():
     home()
 
     tap("#tab_budgets")
-    tap("#mode_buckets")
+    tap("#mode_buckets", scroll=22)
     tap("#divide")
     time.sleep(1)
     fill("Groceries", "20000", in_sheet=True)
-    shot("divide")
+    shot("fill_buckets")
     tap("#form_save", scroll=8, wait=2)
     time.sleep(1)
     shot("buckets")

@@ -89,6 +89,7 @@ import app.mizan.budget.ui.DateBox
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.LocalDensityMode
 import app.mizan.budget.ui.Messages
@@ -191,7 +192,7 @@ fun TransactionsScreen(s: FinanceState, vm: TransactionsViewModel, quick: QuickA
     androidx.activity.compose.BackHandler(selection.isNotEmpty()) { vm.clearSelection() }
 
     Screen(
-        if (selection.isEmpty()) t("Transactions") else t("%1 selected", fmt.digits("${selection.size}")), onBack,
+        if (selection.isEmpty()) t("Transactions") else t("%1 selected", fmt.digits("${selection.size}")), onBack, help = if (selection.isEmpty()) HelpPage.TRANSACTIONS else null,
         actions = {
             if (selection.isEmpty()) {
                 IconButton({ searching = !searching; if (!searching) vm.setFilter { it.copy(text = "") } }) { Icon(Icons.Rounded.Search, t("Search")) }

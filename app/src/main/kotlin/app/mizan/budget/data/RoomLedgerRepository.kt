@@ -155,7 +155,7 @@ class RoomLedgerRepository(
 
     override suspend fun transaction(id: Long): Transaction? = dao.transaction(id)?.toDomain()
 
-    override suspend fun save(draft: EntryDraft): Long = db.withTransaction { write(draft) }
+    override suspend fun save(draft: EntryDraft): Long = db.withTransaction { write(draft).also { if (draft.id != 0L && draft.type == TxType.TRANSFER) db.syncGoals() } }
 
     /** All or nothing: one bad row leaves the ledger untouched. */
     override suspend fun saveAll(drafts: List<EntryDraft>): Int = db.withTransaction {
@@ -322,6 +322,7 @@ class RoomLedgerRepository(
         val all = ids + dao.linkedLegs(ids.toList())
         val stamp = now()
         dao.setDeleted(all.toList(), stamp, stamp)
+        db.syncGoals()
         all
     }
 
@@ -329,6 +330,7 @@ class RoomLedgerRepository(
         val all = (ids + dao.linkedLegs(ids.toList())).toList()
         if (all.chunked(500).flatMap { dao.accountsOf(it) }.any { dao.openAccount(it) == null }) throw LedgerException("The account of this entry is in the trash. Restore the account first.")
         dao.setDeleted(all, null, now())
+        db.syncGoals()
     }
 
     override fun history(transactionId: Long): Flow<List<AuditEntry>> =
@@ -400,6 +402,7 @@ class RoomLedgerRepository(
             val rate = if (t.currency == newBase) Fx.SCALE else fx.rate(t.currency, newBase, t.date) ?: throw LedgerException("Add an exchange rate for this currency first.")
             dao.setBase(t.id, Fx.convert(t.amount, Currencies.of(t.currency), Currencies.of(newBase), rate), newBase, rate)
         }
+        db.syncGoals()
     }
 
     /** True when every entry is already kept in [currency], so an interrupted change had in fact finished. */
@@ -446,6 +449,7 @@ class RoomLedgerRepository(
                 // The other side of a transfer cannot stay behind on its own.
                 dao.setGroupsDeleted(dao.groupsTrashedWith(id, stamp), stamp, stamp)
                 dao.setAccountDeleted(id, stamp)
+                db.syncGoals()
             }
             TrashKind.CATEGORY -> dao.setCategoryDeleted(id, stamp)
             TrashKind.BUDGET -> db.planning().setBudgetDeleted(id, stamp)
@@ -461,6 +465,7 @@ class RoomLedgerRepository(
                 dao.setAccountDeleted(item.id, null)
                 dao.restoreEntriesOf(item.id, item.deletedAt)
                 dao.setGroupsDeleted(groups, null, now())
+                db.syncGoals()
             }
             TrashKind.CATEGORY -> dao.setCategoryDeleted(item.id, null)
             TrashKind.BUDGET -> db.planning().setBudgetDeleted(item.id, null)
@@ -480,5 +485,20 @@ class RoomLedgerRepository(
         private const val DAY = 86_400_000L
         val MIN_DATE: CalendarDate = CalendarDate.of(1900, 1, 1)
         val MAX_DATE: CalendarDate = CalendarDate.of(9999, 12, 31)
+    }
+}
+
+/** Brings every goal in line with the transfers that filled it, whatever happened to them. */
+internal suspend fun MizanDatabase.syncGoals() {
+    val plans = planning()
+    val linked = plans.linkedContributions()
+    if (linked.isEmpty()) return
+    val arrived = plans.arrivedInGoals().associateBy { it.transferGroup }
+    for (c in linked) {
+        val t = arrived[c.transferGroup]
+        val amount = t?.baseAmount ?: 0L
+        if (amount == c.amount && (t == null || t.date == c.date)) continue
+        plans.updateContributions(listOf(c.copy(amount = amount, date = t?.date ?: c.date)))
+        plans.addToGoal(c.goalId, MoneyMath.sub(amount, c.amount))
     }
 }

@@ -32,6 +32,8 @@ class SmokeTest {
             // One page after the other; a tap on a page that is still moving is simply made again.
             for (i in 1..30) { if (device.wait(Until.hasObject(By.res("onboarding_start")), 400)) break; runCatching { device.findObject(By.res("onboarding_next"))?.click() } }
             press(By.res("onboarding_start"))
+            press(By.res("tour_skip"))
+            assertTrue(device.wait(Until.gone(By.res("tour_skip")), WAIT), "The short tour stayed open")
         }
 
         press(By.res("add"))
@@ -42,6 +44,20 @@ class SmokeTest {
 
         press(By.res("tab_transactions"))
         assertNotNull(find(By.textContains("12,000")))
+
+        // A salary from Home, then a part of it into savings. The first savings account opens by itself.
+        press(By.res("tab_home"))
+        press(By.res("act_income"))
+        for (key in listOf("5", "0", "0", "000")) press(By.res("key_$key"))
+        press(By.res("quick_save"))
+        press(By.res("offer_later"))
+        assertTrue(device.wait(Until.gone(By.res("offer_later")), WAIT), "The offer to divide stayed open")
+        press(By.res("act_savings"))
+        for (key in listOf("7", "0", "000")) press(By.res("key_$key"))
+        press(By.res("quick_save"))
+        assertTrue(device.wait(Until.gone(By.res("quick_save")), WAIT), "The savings form stayed open")
+        assertNotNull(find(By.res("pill_savings").hasDescendant(By.textContains("70,000"))))
+        assertNotNull(find(By.res("pill_remaining").hasDescendant(By.textContains("418,000"))))
         for (tab in listOf("budgets", "insights", "home")) {
             press(By.res("tab_$tab"))
             assertTrue(device.wait(Until.hasObject(By.res("tab_$tab").selected(true)), WAIT), "$tab did not open")

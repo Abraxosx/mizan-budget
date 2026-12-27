@@ -255,7 +255,7 @@ private class Replay(private val script: List<String>) {
         val p = cycle.periodContaining(today)
         val soFar = Period(p.start, today)
         val balances = accounts.values.map(::balance)
-        val safe = SafeToSpendPlanner.compute(a, accounts.values.toList(), bills.values.toList(), goals.values.toList(), p, today, ::toBase)
+        val safe = SafeToSpendPlanner.compute(a, accounts.values.toList(), bills.values.toList(), goals.values.toList(), p, today, toBase = ::toBase)
         val c = FinanceContext(today, p, cycle, "IQD", a, entries.toList(), balances, emptyList(), goals.values.toList(), debts.values.toList(), bills.values.toList(), safe, categories.values.toList(), 6, ::toBase)
         out("$k.date", today)
         for (b in balances) out("$k.balance.${b.account.name}", b.current, b.projected, b.base)

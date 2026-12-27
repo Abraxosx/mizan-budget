@@ -113,75 +113,6 @@ fun accountTypeName(x: AccountType) = when (x) {
     AccountType.INVESTMENT -> "Investments"; AccountType.RETIREMENT -> "Retirement"; AccountType.CRYPTO -> "Crypto"; AccountType.PROPERTY -> "Property"
 }
 
-@Composable
-fun CategoriesScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
-    val f = fmt
-    var library by rememberSaveable { mutableStateOf(false) }
-    var opened by rememberSaveable { mutableStateOf(listOf<Long>()) }
-    if (library) { androidx.activity.compose.BackHandler { library = false }; CategoryLibraryScreen(s, plan) { library = false }; return }
-    var kind by rememberSaveable { mutableStateOf(CategoryKind.EXPENSE) }
-    var editing by remember { mutableStateOf<Category?>(null) }
-    val fresh = Category(name = "", kind = kind, color = AccountColors[s.categories.size % AccountColors.size], sortOrder = s.categories.size)
-    Screen(t("Categories"), onBack, actions = { AddButton(t("Add category")) { editing = fresh } }) { inner ->
-        ScreenList(inner) {
-            item { ChoiceChips(CategoryKind.entries.toList(), kind, { f.t(if (it == CategoryKind.EXPENSE) "Expense" else "Income") }) { kind = it } }
-            item(key = "library") { SectionCard { app.mizan.budget.ui.NavRow(t("Ready categories"), Icons.Rounded.LibraryAdd, t("Many options for vehicle, home, health and more. Pick what you need.")) { library = true } } }
-            s.categories.filter { it.kind == kind && it.parentId == null }.forEach { c ->
-                item(key = c.id) {
-                    SectionCard {
-                        val inside = s.categories.filter { it.parentId == c.id }
-                        val unfolded = c.id in opened
-                        ListRow(
-                            f.t(c.name) + if (c.archived) " · " + t("Archived") else "", onClick = { editing = c }, leading = { CategoryDot(c.icon, c.color) },
-                            subtitle = listOfNotNull(if (kind == CategoryKind.EXPENSE) f.t(bucketName(c.bucket)) else null, if (inside.isEmpty()) null else t("%1 subcategories", f.digits("${inside.size}"))).joinToString(" · ").ifEmpty { null },
-                            trailing = {
-                                if (c.pinned) Icon(Icons.Rounded.PushPin, t("Pinned"), tint = MaterialTheme.colorScheme.primary)
-                                IconButton({ opened = if (unfolded) opened - c.id else opened + c.id }, Modifier.testTag("open_${c.name}")) { Icon(if (unfolded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, t("Subcategories of %1", f.t(c.name))) }
-                            },
-                        )
-                        if (unfolded) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            inside.forEach { x -> Chip(f.t(x.name), icon = CategoryIcons.of(x.icon)) { editing = x } }
-                            Chip(t("Add subcategory"), icon = Icons.Rounded.Add) { editing = fresh.copy(parentId = c.id, icon = c.icon, color = c.color, bucket = c.bucket) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    editing?.let { c ->
-        val shownName = f.t(c.name)
-        var name by rememberSaveable { mutableStateOf(shownName) }
-        var bucket by rememberSaveable { mutableStateOf(c.bucket) }
-        var icon by rememberSaveable { mutableStateOf(c.icon) }
-        var color by rememberSaveable { mutableStateOf(c.color) }
-        var stats by rememberSaveable { mutableStateOf(c.includeInStats) }
-        var safe by rememberSaveable { mutableStateOf(c.includeInSafeToSpend) }
-        var pinned by rememberSaveable { mutableStateOf(c.pinned) }
-        FormSheet(
-            if (c.id == 0L) t("Add category") else t("Edit category"), { editing = null }, t("Save"), name.isNotBlank(),
-            { plan.saveCategory(c.copy(name = if (name.trim() == shownName) c.name else name.trim(), bucket = bucket, icon = icon, color = color, includeInStats = stats, includeInSafeToSpend = safe, pinned = pinned)) { editing = null } },
-            if (c.id == 0L) null else ({ plan.trash(TrashKind.CATEGORY, c.id, f.t(c.name)); editing = null }),
-        ) {
-            TextBox(name, { name = it }, t("Name"))
-            // Ready names for this category, so most subcategories need no typing.
-            val parentName = s.category(c.parentId)?.name
-            val taken = s.categories.filter { it.parentId == c.parentId }.map { it.name.lowercase() }.toSet()
-            if (c.id == 0L && parentName != null) Starter.library.firstOrNull { it.name.equals(parentName, true) }?.children?.filter { it.name.lowercase() !in taken }?.takeIf { it.isNotEmpty() }?.let { l ->
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { l.forEach { x -> Chip(f.t(x.name), name == f.t(x.name), CategoryIcons.of(x.icon)) { name = f.t(x.name); icon = x.icon } } }
-            }
-            if (c.kind == CategoryKind.EXPENSE) ChoiceChips(Bucket.entries.toList(), bucket, { f.t(bucketName(it)) }) { bucket = it }
-            ColorChoice(AccountColors, color) { color = it }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                CategoryIcons.all.forEach { (key, image) -> IconButton({ icon = key }) { Icon(image, key, tint = if (icon == key) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) } }
-            }
-            SwitchRow(t("Pin to the front"), pinned) { pinned = it }
-            SwitchRow(t("Count in statistics"), stats) { stats = it }
-            SwitchRow(t("Count in Safe to spend"), safe) { safe = it }
-            if (c.id != 0L) TextButton({ plan.archiveCategory(c); editing = null }) { Text(if (c.archived) t("Unarchive") else t("Archive")) }
-        }
-    }
-}
-
 fun bucketName(b: Bucket) = when (b) { Bucket.NEEDS -> "Needs"; Bucket.WANTS -> "Wants"; Bucket.SAVINGS -> "Savings and debt" }
 
 @Composable
@@ -472,7 +403,7 @@ fun PlannedScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val all by plan.planned.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
     val now = app.mizan.budget.data.Clock.now()
-    Screen(t("Cooling-off list"), onBack, actions = { AddButton(t("Add purchase")) { adding = true } }) { inner ->
+    Screen(t("Wait-first list"), onBack, actions = { AddButton(t("Add purchase")) { adding = true } }) { inner ->
         ScreenList(inner) {
             item { Hint(t("Add something you want but do not need, then decide after %1 hours.", f.digits("${s.settings.coolingHours}"))) }
             if (all.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, t("Nothing waiting"), t("Add something you are tempted to buy."), action = t("Add purchase"), onAction = { adding = true }) }
@@ -520,7 +451,7 @@ fun ReviewScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel,
 
 /** Everything Mizan knows a name for. What is already there is ticked and stays as it is. */
 @Composable
-private fun CategoryLibraryScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
+fun CategoryLibraryScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val f = fmt
     var chosen by rememberSaveable { mutableStateOf(listOf<String>()) }
     Screen(t("Ready categories"), onBack) { inner ->

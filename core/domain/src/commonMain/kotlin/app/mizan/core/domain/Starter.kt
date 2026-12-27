@@ -5,7 +5,7 @@ import app.mizan.core.math.Bucket
 enum class StarterTemplate(val title: String, val summary: String) {
     MINIMAL("Minimal", "A few categories and one cash account."),
     FIFTY_THIRTY_TWENTY("50/30/20", "Needs, wants and savings already sorted."),
-    ZERO_BASED("Zero-based", "Plan where all of your income goes."),
+    ZERO_BASED("Divide everything", "Plan where all of your income goes."),
     FREELANCER("Freelancer or multi-currency", "Extra categories for business and taxes, and a dollar account."),
     BLANK("Start blank", "Nothing set up. Add your own."),
 }

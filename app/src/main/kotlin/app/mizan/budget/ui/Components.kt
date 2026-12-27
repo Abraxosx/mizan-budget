@@ -296,14 +296,14 @@ fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifie
 }
 
 @Composable
-fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, floating: @Composable () -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
+fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, help: HelpPage? = null, floating: @Composable () -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("Back")) } },
-                actions = actions, scrollBehavior = scroll,
+                actions = { if (help != null) HelpButton(help); actions() }, scrollBehavior = scroll,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),
             )
         },

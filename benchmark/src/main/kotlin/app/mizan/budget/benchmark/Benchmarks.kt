@@ -22,6 +22,7 @@ private fun MacrobenchmarkScope.pastOnboarding() {
     if (device.wait(Until.hasObject(By.res("onboarding_next")), 3_000)) {
         for (i in 1..30) { if (device.wait(Until.hasObject(By.res("onboarding_start")), 400)) break; device.findObject(By.res("onboarding_next"))?.click() }
         device.findObject(By.res("onboarding_start"))?.click()
+        device.wait(Until.findObject(By.res("tour_skip")), 5_000)?.click()
     }
     device.wait(Until.hasObject(By.res("tab_home")), 5_000)
 }

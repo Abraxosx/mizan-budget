@@ -283,11 +283,11 @@ private fun CostForm(c: SplitCost, g: SplitGroup, s: FinanceState, vm: WealthVie
                     Hint(parts?.let { f.money(it[i], g.currency) } ?: "")
                 } }
                 val rest = (SplitMath.WHOLE - shares.sum()) / 100
-                if (rest != 0L) Text(if (rest > 0) t("Still to divide: %1", f.digits("$rest%")) else t("Too much by %1", f.digits("${-rest}%")), color = moneyColors.expense, style = MaterialTheme.typography.bodyMedium)
+                if (rest != 0L) Text(if (rest > 0) t("Left to divide: %1", f.digits("$rest%")) else t("Too much by %1", f.digits("${-rest}%")), color = moneyColors.expense, style = MaterialTheme.typography.bodyMedium)
             }
             Way.AMOUNTS -> {
                 g.members.forEachIndexed { i, p -> AmountBox(shares[i], { shares[i] = it ?: 0 }, p, g.currency) }
-                if (left != 0L) Text(if (left > 0) t("Still to divide: %1", f.money(left, g.currency)) else t("Too much by %1", f.money(-left, g.currency)), color = moneyColors.expense, style = MaterialTheme.typography.bodyMedium)
+                if (left != 0L) Text(if (left > 0) t("Left to divide: %1", f.money(left, g.currency)) else t("Too much by %1", f.money(-left, g.currency)), color = moneyColors.expense, style = MaterialTheme.typography.bodyMedium)
             }
         }
         DateBox(t("Date"), day) { day = it ?: s.today }

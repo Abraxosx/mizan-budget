@@ -37,10 +37,12 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -73,6 +75,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextAlign
@@ -91,6 +94,7 @@ import app.mizan.budget.ui.Chip
 import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.ConfirmDialog
 import app.mizan.budget.ui.DateDialog
+import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.Picker
@@ -102,6 +106,7 @@ import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.core.data.FamilySpace
+import app.mizan.core.domain.Account
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.BucketLevel
@@ -151,13 +156,14 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
     Column(Modifier.fillMaxWidth().navigationBarsPadding().semantics { testTagsAsResourceId = true }) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val editingTransfer = ui.editId != 0L && ui.type == TxType.TRANSFER
-                val types = if (editingTransfer) listOf(TxType.TRANSFER) else if (ui.editId != 0L) listOf(TxType.EXPENSE, TxType.INCOME) else listOf(TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER)
-                Segments(types, ui.type, { f.t(f.typeName(it)) }, { "type_" + it.name.lowercase() }, Modifier.weight(1f)) { vm.type(it) }
+                Text(if (ui.editId != 0L) t("Edit entry") else t(ui.mode.title), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 IconButton({ vm.set { it.copy(typing = !it.typing) } }) { Icon(Icons.Rounded.Keyboard, t("Type a sentence")) }
                 IconButton(capture.voice) { Icon(Icons.Rounded.Mic, t("Add by voice")) }
                 IconButton(capture.camera) { Icon(Icons.Rounded.DocumentScanner, t("Scan receipt")) }
             }
+            val modes = when { ui.editId == 0L -> EntryMode.entries.toList(); ui.type == TxType.TRANSFER -> emptyList(); else -> listOf(EntryMode.EXPENSE, EntryMode.INCOME) }
+            if (modes.isNotEmpty()) Segments(modes, ui.mode, { f.t(it.label) }, { "type_" + it.name.lowercase() }) { vm.mode(it, s) }
+            when (ui.mode) { EntryMode.SAVINGS -> Hint(t("This is not spending. The money stays yours.")); EntryMode.TRANSFER -> Hint(t("From one of your accounts to another. It does not count as spending.")); else -> Unit }
             if (ui.typing) SentenceBox(vm::sentence)
             if (ui.listening) ListeningCard(ui.heard) { vm.stopListening() }
             if (ui.scanning) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(Modifier.size(22.dp)); Text(t("Reading the receipt on this phone…")) }
@@ -183,7 +189,8 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             }
 
             val accounts = s.activeAccounts.sortedByDescending { it.pinned }
-            if (ui.type == TxType.TRANSFER) {
+            if (ui.savings) SavingsPlace(ui, s, vm, currency, accounts)
+            else if (ui.type == TxType.TRANSFER) {
                 Picker(t("From"), accounts, s.account(ui.accountId), { it.name }) { a -> vm.account(a?.id, s) }
                 Picker(t("To"), accounts.filter { it.id != ui.accountId }, s.account(ui.toAccountId), { it.name }) { a -> vm.set { it.copy(toAccountId = a?.id, toAmount = null, rate = "") } }
                 val to = s.account(ui.toAccountId)
@@ -200,17 +207,18 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
                 listOf(0 to "Today", 1 to "Yesterday", 2 to "2 days ago").forEach { (back, name) -> Chip(f.t(name), ui.date == s.today.plusDays(-back)) { vm.set { it.copy(date = s.today.plusDays(-back)) } } }
                 Chip(if (s.today.daysUntil(ui.date) in -2..0) t("Other date") else f.date(ui.date), s.today.daysUntil(ui.date) !in -2..0) { pickDate = true }
             }
-            TextButton({ vm.set { it.copy(more = !it.more) } }) {
+            if (ui.savings) TextBox(ui.note, { v -> vm.set { it.copy(note = v) } }, t("Note (optional)"))
+            else TextButton({ vm.set { it.copy(more = !it.more) } }) {
                 Icon(if (ui.more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
                 Text(if (ui.more) t("Fewer options") else t("More options"))
             }
-            AnimatedVisibility(ui.more) { MoreOptions(ui, s, vm, currency, amount, space) }
+            AnimatedVisibility(ui.more && !ui.savings) { MoreOptions(ui, s, vm, currency, amount, space) }
         }
         Keypad(vm::key)
         // The rate box is in the folded part, so a missing rate has to open it.
         val rateNeeded = vm.rateCurrency(ui, s)?.takeIf { it in s.missingRates && ui.rate.isBlank() && ui.toAmount == null }
         LaunchedEffect(rateNeeded) { if (rateNeeded != null) vm.set { it.copy(more = true) } }
-        val ready = amount != null && ui.accountId != null && !ui.saving && (ui.splits.isEmpty() || (vm.remaining(ui, currency) == 0L && ui.splits.all { it.amount > 0 })) && (ui.type != TxType.TRANSFER || ui.toAccountId != null)
+        val ready = amount != null && ui.accountId != null && !ui.saving && (ui.splits.isEmpty() || (vm.remaining(ui, currency) == 0L && ui.splits.all { it.amount > 0 })) && (ui.savings || ui.type != TxType.TRANSFER || ui.toAccountId != null)
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (ui.editId == 0L) OutlinedButton({ vm.save(andNew = true) }, Modifier.heightIn(min = 52.dp), enabled = ready) { Text(t("Save and add more")) }
             Button({ if (vm.isImpulse(ui, s)) impulse = true else vm.save(onDone = onDone) }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("quick_save"), enabled = ready) { Text(t("Save")) }
@@ -223,12 +231,50 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
     if (pickDate) DateDialog(ui.date, { pickDate = false }) { d -> vm.set { it.copy(date = d) } }
 }
 
+/** Which savings account or goal gets the money. The one used last is chosen already. */
+@Composable
+private fun SavingsPlace(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, currency: String, accounts: List<Account>) {
+    val f = fmt
+    var naming by rememberSaveable { mutableStateOf(false) }
+    val name = t("Savings")
+    LaunchedEffect(name) { vm.set { it.copy(savingsName = name) } }
+    val places = accounts.filter { it.savings && it.id != ui.accountId }
+    val goals = s.context.goals.filter { it.saved < it.target || it.id == ui.goalId }
+    Text(t("Where do you save it?"), style = MaterialTheme.typography.titleSmall)
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (places.isEmpty()) Chip(name, ui.goalId == null, Icons.Rounded.Savings, Modifier.testTag("save_new")) { vm.place(null, null) }
+        places.forEach { a -> Chip(a.name, a.id == ui.toAccountId, Icons.Rounded.Savings, Modifier.testTag("save_account_${a.name}")) { vm.place(a.id, null) } }
+        goals.forEach { g -> Chip(g.name, g.id == ui.goalId, Icons.Rounded.Flag, Modifier.testTag("save_goal_${g.name}")) { vm.place(null, g.id) } }
+        Chip(t("New goal"), false, Icons.Rounded.Add, Modifier.testTag("new_goal")) { naming = true }
+    }
+    val goal = s.context.goals.firstOrNull { it.id == ui.goalId }
+    val home = s.account(goal?.accountId ?: ui.toAccountId)
+    if (goal != null) Hint(t("%1 of %2", f.money(goal.saved), f.money(goal.target)) + if (home?.savings == true) " · " + home.name else "")
+    if (goal != null && home?.savings != true) Hint(t("This goal has no savings account, so your account balances stay the same."))
+    val sources = accounts.filter { !it.savings && it.id != ui.toAccountId }.ifEmpty { accounts.filter { it.id != ui.toAccountId } }
+    if (sources.size > 1) Picker(t("Taken from"), sources, s.account(ui.accountId), { it.name }) { a -> vm.account(a?.id, s) }
+    else sources.firstOrNull()?.let { Hint(t("Taken from: %1", it.name)) }
+    if (home != null && home.savings && home.currency != currency) androidx.compose.runtime.key(ui.accountId, home.id, ui.expression) { AmountBox(ui.toAmount, { v -> vm.set { it.copy(toAmount = v) } }, t("Amount received, if you know it"), home.currency) }
+    if (naming) NewGoal(s, vm) { naming = false }
+}
+
+@Composable
+private fun NewGoal(s: FinanceState, vm: QuickAddViewModel, onDismiss: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var target by rememberSaveable { mutableStateOf<Long?>(null) }
+    FormSheet(t("New goal"), onDismiss, t("Save"), name.isNotBlank() && (target ?: 0) > 0, { vm.newGoal(name, target ?: 0, onDismiss) }) {
+        TextBox(name, { name = it }, t("What are you saving for?"), Modifier.testTag("goal_name"))
+        AmountBox(target, { target = it }, t("How much do you need?"), s.settings.baseCurrency, Modifier.testTag("goal_target"))
+        Hint(t("You can change the goal later, and add a date or a monthly amount."))
+    }
+}
+
 @Composable
 private fun AmountDisplay(ui: QuickAddUi, currency: String, amount: Long?) {
     val f = fmt
     val c = Currencies.of(currency)
     val isSum = Calculator.isExpression(ui.expression)
-    val color = when (ui.type) { TxType.INCOME -> moneyColors.income; TxType.TRANSFER -> MaterialTheme.colorScheme.onSurface; else -> MaterialTheme.colorScheme.onSurface }
+    val color = when (ui.type) { TxType.INCOME -> moneyColors.income; else -> MaterialTheme.colorScheme.onSurface }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("amount_display"), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
             val shown = if (ui.expression.isEmpty()) f.digits("0") else if (isSum) f.digits(ui.expression) else grouped(ui.expression, f.settings.easternDigits, f.settings.thousandSeparator, f.settings.decimalSeparator)
@@ -407,7 +453,7 @@ private fun SplitEditor(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
     }
     val left = vm.remaining(ui, currency)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(t("Remaining to allocate: %1", f.money(left, currency, reveal = true)), Modifier.weight(1f).testTag("split_remaining"), color = if (left == 0L) moneyColors.income else moneyColors.expense, style = MaterialTheme.typography.titleSmall)
+        Text(t("Left to divide: %1", f.money(left, currency, reveal = true)), Modifier.weight(1f).testTag("split_remaining"), color = if (left == 0L) moneyColors.income else moneyColors.expense, style = MaterialTheme.typography.titleSmall)
         TextButton({ vm.set { it.copy(splits = it.splits + SplitRow(amount = maxOf(0, left))) } }) { Text(t("Add part")) }
     }
 }

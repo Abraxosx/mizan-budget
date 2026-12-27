@@ -56,7 +56,7 @@ fun MonthCostScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
                     CardTitle(t("What it is made of"))
                     ListRow(t("Bills and subscriptions"), subtitle = t("Everything regular, as a monthly amount"), onClick = { go("recurring") }, leading = { IconTile(Icons.Rounded.EventRepeat, 0xFF2B6CB0) }, trailing = { Text(f.money(m.bills)) })
                     ListRow(t("Everyday spending"), subtitle = t("Your average beside the bills"), onClick = { go("reports") }, leading = { IconTile(Icons.Rounded.ShoppingCart, 0xFFC4683C) }, trailing = { Text(f.money(m.everyday)) })
-                    if (m.goals > 0) ListRow(t("Goals and sinking funds"), onClick = { go("goals") }, leading = { IconTile(Icons.Rounded.Flag, 0xFF0F766E) }, trailing = { Text(f.money(m.goals)) })
+                    if (m.goals > 0) ListRow(t("Goals and saving for bills"), onClick = { go("goals") }, leading = { IconTile(Icons.Rounded.Flag, 0xFF0F766E) }, trailing = { Text(f.money(m.goals)) })
                     if (m.debts > 0) ListRow(t("Debts"), subtitle = t("Minimum payments that are not a bill yet"), onClick = { go("debts") }, leading = { IconTile(Icons.Rounded.MoneyOff, 0xFFB5483A) }, trailing = { Text(f.money(m.debts)) })
                     if (m.income > 0) ListRow(t("Average monthly income"), trailing = { Text(f.money(m.income), color = moneyColors.income) })
                 }

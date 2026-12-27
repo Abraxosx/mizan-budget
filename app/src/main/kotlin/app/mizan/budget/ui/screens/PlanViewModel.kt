@@ -41,6 +41,7 @@ import app.mizan.core.math.Fx
 import app.mizan.core.math.GeneratorBill
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Recurrence
+import app.mizan.core.math.RolloverMode
 import app.mizan.core.parsing.StreetChannel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -156,7 +157,19 @@ class PlanViewModel(
     fun saveTag(x: app.mizan.core.domain.Tag, done: () -> Unit) = work(done) { ledger.saveTag(x.copy(name = x.name.trim())) }
     fun deleteTag(x: app.mizan.core.domain.Tag) = work { val had = ledger.deleteTag(x.id); Messages.show("Deleted", undo = { ledger.restoreTag(x, had) }) }
 
-    fun saveCategory(c: Category, done: () -> Unit) = work(done) { ledger.saveCategory(c) }
+    fun saveCategory(c: Category, limit: Long, rollover: RolloverMode, done: () -> Unit) = work(done) { planning.saveCategory(c, limit, rollover, store.current().context.period.start) }
+
+    /** One number of the list. Zero takes the limit away. */
+    fun setLimit(category: Long, limit: Long) = work {
+        val before = planning.setLimits(mapOf(category to limit), store.current().context.period.start)
+        if (before.changed) Messages.show(if (limit == 0L) "Limit removed" else "Limit saved", undo = { planning.undoLimits(before) })
+    }
+
+    /** All limits of a divided income at once. [savings] is what to put aside each month. */
+    fun divideMoney(limits: Map<Long, Long>, savings: Long, done: () -> Unit) = work(done) {
+        val before = planning.setLimits(limits, store.current().context.period.start, savings = savings)
+        Messages.show("Your limits are saved", undo = { planning.undoLimits(before) })
+    }
     fun addCategories(wanted: List<StarterCategory>, done: () -> Unit) = work(done) {
         val ids = ledger.addCategories(wanted)
         // Subcategories first, so none of them is left without its category.
@@ -218,7 +231,7 @@ class PlanViewModel(
     fun queuePurchase(name: String, amount: Long, done: () -> Unit = {}) = work(done) {
         val now = Clock.now()
         planning.savePlanned(PlannedPurchase(name = name, amount = amount, createdAt = now, decideAt = now + settings.now().coolingHours * 3_600_000L))
-        Messages.show("Added to the cooling-off list. Mizan will ask you again after the waiting time.")
+        Messages.show("Added to the wait-first list. Mizan will ask you again after the waiting time.")
     }
     fun decide(p: PlannedPurchase, status: PlannedStatus) = work { planning.savePlanned(p.copy(status = status)) }
 
@@ -255,7 +268,7 @@ class PlanViewModel(
         val s = store.current()
         val irregular = s.context.recurring.filter { r -> r.active && r.type == TxType.EXPENSE && r.recurrence.monthlyEquivalent(r.amount) < r.amount && s.context.goals.none { it.name == r.name } }
         irregular.forEach { r -> planning.saveGoal(Goal(name = r.name, kind = GoalKind.SINKING_FUND, target = s.context.toBase(r.accountId, r.amount), due = r.nextDate)) }
-        Messages.show("Sinking funds created: %1", "${irregular.size}")
+        Messages.show("Savings plans for bills: %1", "${irregular.size}")
     }
 
     private companion object {

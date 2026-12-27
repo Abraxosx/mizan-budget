@@ -152,6 +152,51 @@ class PlannerTest {
     }
 }
 
+class PuttingMoneyAsideTest {
+    private val box = Account(7, "Savings", AccountType.SAVINGS, "IQD")
+    private val trip = Goal(1, "Trip", GoalKind.SAVINGS, 500_000, 0, 100_000)
+    private val year = analytics(tx("2026-12-01", 1_000_000, 4), tx("2026-12-10", -200_000, 1))
+    private fun safe(goals: List<Goal> = emptyList(), plan: Long = 0, moved: Long = 0, a: Analytics = year) =
+        SafeToSpendPlanner.compute(a, listOf(cash, box), emptyList(), goals, december, today, savingsPlan = plan, moved = moved).let { it.input.goalContributions to it.total }
+
+    @Test fun savingLowersWhatIsSafeToSpendOnlyOnce() {
+        assertEquals(0L to 800_000L, safe())
+        assertEquals(150_000L to 650_000L, safe(moved = 150_000))
+        // The plan is reserved from the start, so fulfilling it changes nothing and going beyond it does.
+        assertEquals(100_000L to 700_000L, safe(listOf(trip)))
+        assertEquals(100_000L to 700_000L, safe(listOf(trip), moved = 60_000))
+        assertEquals(250_000L to 550_000L, safe(listOf(trip), moved = 250_000))
+        assertEquals(300_000L to 500_000L, safe(listOf(trip), plan = 300_000, moved = 100_000))
+        assertEquals(0L to 800_000L, safe(moved = -50_000))
+    }
+
+    @Test fun oldMoneyPutAsideDoesNotMakeTheMonthOverspent() {
+        assertEquals(800_000L to 0L, safe(moved = 5_000_000))
+        val poor = analytics(tx("2026-12-10", -200_000, 1))
+        assertEquals(0L to -200_000L, safe(moved = 90_000, a = poor))
+    }
+
+    @Test fun onlyTransfersAndLooseGoalsAreMoved() {
+        val tx = listOf(
+            tx("2026-12-03", -90, null, type = TxType.TRANSFER), tx("2026-12-03", 90, null, type = TxType.TRANSFER, account = 7), tx("2026-12-04", 5, 4, account = 7), tx("2026-12-05", -20, 1, account = 7),
+            tx("2026-12-05", 40, null, type = TxType.TRANSFER, account = 7, status = TxStatus.PENDING),
+        )
+        val goals = listOf(trip, trip.copy(id = 2, accountId = 7))
+        val c = listOf(GoalContribution(1, 30, d("2026-12-03")), GoalContribution(2, 90, d("2026-12-03")), GoalContribution(1, -10, d("2026-11-09")))
+        assertEquals(mapOf(d("2026-12-03") to 120L, d("2026-11-09") to -10L), SavingsAnalytics.movedPerDay(listOf(cash, box), tx, goals, c))
+    }
+
+    @Test fun theSavingsLimitIsFulfilledByMovingMoney() {
+        val savings = Category(9, null, "Savings", CategoryKind.EXPENSE, Bucket.SAVINGS, icon = "savings")
+        assertEquals(savings, SavingsAnalytics.category(categories + savings)); assertNull(SavingsAnalytics.category(categories))
+        assertEquals(9L, SavingsAnalytics.category(listOf(savings.copy(name = "Put away")))?.id)
+        val b = Budget(1, "Savings", listOf(9), 100, startDate = d("2026-12-01"))
+        val v = BudgetPlanner.view(b, year, cycle, december, today, saved = { 130 }).status
+        assertEquals(130L, v.spent); assertEquals(-30L, v.remaining); assertEquals(app.mizan.core.math.BudgetLevel.OK, v.level)
+        assertEquals(0L, BudgetPlanner.view(b, year, cycle, december, today, saved = { -5 }).status.spent)
+    }
+}
+
 class RulesTest {
     private fun draft(payee: String, amount: Long = 1_000, category: Long? = null) =
         EntryDraft(type = TxType.EXPENSE, accountId = 1, amount = amount, date = today, utcMillis = 0, payee = payee, categoryId = category)

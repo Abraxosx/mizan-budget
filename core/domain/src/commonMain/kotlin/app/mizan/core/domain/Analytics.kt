@@ -2,6 +2,7 @@ package app.mizan.core.domain
 
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.BudgetCycle
+import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.BudgetMath
 import app.mizan.core.math.BudgetStatus
 import app.mizan.core.math.CalendarDate
@@ -276,7 +277,9 @@ object BudgetPlanner {
         return out
     }
 
-    fun view(budget: Budget, analytics: Analytics, cycle: BudgetCycle, period: Period, today: CalendarDate, adjustments: Map<CalendarDate, Long> = emptyMap()): BudgetView {
+    fun view(budget: Budget, analytics: Analytics, cycle: BudgetCycle, period: Period, today: CalendarDate, adjustments: Map<CalendarDate, Long> = emptyMap(), saved: ((Period) -> Long)? = null): BudgetView {
+        /** For the savings category, money moved into savings fulfils the plan just as a payment would. */
+        fun used(p: Period) = MoneyMath.add(analytics.spendIn(p, budget.categoryIds), maxOf(0L, saved?.invoke(p) ?: 0L))
         /** The limit of one period, less what was moved out of it into a goal. */
         fun limitIn(p: Period) = MoneyMath.add(budget.limit, adjustments.entries.sumOf { (day, amount) -> if (day in p) amount else 0L })
         val history = ArrayList<Pair<Long, Long>>()
@@ -284,13 +287,14 @@ object BudgetPlanner {
         if (budget.rollover != RolloverMode.NONE) {
             var p = cycle.periodContaining(budget.startDate)
             while (p.end < period.start) {
-                history += limitIn(p) to analytics.spendIn(p, budget.categoryIds)
+                history += limitIn(p) to used(p)
                 p = cycle.next(p)
             }
         }
         val carried = BudgetMath.carryThrough(history, budget.rollover)
-        val spent = analytics.spendIn(period, budget.categoryIds)
-        return BudgetView(budget, BudgetMath.status(limitIn(period), carried, spent, period, today))
+        val status = BudgetMath.status(limitIn(period), carried, used(period), period, today)
+        // Saving more than planned is nothing to warn about.
+        return BudgetView(budget, if (saved == null) status else status.copy(level = BudgetLevel.OK))
     }
 }
 
@@ -298,6 +302,9 @@ object SafeToSpendPlanner {
     /**
      * Income counts what arrived plus what is still scheduled this period. Bills are unposted
      * recurring items and pending entries. Goals and sinking funds are reserved up front.
+     *
+     * [savingsPlan] is what should be saved in this period and [moved] what already was. The larger of plan and fact is
+     * reserved, so putting money aside lowers the figure only once. Savings made out of older money never push it below zero.
      */
     fun compute(
         analytics: Analytics,
@@ -306,6 +313,8 @@ object SafeToSpendPlanner {
         goals: List<Goal>,
         period: Period,
         today: CalendarDate,
+        savingsPlan: Long = 0,
+        moved: Long = 0,
         toBase: (Long, Long) -> Long = { _, amount -> amount },
     ): SafeToSpend {
         val blocked = accounts.filter { !it.includeInSafeToSpend }.map { it.id }.toSet()
@@ -332,14 +341,18 @@ object SafeToSpendPlanner {
         // A due fund without a matching bill still needs the rest of its target.
         val sinking = savingFunds.sumOf { monthlyFor(it, today) } + dueFunds.filter { f -> upcoming.none { it.first.name.equals(f.name, true) } && spentLines.none { it.payee.equals(f.name, true) } }.sumOf { monthlyFor(it, today) }
         val savings = goals.filter { it.kind != GoalKind.SINKING_FUND }.sumOf { monthlyFor(it, today) }
+        val spent = spentLines.sumOf { it.spend } - spentCovered
+        val reservedFunds = perPeriod(sinking, period)
+        val planned = maxOf(perPeriod(savings, period), savingsPlan)
+        val put = if (moved <= planned) planned else maxOf(planned, minOf(moved, income - bills - reservedFunds - spent))
         return SafeToSpendMath.compute(
             SafeToSpendInput(
                 income = income,
                 upcomingBills = bills,
                 // Goals are planned per month; shorter or longer cycles reserve their share.
-                goalContributions = perPeriod(savings, period),
-                sinkingFunds = perPeriod(sinking, period),
-                spent = spentLines.sumOf { it.spend } - spentCovered,
+                goalContributions = put,
+                sinkingFunds = reservedFunds,
+                spent = spent,
                 spentToday = spentLines.filter { it.date == today }.sumOf { it.spend },
             ),
             period, today,

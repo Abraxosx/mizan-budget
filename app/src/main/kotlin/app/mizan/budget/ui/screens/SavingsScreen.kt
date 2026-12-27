@@ -3,6 +3,8 @@ package app.mizan.budget.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -28,6 +30,8 @@ import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.DeltaChip
+import app.mizan.budget.ui.HelpPage
+import app.mizan.budget.ui.HeroButton
 import app.mizan.budget.ui.HeroCard
 import app.mizan.budget.ui.HeroText
 import app.mizan.budget.ui.Hint
@@ -54,7 +58,7 @@ import kotlinx.collections.immutable.toImmutableList
 private const val CUSTOM = 0
 
 @Composable
-fun SavingsScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
+fun SavingsScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit, onAdd: () -> Unit = {}) {
     val f = fmt
     val marked = s.accounts.any { it.savings } || s.context.goals.isNotEmpty()
     var basis by rememberSaveable { mutableStateOf(if (marked) SavingsBasis.MOVED else SavingsBasis.KEPT) }
@@ -81,12 +85,14 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
     val yearly = if (withRate) (AmountParser.parse(rate, 2) ?: 0).coerceIn(0, SavingsMath.MAX_RATE_BPS) else 0
     fun project(n: Int, amount: Long = monthly) = runCatching { SavingsMath.project(total, amount, n, yearly) }.getOrNull()
 
-    Screen(t("Savings"), onBack) { inner ->
+    Screen(t("Savings"), onBack, help = HelpPage.SAVINGS) { inner ->
         ScreenList(inner) {
             item(key = "total") {
                 HeroCard {
                     HeroText(t("Saved in total"), style = MaterialTheme.typography.titleMedium)
                     BigMoney(total, Modifier.testTag("savings_total"), color = androidx.compose.material3.LocalContentColor.current)
+                    VSpace(12.dp)
+                    HeroButton(t("Put in savings"), Icons.Rounded.Savings, Modifier.testTag("savings_add"), onAdd)
                 }
             }
             item(key = "places") {

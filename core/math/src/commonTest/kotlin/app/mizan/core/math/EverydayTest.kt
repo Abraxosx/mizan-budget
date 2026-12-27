@@ -30,4 +30,21 @@ class EverydayTest {
         assertNull(SavingsMath.range(listOf(m(0, 0), m(50)), 3))
         assertEquals(-10L to 50L, SavingsMath.range(listOf(m(900), m(50), m(-10), m(20)), 3))
     }
+
+    @Test fun dividingByFiftyThirtyTwentyLeavesNothingOver() {
+        fun p(id: Long, b: Bucket, w: Long = 0) = DivideMoney.Part(id, b, w)
+        val parts = listOf(p(1, Bucket.NEEDS, 400), p(2, Bucket.NEEDS, 200), p(3, Bucket.NEEDS, 100), p(4, Bucket.WANTS), p(5, Bucket.WANTS), p(6, Bucket.SAVINGS))
+        for (total in listOf(1_500_000L, 1_234_567L, 999L, 1L, 200_000L)) assertEquals(total, DivideMoney.fiftyThirtyTwenty(total, parts).values.sum(), "$total")
+        val m = DivideMoney.fiftyThirtyTwenty(1_500_000, parts)
+        assertEquals(listOf(429_000L, 214_000L, 107_000L, 225_000L, 225_000L, 300_000L), (1L..6L).map { m.getValue(it) })
+        // No category for wants: their share is still there to be given out.
+        assertEquals(1_050_000L, DivideMoney.fiftyThirtyTwenty(1_500_000, parts.filter { it.bucket != Bucket.WANTS }).values.sum())
+        assertTrue(DivideMoney.fiftyThirtyTwenty(0, parts).isEmpty())
+    }
+
+    @Test fun aPartInsideAnotherIsNotGivenOutTwice() {
+        val parent = mapOf(2L to 1L, 3L to 1L, 5L to 4L)
+        assertEquals(150L, DivideMoney.assigned(mapOf(1L to 100, 2L to 60, 3L to 0, 5L to 50), parent::get))
+        assertEquals(110L, DivideMoney.assigned(mapOf(1L to 0, 2L to 60, 5L to 50), parent::get))
+    }
 }

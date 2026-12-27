@@ -20,6 +20,7 @@ import app.mizan.core.domain.Iou
 import app.mizan.core.domain.NetWorth
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.SafeToSpendPlanner
+import app.mizan.core.domain.SavingsAnalytics
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxStatus
@@ -32,6 +33,7 @@ import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.Currency
 import app.mizan.core.math.Fx
+import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Period
 import java.util.TimeZone
 import kotlinx.coroutines.CoroutineScope
@@ -77,10 +79,20 @@ data class FinanceState(
     val assetDays: Map<Long, List<Pair<CalendarDate, Long>>> = emptyMap(),
     /** Per budget: what was moved out of it into a goal, by period. */
     val budgetMoves: Map<Long, Map<CalendarDate, Long>> = emptyMap(),
+    /** Money put aside or taken back, by day. */
+    val movedDays: Map<CalendarDate, Long> = emptyMap(),
 ) {
     /** The budgets as they stood when [p] ended. For the running period these are the ones of today. */
     fun budgetsIn(p: Period): List<BudgetPlanner.BudgetView> = if (today in p) context.budgets
-    else context.budgets.map { BudgetPlanner.view(it.budget, analytics, context.cycle, p, p.end, budgetMoves[it.budget.id].orEmpty()) }.sortedByDescending { BudgetMath.urgency(it.status) }
+    else context.budgets.map { BudgetPlanner.view(it.budget, analytics, context.cycle, p, p.end, budgetMoves[it.budget.id].orEmpty(), savedFor(it.budget)) }.sortedByDescending { BudgetMath.urgency(it.status) }
+
+    /** The category that stands for saving. Its limit is what should be put aside each month. */
+    val savingsCategory: Category? = SavingsAnalytics.category(categories)
+    /** What was moved into savings accounts and loose goals in [p], less what was taken back. */
+    fun moved(p: Period): Long = movedDays.inside(p)
+    private fun savedFor(b: Budget): ((Period) -> Long)? = if (savingsCategory != null && savingsCategory.id in b.categoryIds) ::moved else null
+    /** The monthly limit of one category alone. */
+    fun limitOf(categoryId: Long?): Budget? = context.budgets.firstOrNull { it.budget.categoryIds.singleOrNull() == categoryId && categoryId != null }?.budget
 
     val assets: Map<Long, AssetSum> get() = context.assets
 
@@ -125,6 +137,8 @@ data class FinanceState(
     fun bucketOf(categoryId: Long?): BucketBalance? = BucketMath.source(categoryId, parents, buckets.keys)?.let(buckets::get)
     fun category(id: Long?): Category? = id?.let(byId::get)
 }
+
+private fun Map<CalendarDate, Long>.inside(p: Period): Long = MoneyMath.sum(filterKeys { it in p }.values)
 
 private data class Ledger(val accounts: List<Account>, val balances: List<AccountBalance>, val categories: List<Category>, val tags: List<Tag>, val transactions: List<Transaction>)
 private data class Plans(val goals: List<Goal>, val debts: List<Debt>, val recurring: List<RecurringItem>, val ious: List<Iou>)
@@ -171,7 +185,11 @@ class FinanceStore(
                     rates[currency]?.let { Fx.convert(amount, Currencies.of(currency), Currencies.of(s.baseCurrency), it) } ?: 0L
                 }
                 val analytics = Analytics(l.accounts, l.categories, l.transactions)
-                val views = budgets.map { BudgetPlanner.view(it, analytics, s.cycle, period, day, adjustments[it.id].orEmpty()) }.sortedByDescending { BudgetMath.urgency(it.status) }
+                val movedDays = SavingsAnalytics.movedPerDay(l.accounts, l.transactions, p.goals, m.contributions)
+                val saving = SavingsAnalytics.category(l.categories)?.id
+                val views = budgets.map { b -> BudgetPlanner.view(b, analytics, s.cycle, period, day, adjustments[b.id].orEmpty(), if (saving != null && saving in b.categoryIds) movedDays::inside else null) }.sortedByDescending { BudgetMath.urgency(it.status) }
+                // Entries under the savings category are spending already, so only the rest of the plan is still to be put aside.
+                val savingsPlan = views.firstOrNull { it.budget.categoryIds == listOfNotNull(saving) && saving != null }?.let { maxOf(0L, it.budget.limit - analytics.spendIn(period, it.budget.categoryIds)) } ?: 0L
                 val first = m.allocations.minOfOrNull { it.periodStart }
                 // Only as far back as money can roll over from.
                 val periods = if (first == null) emptyList() else generateSequence(period, s.cycle::previous).take(MAX_CARRY).takeWhile { it.start >= first || it == period }.toList().reversed()
@@ -185,10 +203,10 @@ class FinanceStore(
                     s, day, l.accounts, l.balances, l.categories, l.tags, l.transactions,
                     FinanceContext(
                         day, period, s.cycle, s.baseCurrency, analytics, l.transactions, l.balances, views, p.goals, debts, p.recurring,
-                        SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, toBase),
+                        SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, savingsPlan, movedDays.inside(period), toBase),
                         l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filterValues { it == null }.keys.toList(), p.ious.filter { it.settledOn == null }, assets, Clock.offset(),
                     ),
-                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } }, adjustments,
+                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } }, adjustments, movedDays,
                 )
             }
         }

@@ -52,6 +52,7 @@ import app.mizan.budget.ui.ConfirmDialog
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.ListRow
 import app.mizan.budget.ui.Messages
@@ -151,7 +152,7 @@ fun ShoppingListsScreen(s: FinanceState, vm: ShoppingViewModel, onBack: () -> Un
     val lists by vm.lists.collectAsStateWithLifecycle()
     val items by vm.items.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<ShoppingList?>(null) }
-    Screen(t("Shopping lists"), onBack, actions = { IconButton({ editing = ShoppingList(name = "") }, Modifier.testTag("add_list")) { Icon(Icons.Rounded.Add, t("New list")) } }) { inner ->
+    Screen(t("Shopping lists"), onBack, help = HelpPage.SHOPPING, actions = { IconButton({ editing = ShoppingList(name = "") }, Modifier.testTag("add_list")) { Icon(Icons.Rounded.Add, t("New list")) } }) { inner ->
         ScreenList(inner) {
             val shown = lists ?: return@ScreenList
             if (shown.isEmpty()) item { EmptyState(Icons.Rounded.ShoppingBasket, t("Plan it before you pay for it"), t("Write a list for the bazaar or the supermarket, see what it will cost, and turn it into an expense when you are done."), action = t("New list"), onAction = { editing = ShoppingList(name = "") }) }
@@ -209,7 +210,7 @@ fun ShoppingListScreen(id: Long, s: FinanceState, vm: ShoppingViewModel, onBack:
     val manage = list?.familyId == null || FamilyRepository.can(space?.role, FamilyAction.MANAGE_LISTS)
 
     Screen(
-        list?.name.orEmpty(), onBack,
+        list?.name.orEmpty(), onBack, help = HelpPage.SHOPPING,
         actions = {
             IconButton({ list?.let { share(context, it, items, f) } }) { Icon(Icons.Rounded.Share, t("Share list")) }
             if (manage) IconButton({ settings = true }) { Icon(Icons.Rounded.Edit, t("Edit list")) }

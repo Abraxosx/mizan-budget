@@ -79,6 +79,11 @@ import kotlinx.coroutines.withContext
 @Immutable
 data class SplitRow(val key: String = UUID.randomUUID().toString(), val categoryId: Long? = null, val amount: Long = 0, val note: String = "", val tagId: Long? = null, val excluded: Boolean = false)
 
+/** The four things a person can write down. Putting money in savings is kept as a transfer, but nobody has to know that word. */
+enum class EntryMode(val type: TxType, val label: String, val title: String) {
+    EXPENSE(TxType.EXPENSE, "Expense", "Add expense"), INCOME(TxType.INCOME, "Income", "Add income"), SAVINGS(TxType.TRANSFER, "Savings", "Put in savings"), TRANSFER(TxType.TRANSFER, "Transfer", "Move between accounts")
+}
+
 @Immutable
 data class QuickAddUi(
     val open: Boolean = false,
@@ -124,8 +129,15 @@ data class QuickAddUi(
     val familyShare: Boolean = false,
     val familyOwnMoney: Boolean = true,
     val familyPayee: Boolean = false,
+    /** Money is put aside: into [toAccountId], into [goalId], or into a first savings account when both are empty. */
+    val savings: Boolean = false,
+    val goalId: Long? = null,
+    /** What that first savings account is called, in the language of the app. */
+    val savingsName: String = "Savings",
 ) {
     enum class AskFor { NOTHING, VOICE, PHOTO }
+
+    val mode: EntryMode get() = when { savings -> EntryMode.SAVINGS; type == TxType.INCOME -> EntryMode.INCOME; type == TxType.TRANSFER -> EntryMode.TRANSFER; else -> EntryMode.EXPENSE }
 
     /** Something the person entered that a scan or a sentence must not wipe. */
     val started: Boolean get() = editId != 0L || note.isNotBlank() || tagIds.isNotEmpty() || receipt != null || pending || payee.isNotBlank() || expression.isNotEmpty()
@@ -164,8 +176,51 @@ class QuickAddViewModel(
     fun close() { if (!state.value.saving) reset() }
     private fun reset() { stopWork(); state.value = QuickAddUi() }
 
-    /** Tapping the type that is already chosen changes nothing. */
-    fun type(type: TxType) = state.update { if (it.type == type) it else it.copy(type = type, categoryId = null, splits = emptyList(), shareWays = 1, toAccountId = null, toAmount = null, rate = "", coverFrom = null) }
+    /** Tapping the kind that is already chosen changes nothing. */
+    fun mode(mode: EntryMode, s: FinanceState) = state.update {
+        if (it.mode == mode) return@update it
+        val next = it.copy(type = mode.type, savings = false, goalId = null, categoryId = null, splits = emptyList(), shareWays = 1, toAccountId = null, toAmount = null, rate = "", coverFrom = null, pending = false)
+        if (mode == EntryMode.SAVINGS) aside(next, s, null) else next
+    }
+
+    private var lastPlace: Pair<Long?, Long?>? = null
+
+    /** Fills in where the money comes from and where it goes, so that only the amount is left to type. */
+    private fun aside(u: QuickAddUi, s: FinanceState, goal: Long?): QuickAddUi {
+        val from = s.account(u.accountId)?.takeIf { !it.savings && !it.archived }?.id ?: spendingAccount(s, TxType.EXPENSE)
+        val places = s.activeAccounts.filter { it.savings && it.id != from }.map { it.id }
+        val goals = s.context.goals.filter { it.saved < it.target }.map { it.id }
+        val used = s.transactions.firstOrNull { it.type == TxType.TRANSFER && it.amount > 0 && it.accountId in places }?.accountId
+        val (account, wish) = when {
+            goal != null -> null to goal
+            else -> lastPlace?.takeIf { (a, g) -> a in places || g in goals } ?: used?.let { it to null } ?: places.firstOrNull()?.let { it to null } ?: (null to goals.firstOrNull())
+        }
+        return u.copy(type = TxType.TRANSFER, savings = true, accountId = from, toAccountId = account, goalId = wish)
+    }
+
+    /** One of the two is chosen, never both. */
+    fun place(accountId: Long?, goalId: Long?) = state.update { it.copy(toAccountId = accountId, goalId = goalId, toAmount = null) }
+
+    /** Starts a goal from inside the form and saves into it right away. */
+    fun newGoal(name: String, target: Long, done: () -> Unit) = work(done) {
+        val s = store.current()
+        val id = planning.startGoal(name, target, s.settings.baseCurrency, state.value.savingsName)
+        store.state.first { it != null && it.context.goals.any { g -> g.id == id } }
+        place(null, id)
+    }
+
+    private val offer = MutableStateFlow(false)
+    /** True after an income worth dividing was saved, until the person answers. */
+    val divide: StateFlow<Boolean> = offer.asStateFlow()
+    fun dividingAnswered() { offer.value = false }
+
+    /** Small amounts next to the income of the period do not ask to be divided again. */
+    private fun worthDividing(u: QuickAddUi, s: FinanceState): Boolean {
+        if (u.editId != 0L || u.type != TxType.INCOME || u.date !in s.context.period || u.pending || u.excludeFromStats) return false
+        val amount = s.context.toBase(u.accountId ?: return false, amount(u, currencyOf(s, u.accountId)) ?: return false)
+        val category = s.category(u.categoryId)
+        return (category?.parentId?.let(s::category) ?: category)?.name == SALARY || amount * 5 >= s.analytics.income(s.context.period)
+    }
 
     /** Another currency may count in other units, so split parts and typed rates cannot simply stay. */
     fun account(id: Long?, s: FinanceState) = state.update {
@@ -181,9 +236,12 @@ class QuickAddViewModel(
 
     private fun currencyOf(s: FinanceState, accountId: Long?) = s.account(accountId)?.currency ?: s.settings.baseCurrency
 
-    private fun defaultAccount(s: FinanceState): Long? {
-        val active = s.activeAccounts
-        val recent = s.transactions.firstOrNull { t -> t.type == TxType.EXPENSE && active.any { it.id == t.accountId } }?.accountId
+    private fun defaultAccount(s: FinanceState): Long? = spendingAccount(s, TxType.EXPENSE)
+
+    /** Where money of this kind went or arrived last time. Savings are not spent by accident. */
+    private fun spendingAccount(s: FinanceState, type: TxType): Long? {
+        val active = s.activeAccounts.let { l -> l.filter { !it.savings }.ifEmpty { l } }
+        val recent = s.transactions.firstOrNull { t -> t.type == type && active.any { it.id == t.accountId } }?.accountId
         return recent ?: active.firstOrNull { it.pinned }?.id ?: active.firstOrNull()?.id
     }
 
@@ -195,10 +253,20 @@ class QuickAddViewModel(
 
     fun openNew(type: TxType = TxType.EXPENSE, accountId: Long? = null, categoryId: Long? = null, ask: QuickAddUi.AskFor = QuickAddUi.AskFor.NOTHING) = work {
         val s = store.current()
-        val from = accountId?.takeIf { id -> s.activeAccounts.any { it.id == id } } ?: defaultAccount(s)
+        val from = accountId?.takeIf { id -> s.activeAccounts.any { it.id == id } } ?: spendingAccount(s, if (type == TxType.INCOME) type else TxType.EXPENSE)
         show(QuickAddUi(open = true, type = type, accountId = from, toAccountId = if (type == TxType.TRANSFER) lastTarget(s, from) else null, categoryId = categoryId, date = s.today, askFor = ask))
         suggest("")
     }
+
+    /** The income form with the salary category already chosen. */
+    fun openSalary() = work {
+        val s = store.current()
+        val income = s.activeCategories.filter { it.kind == CategoryKind.INCOME }
+        openNew(TxType.INCOME, categoryId = (income.firstOrNull { it.name == SALARY } ?: income.firstOrNull { it.icon == "work" && it.parentId == null } ?: income.singleOrNull { it.parentId == null })?.id)
+    }
+
+    /** Amount, place, done. */
+    fun openSavings(goal: Long? = null) = work { val s = store.current(); show(aside(QuickAddUi(open = true, date = s.today), s, goal)) }
 
     /** `mizan://add?amount=&type=&payee=&note=&account=&category=&template=&start=` from the tile, widget, Tasker or an NFC tag. */
     fun openFrom(uri: Uri, trusted: Boolean) = work {
@@ -345,7 +413,7 @@ class QuickAddViewModel(
         if (fresh) stopWork()
         started = true
         state.value = base.copy(
-            open = true, type = type, accountId = accountId, date = draft.date, expression = amount?.let { AmountParser.toPlain(it, target.decimals) } ?: base.expression,
+            open = true, type = type, savings = false, goalId = null, accountId = accountId, date = draft.date, expression = amount?.let { AmountParser.toPlain(it, target.decimals) } ?: base.expression,
             categoryId = draft.categoryId ?: base.categoryId, payee = draft.payee.ifBlank { base.payee }, tagIds = (base.tagIds + draft.tagIds).distinct(), splits = splits,
             toAccountId = if (type == TxType.TRANSFER) named(e.toAccountHint)?.takeIf { it != accountId } ?: base.toAccountId ?: lastTarget(s, accountId) else null, toAmount = null,
             note = listOf(base.note, unread).filter { it.isNotBlank() }.joinToString("\n"), shareWays = if (type == TxType.EXPENSE) e.splitWays else 1, source = if (editing) base.source else source, suggestionId = suggestionId ?: base.suggestionId,
@@ -491,7 +559,7 @@ class QuickAddViewModel(
         val amount = s.context.toBase(account, amount(u, currencyOf(s, account)) ?: throw LedgerException("Enter an amount above zero."))
         val now = Clock.now()
         planning.savePlanned(PlannedPurchase(name = u.payee.ifBlank { s.category(u.categoryId)?.name ?: u.note.take(60).ifBlank { "?" } }, amount = amount, createdAt = now, decideAt = now + s.settings.coolingHours * 3_600_000L))
-        Messages.show("Added to the cooling-off list. Mizan will ask you again after the waiting time.")
+        Messages.show("Added to the wait-first list. Mizan will ask you again after the waiting time.")
     }
 
     fun save(andNew: Boolean = false, onDone: () -> Unit = {}) {
@@ -500,12 +568,14 @@ class QuickAddViewModel(
         state.update { it.copy(saving = true) }
         viewModelScope.launch {
             // Leaving the app must not cut a save in half.
+            val worth = runCatching { !andNew && worthDividing(state.value, store.current()) }.getOrDefault(false)
             val ok = withContext(NonCancellable) { attempt { store(state.value) } }
             saving.set(false)
             state.update { it.copy(saving = false) }
             if (!ok) return@launch
+            if (worth) offer.value = true
             val u = state.value
-            if (andNew) show(QuickAddUi(open = true, type = u.type, accountId = u.accountId, toAccountId = u.toAccountId, date = u.date, savedCount = u.savedCount + 1)) else { reset(); onDone() }
+            if (andNew) show(QuickAddUi(open = true, type = u.type, savings = u.savings, goalId = u.goalId, accountId = u.accountId, toAccountId = u.toAccountId, date = u.date, savedCount = u.savedCount + 1)) else { reset(); onDone() }
         }
     }
 
@@ -513,6 +583,7 @@ class QuickAddViewModel(
         val s = store.current()
         val account = s.account(u.accountId) ?: throw LedgerException("Choose an account.")
         val amount = amount(u, account.currency) ?: throw LedgerException("Enter an amount above zero.")
+        if (u.savings) return putAside(u, s, account.id, amount)
         val rate = u.rate.trim().takeIf { it.isNotEmpty() && rateCurrency(u, s) != null }?.let { AmountParser.parse(it, 9)?.takeIf { r -> r > 0 } ?: throw LedgerException("Enter the exchange rate as a number above zero.") }
         val people = u.sharePeople.split(',', '،').map { it.trim() }.filter { it.isNotEmpty() }
         val shares = if (u.shareWays > 1 && u.type == TxType.EXPENSE && u.splits.isEmpty()) MoneyMath.splitEvenly(amount, u.shareWays) else emptyList()
@@ -539,6 +610,14 @@ class QuickAddViewModel(
         }
         val shared = shareWithFamily(u, s, id, account.currency, shares.firstOrNull() ?: amount)
         if (u.editId == 0L) Messages.show("Saved", undo = { ledger.trashTransactions(setOf(id)); shared?.let { family.record(FamilyOp.ENTRY_DELETE, it) } }) else Messages.show("Changes saved")
+    }
+
+    private suspend fun putAside(u: QuickAddUi, s: FinanceState, from: Long, amount: Long) {
+        val inBase = s.context.toBase(from, amount).takeIf { it > 0 } ?: throw LedgerException("Add an exchange rate for this currency first.")
+        val draft = EntryDraft(type = TxType.TRANSFER, accountId = from, toAccountId = u.toAccountId, toAmount = u.toAmount, amount = amount, date = u.date, utcMillis = Clock.now() - (s.today.epochDay - u.date.epochDay) * DAY, note = u.note, source = u.source)
+        val saved = planning.putInSavings(draft, u.goalId, inBase, u.savingsName)
+        lastPlace = (u.toAccountId ?: saved.newAccountId) to u.goalId
+        Messages.show("Put in savings", undo = { planning.undoSavings(saved) })
     }
 
     private fun cover(u: QuickAddUi, s: FinanceState): List<Allocation> {
@@ -580,6 +659,7 @@ class QuickAddViewModel(
 
     companion object {
         private const val DAY = 86_400_000L
+        private const val SALARY = "Salary"
         private const val MAX_TEXT = 4_000
         fun categoriesFor(all: List<Category>, type: TxType): List<Category> {
             val kind = if (type == TxType.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE

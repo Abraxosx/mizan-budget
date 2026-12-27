@@ -48,3 +48,8 @@ object WealthMigration : Migration(2, 3) {
         "CREATE TABLE IF NOT EXISTS `loyalty_cards` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `code` TEXT NOT NULL, `format` TEXT NOT NULL, `color` INTEGER NOT NULL, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
     )
 }
+
+/** Version 4 ties what went into a goal to the transfer that brought it. Nothing existing is touched. */
+object SavingsMigration : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE `goal_contributions` ADD COLUMN `transferGroup` TEXT")
+}

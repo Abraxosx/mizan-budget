@@ -34,6 +34,7 @@ import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Frequency
 import app.mizan.core.math.Fx
 import app.mizan.core.math.Recurrence
+import app.mizan.core.math.RolloverMode
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -538,5 +539,81 @@ class LedgerRepositoryTest {
         ledger.settle(planning.ious().first().single(), draft(cash, 4_500, TxType.INCOME).copy(excludeFromStats = true), day)
         ledger.saveEntry(draft(cash, 8_000).copy(id = id), EntryExtras(emptyList())); assertEquals(1, planning.ious().first().size, "a paid share is history")
         ledger.trashTransactions(setOf(id)); ledger.purgeTrash(Long.MAX_VALUE); assertTrue(planning.ious().first().isEmpty())
+    }
+
+    private suspend fun goal(id: Long) = planning.goals().first().first { it.id == id }
+    private suspend fun limits() = planning.budgets().first().associate { it.categoryIds.single() to it.limit }
+
+    @Test
+    fun puttingMoneyInSavingsMovesItAndFillsTheGoal() = runBlocking<Unit> {
+        val cash = account("Cash", opening = 500_000)
+        // Nothing to save into yet: the first time opens a savings account.
+        val first = planning.putInSavings(draft(cash, 100_000), null, 100_000, "Savings")
+        val box = assertNotNull(first.newAccountId)
+        assertEquals(400_000L to 100_000L, balance(cash).current to balance(box).current)
+        assertTrue(balance(box).account.savings)
+        val trip = planning.startGoal(" Trip ", 1_000_000, "IQD", "Savings")
+        assertEquals("Trip" to box, goal(trip).name to goal(trip).accountId)
+
+        val saved = planning.putInSavings(draft(cash, 150_000), trip, 150_000, "Savings")
+        assertEquals(250_000L to 250_000L, balance(cash).current to balance(box).current)
+        assertEquals(150_000L, goal(trip).saved)
+        // The goal follows its transfer, whatever is done to it.
+        val id = assertNotNull(saved.transactionId)
+        ledger.save(transfer(cash, box, 120_000).copy(id = id, date = day.plusDays(-1)))
+        assertEquals(120_000L, goal(trip).saved)
+        assertEquals(day.plusDays(-1), db.planning().linkedContributions().single().date)
+        planning.undoSavings(saved)
+        assertEquals(0L to 400_000L, goal(trip).saved to balance(cash).current)
+        ledger.restoreTransactions(setOf(id))
+        assertEquals(120_000L, goal(trip).saved)
+        ledger.moveToTrash(TrashKind.ACCOUNT, box)
+        assertEquals(0L, goal(trip).saved)
+        ledger.restore(ledger.trash().first().first { it.kind == TrashKind.ACCOUNT })
+        assertEquals(120_000L, goal(trip).saved)
+        assertTrue(ledger.checkIntegrity().clean)
+    }
+
+    @Test
+    fun aGoalWithoutAnAccountOnlyKeepsTheMark() = runBlocking<Unit> {
+        val cash = account("Cash", opening = 500_000)
+        val car = planning.saveGoal(Goal(name = "Car", kind = GoalKind.SAVINGS, target = 900_000))
+        val saved = planning.putInSavings(draft(cash, 70_000), car, 70_000, "Savings")
+        assertEquals(70_000L to 500_000L, goal(car).saved to balance(cash).current)
+        planning.undoSavings(saved)
+        assertEquals(0L, goal(car).saved)
+        assertTrue(db.planning().allContributions().isEmpty())
+        assertFailsWith<LedgerException> { planning.putInSavings(draft(cash, 1), 99, 1, "Savings") }
+        assertFailsWith<LedgerException> { planning.putInSavings(draft(cash, 0), car, 0, "Savings") }
+    }
+
+    @Test
+    fun allLimitsAreSavedInOneStepAndTakenBackInOne() = runBlocking<Unit> {
+        val food = category("Food"); val rent = category("Rent"); val fun_ = category("Fun")
+        planning.saveBudget(Budget(name = "Food", categoryIds = listOf(food), limit = 100, startDate = day))
+        planning.saveBudget(Budget(name = "Fun", categoryIds = listOf(fun_), limit = 50, startDate = day))
+        planning.saveBudget(Budget(name = "Both", categoryIds = listOf(food, fun_), limit = 9, startDate = day))
+        fun own(l: List<Budget>) = l.filter { it.categoryIds.size == 1 }.associate { it.categoryIds.single() to it.limit }
+        val before = planning.setLimits(mapOf(food to 120, rent to 400, fun_ to 0), day)
+        assertEquals(mapOf(food to 120L, rent to 400L), own(planning.budgets().first()))
+        planning.undoLimits(before)
+        assertEquals(mapOf(food to 100L, fun_ to 50L), own(planning.budgets().first()))
+        assertEquals(3, planning.budgets().first().size)
+        assertFailsWith<LedgerException> { planning.setLimits(mapOf(food to 5, rent to -1), day) }
+        assertEquals(100L, own(planning.budgets().first())[food])
+        assertFalse(planning.setLimits(mapOf(food to 100), day).changed)
+    }
+
+    @Test
+    fun aCategoryAndItsLimitAreOneStep() = runBlocking<Unit> {
+        val id = planning.saveCategory(Category(name = "Transportation", kind = CategoryKind.EXPENSE), 90_000, RolloverMode.UNUSED_ONLY, day)
+        assertEquals(mapOf(id to 90_000L), limits())
+        val c = ledger.categories().first().single()
+        planning.saveCategory(c.copy(name = "Getting around"), 80_000, RolloverMode.NONE, day)
+        assertEquals(listOf("Getting around" to 80_000L), planning.budgets().first().map { it.name to it.limit })
+        planning.saveCategory(c.copy(name = "Getting around"), 0, RolloverMode.NONE, day)
+        assertTrue(planning.budgets().first().isEmpty())
+        assertFailsWith<LedgerException> { planning.saveCategory(Category(name = " ", kind = CategoryKind.EXPENSE), 5, RolloverMode.NONE, day) }
+        assertTrue(planning.budgets().first().isEmpty())
     }
 }

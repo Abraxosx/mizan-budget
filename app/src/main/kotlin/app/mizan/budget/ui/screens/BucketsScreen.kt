@@ -105,7 +105,7 @@ private fun UndividedCard(s: FinanceState, vm: BucketsViewModel) {
         BigMoney(MoneyMath.abs(s.undivided), color = if (s.undivided < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
         Hint(t("Money in your spending accounts, minus what is left in the buckets."))
         VSpace(10.dp)
-        Button({ dividing = true }, Modifier.fillMaxWidth().testTag("divide")) { Text(t("Divide money")) }
+        Button({ dividing = true }, Modifier.fillMaxWidth().testTag("divide")) { Text(t("Fill the buckets")) }
     }
     if (dividing) DivideForm(s, vm) { dividing = false }
 }
@@ -118,8 +118,8 @@ private fun DivideForm(s: FinanceState, vm: BucketsViewModel, onDismiss: () -> U
     var version by remember { mutableStateOf(0) }
     // What the buckets still hold does not depend on what is being typed, only the difference to the old plan does.
     val left = s.undivided - (amounts.values.sum() - s.buckets.values.sumOf { it.allocated })
-    FormSheet(t("Divide money"), onDismiss, t("Save"), true, { vm.divide(amounts.toMap(), done = onDismiss) }) {
-        Text(if (left >= 0) t("Still to divide: %1", f.money(left)) else t("%1 more than you have", f.money(-left)), style = MaterialTheme.typography.titleMedium, color = if (left >= 0) moneyColors.income else moneyColors.expense, modifier = Modifier.testTag("left_to_divide"))
+    FormSheet(t("Fill the buckets"), onDismiss, t("Save"), true, { vm.divide(amounts.toMap(), done = onDismiss) }) {
+        Text(if (left >= 0) t("Left to divide: %1", f.money(left)) else t("%1 more than you have", f.money(-left)), style = MaterialTheme.typography.titleMedium, color = if (left >= 0) moneyColors.income else moneyColors.expense, modifier = Modifier.testTag("left_to_divide"))
         val usual = remember { s.analytics.categoryAverages(s.today).mapValues { it.value.second }.filterValues { it > 0 } }
         if (usual.isNotEmpty()) TextButton({ usual.forEach { (id, v) -> amounts[id] = v }; version++ }) { Text(t("Fill in what you usually spend")) }
         // Two hundred fields would be too many, so subcategories open one category at a time. Those with money in them always show.

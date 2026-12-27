@@ -4,15 +4,15 @@ Format: `## id | Title`, then optional `tags:` and `open: route | Label` lines, 
 
 ## start | First steps
 tags: begin, setup, new, onboarding, get started, how does this work, how to use, tutorial, guide, beginner
-Tap + on any tab, type an amount, pick a category and save. Add your real accounts under Settings, Accounts, each with its opening balance. After a few entries, open Blueprints to get a first budget worked out from your own numbers.
+Tap Add salary on Home and type what you earn. Mizan then offers to divide it over your categories. From then on tap + whenever you spend something. Add your real accounts under Accounts, each with its opening balance. The question mark at the top of every page explains that page.
 
 ## safe-to-spend | How Safe to spend works
 tags: safe to spend, formula, allowance, daily, hero, why is safe to spend, what is safe to spend, how is it calculated
-Safe to spend = income this period − upcoming bills − goals − sinking funds − what you already spent. Income counts money received and income that is scheduled before the period ends. The daily allowance adds back what you spent today, then divides by the days left, counting today. Tap the info button on the card to see today's figures in the formula.
+Safe to spend = income this period − upcoming bills − savings − money set aside for bills − what you already spent. For savings, the larger figure counts: what you planned or what you already moved. Income counts money received and income that is scheduled before the period ends. The daily allowance adds back what you spent today, then divides by the days left, counting today. Tap the info button on the card to see today's figures in the formula.
 
-## budgets | Budgets and the today marker
-tags: budget, limit, bar, pace, marker, overspent, add budget, set a budget, set budget, delete budget, change budget, edit budget, budget limit
-Open Budgets and tap + to set a limit. A budget is a limit for one or more categories per period, or only for a part of one, such as Fuel. The thin line on the bar marks today: if the color is past the line, you are spending faster than an even pace. Green is fine, amber means 75% or more is used, red means the limit is passed. The most urgent budgets come first.
+## budgets | Monthly limits and the today marker
+tags: budget, limit, bar, pace, marker, overspent, add budget, set a budget, set budget, delete budget, change budget, edit budget, budget limit, monthly limit, set limit, category limit, set a monthly limit
+Tap Categories on Home, or open the Budgets tab. Tap Set limit next to a category, type the amount and tap the check mark. To change a limit, tap its number. A category can also have limits for its parts, such as Fuel, and one limit can cover several categories. The thin line on the bar marks today: if the color is past the line, you are spending faster than an even pace. Green is fine, amber means 75% or more is used, red means the limit is passed.
 
 ## rollover | Carry money to the next period
 tags: rollover, carry, unused, overspent, envelope
@@ -24,11 +24,11 @@ Open Settings, Appearance and formats, Budget period. You can start on any day o
 
 ## 503020 | The 50/30/20 rule
 tags: 50/30/20, needs, wants, savings, framework
-Aim for about 50% of your take-home income (after tax) on needs, 30% on wants and 20% on savings and extra debt payments. Minimum debt payments count as needs. It is a starting point, not a law: rent alone can pass 50% in expensive cities. Mark each category as Needs, Wants or Savings and debt, then open Blueprints to compare your real split and create matching budgets.
+Aim for about 50% of your take-home income (after tax) on needs, 30% on wants and 20% on savings and extra debt payments. Minimum debt payments count as needs. It is a starting point, not a law: rent alone can pass 50% in expensive cities. Mark each category as Needs, Wants or Savings and debt, then open Ready plans to compare your real split and create matching budgets.
 
-## zero-based | Zero-based and envelope budgeting
+## zero-based | Give all of your money a job
 tags: zero-based, envelope, unassigned, assign, every dollar
-Give every unit of income a purpose, including savings and debt payments, until Unassigned shows zero. Envelope budgeting is the same idea with one pot per category: when a pot is empty, stop or refill it from another. If Unassigned is negative, you promised more than you earn, so lower a limit somewhere. This method suits people who want full control and check the app often.
+Give every part of your income a purpose, including savings and debt payments, until Left to assign shows zero. Tap Divide money to do it on one page. Some people call this zero-based or envelope budgeting. If you divided more than you earn, lower a limit somewhere. This suits people who want full control and check the app often.
 
 ## pay-first | Pay yourself first
 tags: pay yourself first, saving, reserve, automatic
@@ -36,17 +36,17 @@ Decide on a share of income and set it aside before anything else. In Mizan, cre
 
 ## emergency | Emergency fund and runway
 tags: emergency fund, runway, cushion, months, safety
-Runway is the money available now divided by your essential spending a month. Only categories marked as Needs count as essential, so mark rent, food, utilities, medicine, insurance and minimum debt payments as Needs. A common target is three to six months, and more if your income is irregular. A smaller first target is still useful. Set your target in Blueprints.
+Runway is the money available now divided by your essential spending a month. Only categories marked as Needs count as essential, so mark rent, food, utilities, medicine, insurance and minimum debt payments as Needs. A common target is three to six months, and more if your income is irregular. A smaller first target is still useful. Set your target in Ready plans.
 
-## sinking | Sinking funds for yearly bills
+## sinking | Saving for yearly bills
 tags: sinking fund, annual, irregular, yearly, insurance, car
-A sinking fund spreads a big, irregular cost over the months before it is due: target minus saved, divided by the months left. It lowers Safe to spend a little each month. Record the money in the fund as you set it aside, otherwise the monthly share grows. In the period the bill is due, the fund pays for it, so only the uncovered rest lowers Safe to spend. Keep the fund and the bill under the same name. Goals, Sinking funds from your bills, creates one for every bill that repeats less than once a month.
+Saving for a bill, also called a sinking fund, spreads a big, irregular cost over the months before it is due: target minus saved, divided by the months left. It lowers Safe to spend a little each month. Record the money in the fund as you set it aside, otherwise the monthly share grows. In the period the bill is due, the fund pays for it, so only the uncovered rest lowers Safe to spend. Keep the fund and the bill under the same name. Goals, Sinking funds from your bills, creates one for every bill that repeats less than once a month.
 
 ## debts | Snowball or avalanche
 tags: debt, loan, snowball, avalanche, payoff, interest, credit, get out of debt, pay off, credit card debt, add debt, add loan, murabaha, profit rate
 Both plans pay every minimum and put the extra money on one debt. Snowball takes the smallest debt first, so you often finish one sooner. Avalanche takes the highest rate first and costs the least interest in this calculation. When a debt is paid off, its payment moves to the next one. For a loan with a fixed profit or a flat rate, such as murabaha, enter the full amount still to pay and a rate of 0; ask the lender whether paying early reduces it. The result is an estimate: it uses the yearly rate divided by 12 and leaves out fees and new purchases. All tools, Debts, shows both with your numbers.
 
-## cooling | The cooling-off list
+## cooling | The wait-first list
 tags: impulse, cooling off, 24 hours, 72 hours, want, wait
 Add something you want but do not need and wait 24, 48 or 72 hours. When the time is over, Mizan asks again and shows what the purchase would do to this period. This is a personal waiting habit, not a legal right to return something. Set the amount that triggers the suggestion under Settings, Bank alerts, Impulse limit.
 
@@ -72,7 +72,7 @@ Before every import, bulk change, restore and currency change, Mizan saves a saf
 
 ## transfers | Move money between accounts
 tags: transfer, move, atm, withdraw, credit card payment, transfer counted, counted as expense, counted twice, own accounts, between accounts, cash withdrawal, pay credit card
-Choose Transfer in Quick Add. A transfer changes two balances but is never income or spending, so taking cash from an ATM or paying a credit card does not distort your charts. If the accounts use different currencies, enter the amount that arrived.
+Tap + and choose Transfer. A transfer changes two balances but is never income or spending, so taking cash from an ATM or paying a credit card does not distort your charts. If the accounts use different currencies, enter the amount that arrived.
 
 ## reconcile | My balance does not match
 tags: reconcile, adjust, wrong balance, difference, cash, mismatch, balance is wrong, balance wrong, wrong total, does not match, does not add up
@@ -84,7 +84,7 @@ Mark an entry as pending when the money has not moved yet, such as an expected r
 
 ## split | Split a purchase
 tags: split, categories, supermarket, parts, allocate
-In Quick Add open More options, Split across categories. You can only save when Remaining to allocate is zero. Scanning a receipt can fill in the parts for you.
+In Quick Add open More options, Split across categories. You can only save when Left to divide is zero. Scanning a receipt can fill in the parts for you.
 
 ## shared | Shared bills and IOUs
 tags: iou, friends, share, owe, reimbursement, lend, borrow, split a bill, split bill, owes me, lent, borrowed, roommate
@@ -137,7 +137,7 @@ Net worth is what you own minus what you owe: every account that is set to count
 ## add-entry | Add an expense or income
 tags: add expense, add income, record, log entry, enter spending, new entry, my salary, add my salary, wage, log again, calculator
 open: home | Home
-Tap + at the bottom. Choose Expense, Income or Transfer, type the amount, pick the account and category, then tap Save. When a category has subcategories, they appear as soon as you tap it, and Search finds any of them by name. You can type a sum such as 12000+3500. For another day, tap Yesterday or Other date. More options has notes, tags, pending, sharing and splitting. To repeat an old entry, open it and tap Log again. For a salary that comes regularly, add it once under Bills and subscriptions.
+Tap + at the bottom. Choose Expense, Income, Savings or Transfer, type the amount, pick the account and category, then tap Save. When a category has subcategories, they appear as soon as you tap it, and Search finds any of them by name. You can type a sum such as 12000+3500. For another day, tap Yesterday or Other date. More options has notes, tags, pending, sharing and splitting. To repeat an old entry, open it and tap Log again. For a salary that comes regularly, add it once under Bills and subscriptions.
 
 ## edit-entry | Change, delete or undo an entry
 tags: edit entry, delete entry, delete transaction, remove, change entry, fix mistake, wrong amount, wrong category, undo, bulk
@@ -157,7 +157,7 @@ Open All tools, Accounts and tap +. Choose the kind first, such as cash, card, s
 ## categories | Add or change categories
 tags: category, categories, subcategory, needs or wants, rename, icon, uncategorized
 open: categories | Categories
-Open Settings, Categories and tap +. Give it a name and choose Needs, Wants or Savings and debt. Tap the arrow on a category to see its subcategories or to add one. Ready categories holds many options, such as Fuel, Leasing, Parking and Car insurance under Vehicle: tap what you need and add it all at once. Tap a category to rename, archive or delete it. Archive hides it but keeps old entries and charts as they are.
+Tap Categories on Home, then Add category. Name, monthly limit, kind of spending, icon and color are all on one sheet. To make a subcategory, choose the category it lies inside. The arrow on a category shows its parts. Ready categories, further down, holds many options, such as Fuel, Leasing, Parking and Car insurance under Vehicle. Tap a category to rename, archive or delete it. Archive hides it but keeps old entries and charts as they are.
 
 ## bills | Bills, subscriptions and regular income
 tags: bill, add bill, subscription, recurring, rent, salary, repeat, due date, cancel subscription, regular income, pay bill
@@ -167,7 +167,7 @@ Open All tools, Bills and subscriptions, Add bill. Choose expense or income, the
 ## goals | Savings goals
 tags: goal, savings goal, add goal, save for, target, car, house, wedding, trip, add money
 open: goals | Goals
-Open Budgets, Goals and sinking funds, then tap +. Enter what you are saving for, the target and a monthly amount or a due date. The monthly amount is kept out of Safe to spend. Tap Add money when you put something aside. This only marks the money; your account balances do not change. The card shows when you will reach the goal at this speed.
+Tap Move to savings on Home, then New goal: say what it is for and how much you need. Or open Goals to add a monthly amount or a due date as well. A monthly amount is kept out of Safe to spend. Tap Put in savings on the goal when you put something aside. If the goal is kept in a savings account, the money moves there; without one, only the goal grows and your account balances stay the same. The card shows when you will reach it at this speed.
 
 ## spend-less | Ways to spend less
 tags: save money, spend less, cut spending, reduce, tips, overspending, spending too much, stop spending, lower costs
@@ -278,7 +278,7 @@ Tap +, choose Income, type the amount and pick the account it arrived in. It the
 ## negative | Why is Safe to spend negative?
 tags: safe to spend negative, minus, below zero, over, red, safe to spend wrong, safe to spend zero
 open: home | Home
-It means this period's bills, goals, sinking funds and spending are more than its income. Often the salary is simply not in Mizan yet: add it as income, or as a regular income under Bills and subscriptions. Next, check that the budget period starts on your payday. If it is still below zero, lower a goal's monthly amount or spend less until the period ends. Tap the info button on the card to see every part.
+It means this period's bills, savings and spending are more than its income. Often the salary is simply not in Mizan yet: add it as income, or as a regular income under Bills and subscriptions. Next, check that the budget period starts on your payday. If it is still below zero, lower a goal's monthly amount or spend less until the period ends. Tap the info button on the card to see every part.
 
 ## business | Business, tax, mileage and invoices
 tags: business, freelance, tax, taxes, deductible, mileage, km, trip, invoice, client
@@ -310,10 +310,10 @@ tags: shopping, list, bazaar, groceries, supermarket, buy, items, checklist, est
 open: lists | Shopping lists
 Create a list and type what you need, such as "2 kg tomatoes, bread". Things you bought before keep their unit, price and category, and you see how much dearer or cheaper they are than last time. The card on top adds up the prices and compares them with what is left in the bucket or budget of that category. Tick things off while you shop. "Finish shopping" saves what you paid as one expense, or as one entry per item, and keeps the rest of the list. You can also say or share a sentence like "Add milk to the bazaar list".
 
-## buckets | Divide your money into buckets
+## buckets | Buckets: real money for each category
 tags: bucket, buckets, envelope, divide, allocate, allocation, subcategory, move money, cover, reallocate, left in category, deduct, deducted, assign money
 open: budgets | Budgets
-Open Budgets and choose Buckets. "Divide money" gives each category or subcategory an amount. Every expense comes out of exactly one bucket: the subcategory's own, or the one of the category above it. When you add an expense you see what each bucket still holds. If one is too small, save anyway or cover the difference from another one. "Move money" shifts an amount for this period only. The plan itself repeats until you change it. Limits and buckets are separate: a limit warns you, a bucket holds money.
+Limits only warn you. Buckets hold money: every expense comes out of exactly one, the subcategory's own or the one of the category above it. Open Budgets, scroll down to Buckets and tap Fill the buckets. When you add an expense you see what each bucket still holds. If one is too small, save anyway or cover the difference from another one. "Move money" shifts an amount for this period only. The plan itself repeats until you change it.
 
 ## savings-tracker | Savings total and projections
 tags: savings, saved, projection, forecast savings, one year, five years, will i save, how much will i save, savings total, savings history, what if, compound, interest, profit rate
@@ -382,7 +382,7 @@ An account is optional. Open Settings, Account, then log in with Google or your 
 ## setup | Change the starting setup
 tags: starting setup, start with, template, minimal, 50/30/20, zero-based, freelancer, start blank, change later
 open: setup | Starting setup
-Open Settings, Starting setup and tap another choice, such as Minimal or Zero-based. You see how many categories it adds and hides. Only ready-made categories you never used are hidden. Entries, budgets and your own categories stay, and Undo takes it all back.
+Open Settings, Starting setup and tap another choice, such as Minimal or Divide everything. You see how many categories it adds and hides. Only ready-made categories you never used are hidden. Entries, budgets and your own categories stay, and Undo takes it all back.
 
 ## investments | Coins, gold, shares and other things you own
 tags: crypto, bitcoin, gold, silver, stocks, shares, portfolio, investment, assets, property, car, price, mithqal, karat, link wallet, binance, bybit, okx, wallet address, api key, tron, usdt
@@ -438,3 +438,23 @@ Insurance makes sense for damage you could not pay yourself: a serious illness, 
 ## raise | Earn more
 tags: raise, ask for a raise, earn more, more income, side job, salary negotiation, extra money
 Ask for a raise with three concrete results of your work and a figure, not with your costs. Choose a moment after something went well. For extra income, begin with what you can already do and somebody nearby needs. Put at least half of every raise aside from the first month, before you get used to it. A second kind of income can have its own category here, so you see what it really brings.
+
+## salary | Add your salary
+tags: salary, wage, pay, payday, income, add my salary, got paid, received money, log salary
+open: home | Home
+Tap Add salary on Home. The category is chosen already, so type the amount and tap Save. Mizan then asks whether you want to divide the money over your categories. If your salary comes on a fixed day, add it under Bills and subscriptions as a regular income: then it appears by itself and Safe to spend counts it beforehand.
+
+## divide | Divide your income
+tags: divide, divide money, distribute, split my salary, share out, plan income, left to assign, allocate, assign
+open: divide | Divide money
+Tap Divide money in Budgets, or choose it right after you saved your salary. The total and what is left to assign stay at the top. Type an amount for each category, or let a button do it: 50/30/20, last month's limits, or what you usually spend. Save limits stores all of them at once, and Undo brings the old ones back. The limits stay the same every month until you change them.
+
+## save-money | Put money in savings
+tags: put money in savings, move to savings, save money, add to savings, set aside, put aside, savings account, savings goal
+open: savings | Savings
+Tap Move to savings on Home, or tap + and choose Savings. Type the amount and choose a savings account or a goal; the one from last time is chosen already. If you have none yet, Mizan opens a first savings account for you. It is not spending: the money leaves your wallet, your savings grow, and Safe to spend goes down. Delete the entry and everything goes back.
+
+## help-button | The question mark at the top
+tags: help button, question mark, tour, walkthrough, show the tour again, tutorial again, explain this page
+open: home | Home
+Every main page has a question mark at the top. It says what the page is for and answers three common questions, each with a button that starts it. From there you can also ask the assistant, or see the three cards from the beginning again with Show the short tour.

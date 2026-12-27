@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CreditCard
@@ -89,6 +90,7 @@ import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.core.domain.KnowledgeBase
+import app.mizan.core.domain.TxType
 import app.mizan.core.math.BudgetLevel
 
 /** One place of the app. [words] are other names somebody may search for. */
@@ -98,13 +100,15 @@ class Place(val name: String, val route: String, val icon: ImageVector, val colo
 val toolGroups: List<Pair<String, List<Place>>> = listOf(
     "Plan ahead" to listOf(
         Place("Bills and subscriptions", "recurring", Icons.Rounded.EventRepeat, 0xFF2B6CB0, "rent salary income planned فاتورة راتب إيجار"),
-        Place("Goals and sinking funds", "goals", Icons.Rounded.Flag, 0xFF0F766E, "target هدف"),
+        Place("Goals and saving for bills", "goals", Icons.Rounded.Flag, 0xFF0F766E, "target sinking fund هدف"),
         Place("Debts", "debts", Icons.Rounded.MoneyOff, 0xFFB5483A, "loan calculator installment قرض قسط دين"),
         Place("Savings", "savings", Icons.Rounded.Savings, 0xFF2F8F5B, "projection future ادخار"),
         Place("What a month costs", "monthcost", Icons.Rounded.Calculate, 0xFF2F8F5B, "cost of living month ahead cushion covered تكلفة الشهر"),
         Place("Outlook", "outlook", Icons.Rounded.QueryStats, 0xFF7A6BC4, "forecast balance cash flow projection future توقعات"),
-        Place("Blueprints", "blueprints", Icons.Rounded.Dashboard, 0xFF577590, "zero-based 50/30/20"),
-        Place("Cooling-off list", "planned", Icons.Rounded.HourglassTop, 0xFF5F6F79, "wish impulse"),
+        Place("Divide money", "divide", Icons.Rounded.CallSplit, 0xFF0F766E, "assign income limits zero-based 50/30/20 تقسيم"),
+        Place("Categories and limits", "categories", Icons.Rounded.Category, 0xFF7A6BC4, "budget envelope monthly limit subcategory ميزانية فئات"),
+        Place("Ready plans", "blueprints", Icons.Rounded.Dashboard, 0xFF577590, "blueprints zero-based 50/30/20"),
+        Place("Wait-first list", "planned", Icons.Rounded.HourglassTop, 0xFF5F6F79, "wish impulse"),
         Place("Can I buy it?", "whatif", Icons.Rounded.ShoppingCartCheckout, 0xFFB0892F, "what if afford"),
     ),
     "What you own" to listOf(
@@ -207,10 +211,10 @@ fun Shortcuts(places: List<Place>, all: Boolean, go: (String) -> Unit) {
     }
 }
 
-private fun short(p: Place) = when (p.route) { "recurring" -> "Bills"; "goals" -> "Goals"; "lists" -> "Shopping"; "family" -> "Family"; "rates" -> "Rates"; "ious" -> "IOUs"; "receipts" -> "Receipts"; "business" -> "Business"; "planned" -> "Cooling-off"; "year" -> "Year"; "cash" -> "Cash check"; "assets" -> "Invest"; else -> p.name }
+private fun short(p: Place) = when (p.route) { "recurring" -> "Bills"; "goals" -> "Goals"; "lists" -> "Shopping"; "family" -> "Family"; "rates" -> "Rates"; "ious" -> "IOUs"; "receipts" -> "Receipts"; "business" -> "Business"; "planned" -> "Wait list"; "year" -> "Year"; "cash" -> "Cash check"; "assets" -> "Invest"; else -> p.name }
 
 @Composable
-private fun RowScope.Shortcut(icon: ImageVector, color: Long, label: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun RowScope.Shortcut(icon: ImageVector, color: Long, label: String, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         IconTile(icon, color, size = 44.dp)
         VSpace(6.dp)
@@ -228,14 +232,15 @@ fun wantsStart(s: FinanceState): Boolean = !s.settings.startHidden && startSteps
 private class Step(val title: String, val hint: String, val route: String, val done: Boolean)
 
 private fun startSteps(s: FinanceState): List<Step> = listOf(
-    Step("Add your first entry", "Tap + and type what you spent", "add", s.transactions.isNotEmpty()),
-    Step("Add your salary and bills", "Safe to spend then knows what is still coming", "recurring", s.context.recurring.isNotEmpty()),
-    Step("Set a budget", "A limit for one category is enough to begin", "budgets", s.context.budgets.isNotEmpty() || s.buckets.isNotEmpty()),
+    Step("Add your salary", "So Mizan knows what you have for the month", "salary", s.context.recurring.isNotEmpty() || s.transactions.any { it.type == TxType.INCOME }),
+    Step("Set your monthly limits", "One category is enough to begin", "categories", s.context.budgets.isNotEmpty() || s.buckets.isNotEmpty()),
+    Step("Add your first expense", "Tap + and type what you spent", "add", s.transactions.any { it.type == TxType.EXPENSE }),
+    Step("Put something in savings", "Even a small amount counts", "savings", s.movedDays.isNotEmpty() || s.accounts.any { it.savings }),
     Step("Make a backup", "So nothing is lost with the phone", "backup", s.settings.lastBackupAt > 0 || s.settings.lastDriveBackupAt > 0 || s.settings.lastAccountBackupAt > 0),
 )
 
 @Composable
-fun StartCard(s: FinanceState, app: AppViewModel, onAdd: () -> Unit, go: (String) -> Unit) {
+fun StartCard(s: FinanceState, app: AppViewModel, onStep: (String) -> Unit) {
     val f = fmt
     val steps = remember(s) { startSteps(s) }
     val done = steps.count { it.done }
@@ -245,7 +250,7 @@ fun StartCard(s: FinanceState, app: AppViewModel, onAdd: () -> Unit, go: (String
         VSpace(4.dp)
         steps.forEach { x ->
             ListRow(
-                t(x.title), subtitle = if (x.done) null else t(x.hint), onClick = if (x.done) null else ({ if (x.route == "add") onAdd() else go(x.route) }),
+                t(x.title), Modifier.testTag("start_${x.route}"), subtitle = if (x.done) null else t(x.hint), onClick = if (x.done) null else ({ onStep(x.route) }),
                 leading = { Icon(if (x.done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, if (x.done) f.t("Done") else null, Modifier.size(24.dp), tint = if (x.done) moneyColors.income else MaterialTheme.colorScheme.outline) },
                 trailing = if (x.done) null else ({ Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }),
                 titleColor = if (x.done) MaterialTheme.colorScheme.onSurfaceVariant else androidx.compose.ui.graphics.Color.Unspecified,

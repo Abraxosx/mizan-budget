@@ -59,6 +59,7 @@ import app.mizan.budget.ui.DateBox
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.ListRow
 import app.mizan.budget.ui.Messages
@@ -181,7 +182,7 @@ private fun Welcome(s: FinanceState, vm: FamilyViewModel, busy: Boolean, onBack:
     val f = fmt
     var creating by rememberSaveable { mutableStateOf(false) }
     var joining by rememberSaveable { mutableStateOf(false) }
-    Screen(t("Family budget"), onBack) { inner ->
+    Screen(t("Family budget"), onBack, help = HelpPage.FAMILY) { inner ->
         ScreenList(inner) {
             item { EmptyState(Icons.Rounded.Groups, t("One household, private wallets"), t("Share only what you choose. Your own accounts, budgets and entries stay on this phone and are never part of the family space.")) }
             item { SectionCard { Button({ creating = true }, Modifier.fillMaxWidth().testTag("family_create"), enabled = !busy) { Text(t("Start a family")) }; VSpace(8.dp); OutlinedButton({ joining = true }, Modifier.fillMaxWidth(), enabled = !busy) { Text(t("Join with an invitation")) } } }
@@ -229,7 +230,7 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::openUpdate) }
 
     Screen(
-        x.state.name.ifEmpty { t("Family budget") }, onBack,
+        x.state.name.ifEmpty { t("Family budget") }, onBack, help = HelpPage.FAMILY,
         actions = {
             if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else if (x.online) IconButton({ vm.sync() }) { Icon(Icons.Rounded.Sync, t("Sync now")) }
             IconButton({ go("family/entries") }) { Icon(Icons.Rounded.List, t("Family entries")) }

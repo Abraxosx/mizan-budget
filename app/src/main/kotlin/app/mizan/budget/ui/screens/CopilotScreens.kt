@@ -338,7 +338,7 @@ fun WhatIfScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             if (cost > 0) item {
                 SectionCard {
                     CardTitle(t("Not sure yet?"))
-                    Hint(if (threshold in 1..cost) t("This is above your impulse limit. Wait %1 hours before you decide.", f.digits("${s.settings.coolingHours}")) else t("Put it on the cooling-off list and decide later."))
+                    Hint(if (threshold in 1..cost) t("This is above your impulse limit. Wait %1 hours before you decide.", f.digits("${s.settings.coolingHours}")) else t("Put it on the wait-first list and decide later."))
                     VSpace(8.dp)
                     app.mizan.budget.ui.TextBox(name, { name = it }, t("What is it?"))
                     VSpace(8.dp)
@@ -354,7 +354,7 @@ fun BlueprintsScreen(s: FinanceState, app: AppViewModel, copilot: Copilot, plan:
     val f = fmt
     val c = s.context
     val income = maxOf(s.analytics.averageIncome(s.today), c.safe.input.income)
-    Screen(t("Blueprints"), onBack) { inner ->
+    Screen(t("Ready plans"), onBack) { inner ->
         ScreenList(inner) {
             item { Hint(t("Proven ways to budget, filled in with your own numbers. Nothing changes until you tap a button.")) }
             item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { CardTitle("50/30/20"); AnswerCard(remember(s) { copilot.budgetPlan(c) }, null, f, plan, go) } }
@@ -363,10 +363,10 @@ fun BlueprintsScreen(s: FinanceState, app: AppViewModel, copilot: Copilot, plan:
                 val assigned = limits + listOf(c.safe.input.goalContributions, c.safe.input.sinkingFunds)
                 val free = ZeroBased.unassigned(c.safe.input.income, assigned)
                 SectionCard {
-                    CardTitle(t("Zero-based budget")); Hint(t("Plan where all of your income goes, until nothing is left unassigned.")); VSpace(8.dp)
-                    Text(t("Unassigned"), style = MaterialTheme.typography.labelLarge); BigMoney(free, style = MaterialTheme.typography.headlineMedium, color = if (free == 0L) moneyColors.income else if (free < 0) moneyColors.expense else moneyColors.warning)
-                    ListRow(t("Income this period"), trailing = { Text(f.money(c.safe.input.income)) }); ListRow(t("Budgets"), trailing = { Text(f.money(limits.sum())) }); ListRow(t("Goals and sinking funds"), trailing = { Text(f.money(c.safe.input.goalContributions + c.safe.input.sinkingFunds)) })
-                    Button({ go("budgets") }) { Text(t("Assign to budgets")) }
+                    CardTitle(t("Divide all of your income")); Hint(t("Give every part of your income a category, until nothing is left to assign.")); VSpace(8.dp)
+                    Text(t("Left to assign"), style = MaterialTheme.typography.labelLarge); BigMoney(free, style = MaterialTheme.typography.headlineMedium, color = if (free == 0L) moneyColors.income else if (free < 0) moneyColors.expense else moneyColors.warning)
+                    ListRow(t("Income this period"), trailing = { Text(f.money(c.safe.input.income)) }); ListRow(t("Budgets"), trailing = { Text(f.money(limits.sum())) }); ListRow(t("Goals and saving for bills"), trailing = { Text(f.money(c.safe.input.goalContributions + c.safe.input.sinkingFunds)) })
+                    Button({ go("divide") }) { Text(t("Divide money")) }
                 }
             }
             item {
@@ -389,8 +389,8 @@ fun BlueprintsScreen(s: FinanceState, app: AppViewModel, copilot: Copilot, plan:
                 }
             }
             item { SectionCard(onClick = { go("debts") }) { CardTitle(t("Snowball or avalanche")); Hint(t("Compare payoff dates and interest on your real debts.")) } }
-            item { SectionCard(onClick = { go("goals") }) { CardTitle(t("Sinking funds")); Hint(t("Spread yearly bills over the months before they are due.")) } }
-            item { SectionCard(onClick = { go("planned") }) { CardTitle(t("Cooling-off rule")); Hint(t("Wait one to three days before you buy something you want but do not need.")) } }
+            item { SectionCard(onClick = { go("goals") }) { CardTitle(t("Saving for bills")); Hint(t("Spread yearly bills over the months before they are due.")) } }
+            item { SectionCard(onClick = { go("planned") }) { CardTitle(t("Wait before you buy")); Hint(t("Wait one to three days before you buy something you want but do not need.")) } }
             item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { CardTitle(t("Subscriptions and unusual spending")); AnswerCard(remember(s) { copilot.answer("subscription", c).let { a -> a.copy(messages = a.messages + copilot.answer("duplicate", c).messages) } }, null, f, plan, go) } }
         }
     }

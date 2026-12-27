@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.or
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -57,7 +58,11 @@ import app.mizan.budget.data.ThemeMode
 import app.mizan.budget.platform.AssetUpdater
 import app.mizan.budget.platform.StreetRateCheck
 import app.mizan.budget.ui.AppViewModel
+import app.mizan.budget.ui.HelpActions
+import app.mizan.budget.ui.HelpPage
+import app.mizan.budget.ui.LocalHelp
 import app.mizan.budget.ui.MizanTheme
+import app.mizan.budget.ui.ShortTour
 import app.mizan.budget.ui.screens.AccountPage
 import app.mizan.budget.ui.screens.AccountScreen
 import app.mizan.budget.ui.screens.AccountViewModel
@@ -67,9 +72,9 @@ import app.mizan.budget.ui.screens.BudgetsScreen
 import app.mizan.budget.ui.screens.CardCode
 import app.mizan.budget.ui.screens.CardsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
-import app.mizan.budget.ui.screens.CategoriesScreen
 import app.mizan.budget.ui.screens.CopilotScreen
 import app.mizan.budget.ui.screens.CopilotViewModel
+import app.mizan.budget.ui.screens.DivideScreen
 import app.mizan.budget.ui.screens.DollarCard
 import app.mizan.budget.ui.screens.FamilyScreen
 import app.mizan.budget.ui.screens.FamilyViewModel
@@ -124,6 +129,7 @@ import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
 import app.mizan.core.domain.YearReview
 import app.mizan.core.math.Allocation
+import app.mizan.core.math.Bucket
 import app.mizan.core.math.BudgetCycle
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.FamilyRole
@@ -213,10 +219,9 @@ class ScreensTest {
     fun home() {
         show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {} }
         sees("Safe to spend")
-        sees("Accounts")
-        sees("Morning coffee")
+        waitFor(hasTestTag("act_savings"))
         inBothThemes("home")
-        for (title in listOf("Spending pace", "Budgets", "Coming up", "Phone plan", "Top categories", "Goals", "Last period in three lines", "Recent")) scrollTo(title)
+        for (title in listOf("Morning coffee", "Accounts", "Spending pace", "Monthly limits", "Coming up", "Phone plan", "Top categories", "Goals", "Last period in three lines", "Recent")) scrollTo(title)
         rule.saveScreenshot("home_end_dark")
     }
 
@@ -252,25 +257,25 @@ class ScreensTest {
     @Test
     fun budgets() {
         show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues()) {} }
-        sees("Left in all budgets")
+        sees("Left to spend in your limits")
         sees("Groceries")
         sees(" over", substring = true)
         inBothThemes("budgets")
-        scrollTo("Blueprints")
+        scrollTo("Ready plans")
     }
 
     @Test
     fun budgetsCanBeSwipedBackToAnEarlierPeriod() {
         show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues()) {} }
-        sees("Left in all budgets")
+        sees("Left to spend in your limits")
         rule.onNodeWithTag("budget_period").performTouchInput { swipeRight() }
-        sees("Was left in all budgets")
+        sees("Was left to spend in your limits")
         // Two visits to the market in the period before: 42,500 and 39,500.
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("82,000", substring = true))
         rule.saveScreenshot("budgets_earlier_light")
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("budget_period"))
         rule.onNodeWithTag("budget_period").performTouchInput { swipeLeft() }
-        sees("Left in all budgets")
+        sees("Left to spend in your limits")
     }
 
     @Test
@@ -818,7 +823,7 @@ class ScreensTest {
                 "onboarding" -> OnboardingScreen(s.settings, app, {}) {}
             }
         }
-        val titles = mapOf("home" to "المتاح للصرف", "insights" to "التحليلات", "transactions" to "القيود", "budgets" to "الميزانيات", "savings" to "الادخار", "settings" to "الإعدادات", "year" to "السنة في لمحة", "alerts" to "تنبيهات المصرف", "bills" to "الفواتير والاشتراكات", "setup" to "إعداد البداية", "account" to "الحساب", "onboarding" to "اعرف كم تستطيع أن تصرف")
+        val titles = mapOf("home" to "المتاح للصرف", "insights" to "التحليلات", "transactions" to "القيود", "budgets" to "الفئات والحدود", "savings" to "الادخار", "settings" to "الإعدادات", "year" to "السنة في لمحة", "alerts" to "تنبيهات المصرف", "bills" to "الفواتير والاشتراكات", "setup" to "إعداد البداية", "account" to "الحساب", "onboarding" to "اعرف كم تستطيع أن تصرف")
         for ((name, title) in titles) {
             page = name
             sees(title)
@@ -928,8 +933,9 @@ class ScreensTest {
         runBlocking(kotlinx.coroutines.Dispatchers.IO) { db.clearAllTables() }
         show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {} }
         sees("Get started")
-        sees("Add your salary and bills")
+        sees("Add your salary")
         inBothThemes("home_new")
+        scrollTo("Hide")
         rule.onNodeWithText("Hide").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { settings.now().startHidden } }
     }
@@ -937,9 +943,10 @@ class ScreensTest {
     @Test
     fun theLibraryAddsOnlyWhatIsMissing() {
         runBlocking { ledger.categories().first().first { it.name == "Parking" }.let { ledger.moveToTrash(TrashKind.CATEGORY, it.id) } }
-        show { s -> CategoriesScreen(s, plan) {} }
-        sees("Ready categories")
+        show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues(), {}) {} }
+        sees("Categories and limits")
         rule.saveScreenshot("categories")
+        scrollTo("Ready categories")
         rule.onNodeWithText("Ready categories").performClick()
         scrollTo("Parking")
         rule.saveScreenshot("category_library")
@@ -950,6 +957,181 @@ class ScreensTest {
         rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { ledger.categories().first().size } == before + 1 }
         val all = runBlocking { ledger.categories().first() }
         assertEquals("Vehicle", all.first { x -> x.id == all.single { it.name == "Parking" }.parentId }.name)
+    }
+
+    private fun type(digits: List<String>) { for (key in digits) rule.onNodeWithTag("key_$key").performClick() }
+    private fun saveQuick() {
+        rule.onNodeWithTag("quick_save").assertIsEnabled().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); !quick.ui.value.open }
+    }
+    private fun balanceOf(name: String) = runBlocking { ledger.balances().first() }.first { it.account.name == name }.current
+    private fun limits() = runBlocking { application.koin.get<RoomPlanningRepository>().budgets().first() }.associate { it.name to it.limit }
+    private fun roll(tag: String) = rule.onNode(hasTestTag("home_cards") or hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
+
+    @Test
+    fun theFourButtonsAndThePillsLeadSomewhere() {
+        val opened = ArrayList<String>()
+        show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) { opened += it } }
+        for (tag in listOf("act_expense", "act_income", "act_savings", "act_categories", "pill_income", "pill_expenses", "pill_savings", "pill_remaining")) waitFor(hasTestTag(tag))
+        // Income less what was spent and put aside is what remains.
+        val f = app.ui.value!!.finance!!
+        val p = f.context.period
+        assertEquals(131_000L, f.moved(p))
+        waitFor(hasText(app.ui.value!!.formatter.money(f.analytics.income(p) - f.analytics.spend(p) - 131_000L)))
+        for (tag in listOf("act_categories", "pill_income", "pill_expenses", "pill_savings", "pill_remaining")) rule.onNodeWithTag(tag).performClick()
+        val range = "from=${p.start}&to=${p.end}"
+        rule.runOnIdle { assertEquals(listOf("categories", "transactions?type=INCOME&$range", "transactions?type=EXPENSE&$range", "savings", "transactions?$range"), opened) }
+        rule.onNodeWithTag("act_expense").performClick()
+        rule.waitUntil(WAIT) { quick.ui.value.let { it.open && it.type == TxType.EXPENSE } }
+    }
+
+    @Test
+    fun aSalaryIsTwoTapsAndAnAmount() {
+        show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {}; QuickAddHost(quick, s) }
+        waitFor(hasTestTag("act_income"))
+        rule.onNodeWithTag("act_income").performClick()
+        waitFor(hasTestTag("quick_save"))
+        rule.runOnIdle { assertEquals("Salary", app.ui.value?.finance?.category(quick.ui.value.categoryId)?.name) }
+        type(listOf("9", "0", "0", "000"))
+        rule.saveScreenshot("add_salary_light")
+        val before = balanceOf("Bank account")
+        saveQuick()
+        val saved = runBlocking { ledger.transactions().first() }.first { it.amount == 900_000L }
+        assertEquals(TxType.INCOME, saved.type)
+        // It goes where the last salary went, and Mizan offers to divide it.
+        assertEquals(before + 900_000L, balanceOf("Bank account"))
+        assertEquals(true, quick.divide.value)
+    }
+
+    @Test
+    fun savingIsAnAmountAndAPlace() {
+        show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {}; QuickAddHost(quick, s) }
+        waitFor(hasTestTag("act_savings"))
+        val before = app.ui.value!!.finance!!.context.safe.total
+        rule.onNodeWithTag("act_savings").performClick()
+        waitFor(hasTestTag("save_account_Dollar savings"))
+        rule.onNodeWithTag("quick_save").assertIsNotEnabled()
+        type(listOf("2", "6", "2", "000"))
+        rule.saveScreenshot("add_savings_light")
+        val cash = balanceOf("Cash"); val dollars = balanceOf("Dollar savings")
+        saveQuick()
+        // 262,000 dinars at 1,310 are 200 dollars.
+        assertEquals(cash - 262_000L, balanceOf("Cash"))
+        assertEquals(dollars + 200_00L, balanceOf("Dollar savings"))
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.let { it.moved(it.context.period) } == 393_000L }
+        assertEquals(true, app.ui.value!!.finance!!.context.safe.total < before)
+
+        // A goal started from inside the form is chosen at once and grows with the same tap on Save.
+        quick.openSavings()
+        waitFor(hasTestTag("new_goal"))
+        rule.onNodeWithTag("new_goal").performScrollTo().performClick()
+        waitFor(hasTestTag("goal_name"))
+        rule.onNodeWithTag("goal_name").performTextInput("Wedding")
+        rule.onNodeWithTag("goal_target").performTextInput("5000000")
+        rule.saveScreenshot("new_goal_light")
+        rule.onNodeWithTag("form_save").performClick()
+        waitFor(hasTestTag("save_goal_Wedding"))
+        rule.waitUntil(WAIT) { rule.waitForIdle(); quick.ui.value.goalId != null }
+        type(listOf("1", "3", "1", "000"))
+        rule.saveScreenshot("add_savings_goal_light")
+        saveQuick()
+        assertEquals(131_000L, runBlocking { application.koin.get<RoomPlanningRepository>().goals().first() }.first { it.name == "Wedding" }.saved)
+        assertEquals(dollars + 300_00L, balanceOf("Dollar savings"))
+    }
+
+    @Test
+    fun aCategoryWithItsLimitIsOneSheet() {
+        show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues(), {}) }
+        waitFor(hasTestTag("add_category"))
+        rule.onNodeWithTag("add_category").performClick()
+        waitFor(hasTestTag("category_name"))
+        rule.onNodeWithTag("category_name").performTextInput("Transportation")
+        rule.onNodeWithTag("category_limit").performTextInput("90000")
+        rule.onNode(hasText("Need") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).performScrollTo().performClick()
+        rule.saveScreenshot("category_form_light")
+        rule.onNodeWithTag("form_save").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); limits()["Transportation"] == 90_000L }
+        val c = runBlocking { ledger.categories().first() }.first { it.name == "Transportation" }
+        assertEquals(Bucket.NEEDS, c.bucket)
+    }
+
+    @Test
+    fun aLimitIsChangedByTappingItsNumber() {
+        show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues(), {}) }
+        sees("Categories and limits")
+        roll("limit_Dining")
+        rule.onNodeWithTag("limit_Dining").performClick()
+        waitFor(hasTestTag("limit_field"))
+        rule.onNodeWithTag("limit_field").performTextReplacement("175000")
+        rule.saveScreenshot("limit_inline_light")
+        rule.onNodeWithTag("limit_done").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); limits()["Dining"] == 175_000L }
+        // Three digits are thousands in dinars, and a category without a limit gets one the same way.
+        roll("limit_Health")
+        rule.onNodeWithTag("limit_Health").performClick()
+        waitFor(hasTestTag("limit_field"))
+        rule.onNodeWithTag("limit_field").performTextReplacement("40")
+        rule.onNodeWithTag("limit_thousands").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); limits()["Health"] == 40_000L }
+        roll("limit_Health")
+        rule.onNodeWithTag("limit_Health").performClick()
+        waitFor(hasTestTag("limit_field"))
+        rule.onNodeWithTag("limit_field").performTextReplacement("")
+        rule.onNodeWithTag("limit_done").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); "Health" !in limits() }
+    }
+
+    @Test
+    fun anIncomeIsDividedOnOnePage() {
+        var closed = false
+        show { s -> DivideScreen(s, plan) { closed = true } }
+        waitFor(hasTestTag("divide_total"))
+        rule.saveScreenshot("divide_light")
+        rule.onNodeWithTag("divide_502030").performClick()
+        waitFor(hasTestTag("divide_left") and hasText("0", substring = true))
+        inBothThemes("divide_filled")
+        rule.onNodeWithTag("divide_save").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); closed }
+        val f = app.ui.value!!.finance!!
+        val mains = runBlocking { ledger.categories().first() }.filter { it.parentId == null }.associate { it.name to it.bucket }
+        val now = limits()
+        // The salary of 1,500,000: a fifth is the savings limit, and the rest is given out to the last dinar.
+        assertEquals(300_000L, now["Savings"])
+        assertEquals(1_500_000L, now.filterKeys { it in mains }.values.sum())
+        assertEquals(750_000L, now.filterKeys { mains[it] == Bucket.NEEDS }.values.sum())
+        assertEquals(60_000L, now["Fuel"])
+    }
+
+    @Test
+    fun everyMainPageExplainsItself() {
+        val opened = ArrayList<String>()
+        var tour by mutableStateOf(false)
+        show { s ->
+            androidx.compose.runtime.CompositionLocalProvider(LocalHelp provides HelpActions({ opened += it }, salary = { opened += "salary" }, tour = { tour = true })) { HomeScreen(s, app, plan, quick, PaddingValues()) {} }
+            if (tour) ShortTour { tour = false }
+        }
+        waitFor(hasTestTag("help"))
+        rule.onNodeWithTag("help").performClick()
+        waitFor(hasTestTag("help_salary"))
+        rule.onNodeWithTag("help_salary").performClick()
+        waitFor(hasTestTag("help_do"))
+        rule.saveScreenshot("help_light")
+        rule.onNodeWithTag("help_do").performClick()
+        rule.onNodeWithTag("help").performClick()
+        waitFor(hasTestTag("help_ask"))
+        rule.onNodeWithTag("help_ask").performScrollTo().performClick()
+        rule.runOnIdle { assertEquals(listOf("salary", "copilot"), opened) }
+        rule.onNodeWithTag("help").performClick()
+        waitFor(hasTestTag("help_tour"))
+        rule.onNodeWithTag("help_tour").performScrollTo().performClick()
+        sees("Add your salary")
+        rule.saveScreenshot("tour_light")
+        repeat(2) { rule.onNodeWithTag("tour_next").performClick(); rule.waitForIdle() }
+        sees("Watch your savings grow")
+        rule.onNodeWithTag("tour_next").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); !tour }
+        // Nothing is asked twice: every page has three questions of its own with three steps each.
+        for (page in HelpPage.entries) { assertEquals(3, page.topics.distinct().size, page.name); page.topics.forEach { assertEquals(3, it.steps.size, it.name) } }
     }
 
     @Test

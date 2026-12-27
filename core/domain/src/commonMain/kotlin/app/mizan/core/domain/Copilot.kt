@@ -574,7 +574,7 @@ class Copilot(knowledge: KnowledgeBase) {
             ),
             listOf(
                 Breakdown("Income", s.input.income), Breakdown("Upcoming bills", -s.input.upcomingBills), Breakdown("Goals", -s.input.goalContributions),
-                Breakdown("Sinking funds", -s.input.sinkingFunds), Breakdown("Spent", -s.input.spent),
+                Breakdown("Saving for bills", -s.input.sinkingFunds), Breakdown("Spent", -s.input.spent),
             ).filter { it.amount != 0L },
         )
     }

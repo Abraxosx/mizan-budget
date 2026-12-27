@@ -1,5 +1,6 @@
 package app.mizan.core.domain
 
+import app.mizan.core.math.Bucket
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Period
@@ -22,6 +23,24 @@ object SavingsAnalytics {
         val savings = accounts.filter { it.savings }.map { it.id }.toSet()
         return goals.filter { it.accountId !in savings }
     }
+
+    /**
+     * Money that was put aside or taken back on each day: transfers of savings accounts and what went into goals that
+     * are kept elsewhere. Interest is income and a payment out of savings is an expense, so neither is counted here.
+     */
+    fun movedPerDay(accounts: Collection<Account>, transactions: List<Transaction>, goals: List<Goal>, contributions: List<GoalContribution>): Map<CalendarDate, Long> {
+        val ids = accounts.filter { it.savings }.map { it.id }.toSet()
+        val counted = countedGoals(goals, accounts).map { it.id }.toSet()
+        val out = HashMap<CalendarDate, Long>()
+        fun add(d: CalendarDate, amount: Long) { out[d] = MoneyMath.add(out[d] ?: 0, amount) }
+        if (ids.isNotEmpty()) for (t in transactions) if (t.type == TxType.TRANSFER && t.accountId in ids && t.status == TxStatus.CLEARED) add(t.date, t.baseAmount)
+        for (c in contributions) if (c.goalId in counted) add(c.date, c.amount)
+        return out
+    }
+
+    /** The category whose monthly limit is the amount to save each month. */
+    fun category(categories: List<Category>): Category? = categories.filter { !it.archived && it.parentId == null && it.kind == CategoryKind.EXPENSE && it.bucket == Bucket.SAVINGS }
+        .let { l -> l.firstOrNull { it.name == "Savings" } ?: l.firstOrNull { it.icon == "savings" } }
 
     /** Everything set aside, in the main currency. */
     fun total(balances: List<AccountBalance>, goals: List<Goal>): Long =

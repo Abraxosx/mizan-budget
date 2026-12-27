@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -77,11 +78,12 @@ import app.mizan.budget.ui.screens.BudgetsScreen
 import app.mizan.budget.ui.screens.BusinessScreen
 import app.mizan.budget.ui.screens.CardsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
-import app.mizan.budget.ui.screens.CategoriesScreen
 import app.mizan.budget.ui.screens.ChangelogDialog
 import app.mizan.budget.ui.screens.CopilotScreen
 import app.mizan.budget.ui.screens.CopilotViewModel
 import app.mizan.budget.ui.screens.DebtsScreen
+import app.mizan.budget.ui.screens.DivideOffer
+import app.mizan.budget.ui.screens.DivideScreen
 import app.mizan.budget.ui.screens.ExportScreen
 import app.mizan.budget.ui.screens.FamilyEntriesScreen
 import app.mizan.budget.ui.screens.FamilyMembersScreen
@@ -211,7 +213,9 @@ object MizanNavigation {
         }
         LaunchedEffect(target) { if (target != null) { go(target); onTarget() } }
 
-        Row(Modifier.fillMaxSize()) {
+        var touring by rememberSaveable { mutableStateOf(false) }
+        val help = remember(nav, quick) { HelpActions(::go, { quick.openNew() }, { quick.openSalary() }, { quick.openSavings() }, { touring = true }) }
+        CompositionLocalProvider(LocalHelp provides help) { Row(Modifier.fillMaxSize()) {
             if (wide) NavigationRail(containerColor = MaterialTheme.colorScheme.background, header = { AddButton { quick.openNew() } }) {
                 tabs.forEach { x -> NavigationRailItem(x.route == here, { if (x.route == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x.route) }, { Icon(x.icon, null) }, Modifier.testTag("tab_${x.route}"), label = { Text(t(x.label), maxLines = 1) }) }
             }
@@ -220,9 +224,14 @@ object MizanNavigation {
                 Graph(nav, s, app, quick, ledger, tools, PaddingValues(bottom = bottom), wide, ::go)
                 if (onTab && !wide) BottomBar(here, Modifier.align(Alignment.BottomCenter), { x -> if (x == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x) }) { quick.openNew() }
             }
-        }
+        } }
         QuickAddHost(quick, s)
+        val adding by quick.ui.collectAsStateWithLifecycle()
+        val divide by quick.divide.collectAsStateWithLifecycle()
+        if (divide && !adding.open) DivideOffer({ quick.dividingAnswered() }) { quick.dividingAnswered(); go("divide") }
         if (ui.settings.seenVersion < BuildConfig.VERSION_CODE) ChangelogDialog { app.update { it.copy(seenVersion = BuildConfig.VERSION_CODE) } }
+        // Once for everybody, on Home and not on top of anything else.
+        else if (touring || (!ui.settings.tourSeen && here == "home" && !adding.open && !divide)) ShortTour { touring = false; app.update { it.copy(tourSeen = true) } }
     }
 
     private fun NavHostController.tab(route: String) = navigate(route) {
@@ -278,7 +287,8 @@ private fun Graph(
         composable("budgets") { BudgetsScreen(s, plan, buckets, padding, go) }
         composable("lists") { ShoppingListsScreen(s, koinViewModel<ShoppingViewModel>(), back, go) }
         composable("list/{id}") { e -> ShoppingListScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<ShoppingViewModel>(), back, go) }
-        composable("savings") { SavingsScreen(s, back, go) }
+        composable("savings") { SavingsScreen(s, back, go) { quick.openSavings() } }
+        composable("divide") { DivideScreen(s, plan, back) }
         composable("family") { FamilyScreen(s, koinViewModel<FamilyViewModel>(), back, go) }
         composable("family/members") { FamilyMembersScreen(koinViewModel<FamilyViewModel>(), back) }
         composable("family/entries") { FamilyEntriesScreen(koinViewModel<FamilyViewModel>(), back) }
@@ -293,8 +303,8 @@ private fun Graph(
         composable("groups") { SplitGroupsScreen(s, koinViewModel<WealthViewModel>(), back, go) }
         composable("group/{id}") { e -> SplitGroupScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<WealthViewModel>(), back, go) }
         composable("cards") { CardsScreen(koinViewModel<WealthViewModel>(), back) }
-        composable("categories") { CategoriesScreen(s, plan, back) }
-        composable("goals") { GoalsScreen(s, plan, back) }
+        composable("categories") { BudgetsScreen(s, plan, buckets, PaddingValues(bottom = padding.calculateBottomPadding()), go, back) }
+        composable("goals") { GoalsScreen(s, plan, back) { quick.openSavings(it) } }
         composable("debts") { DebtsScreen(s, plan, back) }
         composable("recurring") { RecurringScreen(s, plan, back) }
         composable("ious") { IousScreen(s, plan, back) }

@@ -24,7 +24,7 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
 enum class Digest { OFF, DAILY, WEEKLY }
 
 enum class HomeCard {
-    SAFE, SHORTCUTS, ALERTS, CASH, TEMPLATES, ACCOUNTS, RATE, BUDGETS, PACE, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT;
+    SAFE, ACTIONS, SHORTCUTS, ALERTS, CASH, TEMPLATES, ACCOUNTS, RATE, BUDGETS, PACE, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT;
 
     companion object {
         /** A saved order knows nothing of cards that came later. Each of those goes behind the card it follows by default. */
@@ -135,6 +135,8 @@ data class AppSettings(
     val lastAccountBackupAt: Long = 0,
     /** The first steps on Home were put away. */
     val startHidden: Boolean = false,
+    /** The three cards about salary, limits and savings were seen or skipped. */
+    val tourSeen: Boolean = false,
     val streetChannel: String = STREET_CHANNEL,
     val streetCity: String = STREET_CITY,
     val streetCurrency: String = "IQD",
@@ -218,6 +220,7 @@ class SettingsStore(private val context: Context) {
             p[LAST_ASSETS] = s.lastAssetsAt
             p[HOME_TIDIED] = s.homeTidied
             p[START_HIDDEN] = s.startHidden
+            p[TOUR_SEEN] = s.tourSeen
             p[K_TEMPLATE] = s.template
             p[K_ACCOUNT_EMAIL] = s.accountEmail
             p[K_ACCOUNT_READY] = s.accountReady
@@ -364,6 +367,7 @@ class SettingsStore(private val context: Context) {
             lastAssetsAt = p[LAST_ASSETS] ?: d.lastAssetsAt,
             homeTidied = p[HOME_TIDIED] ?: d.homeTidied,
             startHidden = p[START_HIDDEN] ?: d.startHidden,
+            tourSeen = p[TOUR_SEEN] ?: d.tourSeen,
             template = p[K_TEMPLATE] ?: d.template,
             accountEmail = p[K_ACCOUNT_EMAIL] ?: d.accountEmail,
             accountReady = p[K_ACCOUNT_READY] ?: d.accountReady,
@@ -455,6 +459,7 @@ class SettingsStore(private val context: Context) {
         val LAST_ASSETS = long("last_assets")
         val HOME_TIDIED = boolean("home_tidied")
         val START_HIDDEN = boolean("start_hidden")
+        val TOUR_SEEN = boolean("tour_seen")
         val K_TEMPLATE = string("template")
         val K_ACCOUNT_EMAIL = string("account_email")
         val K_ACCOUNT_READY = boolean("account_ready")

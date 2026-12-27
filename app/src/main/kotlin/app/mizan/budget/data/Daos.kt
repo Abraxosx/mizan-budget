@@ -203,7 +203,14 @@ interface PlanningDao {
     @Query("UPDATE goals SET deletedAt = :at WHERE id = :id") suspend fun setGoalDeleted(id: Long, at: Long?)
     @Query("DELETE FROM goals WHERE deletedAt < :before") suspend fun purgeGoals(before: Long): Int
     @Query("UPDATE goals SET saved = saved + :amount WHERE id = :id") suspend fun addToGoal(id: Long, amount: Long)
-    @Insert suspend fun insertContribution(c: GoalContributionEntity)
+    @Insert suspend fun insertContribution(c: GoalContributionEntity): Long
+    @Query("DELETE FROM goal_contributions WHERE id = :id") suspend fun deleteContribution(id: Long)
+    @Query("SELECT * FROM goal_contributions WHERE transferGroup IS NOT NULL") suspend fun linkedContributions(): List<GoalContributionEntity>
+    @Query("SELECT * FROM transactions WHERE transferGroup IN (SELECT transferGroup FROM goal_contributions WHERE transferGroup IS NOT NULL) AND amount > 0 AND deletedAt IS NULL")
+    suspend fun arrivedInGoals(): List<TransactionEntity>
+    @Query("SELECT * FROM goals WHERE id = :id AND deletedAt IS NULL") suspend fun goal(id: Long): GoalEntity?
+    @Query("SELECT * FROM budgets WHERE deletedAt IS NULL ORDER BY id") suspend fun budgetsNow(): List<BudgetEntity>
+    @Query("DELETE FROM budgets WHERE id = :id") suspend fun deleteBudget(id: Long)
 
     @Query("SELECT * FROM debts ORDER BY id") fun debts(): Flow<List<DebtEntity>>
     @Upsert suspend fun upsertDebt(d: DebtEntity): Long
