@@ -124,7 +124,7 @@ The database is encrypted with a key held in the phone's secure hardware. There 
 
 ## assistant | What the assistant can do
 tags: assistant, ai, model, download, llm, offline, chart in chat, draw a graph, smart questions
-The built-in assistant answers from your own entries with exact arithmetic, and draws charts. Try: show dining month by month, show my cash flow, report of all categories, what if I cut dining by 30%, when did I last buy fuel, how is my portfolio. Short follow-ups such as "and last month?" keep the subject. A language model is optional: it only rewords answers, runs on the phone, and its text is thrown away if it contains a number the engine did not compute. Nothing here is financial advice.
+The built-in assistant answers from your own entries with exact arithmetic. It also draws charts that are on no page: say what, how it is divided and how it should look, such as "pie chart of my spending by shop this year", "groceries and fuel per month as a chart" or "number of purchases by weekday". Then say "as a line" or "by month" to change it, and tap Keep this chart to have it under Insights. Ask for a joke, a fun fact, a riddle or a roast whenever you like. With the free chat turned on under Settings, Assistant, you can talk about anything. The model runs on this phone and can be wrong; the figures about your money always come from Mizan itself. Nothing here is financial advice.
 
 ## trash | Bring something back
 tags: trash, deleted, restore, recover
@@ -402,7 +402,7 @@ Reports shows every category you used against every month, with averages and tot
 ## group-costs | Split costs with friends
 tags: split, share costs, trip, roommates, flat, settle up, who owes, splitwise, friends, travel
 open: groups | Group costs
-Open All tools, Group costs and create a group with everybody's name. Add who paid what, shared evenly, by shares or by exact amounts. Mizan works out who pays whom with as few payments as possible. Tap Paid when somebody has settled. Your own part can be added to your entries. The others need no app: share the summary as text.
+Open All tools, Group costs and create a group with everybody's name. Add who paid what, shared evenly, by shares, by percent or by exact amounts. Tap Paid in another currency and Mizan converts it at today's rate. Mizan works out who pays whom with as few payments as possible, and shows who paid and who used how much. Under Ask for your money, a friendly text is ready for whoever still owes you. Tap Paid when somebody has settled. A cost that comes back, such as the internet bill of a flat, is added again with one tap. Your own part can be added to your entries. The others need no app: share the summary as text.
 
 ## shop-cards | Shop cards
 tags: loyalty card, barcode, membership, club card, store card, till
@@ -413,3 +413,28 @@ Open All tools, Shop cards and tap +. Scan the barcode with the camera, choose a
 tags: loan, calculator, installment, monthly payment, mortgage, interest
 open: debts | Debts
 At the end of Debts, enter the amount, the yearly rate and the months. You see the monthly payment and what the loan costs in all. Fees of the lender are not included.
+
+## month-cost | What a month costs
+tags: cost of living, cost to be me, monthly cost, how much does a month cost, month ahead, one month ahead, cushion
+open: monthcost | What a month costs
+Open All tools, What a month costs. It adds up your bills as monthly amounts, your everyday spending, what you put aside for goals and the minimum payments of your debts, and compares that with your income. Below you see how much of next month your money at hand already covers. At 100 percent you live on last month's income and no longer wait for payday.
+
+## inflation | What inflation does
+tags: inflation, prices rise, purchasing power, value of money, dinar loses value
+Inflation means that prices rise and the same money buys less. At 5 percent a year, something that costs 100,000 today costs about 163,000 in ten years. Cash at home loses that much in value. Your own inflation can differ from the official one: open Insights, Trends and look at the category you buy most of.
+
+## interest | Interest and compound interest
+tags: interest, compound interest, simple interest, apr, interest rate, rule of 72, profit rate
+Interest is the price of borrowed money. Compound interest is charged on earlier interest as well, so it grows faster every year. Rule of 72: divide 72 by the yearly rate to see in how many years an amount doubles. At 24 percent, common for credit cards, an unpaid debt doubles in three years. To compare loans, look at the total you pay back, not at the monthly payment. The loan calculator under Debts shows it.
+
+## diversify | Do not put everything in one place
+tags: diversify, diversification, risk, index fund, etf, eggs in one basket, what is a fund, what is a stock
+A share is a small part of a company, a fund holds many of them, and gold and coins follow their own rules. Prices can fall and stay down for years. Spreading money over several kinds of things means that one bad one hurts less. Many people first build a reserve of three to six months of costs and only invest money they will not need for years. Mizan shows what you own and what it is worth, but does not tell you what to buy.
+
+## insurance | What insurance is good for
+tags: insurance, insure, health insurance, car insurance, is insurance worth it
+Insurance makes sense for damage you could not pay yourself: a serious illness, a fire, an accident that injures others. For small things, such as a phone, a reserve of your own is usually cheaper. Compare what is not covered and how much you pay yourself in each case. Enter the yearly premium as a bill, and Mizan spreads it over the months.
+
+## raise | Earn more
+tags: raise, ask for a raise, earn more, more income, side job, salary negotiation, extra money
+Ask for a raise with three concrete results of your work and a figure, not with your costs. Choose a moment after something went well. For extra income, begin with what you can already do and somebody nearby needs. Put at least half of every raise aside from the first month, before you get used to it. A second kind of income can have its own category here, so you see what it really brings.

@@ -372,7 +372,7 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
 fun ChangelogDialog(onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
     onDismiss, title = { Text(t("What is new")) }, confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
     text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(
-        "Swipe on Budgets to see earlier periods.", "A reminder the day before a bill is due.",
+        "Ask for any chart in words, and keep it under Insights.", "What a month costs you, and how far the next one is paid for.", "Categories drop down with their subcategories.", "Group costs by percent, in other currencies, and with a reminder for whoever still owes you.", "Swipe on Budgets to see earlier periods.", "A reminder the day before a bill is due.",
         "An optional account: log in with Google, your phone number or your email, and your data comes back on any phone.", "Coins, gold and shares with live prices, and wallets and exchanges that can be linked.", "Outlook: your balance and cash flow for the months ahead.", "Reports with every category and month, and trends with an estimate.", "The assistant draws charts, answers what-if questions and understands follow-ups.", "Group costs for trips and shared flats, with who pays whom.", "Shop cards, a loan calculator and a page for every account.", "The starting setup can be changed at any time in Settings.", "Live exchange rates are on from the start.",
         "Arabic, with the whole layout from right to left.", "Type 25 and get 25,000 with one tap.", "The live market price of 100 dollars for your city, next to the international rate.", "Many ready subcategories, such as fuel, leasing and parking under Vehicle.", "A new look, with every tool on one page.", "A bill for your generator: amperes times price.",
         "Shopping lists remember what you paid last time.", "Year in review, with a picture you can share.", "A weekly cash check that finds the gap.", "Home screen widgets for budgets and coming bills.", "Alerts when a budget runs low or a price goes up.",
@@ -760,10 +760,10 @@ fun AssistantScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBa
     var url by rememberSaveable { mutableStateOf(s.settings.llmUrl) }
     Screen(t("Assistant"), onBack) { inner ->
         ScreenList(inner) {
-            item { SectionCard { CardTitle(t("Built-in assistant")); Text(t("Always on. It answers from your own entries and the built-in help, with exact calculations. Nothing to download."), style = MaterialTheme.typography.bodyMedium) } }
+            item { SectionCard { CardTitle(t("Built-in assistant")); Text(t("Always on. It answers from your own entries and the built-in help, with exact calculations, draws the charts you ask for and tells jokes. Nothing to download."), style = MaterialTheme.typography.bodyMedium) } }
             item { SectionCard {
-                CardTitle(t("Language model (optional)"))
-                Text(t("Adds friendlier wording. It runs on this phone, needs about 1.6 GB of storage and is downloaded from Hugging Face, on Wi-Fi only. Mizan still works out every figure itself."), style = MaterialTheme.typography.bodyMedium)
+                CardTitle(t("Free chat (optional)"))
+                Text(t("Turns the assistant into a free chat partner for any question, from finance to fun facts. It runs on this phone, so nobody reads along. It needs about 1.6 GB of storage and is downloaded from Hugging Face, on Wi-Fi only. Mizan still works out every figure about your money itself."), style = MaterialTheme.typography.bodyMedium)
                 if (!vm.llm.deviceIsCapable()) Hint(t("This phone has little memory. The model may be slow or fail to start."), Modifier.padding(top = 6.dp))
                 VSpace(8.dp)
                 if (installed) {

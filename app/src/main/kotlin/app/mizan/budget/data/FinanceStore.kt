@@ -186,7 +186,7 @@ class FinanceStore(
                     FinanceContext(
                         day, period, s.cycle, s.baseCurrency, analytics, l.transactions, l.balances, views, p.goals, debts, p.recurring,
                         SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, toBase),
-                        l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filterValues { it == null }.keys.toList(), p.ious.filter { it.settledOn == null }, assets,
+                        l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filterValues { it == null }.keys.toList(), p.ious.filter { it.settledOn == null }, assets, Clock.offset(),
                     ),
                     buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } }, adjustments,
                 )

@@ -49,5 +49,18 @@ object SplitMath {
         return out
     }
 
+    /** Weights for percentages: 10 000 stands for the whole, so what is missing or too much can be shown. */
+    const val WHOLE = 10_000L
+
+    /** What a member put in for the group, what they used of it, and how often they paid. Settlements are neither. */
+    data class Part(val paid: Long, val used: Long, val times: Int)
+
+    fun shares(members: Int, costs: List<SplitCost>): List<Part> {
+        val real = costs.filter { !it.settlement && valid(it, members) }
+        val used = LongArray(members)
+        real.forEach { c -> parts(c).forEachIndexed { i, x -> used[i] = MoneyMath.add(used[i], x) } }
+        return List(members) { i -> real.filter { it.paidBy == i }.let { l -> Part(MoneyMath.sum(l.map { it.amount }), used[i], l.size) } }
+    }
+
     fun spent(costs: List<SplitCost>): Long = MoneyMath.sum(costs.filter { !it.settlement }.map { it.amount })
 }

@@ -11,6 +11,8 @@ import app.mizan.budget.platform.ExchangeKey
 import app.mizan.budget.platform.Quote
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanViewModel
+import app.mizan.core.data.FxRepository
+import app.mizan.core.data.LedgerException
 import app.mizan.core.domain.Account
 import app.mizan.core.domain.Chain
 import app.mizan.core.domain.EntryDraft
@@ -19,13 +21,15 @@ import app.mizan.core.domain.SplitCost
 import app.mizan.core.domain.SplitGroup
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Currencies
+import app.mizan.core.math.Fx
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
 /** Investments, shared costs and shop cards. */
-class WealthViewModel(private val wealth: RoomWealthRepository, private val assets: AssetUpdater, private val ledger: RoomLedgerRepository, private val settings: SettingsStore) : MizanViewModel() {
+class WealthViewModel(private val wealth: RoomWealthRepository, private val assets: AssetUpdater, private val ledger: RoomLedgerRepository, private val settings: SettingsStore, private val fx: FxRepository) : MizanViewModel() {
     val groups: StateFlow<List<SplitGroup>?> = wealth.groups().keepOrNull()
     val costs: StateFlow<List<SplitCost>?> = wealth.costs().keepOrNull()
     val cards: StateFlow<List<LoyaltyCardEntity>?> = wealth.cards().keepOrNull()
@@ -56,6 +60,13 @@ class WealthViewModel(private val wealth: RoomWealthRepository, private val asse
     /** Coins and shares need an account to live in. The first one is made on the way. */
     fun newAccount(a: Account, then: (Long) -> Unit) = work { val id = ledger.saveAccount(a); withContext(Dispatchers.Main) { then(id) } }
     fun lookUp(symbol: String, found: (Quote) -> Unit) = busyWork { val q = assets.stock(symbol); withContext(Dispatchers.Main) { found(q) } }
+
+    /** Today's rate, the one the rest of the app uses. */
+    fun convert(amount: Long, from: String, to: String, done: (Long) -> Unit) = work {
+        val rate = fx.rate(from, to) ?: throw LedgerException("Add an exchange rate for this currency first.")
+        val value = Fx.convert(amount, Currencies.of(from), Currencies.of(to), rate)
+        withContext(Dispatchers.Main) { done(value) }
+    }
 
     fun saveGroup(g: SplitGroup, done: (Long) -> Unit) = work { val id = wealth.saveGroup(g); withContext(Dispatchers.Main) { done(id) } }
     fun deleteGroup(id: Long) = work { wealth.deleteGroup(id) }

@@ -148,6 +148,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                     }
                 }
             }
+            item(key = "cost") { SectionCard(onClick = { go("monthcost") }) { CardTitle(t("What a month costs")); Hint(t("All of it in one figure, and how far next month is already paid for")) } }
             item { SectionCard(onClick = { go("blueprints") }) { CardTitle(t("Blueprints")); Hint(t("50/30/20, zero-based, pay yourself first and more")) } }
         }
     }

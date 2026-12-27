@@ -19,7 +19,7 @@ LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 TOKENS = re.compile(r'"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|//[^\n]*|/\*[\s\S]*?\*/')
 # Files whose strings are labels or sentences shown through t(), Msg(), Messages.show() or an exception key.
 FILES = [*sorted((APP / "ui").rglob("*.kt")), *sorted((APP / "platform").glob("*.kt")), *sorted((APP / "backup").glob("*.kt")), *sorted((APP / "account").glob("*.kt")),
-         *sorted((APP / "data").glob("Room*.kt")), APP / "ai/Capture.kt", *(DOMAIN / f for f in ("Copilot.kt", "Analytics.kt", "Starter.kt", "Everyday.kt", "Outlook.kt"))]
+         *sorted((APP / "data").glob("Room*.kt")), APP / "ai/Capture.kt", *(DOMAIN / f for f in ("Copilot.kt", "ChartMaker.kt", "Analytics.kt", "Starter.kt", "Everyday.kt", "Outlook.kt"))]
 CALLS = re.compile(r'(?:\bt|\.t|Msg|show|Exception|Failed|get|MathLine|chip|named|subtitle)\(\s*(?:if \([^"]*\)\s*)?$')
 NOT_TEXT = re.compile(r'^(?:0x[0-9a-fA-F]+|X-[A-Z-]+|OK-ACCESS-[A-Z]+|[A-Z]+_[0-9]+|[A-Za-z0-9]{30,}|[a-z_/{}$.:?&=0-9%-]+|https?:.*|.*\$\{?.*|SELECT .*|PRAGMA .*|DELETE .*|[A-Z_]+|[A-Z]{3}|\W*)$')
 SKIP = {

@@ -57,6 +57,7 @@ import app.mizan.core.data.PlanningRepository
 import app.mizan.core.data.ShoppingRepository
 import app.mizan.core.domain.Copilot
 import app.mizan.core.domain.KnowledgeBase
+import app.mizan.core.domain.SmallTalk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -107,14 +108,14 @@ val appModule: Module = module {
     single { VoiceInput(get()) }
     single { PinHasher() }
     single { AppLock(get(), get(), get(), get()) }
-    single { Copilot(knowledge(get(), Strings.resolve(""))) }
+    single { Copilot(knowledge(get(), Strings.resolve(""))).also { it.talk = smallTalk(get(), Strings.resolve("")) } }
     viewModel { AccountViewModel(get(), get(), get(), get(), get()) }
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get()) }
     viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { CopilotViewModel(get(), get(), get(), get(), get()) }
-    viewModel { WealthViewModel(get(), get(), get(), get()) }
+    viewModel { WealthViewModel(get(), get(), get(), get(), get()) }
     viewModel { ShoppingViewModel(get(), get(), get(), get()) }
     viewModel { BucketsViewModel(get(), get()) }
     viewModel { FamilyViewModel(get(), get(), get()) }
@@ -129,10 +130,13 @@ private suspend fun finishCurrencyChange(settings: SettingsStore, ledger: RoomLe
     settings.update { it.copy(baseCurrency = if (finished) pending else it.baseCurrency, pendingBase = "") }
 }
 
-private fun knowledge(context: Context, language: String): KnowledgeBase {
-    fun text(name: String) = runCatching { context.assets.open("kb/$name.md").use { it.readBytes().decodeToString() } }.getOrNull()
-    return KnowledgeBase.parse(text(language) ?: text("en").orEmpty())
+private fun book(context: Context, name: String, language: String): String {
+    fun text(code: String) = runCatching { context.assets.open("kb/$name$code.md").use { it.readBytes().decodeToString() } }.getOrNull()
+    return text(language) ?: text("en").orEmpty()
 }
+
+private fun knowledge(context: Context, language: String): KnowledgeBase = KnowledgeBase.parse(book(context, "", language))
+private fun smallTalk(context: Context, language: String): SmallTalk = SmallTalk(book(context, "chat_", language))
 
 class MizanApp : Application() {
     /** Every change moves the copy a few minutes ahead, so a row of entries makes one copy. Downloaded rates do not count. */
@@ -185,7 +189,7 @@ class MizanApp : Application() {
             koin.get<SettingsStore>().settings.map { Strings.resolve(it.language) }.distinctUntilChanged().collect { language ->
                 val strings = Strings.load(this@MizanApp, language)
                 koin.get<Copilot>().shownName = { strings.get(it) }
-                if (language != current) { current = language; koin.get<Copilot>().knowledge = knowledge(this@MizanApp, language) }
+                if (language != current) { current = language; koin.get<Copilot>().let { it.knowledge = knowledge(this@MizanApp, language); it.talk = smallTalk(this@MizanApp, language) } }
             }
         }
         // The widget follows the ledger without the app being on screen.

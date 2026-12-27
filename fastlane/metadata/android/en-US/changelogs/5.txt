@@ -1,0 +1,6 @@
+- The first start goes page by page: login, a short introduction, then one choice at a time
+- Categories drop down with their subcategories, at the start and wherever you add a payment
+- Ask for any chart in words and keep it under Insights
+- What a month costs you, and how far the next one is paid for
+- Group costs by percent, in other currencies, with a reminder for whoever owes you
+- The assistant tells jokes and fun facts, and chats freely with the optional free model

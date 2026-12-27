@@ -41,6 +41,15 @@ class HelpTest {
     }
 
     @Test
+    fun everyLanguageCanTalk() {
+        for ((code, _) in Strings.LANGUAGES) {
+            val talk = app.mizan.core.domain.SmallTalk(testContext().assets.open("kb/chat_$code.md").use { it.readBytes().decodeToString() })
+            assertEquals(emptyList(), talk.missing, code)
+            assertEquals(2 to 6, talk.sizes["coin"] to talk.sizes["dice"], code)
+        }
+    }
+
+    @Test
     fun theAssistantChangesItsBook() {
         val c = Copilot(book("en"))
         c.knowledge = book("ar")

@@ -14,19 +14,22 @@ import androidx.work.workDataOf
 import app.mizan.budget.platform.SecureHttp
 import app.mizan.core.domain.NumberGuard
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
+import com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Optional on-device model. It only rewords answers that the Kotlin engine already computed, and
- * [NumberGuard] throws its text away if a figure appears that the engine did not produce.
+ * Optional on-device model. For questions about the person's money it only rewords what the Kotlin engine computed, and
+ * [NumberGuard] throws its text away if a figure appears that the engine did not produce. [chat] is for everything else.
  */
 class LocalLlm(private val context: Context) {
     sealed interface Download {
@@ -89,14 +92,53 @@ class LocalLlm(private val context: Context) {
         return withContext(Dispatchers.Default) {
             lock.withLock {
                 runCatching {
-                    val llm = engine ?: LlmInference.createFromOptions(
-                        context, LlmInference.LlmInferenceOptions.builder().setModelPath(file.path).setMaxTokens(1_024).build(),
-                    ).also { engine = it }
+                    val llm = open()
                     val answer = llm.generateResponse(prompt(question, facts, language)).trim()
                     answer.takeIf { it.length in 8..1_200 && NumberGuard.isGrounded(it, facts + " " + question) }
                 }.getOrNull()
             }
         }
+    }
+
+    private fun open(): LlmInference = engine ?: LlmInference.createFromOptions(
+        context, LlmInference.LlmInferenceOptions.builder().setModelPath(file.path).setMaxTokens(CONTEXT).build(),
+    ).also { engine = it }
+
+    /**
+     * Free conversation. [facts] are the person's own figures, [before] the last turns. [onText] gets the text as it grows.
+     * Null when there is no model or it could not run.
+     */
+    suspend fun chat(question: String, before: List<Pair<String, String>>, facts: String, language: String, onText: (String) -> Unit): String? {
+        if (!installed) return null
+        return withContext(Dispatchers.Default) {
+            lock.withLock {
+                runCatching {
+                    val options = LlmInferenceSession.LlmInferenceSessionOptions.builder().setTopK(40).setTemperature(0.8f).build()
+                    LlmInferenceSession.createFromOptions(open(), options).use { session ->
+                        session.addQueryChunk(talk(question, before, facts, language))
+                        val out = StringBuilder()
+                        suspendCancellableCoroutine { wait ->
+                            session.generateResponseAsync { part, done ->
+                                out.append(part)
+                                if (done) { if (wait.isActive) wait.resume(Unit) } else onText(out.toString())
+                            }
+                        }
+                        out.toString().trim().take(MOST).ifEmpty { null }
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+
+    private fun talk(question: String, before: List<Pair<String, String>>, facts: String, language: String): String = buildString {
+        append("You are Mizan, the witty assistant inside a budgeting app. Answer in $language, in plain words and in at most 120 words. ")
+        append("Money and budgeting come first, but you chat about anything: jokes, stories, fun facts, everyday questions. ")
+        append("Be warm and a little cheeky. Swear or roast only when the person asks for it. No sexual content; children use this app too. ")
+        append("Say so when you are not sure. Do not tell the person what to buy, sell or invest in. ")
+        append("For the person's own money use only the figures below, exactly as written, and never make one up.\n")
+        if (facts.isNotBlank()) append("\nTheir figures:\n").append(facts.take(700)).append('\n')
+        if (before.isNotEmpty()) { append("\nSo far:\n"); before.forEach { (q, a) -> append("Person: ").append(q.take(160)).append("\nMizan: ").append(a.take(240)).append('\n') } }
+        append("\nPerson: ").append(question.take(500)).append("\nMizan:")
     }
 
     private fun prompt(question: String, facts: String, language: String) = """
@@ -113,6 +155,9 @@ class LocalLlm(private val context: Context) {
 
     companion object {
         private const val WORK = "model-download"
+        /** What the model was built for: question and answer together. */
+        private const val CONTEXT = 1_280
+        private const val MOST = 2_000
 
         /** Apache-2.0 model that downloads without an account. Another URL can be set in Settings. */
         const val DEFAULT_MODEL = "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"

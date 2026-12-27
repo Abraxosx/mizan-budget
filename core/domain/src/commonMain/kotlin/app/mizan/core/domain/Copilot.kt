@@ -41,10 +41,19 @@ sealed interface ActionProposal {
 data class Breakdown(val label: String, val amount: Long, val color: Int = 0)
 
 /** One point of a picture in an answer. A [month] is named by the app; [planned] ones lie ahead. */
-data class ChartPoint(val value: Long, val month: CalendarDate? = null, val label: String = "", val other: Long = 0, val planned: Boolean = false, val color: Int = 0)
+data class ChartPoint(
+    val value: Long, val month: CalendarDate? = null, val label: String = "", val other: Long = 0, val planned: Boolean = false, val color: Int = 0,
+    /** The first day of a point that stands for one day or one week. */
+    val day: CalendarDate? = null,
+    /** The pieces of a stacked bar, in the order of [AnswerChart.names]. */
+    val parts: List<Long> = emptyList(),
+)
 
-/** LINE is a curve, BARS one bar a month, FLOW money in against money out, RING shares of a whole. */
-data class AnswerChart(val kind: Kind, val points: List<ChartPoint>) { enum class Kind { LINE, BARS, FLOW, RING } }
+/** LINE is a curve, BARS one bar a month, FLOW money in against money out, RING shares of a whole, RANKED a list of bars. */
+data class AnswerChart(val kind: Kind, val points: List<ChartPoint>, val unit: Unit = Unit.MONEY, val names: List<String> = emptyList(), val colors: List<Int> = emptyList()) {
+    enum class Kind { LINE, BARS, FLOW, RING, RANKED }
+    enum class Unit { MONEY, COUNT }
+}
 
 data class CopilotAnswer(
     val messages: List<Msg>,
@@ -55,6 +64,10 @@ data class CopilotAnswer(
     val chart: AnswerChart? = null,
     /** Short questions that make sense next. */
     val next: List<String> = emptyList(),
+    /** Drawn on request, so it can be kept. */
+    val made: Boolean = false,
+    /** Neither the figures nor the help had an answer. */
+    val open: Boolean = false,
 )
 
 /** Everything the assistant may look at, already computed. */
@@ -79,6 +92,8 @@ data class FinanceContext(
     val missingRates: List<String> = emptyList(),
     val ious: List<Iou> = emptyList(),
     val assets: Map<Long, AssetSum> = emptyMap(),
+    /** The clock of this phone against UTC, for questions about the time of day. */
+    val offsetMillis: Long = 0,
 ) {
     val liquid: Long get() = balances.filter { it.account.type.liquid && !it.account.archived }.sumOf { it.base }
     val netWorth: Long get() = balances.filter { it.account.includeInNetWorth }.sumOf { it.base }
@@ -175,11 +190,17 @@ class Copilot(knowledge: KnowledgeBase) {
         listOf("restaurant", "restaurants", "lunch", "dinner") to listOf("Dining"),
     )
 
+    /** Jokes, facts and the like, in the language of the app. */
+    @Volatile
+    var talk: SmallTalk = SmallTalk("")
+
+    private val charts = ChartMaker(this)
+
     @Volatile
     private var vocabulary: Set<String> = words(knowledge)
 
     private fun words(book: KnowledgeBase): Set<String> = book.vocabulary + words.flatMap { (_, w) -> w.flatMap { it.split(' ') } } + aliases.flatMap { it.first } +
-        listOf("today", "yesterday", "week", "month", "year", "last", "what", "much", "many", "where", "when", "which", "should", "would", "there", "their", "about") + MONTHS
+        ChartMaker.WORDS + listOf("today", "yesterday", "week", "month", "year", "last", "what", "much", "many", "where", "when", "which", "should", "would", "there", "their", "about") + MONTHS
 
     fun classify(question: String, categories: List<Category> = emptyList(), payees: Collection<String> = emptyList()): Intent {
         val q = question.lowercase().trim()
@@ -205,7 +226,7 @@ class Copilot(knowledge: KnowledgeBase) {
     }
 
     /** The question in full: "and last month?" after "how much on dining?" asks about dining last month. */
-    fun resolve(question: String, before: String?, c: FinanceContext): String = before?.let { followUp(question.lowercase(), it.lowercase(), c, payeesOf(c)) } ?: question
+    fun resolve(question: String, before: String?, c: FinanceContext): String = before?.let { ChartMaker.changed(question, it.lowercase()) ?: followUp(question.lowercase(), it.lowercase(), c, payeesOf(c)) } ?: question
 
     private fun payeesOf(c: FinanceContext) = c.analytics.lines.mapTo(LinkedHashSet()) { it.payee.trim().lowercase() }.filter { it.length >= 3 && it !in COMMON }
 
@@ -213,8 +234,9 @@ class Copilot(knowledge: KnowledgeBase) {
     fun answer(question: String, c: FinanceContext, amount: Long? = null, before: String? = null): CopilotAnswer {
         val payees = payeesOf(c)
         val q = corrected(resolve(question, before, c).lowercase(), c, payees)
+        if (charts.wanted(q, c)) return withRates(c, charts.make(q, c))
         return when (classify(q, c.categories, payees)) {
-            Intent.HELLO -> CopilotAnswer(listOf(Msg("Ask me about your money or the app. For example: how much can I spend today, how much did I spend on groceries, how do I back up, scan not working.")))
+            Intent.HELLO -> CopilotAnswer(listOf(Msg("Hi! Ask me anything about your money or the app, or have me draw a chart: spending by weekday, a pie of my shops, groceries and fuel per month. I also do jokes.")), next = listOf("How much can I spend today?", "Chart of my spending by weekday", "Tell me a joke"))
             Intent.ENTRY -> CopilotAnswer(listOf(Msg("I can fill in the form for you. Nothing is saved until you check it.")), proposals = listOf(ActionProposal.LogEntry(Msg("Fill in the form"), question.trim())))
             Intent.ADVICE -> CopilotAnswer(listOf(Msg("I cannot tell you what to invest in or predict prices. I can check whether an amount fits your plan. Try: can I afford 500,000?")))
             Intent.MOVE -> budgetStatus(c).let { a -> if (a.proposals.any { it is ActionProposal.MoveToGoal }) a else a.copy(messages = a.messages + Msg("Nothing can be moved yet. It needs a goal, and a budget with money left late in the period.")) }
@@ -331,7 +353,7 @@ class Copilot(knowledge: KnowledgeBase) {
         return Subject(null, false) { p -> c.analytics.spend(p) }
     }
 
-    private fun monthsAsked(q: String, usual: Int): Int = Regex("""(\d{1,2})\s+month""").find(q)?.groupValues?.get(1)?.toInt()?.coerceIn(3, 24) ?: if (hits(q, "year") || hits(q, "سنة")) 12 else usual
+    internal fun monthsAsked(q: String, usual: Int): Int = Regex("""(\d{1,2})\s+month""").find(q)?.groupValues?.get(1)?.toInt()?.coerceIn(3, 24) ?: if (hits(q, "year") || hits(q, "سنة")) 12 else usual
 
     private fun trend(q: String, c: FinanceContext, payees: Collection<String>): CopilotAnswer {
         if (listOf("net worth", "worth", "صافي الثروة").any { hits(q, it) }) return NetWorth.history(c.netWorth, c.balances.map { it.account }, c.transactions, c.today, monthsAsked(q, 12)).let { l ->
@@ -467,7 +489,7 @@ class Copilot(knowledge: KnowledgeBase) {
 
     private fun help(q: String): CopilotAnswer {
         val found = knowledge.search(q)
-        return if (found.isEmpty()) CopilotAnswer(listOf(Msg("I can only help with your money and with this app. Try a few plain words, such as \"add a bill\" or \"backup\".")), proposals = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term("Settings")), "settings")))
+        return if (found.isEmpty()) CopilotAnswer(listOf(Msg("I have no answer to that yet. Try a few plain words, such as \"add a bill\" or \"backup\". With the free language model turned on, you can chat with me about anything.")), proposals = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term("Assistant")), "assistant")), open = true)
         else CopilotAnswer(emptyList(), articles = found, proposals = found.mapNotNull { it.open }.distinct().map { (route, label) -> ActionProposal.Open(Msg("Open %1", Arg.Term(label)), route) })
     }
 
@@ -525,7 +547,7 @@ class Copilot(knowledge: KnowledgeBase) {
             ?.groupValues?.get(1)?.trim()?.takeIf { w -> w.length in 2..40 && w.first().isLetter() && w.lowercase() !in setOf("this", "it", "that") }?.replaceFirstChar { it.uppercase() } ?: ""
 
     private fun nothing(p: Period) = CopilotAnswer(listOf(Msg("Nothing recorded for this period yet."), span(p)))
-    private fun span(p: Period) = Msg("Period: %1 to %2.", Arg.Day(p.start), Arg.Day(p.end))
+    internal fun span(p: Period) = Msg("Period: %1 to %2.", Arg.Day(p.start), Arg.Day(p.end))
 
     private fun afford(c: FinanceContext, price: Long, item: String): CopilotAnswer {
         val after = c.safe.total - price
@@ -728,9 +750,26 @@ class Copilot(knowledge: KnowledgeBase) {
         return names.mapNotNull { n -> expense.firstOrNull { it.name == n } }.let { l -> l.filter { x -> l.none { it.id == x.parentId } } }
     }
 
+    /** Every category the question names. Longer names go first, so "Phone and internet" does not also bring "Phone". */
+    internal fun categoriesIn(q: String, categories: List<Category>): List<Category> {
+        var rest = q
+        val out = ArrayList<Pair<Int, Category>>()
+        for (c in categories.filter { it.kind == CategoryKind.EXPENSE && !it.archived && it.name.length > 2 }.sortedByDescending { maxOf(it.name.length, shownName(it.name).length) }) {
+            val word = listOf(c.name.lowercase(), shownName(c.name).lowercase()).firstOrNull { hits(rest, it, true) } ?: continue
+            out += q.indexOf(word) to c
+            rest = rest.replace(word, " ")
+        }
+        return if (out.isEmpty()) findCategories(q, categories) else out.sortedBy { it.first }.map { it.second }
+    }
+
+    internal fun payeeIn(q: String, c: FinanceContext): String? = findPayee(q, payeesOf(c))
+
     private fun findPayee(q: String, payees: Collection<String>): String? = payees.sortedByDescending { it.length }.firstOrNull { hits(q, it, true) }
 
-    private fun rangeOf(q: String, c: FinanceContext): Period {
+    /** True when the question names a time itself. */
+    internal fun rangeSaid(q: String): Boolean = RANGES.any { it.containsMatchIn(q) } || Regex("""\b(?:last|past)\s+\d""").containsMatchIn(q)
+
+    internal fun rangeOf(q: String, c: FinanceContext): Period {
         fun any(vararg w: String) = w.any { hits(q, it, true) }
         val month = TimeRanges.monthOf(c.today)
         Regex("""(?:last|past)\s+(\d{1,3})\s+(day|week|month)""").find(q)?.destructured?.let { (count, unit) ->

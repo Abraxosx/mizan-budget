@@ -194,6 +194,7 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
         is Arg.Money -> money(a.minor, a.currency ?: s.baseCurrency)
         is Arg.Percent -> percent(a.bps)
         is Arg.Day -> date(a.date)
+        is Arg.Month -> month(a.date)
         is Arg.Count -> digits(a.value.toString())
         is Arg.Hundredths -> digits("${a.value / 100}${s.decimalSeparator}${a.value % 100 / 10}")
         is Arg.Text -> a.value

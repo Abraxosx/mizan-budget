@@ -20,11 +20,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,6 +37,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,7 +62,9 @@ import app.mizan.budget.ui.FlowChart
 import app.mizan.budget.ui.FlowColumn
 import app.mizan.budget.ui.Formatter
 import app.mizan.budget.ui.Hint
+import app.mizan.budget.ui.LegendDot
 import app.mizan.budget.ui.ListRow
+import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanViewModel
 import app.mizan.budget.ui.RankedBar
 import app.mizan.budget.ui.RingChart
@@ -82,6 +89,7 @@ import app.mizan.core.domain.CopilotAnswer
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.Msg
+import app.mizan.core.domain.SmallTalk
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.EmergencyFund
 import app.mizan.core.math.Fx
@@ -90,14 +98,19 @@ import app.mizan.core.math.PayYourselfFirst
 import app.mizan.core.math.ZeroBased
 import app.mizan.core.parsing.MoneyFinder
 import java.util.Locale
+import kotlin.random.Random
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
 
+/** [asked] is the question in full; [free] marks text that the language model made up by itself. */
 @Immutable
-data class ChatTurn(val id: Int, val question: String, val answer: CopilotAnswer? = null, val reworded: String? = null)
+data class ChatTurn(val id: Int, val question: String, val answer: CopilotAnswer? = null, val reworded: String? = null, val asked: String = question, val free: Boolean = false)
 
 class CopilotViewModel(private val copilot: Copilot, private val store: FinanceStore, private val llm: LocalLlm, private val settings: app.mizan.budget.data.SettingsStore, private val fx: FxRepository) : MizanViewModel() {
     private val state = MutableStateFlow<List<ChatTurn>>(emptyList())
@@ -105,6 +118,7 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
 
     /** The last question in full, so that "and last month?" knows what it is about. */
     private var before: String? = null
+    private val first = Random.nextInt(1_000)
 
     fun ask(question: String, f: Formatter) {
         if (question.isBlank()) return
@@ -112,22 +126,75 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
         state.update { it + ChatTurn(id, question.trim()) }
         work {
             val s = store.current()
+            fun set(change: (ChatTurn) -> ChatTurn) = state.update { l -> l.map { if (it.id == id) change(it) else it } }
+            val model = s.settings.llmEnabled && llm.installed
+            val topic = copilot.talk.topic(question)?.takeIf { it.fixed || question.none(Char::isDigit) && question.trim().split(' ').size <= 9 }
+            if (topic != null && (topic.fixed || !model)) {
+                val turn = if (topic == SmallTalk.Topic.COIN || topic == SmallTalk.Topic.DICE) Random.nextInt(60) else first + id
+                val next = if (topic.fixed) emptyList() else listOf("Tell me a joke", "Tell me a fun fact", "Roast me", "Give me a riddle").filterNot { copilot.talk.topic(it) == topic }
+                set { it.copy(answer = CopilotAnswer(emptyList(), next = next), reworded = copilot.talk.line(topic, turn)) }
+                return@work
+            }
+            val language = Locale.forLanguageTag(f.strings.language).getDisplayLanguage(Locale.ENGLISH)
+            if (topic != null) { chat(question, s, f, language, ::set) ?: set { it.copy(answer = CopilotAnswer(emptyList()), reworded = copilot.talk.line(topic, first + id)) }; return@work }
+
             val amount = MoneyFinder.find(question, s.settings.baseCurrency).filter { it.amount > 0 }.mapNotNull { m ->
                 // "$900" in a dinar budget is a dollar price, not nine hundred dinars.
                 val currency = m.currency ?: s.settings.baseCurrency
                 if (currency == s.settings.baseCurrency) m.amount else fx.rate(currency, s.settings.baseCurrency)?.let { Fx.convert(m.amount, Currencies.of(currency), s.base, it) }
             }.maxOrNull()
             val full = copilot.resolve(question, before, s.context)
-            before = full
             val answer = copilot.answer(full, s.context, amount)
-            fun set(change: (ChatTurn) -> ChatTurn) = state.update { l -> l.map { if (it.id == id) change(it) else it } }
-            set { it.copy(answer = answer) }
-            if (!settings.now().llmEnabled) return@work
+            // Nothing in the figures or the help fits, so this is for the model, if there is one.
+            if (answer.open && model && chat(question, s, f, language, ::set) != null) return@work
+            before = full
+            set { it.copy(answer = answer, asked = full) }
+            if (!model || answer.open || answer.made) return@work
             // The computed answer is already on screen; the model may replace its wording, never its figures.
             val facts = (answer.messages.map(f::plainMessage) + answer.breakdown.map { "${f.t(it.label)}: ${f.money(it.amount, reveal = true)}" } + answer.articles.take(1).map { it.title + ". " + it.body }).joinToString("\n")
-            val language = Locale.forLanguageTag(f.strings.language).getDisplayLanguage(Locale.ENGLISH)
             if (!s.settings.hideBalances) llm.reword(question, facts, language)?.let { text -> set { it.copy(reworded = text) } }
         }
+    }
+
+    /** The text appears while it is being written. Null when the model gave nothing. */
+    private suspend fun chat(question: String, s: FinanceState, f: Formatter, language: String, set: ((ChatTurn) -> ChatTurn) -> Unit): String? {
+        val earlier = state.value.dropLast(1).takeLast(3).mapNotNull { t -> (t.reworded ?: t.answer?.messages?.joinToString(" ", transform = f::plainMessage)?.ifBlank { null })?.let { t.question to it } }
+        fun show(text: String) = set { it.copy(answer = CopilotAnswer(emptyList()), reworded = text, free = true) }
+        val text = llm.chat(question, earlier, if (s.settings.hideBalances) "" else about(s, f), language, ::show)
+        if (text != null) show(text) else set { it.copy(answer = null, reworded = null, free = false) }
+        return text
+    }
+
+    /** A few lines about the person's money. They never leave the phone. */
+    private fun about(s: FinanceState, f: Formatter): String = buildList {
+        fun money(v: Long) = f.money(v, reveal = true)
+        val c = s.context
+        add("Money at hand: ${money(c.liquid)}")
+        add("Safe to spend until ${c.period.end}: ${money(c.safe.total)}")
+        add("Spent since ${c.period.start}: ${money(s.analytics.spend(c.period))}, received: ${money(s.analytics.income(c.period))}")
+        s.analytics.byCategory(c.period).take(5).takeIf { it.isNotEmpty() }?.let { l -> add("Most spent on: ${l.joinToString { f.t(it.name) + " " + money(it.total) }}") }
+        c.goals.take(3).forEach { add("Goal ${it.name}: ${money(it.saved)} of ${money(it.target)}") }
+        c.debts.filter { it.balance > 0 }.take(3).forEach { add("Debt ${it.name}: ${money(it.balance)}") }
+    }.joinToString("\n")
+
+    fun keep(chart: String) = work { settings.update { it.copy(savedCharts = (it.savedCharts - chart + chart).takeLast(MOST_CHARTS)) }; Messages.show("Kept under Insights") }
+
+    private companion object { const val MOST_CHARTS = 12 }
+}
+
+/** The charts that were drawn on request and kept. They follow the figures: each one is worked out again when it is shown. */
+@Composable
+fun KeptChart(question: String, s: FinanceState, onRemove: () -> Unit, onOpen: () -> Unit) {
+    val f = fmt
+    val copilot = koinInject<Copilot>()
+    val a by produceState<CopilotAnswer?>(null, question, s) { value = withContext(Dispatchers.Default) { copilot.answer(question, s.context) } }
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(question.trim().removeSuffix(" chart").replaceFirstChar { it.uppercase() }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            IconButton(onOpen) { Icon(Icons.Rounded.AutoAwesome, t("Ask Mizan")) }
+            IconButton(onRemove) { Icon(Icons.Rounded.Close, t("Remove")) }
+        }
+        a?.let { x -> x.messages.lastOrNull()?.let { Hint(f.message(it)) }; x.chart?.let { VSpace(10.dp); AnswerPicture(it, f) } ?: Hint(t("Nothing recorded for this period yet.")) }
     }
 }
 
@@ -143,13 +210,13 @@ fun CopilotScreen(s: FinanceState, vm: CopilotViewModel, plan: PlanViewModel, on
         Column(Modifier.fillMaxSize().padding(top = inner.calculateTopPadding()).imePadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             LazyColumn(Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth(), list, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Hint(t("Answers are worked out on this phone from your own entries. They are estimates and general guidelines, not financial advice.")) }
-                items(turns.size, key = { turns[it].id }) { i -> Turn(turns[i], f, plan, go, if (i == turns.lastIndex) ::send else null) }
+                items(turns.size, key = { turns[it].id }) { i -> Turn(turns[i], f, plan, go, vm::keep, if (i == turns.lastIndex) ::send else null) }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("How much can I spend today?", "Show my cash flow", "Report of all categories", "Forecast 90 days", "Show my spending month by month", "Check my finances", "What if I save 100,000 a month?", "Create a 50/30/20 budget", "Compare with last month", "How is my portfolio?", "How do I import a CSV file?").forEach { q -> f.t(q).let { x -> Chip(x) { send(x) } } }
+                listOf("How much can I spend today?", "Chart of my spending by weekday", "Pie chart of my spending by shop", "Show my cash flow", "Report of all categories", "Tell me a joke", "Forecast 90 days", "Show my spending month by month", "Check my finances", "What if I save 100,000 a month?", "Create a 50/30/20 budget", "Compare with last month", "How is my portfolio?", "How do I import a CSV file?").forEach { q -> f.t(q).let { x -> Chip(x) { send(x) } } }
             }
             Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(text, { text = it }, Modifier.weight(1f).testTag("copilot_input"), placeholder = { Text(t("Ask about your money or the app")) }, shape = MaterialTheme.shapes.extraLarge, maxLines = 3, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send(text) }))
+                OutlinedTextField(text, { text = it }, Modifier.weight(1f).testTag("copilot_input"), placeholder = { Text(t("Ask anything, or have a chart drawn")) }, shape = MaterialTheme.shapes.extraLarge, maxLines = 3, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send(text) }))
                 IconButton({ send(text) }, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, t("Send")) }
             }
         }
@@ -157,13 +224,15 @@ fun CopilotScreen(s: FinanceState, vm: CopilotViewModel, plan: PlanViewModel, on
 }
 
 @Composable
-private fun Turn(turn: ChatTurn, f: Formatter, plan: PlanViewModel, go: (String) -> Unit, onAsk: ((String) -> Unit)? = null) {
+private fun Turn(turn: ChatTurn, f: Formatter, plan: PlanViewModel, go: (String) -> Unit, onKeep: (String) -> Unit, onAsk: ((String) -> Unit)? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) { Text(turn.question, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onPrimaryContainer) }
         }
         val a = turn.answer
         if (a == null) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else AnswerCard(a, turn.reworded, f, plan, go)
+        if (turn.free) Hint(t("Written by the language model on this phone. It can be wrong."))
+        if (a?.made == true && a.chart != null) OutlinedButton({ onKeep(turn.asked) }, Modifier.testTag("keep_chart")) { Icon(Icons.Rounded.PushPin, null, Modifier.padding(end = 8.dp).size(18.dp)); Text(t("Keep this chart")) }
         if (a != null && onAsk != null && a.next.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { a.next.forEach { q -> f.t(q).let { x -> Chip(x) { onAsk(x) } } } }
     }
 }
@@ -176,7 +245,7 @@ fun AnswerCard(a: CopilotAnswer, reworded: String?, f: Formatter, plan: PlanView
         else a.messages.forEachIndexed { i, m -> Text(f.message(m), Modifier.padding(top = if (i == 0) 0.dp else 6.dp), style = if (i == 0) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium) }
         a.articles.forEachIndexed { i, x -> if (i > 0) VSpace(14.dp); Text(x.title, style = MaterialTheme.typography.titleMedium); VSpace(4.dp); Text(x.body, style = MaterialTheme.typography.bodyMedium) }
         if (a.series.size > 1) { VSpace(10.dp); TrendChart(a.series.toImmutableList(), t("Now"), "", height = 110.dp) }
-        a.chart?.let { VSpace(12.dp); AnswerPicture(it, f) }
+        a.chart?.let { VSpace(12.dp); AnswerPicture(it, f, legend = a.breakdown.isEmpty()) }
         if (a.breakdown.isNotEmpty()) {
             VSpace(8.dp)
             val max = a.breakdown.maxOf { MoneyMath.abs(it.amount) }
@@ -191,18 +260,30 @@ fun AnswerCard(a: CopilotAnswer, reworded: String?, f: Formatter, plan: PlanView
 
 /** The picture that belongs to an answer. The figures come from the same calculation as the words. */
 @Composable
-private fun AnswerPicture(c: AnswerChart, f: Formatter) {
-    fun name(p: ChartPoint) = p.month?.let { f.monthShort(it.month) } ?: f.t(p.label)
-    fun spoken(p: ChartPoint) = (p.month?.let(f::month) ?: f.t(p.label)) + " " + f.money(p.value)
+private fun AnswerPicture(c: AnswerChart, f: Formatter, legend: Boolean = true) {
+    val money = c.unit == AnswerChart.Unit.MONEY
+    fun figure(v: Long) = if (money) f.money(v) else f.digits("$v")
+    fun name(p: ChartPoint) = p.month?.let { f.monthShort(it.month) } ?: f.digits(f.t(p.label))
+    fun whole(p: ChartPoint) = p.month?.let(f::month) ?: p.day?.let(f::date) ?: f.digits(f.t(p.label))
+    fun spoken(p: ChartPoint) = whole(p) + " " + figure(p.value)
     when (c.kind) {
-        AnswerChart.Kind.LINE -> TrendChart(c.points.map { it.value }.toImmutableList(), c.points.first().month?.let(f::month).orEmpty(), c.points.last().month?.let(f::month).orEmpty(), height = 140.dp, plannedFrom = c.points.indexOfFirst { it.planned }.takeIf { it > 0 }?.let { it - 1 })
+        AnswerChart.Kind.LINE -> {
+            TrendChart(c.points.map { it.value }.toImmutableList(), whole(c.points.first()), whole(c.points.last()), height = 140.dp, plannedFrom = c.points.indexOfFirst { it.planned }.takeIf { it > 0 }?.let { it - 1 })
+        }
         AnswerChart.Kind.BARS -> {
             val color = MaterialTheme.colorScheme.primary
-            val columns = c.points.mapIndexed { i, p -> BarColumn(name(p), listOf(BarSegment(i.toLong(), p.value, if (p.planned) color.copy(alpha = 0.4f) else color)), spoken(p)) }.toImmutableList()
+            val colors = c.names.indices.map { chartColor(c.colors.getOrElse(it) { 0 }, it) }
+            val columns = c.points.mapIndexed { i, p ->
+                BarColumn(name(p), if (p.parts.isEmpty()) listOf(BarSegment(i.toLong(), p.value, if (p.planned) color.copy(alpha = 0.4f) else color)) else p.parts.mapIndexed { k, v -> BarSegment(k.toLong(), v, colors[k]) }, spoken(p))
+            }.toImmutableList()
             var picked by rememberSaveable { mutableStateOf(c.points.indexOfLast { !it.planned }) }
             StackedBars(columns, height = 130.dp) { i, _ -> picked = i }
-            c.points.getOrNull(picked)?.let { p -> VSpace(6.dp); Text(spoken(p) + if (p.planned) " · " + f.t("estimate") else "", style = MaterialTheme.typography.labelLarge) }
+            c.points.getOrNull(picked)?.let { p ->
+                VSpace(6.dp); Text((if (p.parts.isEmpty()) spoken(p) else whole(p) + " " + figure(p.parts.sum())) + if (p.planned) " · " + f.t("estimate") else "", style = MaterialTheme.typography.labelLarge)
+                c.names.forEachIndexed { k, n -> Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { LegendDot(colors[k]); Text(f.t(n), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(figure(p.parts.getOrElse(k) { 0 }), style = MaterialTheme.typography.bodyMedium) } }
+            }
         }
+        AnswerChart.Kind.RANKED -> { val max = c.points.maxOf { MoneyMath.abs(it.value) }; c.points.forEachIndexed { i, p -> RankedBar(whole(p), figure(p.value), null, MoneyMath.abs(p.value), max, chartColor(p.color, i)) {} } }
         AnswerChart.Kind.FLOW -> {
             var picked by rememberSaveable { mutableStateOf(c.points.indexOfLast { !it.planned }) }
             FlowChart(c.points.map { p -> FlowColumn(name(p), p.value, p.other, p.planned, f.t("%1: %2 in, %3 out", p.month?.let(f::month).orEmpty(), f.money(p.value), f.money(p.other))) }.toImmutableList(), height = 130.dp) { picked = it }
@@ -210,9 +291,15 @@ private fun AnswerPicture(c: AnswerChart, f: Formatter) {
             c.points.getOrNull(picked)?.let { p -> VSpace(6.dp); Text(f.t("%1: %2 in, %3 out", p.month?.let(f::month).orEmpty(), f.money(p.value), f.money(p.other)) + if (p.planned) " · " + f.t("estimate") else "", style = MaterialTheme.typography.labelLarge) }
         }
         AnswerChart.Kind.RING -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            val slices = c.points.mapIndexed { i, p -> RingSlice(i.toLong(), f.t(p.label), p.value, chartColor(p.color, i)) }.toImmutableList()
+            val shown = c.points.filter { it.value > 0 }
+            val slices = shown.mapIndexed { i, p -> RingSlice(i.toLong(), whole(p), p.value, chartColor(p.color, i)) }.toImmutableList()
             var picked by rememberSaveable { mutableStateOf(-1) }
-            RingChart(slices, size = 170.dp, onTap = { picked = it.key!!.toInt() }) { val p = c.points.getOrNull(picked); Text(p?.let { f.t(it.label) } ?: f.t("Total"), style = MaterialTheme.typography.labelMedium); BigMoney(p?.value ?: c.points.sumOf { it.value }, style = MaterialTheme.typography.titleSmall) }
+            RingChart(slices, size = 170.dp, onTap = { picked = it.key!!.toInt() }) {
+                val p = shown.getOrNull(picked); Text(p?.let(::whole) ?: f.t("Total"), style = MaterialTheme.typography.labelMedium)
+                (p?.value ?: shown.sumOf { it.value }).let { v -> if (money) BigMoney(v, style = MaterialTheme.typography.titleSmall) else Text(figure(v), style = MaterialTheme.typography.titleSmall) }
+            }
+            // Without a list below, the ring would not say what its colors mean.
+            if (legend) slices.forEach { x -> Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { LegendDot(x.color); Text(x.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(figure(x.amount), style = MaterialTheme.typography.bodyMedium) } }
         }
     }
 }

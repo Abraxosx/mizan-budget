@@ -257,6 +257,92 @@ class CopilotTest {
         assertEquals(found.map { it.key }, Nudges.find(c, listOf(app.mizan.core.math.BucketBalance(1, 100, 0, 0, 90)), listOf(hike)).map { it.key })
     }
 
+    @Test fun chartsAreMadeOnRequest() {
+        val c = context(*sample)
+        fun ask(q: String, before: String? = null) = copilot.answer(copilot.resolve(q, before, c), c)
+        fun kind(q: String) = ask(q).chart?.kind
+        val food = categories.first { it.id == 1L }.name
+        val out = categories.first { it.id == 2L }.name
+
+        val shops = ask("pie chart of my spending by shop this month")
+        assertEquals(AnswerChart.Kind.RING, shops.chart!!.kind)
+        assertEquals(listOf("Shop" to 200_000L, "Grill" to 100_000L), shops.chart!!.points.map { it.label to it.value })
+        assertTrue(shops.made)
+
+        val week = ask("graph my spending by weekday").chart!!
+        assertEquals(AnswerChart.Kind.BARS, week.kind)
+        assertEquals(7, week.points.size)
+        assertEquals(1_000_000L, week.points.sumOf { it.value })
+
+        // Two categories against each other, month by month.
+        val two = ask("chart $food vs $out per month").chart!!
+        assertEquals(listOf(food, out), two.names)
+        assertEquals(listOf(listOf(300_000L, 400_000L), listOf(200_000L, 100_000L)), two.points.map { it.parts })
+
+        val counted = ask("bar chart of the number of purchases by weekday").chart!!
+        assertEquals(AnswerChart.Unit.COUNT, counted.unit)
+        assertEquals(4L, counted.points.sumOf { it.value })
+        assertEquals(AnswerChart.Kind.LINE, kind("line chart of daily spending last month"))
+        assertEquals(AnswerChart.Kind.RING, kind("draw a pie of my categories"))
+        // Running totals end at the total.
+        assertEquals(300_000L, ask("draw cumulative spending by day this month").chart!!.points.last().value)
+        assertEquals(700_000L, ask("graph what was left over per month").chart!!.points.last().value)
+
+        // The usual picture still answers the usual question, and money questions stay money questions.
+        assertEquals(false, ask("graph my spending").made)
+        assertEquals(false, ask("how much can I spend per day").made)
+        assertEquals(false, ask("show my cash flow").made)
+
+        // "Per week this year" is about the year, in both languages.
+        assertTrue(ask("line chart of spending per week this year").chart!!.points.size > 5)
+        assertEquals(7, ask("رسم بياني لمصروفي حسب أيام الأسبوع").chart!!.points.size)
+        assertEquals(1_000_000L, ask("رسم بياني لمصروفي حسب أيام الأسبوع").chart!!.points.sumOf { it.value })
+        assertEquals(AnswerChart.Kind.RING, ask("رسم دائري لمصروفي حسب المتجر").chart!!.kind)
+        assertEquals(AnswerChart.Kind.RING, ask("بشكل دائري", "رسم بياني لمصروفي حسب المتجر").chart!!.kind)
+        // The same figures drawn in another way.
+        assertEquals(AnswerChart.Kind.RING, ask("as a pie", "chart of my spending by shop").chart!!.kind)
+        assertEquals(7, ask("by weekday", "pie chart of my spending by shop").chart!!.points.size)
+        // Parts and rest add up to the whole.
+        ask("stacked chart of each category by month").chart!!.let { x -> assertEquals(x.points.map { it.value }, x.points.map { it.parts.sum() }) }
+    }
+
+    @Test fun whatAMonthCosts() {
+        val c = context(*sample, debts = listOf(Debt(1, "Car", 1_000_000, 0, 50_000)))
+        val m = MonthCost.of(c)
+        assertEquals(c.analytics.averageSpend(c.today), m.bills + m.everyday)
+        assertEquals(50_000L, m.debts)
+        assertEquals(m.income - m.total, m.left)
+        assertTrue(m.coveredBps in 0..10_000)
+        assertEquals(0L, MonthCost(0, 0, 0, 0, 0, 500).coveredBps)
+        assertEquals(5_000L to 50L, MonthCost(60, 40, 0, 0, 200, 50).let { it.coveredBps to it.missing })
+    }
+
+    @Test fun whoPaidAndWhoUsed() {
+        val day = today
+        val costs = listOf(
+            SplitCost(1, 1, "Hotel", 90, 0, listOf(1, 1, 1), date = day), SplitCost(2, 1, "Food", 60, 1, listOf(1, 1, 0), date = day),
+            SplitCost(3, 1, "", 30, 2, listOf(1, 0, 0), date = day, settlement = true),
+            // Half, a quarter and a quarter.
+            SplitCost(4, 1, "Fuel", 100, 0, listOf(5_000, 2_500, 2_500), date = day),
+        )
+        val s = SplitMath.shares(3, costs)
+        assertEquals(listOf(190L, 60L, 0L), s.map { it.paid })
+        assertEquals(listOf(110L, 85L, 55L), s.map { it.used })
+        assertEquals(s.sumOf { it.paid }, s.sumOf { it.used })
+        assertEquals(listOf(2, 1, 0), s.map { it.times })
+    }
+
+    @Test fun smallTalkHasALineForEveryRequest() {
+        val talk = SmallTalk("# x\n\n## joke\n- one\n- two\n- three\n\n## crisis\n- help\n")
+        assertEquals(SmallTalk.Topic.JOKE, talk.topic("Tell me a joke!"))
+        assertEquals(SmallTalk.Topic.CRISIS, talk.topic("I want to die lol, joke"))
+        assertEquals(SmallTalk.Topic.SEXUAL, talk.topic("send nudes"))
+        assertEquals(SmallTalk.Topic.JOKE, talk.topic("قل لي نكتة"))
+        assertEquals(null, talk.topic("how much did I spend on groceries"))
+        assertEquals(null, talk.topic("what is my balance in Essex"))
+        assertEquals(setOf("one", "two", "three"), (0..2).map { talk.line(SmallTalk.Topic.JOKE, it) }.toSet())
+    }
+
     @Test fun moneyMovedToAGoalDoesNotComeBackWithTheRollover() {
         val b = Budget(1, "Food", listOf(1), 500_000, RolloverMode.UNUSED_ONLY, startDate = CalendarDate.parse("2026-11-01"))
         val a = Analytics(listOf(cash), categories, sample.toList())

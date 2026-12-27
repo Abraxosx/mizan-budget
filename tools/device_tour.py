@@ -332,6 +332,14 @@ def look():
     shot("assistant_dark")
     if find("IQD 85,000", exact=False) is None:
         problems.append("the assistant did not answer with the groceries total")
+    tap("#copilot_input")
+    shell("input text 'pie%schart%sof%smy%sspending%sby%scategory'")
+    tap("Send")
+    time.sleep(2)
+    shell("input keyevent 111")
+    shot("assistant_chart")
+    if find("#keep_chart") is None:
+        problems.append("the assistant did not draw the chart")
     back()
     back()
     shell("settings put system font_scale 1.6")
@@ -439,7 +447,7 @@ def home():
 
 TOOLS = {
     "Bills and subscriptions": "recurring", "Goals and sinking funds": "goals", "Debts": "debts", "Savings": "savings", "Outlook": "outlook", "Cooling-off list": "planned", "Accounts": "accounts", "Investments": "assets",
-    "Exchange rates": "rates", "Cash check": "cash", "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Family budget": "family", "Group costs": "groups", "Shared bills and IOUs": "ious",
+    "What a month costs": "month_cost", "Exchange rates": "rates", "Cash check": "cash", "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Family budget": "family", "Group costs": "groups", "Shared bills and IOUs": "ious",
     "Business and tax": "business", "Shopping lists": "lists", "Shop cards": "cards", "Templates": "templates",
 }
 

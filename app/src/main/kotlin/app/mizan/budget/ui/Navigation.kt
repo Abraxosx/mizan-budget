@@ -96,6 +96,7 @@ import app.mizan.budget.ui.screens.IntegrityScreen
 import app.mizan.budget.ui.screens.InvestmentsScreen
 import app.mizan.budget.ui.screens.IousScreen
 import app.mizan.budget.ui.screens.LicensesScreen
+import app.mizan.budget.ui.screens.MonthCostScreen
 import app.mizan.budget.ui.screens.OnboardingScreen
 import app.mizan.budget.ui.screens.OutlookScreen
 import app.mizan.budget.ui.screens.PlanViewModel
@@ -286,6 +287,7 @@ private fun Graph(
         composable("accounts") { AccountsScreen(s, plan, back, go) }
         composable("accountpage/{id}") { e -> AccountPage(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, plan, koinViewModel<WealthViewModel>(), back, go) }
         composable("assets") { InvestmentsScreen(s, koinViewModel<WealthViewModel>(), back) }
+        composable("monthcost") { MonthCostScreen(s, back, go) }
         composable("outlook") { OutlookScreen(s, back, go) }
         composable("reports") { ReportsScreen(s, back, go) }
         composable("groups") { SplitGroupsScreen(s, koinViewModel<WealthViewModel>(), back, go) }

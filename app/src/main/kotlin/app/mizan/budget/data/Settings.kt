@@ -60,6 +60,8 @@ data class AppSettings(
     val homeCards: List<HomeCard> = HomeCard.entries.toList(),
     val hiddenCards: Set<HomeCard> = emptySet(),
     val savedFilters: List<SavedFilter> = emptyList(),
+    /** Charts the person had drawn and kept, each as the sentence that draws it. */
+    val savedCharts: List<String> = emptyList(),
     val pinHash: String = "",
     val biometric: Boolean = false,
     val lockTimeoutSeconds: Int = 30,
@@ -188,6 +190,7 @@ class SettingsStore(private val context: Context) {
             p[WEEKDAY] = s.firstWeekday.name
             p[CARDS] = s.homeCards.joinToString(",") { it.name }
             p[HIDDEN_CARDS] = s.hiddenCards.joinToString(",") { it.name }
+            p[CHARTS] = s.savedCharts.joinToString("\n") { it.replace('\n', ' ') }
             p[FILTERS] = s.savedFilters.joinToString("\n") { it.name.replace(Regex("[\\n\\t]"), " ") + "\t" + it.route }
             p[PIN] = s.pinHash
             p[QUIET_START] = s.quietStart
@@ -333,6 +336,7 @@ class SettingsStore(private val context: Context) {
             // Cards added in an update appear at the end of a customised order.
             homeCards = HomeCard.complete(order),
             hiddenCards = p[HIDDEN_CARDS]?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet() ?: d.hiddenCards,
+            savedCharts = p[CHARTS].orEmpty().split('\n').filter { it.isNotBlank() },
             savedFilters = p[FILTERS].orEmpty().split('\n').filter { '\t' in it }.map { SavedFilter(it.substringBefore('\t'), it.substringAfter('\t')) },
             pinHash = p[PIN] ?: d.pinHash,
             quietStart = p[QUIET_START] ?: d.quietStart,
@@ -481,6 +485,7 @@ class SettingsStore(private val context: Context) {
         val GEN_PRICE = long("generator_price")
         val GEN_ITEM = long("generator_item")
         val FILTERS = string("saved_filters")
+        val CHARTS = string("saved_charts")
         val BIOMETRIC = boolean("biometric")
         val TIMEOUT = int("timeout")
         val SECURE = boolean("secure")

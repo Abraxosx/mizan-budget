@@ -259,6 +259,8 @@ sealed interface Arg {
     data class Money(val minor: Long, val currency: String? = null) : Arg
     data class Percent(val bps: Long) : Arg
     data class Day(val date: CalendarDate) : Arg
+    /** Shown as "March 2027". */
+    data class Month(val date: CalendarDate) : Arg
     data class Count(val value: Long) : Arg
     /** 350 is shown as 3.5. */
     data class Hundredths(val value: Long) : Arg

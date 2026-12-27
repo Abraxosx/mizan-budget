@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
+import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.ui.BarColumn
 import app.mizan.budget.ui.BarSegment
 import app.mizan.budget.ui.BigMoney
@@ -93,7 +95,9 @@ import app.mizan.core.math.Weekday
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
 
 /** Every figure for the chosen range, computed off the main thread in one go. */
 private class Report(s: FinanceState, val period: Period, kind: RangeKind, val scope: TxScope?) {
@@ -143,6 +147,8 @@ private class Report(s: FinanceState, val period: Period, kind: RangeKind, val s
 @Composable
 fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit) {
     val f = fmt
+    val settings = koinInject<SettingsStore>()
+    val work = rememberCoroutineScope()
     var kind by rememberSaveable { mutableStateOf(RangeKind.CYCLE) }
     var start by rememberSaveable { mutableStateOf<Long?>(null) }
     var end by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -205,6 +211,10 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
             if (trends && s.context.debts.any { it.balance > 0 }) item(key = "debts", contentType = "link") { SectionCard(onClick = { go("debts") }) { ListRow(t("Debts"), subtitle = t("%1 a month at least", f.money(s.context.debts.sumOf { it.minimum })), trailing = { Text(f.money(s.context.debts.sumOf { it.balance }), style = MaterialTheme.typography.titleMedium) }) } }
             if (trends) item(key = "trend", contentType = "trend") { CategoryTrend(s, f, go) }
             if (trends) item(key = "months", contentType = "months") { Months(r, f) { p, id -> go("transactions?from=${p.start}&to=${p.end}" + (id?.let { "&category=$it" } ?: "") + (scope?.let { "&scope=${it.name}" } ?: "")) } }
+            if (view == InsightView.OVERVIEW) s.settings.savedCharts.forEach { q ->
+                item(key = "chart:$q", contentType = "chart") { KeptChart(q, s, { work.launch { settings.update { it.copy(savedCharts = it.savedCharts - q) } } }) { go("copilot") } }
+            }
+            if (view == InsightView.OVERVIEW) item(key = "draw", contentType = "link") { SectionCard(onClick = { go("copilot") }) { CardTitle(t("Another chart?")); Hint(t("Ask Mizan for it, such as: groceries and fuel per month, or a pie of my shops. Keep it, and it stays on this page.")) } }
             if (habits) item(key = "heat", contentType = "heat") {
                 val month = TimeRanges.monthOf(minOf(period.end, s.today))
                 SectionCard {

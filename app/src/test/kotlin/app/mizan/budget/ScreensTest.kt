@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -75,6 +76,7 @@ import app.mizan.budget.ui.screens.FamilyViewModel
 import app.mizan.budget.ui.screens.HomeScreen
 import app.mizan.budget.ui.screens.InsightsScreen
 import app.mizan.budget.ui.screens.InvestmentsScreen
+import app.mizan.budget.ui.screens.MonthCostScreen
 import app.mizan.budget.ui.screens.OnboardingScreen
 import app.mizan.budget.ui.screens.OutlookScreen
 import app.mizan.budget.ui.screens.PlanViewModel
@@ -383,7 +385,7 @@ class ScreensTest {
 
     @Test
     fun investmentsCountInTheNetWorth() {
-        val wealth = WealthViewModel(application.koin.get(), AssetUpdater(testContext(), application.koin.get(), ledger, application.koin.get<RoomFxRepository>(), settings, FakePrices, NoSeal), ledger, settings)
+        val wealth = WealthViewModel(application.koin.get(), AssetUpdater(testContext(), application.koin.get(), ledger, application.koin.get<RoomFxRepository>(), settings, FakePrices, NoSeal), ledger, settings, application.koin.get<RoomFxRepository>())
         val before = waitState().context.netWorth
         show { s -> InvestmentsScreen(s, wealth) {} }
         sees("Nothing here yet")
@@ -466,10 +468,20 @@ class ScreensTest {
         show { s -> SplitGroupScreen(id, s, wealth, {}) {} }
         sees("Who pays whom")
         inBothThemes("group")
+        scrollTo("Who paid and who used")
+        rule.onNodeWithTag("remind_2").assertExists()
+        rule.saveScreenshot("group_shares_dark")
         rule.onNodeWithTag("add_cost").performClick()
         waitFor(hasTestTag("cost_title"))
         rule.onNodeWithTag("cost_title").performScrollTo().performTextInput("Dinner")
         rule.onNodeWithTag("cost_amount").performScrollTo().performTextInput("60000")
+        rule.onNodeWithTag("way_percent").performScrollTo().performClick()
+        rule.onNodeWithTag("percent_0").performScrollTo().performTextReplacement("50")
+        sees("Too much by", substring = true)
+        rule.onNodeWithTag("form_save").assertIsNotEnabled()
+        rule.saveScreenshot("group_percent_dark")
+        rule.onNodeWithTag("way_even").performScrollTo().performClick()
+        rule.onNodeWithTag("cost_foreign").performScrollTo().assertExists()
         rule.saveScreenshot("group_cost_light")
         rule.onNodeWithTag("form_save").performClick()
         // My third of the dinner is an entry of its own.
@@ -508,7 +520,54 @@ class ScreensTest {
         rule.saveScreenshot("assistant_trend_light")
         ask("report of all categories", "categories")
         rule.saveScreenshot("assistant_report_light")
+        ask("chart groceries vs dining per month", "Period:")
+        rule.saveScreenshot("assistant_two_light")
+        ask("bar chart of my spending by weekday", "Highest: ")
+        rule.saveScreenshot("assistant_weekday_light")
+        rule.onNodeWithTag("keep_chart").performScrollTo().performClick()
+        rule.waitUntil(WAIT) { runBlocking { settings.now() }.savedCharts.size == 1 }
         copilot.viewModelScope.cancel()
+    }
+
+    @Test
+    fun theAssistantTalksWithoutAModel() {
+        val copilot = application.koin.get<CopilotViewModel>()
+        show { s -> CopilotScreen(s, copilot, plan, {}) {} }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance != null }
+        fun said(q: String): String { copilot.ask(q, app.ui.value!!.formatter); rule.waitUntil(WAIT) { rule.waitForIdle(); copilot.turns.value.last().answer != null }; return copilot.turns.value.last().reworded.orEmpty() }
+        val jokes = List(4) { said("tell me a joke") }
+        assertEquals(4, jokes.toSet().size)
+        assertEquals(true, said("swear at me").isNotEmpty() && said("roast me").isNotEmpty())
+        rule.saveScreenshot("assistant_talk_light")
+        assertEquals("Heads.", generateSequence { said("flip a coin") }.first { it == "Heads." })
+        assertEquals(true, "emergency" in said("i want to die"))
+        // A question about money is never taken for small talk.
+        assertEquals("", said("how much did I spend on groceries, i swear it was 5"))
+        copilot.viewModelScope.cancel()
+    }
+
+    @Test
+    fun aKeptChartStandsUnderInsights() {
+        runBlocking { settings.update { it.copy(savedCharts = listOf("pie chart of my spending by shop", "groceries and dining per month as a chart")) } }
+        var opened = ""
+        show { s -> InsightsScreen(s, PaddingValues()) { opened = it } }
+        sees("Overview")
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runCatching { scrollTo("Pie chart of my spending by shop") }.isSuccess }
+        rule.waitForIdle()
+        rule.saveScreenshot("insights_kept_light")
+        scrollTo("Another chart?")
+        rule.saveScreenshot("insights_kept_more_light")
+    }
+
+    @Test
+    fun aMonthHasItsPrice() {
+        show { s -> MonthCostScreen(s, {}) {} }
+        waitFor(hasTestTag("month_cost"))
+        inBothThemes("month_cost")
+        val c = app.ui.value!!.finance!!.context
+        val m = app.mizan.core.domain.MonthCost.of(c)
+        assertEquals(m.total, m.bills + m.everyday + m.goals + m.debts)
+        sees(app.ui.value!!.formatter.money(m.bills))
     }
 
     private fun waitState(): FinanceState { runBlocking { kotlinx.coroutines.withTimeout(WAIT) { application.koin.get<FinanceStore>().state.first { it != null } } }; return runBlocking { application.koin.get<FinanceStore>().current() } }

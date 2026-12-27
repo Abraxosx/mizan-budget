@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Apps
@@ -20,6 +19,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CreditCard
@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.ShoppingCartCheckout
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
@@ -100,6 +101,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
         Place("Goals and sinking funds", "goals", Icons.Rounded.Flag, 0xFF0F766E, "target هدف"),
         Place("Debts", "debts", Icons.Rounded.MoneyOff, 0xFFB5483A, "loan calculator installment قرض قسط دين"),
         Place("Savings", "savings", Icons.Rounded.Savings, 0xFF2F8F5B, "projection future ادخار"),
+        Place("What a month costs", "monthcost", Icons.Rounded.Calculate, 0xFF2F8F5B, "cost of living month ahead cushion covered تكلفة الشهر"),
         Place("Outlook", "outlook", Icons.Rounded.QueryStats, 0xFF7A6BC4, "forecast balance cash flow projection future توقعات"),
         Place("Blueprints", "blueprints", Icons.Rounded.Dashboard, 0xFF577590, "zero-based 50/30/20"),
         Place("Cooling-off list", "planned", Icons.Rounded.HourglassTop, 0xFF5F6F79, "wish impulse"),
@@ -115,7 +117,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
         Place("Reports", "reports", Icons.Rounded.TableChart, 0xFF2B6CB0, "all categories table month statistics تقرير"),
         Place("Year in review", "year", Icons.Rounded.WorkspacePremium, 0xFF7A6BC4, "summary"),
         Place("Receipts and warranties", "receipts", Icons.Rounded.ReceiptLong, 0xFF7B5E57, "invoice photo"),
-        Place("Ask Mizan", "copilot", Icons.Rounded.AutoAwesome, 0xFF0F766E, "help question assistant ai chart مساعدة"),
+        Place("Ask Mizan", "copilot", Icons.Rounded.AutoAwesome, 0xFF0F766E, "help question assistant ai chart graph chat joke مساعدة دردشة رسم"),
     ),
     "With others" to listOf(
         Place("Family budget", "family", Icons.Rounded.Groups, 0xFFAD5389, "household kids عائلة"),

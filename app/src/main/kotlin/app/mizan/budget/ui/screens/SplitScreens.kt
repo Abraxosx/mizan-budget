@@ -1,17 +1,21 @@
 package app.mizan.budget.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
@@ -32,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mizan.budget.data.FinanceState
@@ -51,22 +56,25 @@ import app.mizan.budget.ui.IconTile
 import app.mizan.budget.ui.ListRow
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.Picker
+import app.mizan.budget.ui.RankedBar
 import app.mizan.budget.ui.Screen
 import app.mizan.budget.ui.ScreenList
 import app.mizan.budget.ui.SectionCard
 import app.mizan.budget.ui.Segments
 import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
+import app.mizan.budget.ui.chartColor
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
-import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.Settlement
 import app.mizan.core.domain.SplitCost
 import app.mizan.core.domain.SplitGroup
 import app.mizan.core.domain.SplitMath
+import app.mizan.core.domain.TxType
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.MoneyMath
+import app.mizan.core.parsing.Numerals
 
 /** Trips, flats and dinners that several people pay for. */
 @Composable
@@ -139,6 +147,28 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, onBack: () 
                     }
                 }
             }
+            if (plan.any { it.to == 0 }) item(key = "remind") {
+                SectionCard {
+                    CardTitle(t("Ask for your money"))
+                    Hint(t("Opens your messages with a friendly text. You choose who gets it."))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        plan.filter { it.to == 0 }.forEach { x ->
+                            Chip(g.members[x.from] + " · " + f.money(x.amount, g.currency), icon = Icons.AutoMirrored.Rounded.Send, modifier = Modifier.testTag("remind_${x.from}")) {
+                                val text = f.t("Hi %1! For %2 there is still %3 open between us. Whenever it suits you.", g.members[x.from], g.name, f.money(x.amount, g.currency, reveal = true))
+                                runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), g.name)) }.onFailure { Messages.show("No app was found that can take this file.") }
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "shares") {
+                SectionCard {
+                    CardTitle(t("Who paid and who used"))
+                    val part = remember(costs, g) { SplitMath.shares(g.members.size, costs) }
+                    val max = part.maxOf { maxOf(it.paid, it.used) }
+                    part.withIndex().sortedByDescending { it.value.paid }.forEach { (i, x) -> RankedBar(g.members[i], f.money(x.paid, g.currency), t("used %1 · paid %2×", f.money(x.used, g.currency), f.digits("${x.times}")), x.paid, max, chartColor(0, i)) {} }
+                }
+            }
             item(key = "people") {
                 SectionCard {
                     CardTitle(t("Balances"))
@@ -156,7 +186,7 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, onBack: () 
         }
     }
     if (changing) GroupForm(g, s, vm, { changing = false }, onDeleted = onBack) { changing = false }
-    editing?.let { c -> if (c.settlement) SettlementSheet(c, g, vm) { editing = null } else CostForm(c, g, s, vm) { editing = null } }
+    editing?.let { c -> if (c.settlement) SettlementSheet(c, g, vm) { editing = null } else androidx.compose.runtime.key(c.id, c.title) { CostForm(c, g, s, vm, { editing = it }) { editing = null } } }
 }
 
 @Composable
@@ -193,36 +223,49 @@ private fun GroupForm(old: SplitGroup?, s: FinanceState, vm: WealthViewModel, on
     }
 }
 
-private enum class Way { EVEN, SHARES, AMOUNTS }
+private enum class Way { EVEN, SHARES, PERCENT, AMOUNTS }
 
 @Composable
-private fun CostForm(c: SplitCost, g: SplitGroup, s: FinanceState, vm: WealthViewModel, onDismiss: () -> Unit) {
+private fun CostForm(c: SplitCost, g: SplitGroup, s: FinanceState, vm: WealthViewModel, onAgain: (SplitCost) -> Unit, onDismiss: () -> Unit) {
     val f = fmt
     val n = g.members.size
     var title by rememberSaveable { mutableStateOf(c.title) }
     var amount by rememberSaveable { mutableStateOf(c.amount.takeIf { it > 0 }) }
     var payer by rememberSaveable { mutableStateOf(c.paidBy) }
-    var way by rememberSaveable { mutableStateOf(if (c.exact) Way.AMOUNTS else if (c.shares.any { it > 1 }) Way.SHARES else Way.EVEN) }
+    var way by rememberSaveable { mutableStateOf(if (c.exact) Way.AMOUNTS else if (c.shares.sum() == SplitMath.WHOLE) Way.PERCENT else if (c.shares.any { it > 1 }) Way.SHARES else Way.EVEN) }
     val shares = remember { mutableStateListOf<Long>().apply { addAll(c.shares) } }
+    var foreign by rememberSaveable { mutableStateOf(false) }
+    var other by rememberSaveable { mutableStateOf<String?>(null) }
+    var converted by rememberSaveable { mutableStateOf(0L) }
     var day by remember { mutableStateOf(c.date) }
     var book by rememberSaveable { mutableStateOf(c.id == 0L || c.transactionId != null) }
     val wallets = s.activeAccounts.filter { it.currency == g.currency && it.type.liquid }
     var account by rememberSaveable { mutableStateOf<Long?>(c.transactionId?.let { id -> s.transactions.firstOrNull { it.id == id }?.accountId } ?: wallets.firstOrNull()?.id) }
     var category by rememberSaveable { mutableStateOf(c.transactionId?.let { id -> s.transactions.firstOrNull { it.id == id }?.categoryId }) }
     val cost = c.copy(title = title, amount = amount ?: 0, paidBy = payer, shares = when (way) { Way.EVEN -> shares.map { minOf(it, 1L) }; else -> shares.toList() }, exact = way == Way.AMOUNTS, date = day)
-    val ok = SplitMath.valid(cost, n)
+    val ok = SplitMath.valid(cost, n) && (way != Way.PERCENT || shares.sum() == SplitMath.WHOLE)
     val parts = if (ok) SplitMath.parts(cost) else null
     val left = (amount ?: 0) - shares.sum()
     FormSheet(if (c.id == 0L) t("Add a cost") else t("Edit"), onDismiss, t("Save"), title.isNotBlank() && ok, {
         vm.saveCost(cost, g, if (book && wallets.isNotEmpty()) account?.let { WealthViewModel.Mine(it, parts!![0], category) } else null, onDismiss)
     }, if (c.id == 0L) null else ({ vm.deleteCost(c); onDismiss() })) {
+        if (c.id != 0L) OutlinedButton({ onAgain(c.copy(id = 0, date = s.today, transactionId = null)) }, Modifier.testTag("cost_again")) { Icon(Icons.Rounded.EventRepeat, null, Modifier.padding(end = 8.dp)); Text(t("Add it again today")) }
         TextBox(title, { title = it.take(60) }, t("What for"), Modifier.testTag("cost_title"))
-        AmountBox(amount, { amount = it }, t("Amount"), g.currency, Modifier.testTag("cost_amount"))
+        // A converted amount has to appear in the box, which otherwise keeps what was typed.
+        androidx.compose.runtime.key(converted) { AmountBox(amount, { amount = it }, t("Amount"), g.currency, Modifier.testTag("cost_amount")) }
+        // Paid in another currency: the group keeps its own, so the amount is converted once, at today's rate.
+        if (!foreign) TextButton({ foreign = true }, Modifier.testTag("cost_foreign")) { Text(t("Paid in another currency")) }
+        else {
+            CurrencyPicker(t("Currency"), other?.let(Currencies::of), without = g.currency) { other = it.code }
+            other?.let { o -> androidx.compose.runtime.key(o) {
+                AmountBox(null, { v -> if (v != null) vm.convert(v, o, g.currency) { amount = it; converted = it } }, t("Amount in %1", o), o, Modifier.testTag("cost_paid"))
+            } }
+        }
         Text(t("Who paid"), style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { g.members.forEachIndexed { i, p -> Chip(p, payer == i, modifier = Modifier.testTag("payer_$i")) { payer = i } } }
         Text(t("Who shares it"), style = MaterialTheme.typography.titleSmall)
-        Segments(Way.entries.toList(), way, { f.t(when (it) { Way.EVEN -> "Evenly"; Way.SHARES -> "By shares"; Way.AMOUNTS -> "Amounts" }) }, { "way_" + it.name.lowercase() }) { w ->
-            if (w == Way.AMOUNTS && way != w) { val even = parts ?: List(n) { 0L }; even.forEachIndexed { i, v -> shares[i] = v } } else if (way == Way.AMOUNTS && w != way) for (i in 0 until n) shares[i] = 1L
+        Segments(Way.entries.toList(), way, { f.t(when (it) { Way.EVEN -> "Evenly"; Way.SHARES -> "By shares"; Way.PERCENT -> "Percent"; Way.AMOUNTS -> "Amounts" }) }, { "way_" + it.name.lowercase() }) { w ->
+            if (w == Way.AMOUNTS && way != w) { val even = parts ?: List(n) { 0L }; even.forEachIndexed { i, v -> shares[i] = v } } else if (w == Way.PERCENT && way != w) { MoneyMath.splitEvenly(SplitMath.WHOLE / 100, n).forEachIndexed { i, v -> shares[i] = v * 100 } } else if ((way == Way.AMOUNTS || way == Way.PERCENT) && w != way) for (i in 0 until n) shares[i] = 1L
             way = w
         }
         when (way) {
@@ -234,6 +277,14 @@ private fun CostForm(c: SplitCost, g: SplitGroup, s: FinanceState, vm: WealthVie
                 TextButton({ if (shares[i] < 20) shares[i]++ }) { Text("+") }
                 Hint(parts?.let { f.money(it[i], g.currency) } ?: "")
             } }
+            Way.PERCENT -> {
+                g.members.forEachIndexed { i, p -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextBox((shares[i] / 100).takeIf { it > 0 }?.toString().orEmpty(), { shares[i] = (Numerals.normalize(it).filter(Char::isDigit).take(3).toLongOrNull() ?: 0L).coerceAtMost(100L) * 100 }, "$p, %", Modifier.weight(1f).testTag("percent_$i"), keyboard = KeyboardType.Number)
+                    Hint(parts?.let { f.money(it[i], g.currency) } ?: "")
+                } }
+                val rest = (SplitMath.WHOLE - shares.sum()) / 100
+                if (rest != 0L) Text(if (rest > 0) t("Still to divide: %1", f.digits("$rest%")) else t("Too much by %1", f.digits("${-rest}%")), color = moneyColors.expense, style = MaterialTheme.typography.bodyMedium)
+            }
             Way.AMOUNTS -> {
                 g.members.forEachIndexed { i, p -> AmountBox(shares[i], { shares[i] = it ?: 0 }, p, g.currency) }
                 if (left != 0L) Text(if (left > 0) t("Still to divide: %1", f.money(left, g.currency)) else t("Too much by %1", f.money(-left, g.currency)), color = moneyColors.expense, style = MaterialTheme.typography.bodyMedium)
@@ -244,7 +295,7 @@ private fun CostForm(c: SplitCost, g: SplitGroup, s: FinanceState, vm: WealthVie
             SwitchRow(t("Count my part as my spending"), book, parts?.let { t("%1 is added to your entries. The rest is not your spending.", f.money(it[0], g.currency)) }) { book = it }
             if (book) {
                 if (wallets.size > 1) Picker(t("Account"), wallets, s.account(account), { it.name }) { account = it?.id }
-                Picker(t("Category"), s.activeCategories.filter { it.kind == CategoryKind.EXPENSE && it.parentId == null }, s.category(category), { f.t(it.name) }, none = t("Uncategorized")) { category = it?.id }
+                CategoryBox(s, QuickAddViewModel.categoriesFor(s.activeCategories, TxType.EXPENSE), s.category(category), none = t("Uncategorized")) { category = it?.id }
             }
         }
     }
