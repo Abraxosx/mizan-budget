@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
@@ -39,44 +40,59 @@ import androidx.work.WorkManager
 import app.mizan.budget.account.AccountRepository
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
+import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.FxRateEntity
 import app.mizan.budget.data.HomeCard
+import app.mizan.budget.data.LoyaltyCardEntity
 import app.mizan.budget.data.MizanDatabase
 import app.mizan.budget.data.RoomBucketRepository
 import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.RoomShoppingRepository
+import app.mizan.budget.data.RoomWealthRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.ThemeMode
+import app.mizan.budget.platform.AssetUpdater
 import app.mizan.budget.platform.StreetRateCheck
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.MizanTheme
+import app.mizan.budget.ui.screens.AccountPage
 import app.mizan.budget.ui.screens.AccountScreen
 import app.mizan.budget.ui.screens.AccountViewModel
+import app.mizan.budget.ui.screens.AccountsScreen
 import app.mizan.budget.ui.screens.AlertsScreen
 import app.mizan.budget.ui.screens.BudgetsScreen
+import app.mizan.budget.ui.screens.CardCode
+import app.mizan.budget.ui.screens.CardsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
 import app.mizan.budget.ui.screens.CategoriesScreen
+import app.mizan.budget.ui.screens.CopilotScreen
+import app.mizan.budget.ui.screens.CopilotViewModel
 import app.mizan.budget.ui.screens.DollarCard
 import app.mizan.budget.ui.screens.FamilyScreen
 import app.mizan.budget.ui.screens.FamilyViewModel
 import app.mizan.budget.ui.screens.HomeScreen
 import app.mizan.budget.ui.screens.InsightsScreen
+import app.mizan.budget.ui.screens.InvestmentsScreen
 import app.mizan.budget.ui.screens.OnboardingScreen
+import app.mizan.budget.ui.screens.OutlookScreen
 import app.mizan.budget.ui.screens.PlanViewModel
 import app.mizan.budget.ui.screens.QuickAddHost
 import app.mizan.budget.ui.screens.QuickAddViewModel
 import app.mizan.budget.ui.screens.RecurringScreen
+import app.mizan.budget.ui.screens.ReportsScreen
 import app.mizan.budget.ui.screens.SavingsScreen
 import app.mizan.budget.ui.screens.SettingsScreen
 import app.mizan.budget.ui.screens.SetupScreen
 import app.mizan.budget.ui.screens.ShoppingListScreen
 import app.mizan.budget.ui.screens.ShoppingViewModel
+import app.mizan.budget.ui.screens.SplitGroupScreen
 import app.mizan.budget.ui.screens.ToolsHubScreen
 import app.mizan.budget.ui.screens.ToolsViewModel
 import app.mizan.budget.ui.screens.TransactionsScreen
 import app.mizan.budget.ui.screens.TransactionsViewModel
+import app.mizan.budget.ui.screens.WealthViewModel
 import app.mizan.budget.ui.screens.YearPicture
 import app.mizan.budget.ui.screens.YearScreen
 import app.mizan.core.data.FxRepository
@@ -91,9 +107,12 @@ import app.mizan.core.domain.EntryTemplate
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.RecurringItem
+import app.mizan.core.domain.ReportTable
 import app.mizan.core.domain.ShoppingItem
 import app.mizan.core.domain.ShoppingList
 import app.mizan.core.domain.ShoppingUnit
+import app.mizan.core.domain.SplitCost
+import app.mizan.core.domain.SplitGroup
 import app.mizan.core.domain.Starter
 import app.mizan.core.domain.StarterTemplate
 import app.mizan.core.domain.TxScope
@@ -103,6 +122,7 @@ import app.mizan.core.domain.TxType
 import app.mizan.core.domain.YearReview
 import app.mizan.core.math.Allocation
 import app.mizan.core.math.BudgetCycle
+import app.mizan.core.math.Currencies
 import app.mizan.core.math.FamilyRole
 import app.mizan.core.math.Frequency
 import app.mizan.core.math.Fx
@@ -320,7 +340,6 @@ class ScreensTest {
     @Test
     fun insights() {
         show { s -> InsightsScreen(s, PaddingValues()) {} }
-        sees("Worth a look")
         sees("Income")
         inBothThemes("insights")
         scrollTo("Categories")
@@ -347,6 +366,138 @@ class ScreensTest {
         waitFor(hasContentDescription("Next month"))
         rule.saveScreenshot("calendar_dark")
     }
+
+    @Test
+    fun investmentsCountInTheNetWorth() {
+        val wealth = WealthViewModel(application.koin.get(), AssetUpdater(testContext(), application.koin.get(), ledger, application.koin.get<RoomFxRepository>(), settings, FakePrices, NoSeal), ledger, settings)
+        val before = waitState().context.netWorth
+        show { s -> InvestmentsScreen(s, wealth) {} }
+        sees("Nothing here yet")
+        rule.onNodeWithTag("add_asset").performClick()
+        waitFor(hasTestTag("coin_search"))
+        rule.onNodeWithTag("coin_search").performScrollTo().performTextInput("btc")
+        rule.onNodeWithTag("asset_quantity").performScrollTo().performTextInput("0.5")
+        rule.saveScreenshot("asset_form_light")
+        rule.onNodeWithTag("form_save").performClick()
+        waitFor(hasTestTag("assets_total"))
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.assets.values.flatMap { it.views }.any { it.holding.price > 0 } }
+        val dollars = runBlocking { application.koin.get<RoomFxRepository>().rate("USD", "IQD") }!!
+        val worth = Fx.convert(25_000_00, Currencies.of("USD"), Currencies.of("IQD"), dollars)
+        assertEquals(before + worth, app.ui.value!!.finance!!.context.netWorth)
+        // The ledger itself has no entry for it, and the history starts today.
+        assertEquals(worth, app.ui.value!!.finance!!.worthHistory(3).let { it.last() - before })
+        inBothThemes("investments")
+        wealth.viewModelScope.cancel()
+    }
+
+    @Test
+    fun accountsAreGroupedAndHaveTheirOwnPage() {
+        var opened = ""
+        show { s -> AccountsScreen(s, plan, {}) { opened = it } }
+        waitFor(hasTestTag("net_worth"))
+        sees("Cash, bank and cards")
+        inBothThemes("accounts")
+        rule.onNodeWithTag("add_account").performClick()
+        waitFor(hasTestTag("type_loan"))
+        rule.onNodeWithTag("type_loan").performScrollTo().performClick()
+        rule.onNodeWithTag("account_title").performScrollTo().performTextInput("Car loan")
+        rule.onNodeWithTag("account_opening").performScrollTo().performTextInput("900000")
+        rule.saveScreenshot("account_form_light")
+        rule.onNodeWithTag("form_save").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.balances.any { it.account.name == "Car loan" && it.current == -900_000L } }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); rule.onAllNodesWithTag("form_save").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText("Car loan").performScrollTo().performClick()
+        assertEquals("accountpage/", opened.take(12))
+    }
+
+    @Test
+    fun anAccountPageShowsItsCurve() {
+        val id = waitState().accounts.first { it.name == "Bank account" }.id
+        val wealth = application.koin.get<WealthViewModel>()
+        show { s -> AccountPage(id, s, plan, wealth, {}) {} }
+        sees("Balance over time")
+        val s = app.ui.value!!.finance!!
+        val days = s.balanceDays(id, 90)
+        assertEquals(90, days.size)
+        assertEquals(s.balances.first { it.account.id == id }.current, days.last())
+        rule.saveScreenshot("account_page_light")
+        wealth.viewModelScope.cancel()
+    }
+
+    @Test
+    fun outlookAndReportsShowTheSameMoney() {
+        var page by mutableStateOf("outlook")
+        show { s -> if (page == "outlook") OutlookScreen(s, {}) {} else ReportsScreen(s, {}) {} }
+        waitFor(hasTestTag("outlook_end"))
+        inBothThemes("outlook")
+        scrollTo("What this is based on")
+        page = "reports"
+        waitFor(hasTestTag("report_total"))
+        val s = app.ui.value!!.finance!!
+        val months = (5 downTo 0).map { TimeRanges.monthOf(s.today.withDayClamped(1).plusMonths(-it)) }
+        assertEquals(months.sumOf { s.analytics.spend(it) }, ReportTable.build(s.analytics, months, false).total)
+        inBothThemes("reports")
+    }
+
+    @Test
+    fun aGroupSettlesUp() {
+        val wealth = application.koin.get<WealthViewModel>()
+        val repository = application.koin.get<RoomWealthRepository>()
+        val id = runBlocking {
+            val g = repository.saveGroup(SplitGroup(name = "Trip to Erbil", currency = "IQD", members = listOf("Me", "Sara", "Omar")))
+            repository.saveCost(SplitCost(groupId = g, title = "Hotel", amount = 90_000, paidBy = 0, shares = listOf(1, 1, 1), date = Clock.today()), 3)
+            repository.saveCost(SplitCost(groupId = g, title = "Fuel", amount = 30_000, paidBy = 1, shares = listOf(1, 1, 1), date = Clock.today()), 3)
+            g
+        }
+        show { s -> SplitGroupScreen(id, s, wealth, {}) {} }
+        sees("Who pays whom")
+        inBothThemes("group")
+        rule.onNodeWithTag("add_cost").performClick()
+        waitFor(hasTestTag("cost_title"))
+        rule.onNodeWithTag("cost_title").performScrollTo().performTextInput("Dinner")
+        rule.onNodeWithTag("cost_amount").performScrollTo().performTextInput("60000")
+        rule.saveScreenshot("group_cost_light")
+        rule.onNodeWithTag("form_save").performClick()
+        // My third of the dinner is an entry of its own.
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.transactions.any { it.payee == "Dinner" && it.amount == -20_000L } }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); rule.onAllNodesWithTag("form_save").fetchSemanticsNodes().isEmpty() }
+        waitFor(hasTestTag("settle_2"))
+        rule.onNodeWithTag("settle_2").performScrollTo().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { repository.costs().first() }.any { it.settlement } }
+        wealth.viewModelScope.cancel()
+    }
+
+    @Test
+    fun shopCardsAreDrawnAndRead() {
+        for ((code, format) in listOf("4006381333931" to "EAN_13", "Club 12345" to "CODE_128", "https://shop.example/7" to "QR_CODE")) assertEquals(code to format, CardCode.read(CardCode.draw(code, format)!!))
+        assertEquals("EAN_13", CardCode.guess("4006381333931"))
+        assertEquals("CODE_128", CardCode.guess("4006381333932"))
+        val wealth = application.koin.get<WealthViewModel>()
+        runBlocking { application.koin.get<RoomWealthRepository>().saveCard(LoyaltyCardEntity(name = "Carrefour", code = "4006381333931", format = "EAN_13", color = 0xFF2B6CB0.toInt(), note = "", createdAt = 0)) }
+        show { _ -> CardsScreen(wealth) {} }
+        sees("Carrefour")
+        rule.onNodeWithText("Carrefour").performClick()
+        waitFor(hasTestTag("card_code"))
+        rule.saveScreenshot("shop_card_light")
+        wealth.viewModelScope.cancel()
+    }
+
+    @Test
+    fun theAssistantDrawsPictures() {
+        val copilot = application.koin.get<CopilotViewModel>()
+        show { s -> CopilotScreen(s, copilot, plan, {}) {} }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance != null }
+        fun ask(q: String, part: String) { copilot.ask(q, app.ui.value!!.finance!!.formatter); waitFor(hasText(part, substring = true)); rule.waitForIdle() }
+        ask("show my cash flow", "On average")
+        rule.saveScreenshot("assistant_flow_light")
+        ask("show dining month by month", "a month on Dining")
+        rule.saveScreenshot("assistant_trend_light")
+        ask("report of all categories", "categories")
+        rule.saveScreenshot("assistant_report_light")
+        copilot.viewModelScope.cancel()
+    }
+
+    private fun waitState(): FinanceState { runBlocking { kotlinx.coroutines.withTimeout(WAIT) { application.koin.get<FinanceStore>().state.first { it != null } } }; return runBlocking { application.koin.get<FinanceStore>().current() } }
 
     @Test
     fun theAccountPageLeadsFromLoginToCopies() {

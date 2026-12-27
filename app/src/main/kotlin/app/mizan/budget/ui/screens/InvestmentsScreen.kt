@@ -131,7 +131,7 @@ fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, onBack: () -> Unit) 
                 }
             }
             val kinds = views.groupBy { it.holding.kind }.mapValues { (_, l) -> l.sumOf { it.base } }.filterValues { it > 0 }
-            val slices = (if (kinds.size > 1) kinds.map { (k, v) -> RingSlice(k.ordinal.toLong(), f.t(kindName(k)), v, androidx.compose.ui.graphics.Color(kindColor(k))) } else views.filter { it.base > 0 }.take(7).mapIndexed { i, v -> RingSlice(v.holding.id, v.holding.symbol.ifEmpty { v.holding.name }, v.base, chartColor(0, i)) })
+            val slices = (if (kinds.size > 1) kinds.map { (k, v) -> RingSlice(k.ordinal.toLong(), f.t(kindName(k)), v, androidx.compose.ui.graphics.Color(kindColor(k))) } else views.filter { it.base > 0 }.take(7).mapIndexed { i, v -> RingSlice(v.holding.id, v.holding.symbol.ifEmpty { v.holding.name }, v.base, app.mizan.budget.ui.ChartPalette[i % app.mizan.budget.ui.ChartPalette.size]) })
             if (slices.size > 1) item(key = "ring") {
                 SectionCard {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {

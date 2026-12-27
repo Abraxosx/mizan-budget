@@ -203,6 +203,12 @@ class BackupTest {
         family.add(FamilyOp.BUDGET, mapOf("name" to "طعام", "category" to "", "limit" to "10000", "warn" to "8000"))
         family.add(FamilyOp.GOAL, mapOf("name" to "رحلة", "target" to "10000"))
         shopping.saveItem(ShoppingItem(listId = shopping.saveList(ShoppingList(name = "بازار 🧺", categoryId = food)), name = "خبز", quantity = 1_500, price = 250))
+        val wealth = app.mizan.budget.data.RoomWealthRepository(db, ledger)
+        wealth.save(app.mizan.core.domain.Holding(accountId = dollars, kind = app.mizan.core.domain.AssetKind.GOLD, symbol = "XAU", name = "خاتم 💍", quantity = 500_000_000, cost = null, karat = 21))
+        wealth.saveDays(listOf(app.mizan.budget.data.AssetDayEntity(dollars, day, 77)))
+        val trip = wealth.saveGroup(app.mizan.core.domain.SplitGroup(name = "أربيل", currency = "IQD", members = listOf("أنا", "سارة \"س\"")))
+        wealth.saveCost(app.mizan.core.domain.SplitCost(groupId = trip, title = "وقود", amount = 9_000, paidBy = 1, shares = listOf(1, 2), date = day), 2)
+        wealth.saveCard(app.mizan.budget.data.LoyaltyCardEntity(name = "Carrefour", code = "4006381333931", format = "EAN_13", color = -5, note = "", createdAt = 0))
         app.mizan.budget.data.RoomBucketRepository(db).save(listOf(Allocation(food, day, 300_000, -5, true)))
     }
 }
