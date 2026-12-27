@@ -2,8 +2,8 @@
 
 This privacy policy covers the Android app **Mizan** (package `app.mizan.budget`).
 
-- Developer: **[OWNER: write your name exactly as it appears on Google Play]**
-- Privacy contact: **[OWNER: write an email address that you read]**
+- Developer: **[Abraxosx](https://github.com/Abraxosx)** on GitHub
+- Privacy contact: [open an issue](https://github.com/Abraxosx/mizan-budget/issues). Issues are public, so leave out private details.
 - Last updated: 27 December 2026
 
 ## The short version
@@ -165,4 +165,4 @@ If the app starts to handle data in another way, this page changes first, and th
 
 ## Contact
 
-Questions about privacy: **[OWNER: the same email address as above]**
+Questions about privacy: [open an issue](https://github.com/Abraxosx/mizan-budget/issues). Issues are public, so leave out private details. People who log in with Google also find an email address on Google's login page.
