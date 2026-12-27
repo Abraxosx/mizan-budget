@@ -27,8 +27,12 @@ class SmokeTest {
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
 
         // The app keeps its data between runs on the same device.
-        val first = assertNotNull(device.wait(Until.findObject(By.res(Pattern.compile("onboarding_start|add"))), FIRST_START), "The app did not start. ${onScreen()}")
-        if (first.resourceName == "onboarding_start") press(By.res("onboarding_start"))
+        val first = assertNotNull(device.wait(Until.findObject(By.res(Pattern.compile("onboarding_next|onboarding_start|add"))), FIRST_START), "The app did not start. ${onScreen()}")
+        if (first.resourceName != "add") {
+            // One page after the other; a tap on a page that is still moving is simply made again.
+            for (i in 1..30) { if (device.wait(Until.hasObject(By.res("onboarding_start")), 400)) break; runCatching { device.findObject(By.res("onboarding_next"))?.click() } }
+            press(By.res("onboarding_start"))
+        }
 
         press(By.res("add"))
         for (key in listOf("1", "2", "0", "0", "0")) press(By.res("key_$key"))

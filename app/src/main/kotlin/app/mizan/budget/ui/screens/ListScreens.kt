@@ -69,7 +69,6 @@ import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.TrendChart
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
-import app.mizan.budget.ui.fullName
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.core.data.TrashKind
@@ -237,7 +236,7 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             AmountBox(amount, { amount = it }, t("Amount"), s.account(accountId)?.currency ?: s.settings.baseCurrency)
             Picker(t("Account"), s.activeAccounts, s.account(accountId), { it.name }) { a -> a?.let { accountId = it.id } }
             if (type == TxType.TRANSFER) Picker(t("To"), s.activeAccounts.filter { it.id != accountId }, s.account(toId), { it.name }) { toId = it?.id }
-            else Picker(t("Category"), QuickAddViewModel.categoriesFor(s.activeCategories, type), s.category(categoryId), { s.fullName(it, f) }, none = t("Uncategorized")) { categoryId = it?.id }
+            else CategoryBox(s, QuickAddViewModel.categoriesFor(s.activeCategories, type), s.category(categoryId), none = t("Uncategorized")) { categoryId = it?.id }
             Text(t("Repeats"), style = MaterialTheme.typography.titleSmall)
             val presets = listOf(Frequency.WEEKLY to 1, Frequency.WEEKLY to 2, Frequency.MONTHLY to 1, Frequency.MONTHLY to 3, Frequency.MONTHLY to 6, Frequency.YEARLY to 1)
             ChoiceChips(presets, frequency to interval, { (x, n) -> f.t(frequencyName(x, n), f.digits("$n")) }) { (x, n) -> frequency = x; interval = n }
@@ -427,10 +426,10 @@ fun RulesScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             Picker(t("Account"), s.accounts, s.account(account), { it.name }, none = t("Any account")) { account = it?.id }
             ChoiceChips(listOf(null, TxType.EXPENSE, TxType.INCOME), type, { v -> if (v == null) f.t("Any type") else f.t(f.typeName(v)) }) { type = it }
             Text(t("Then"), style = MaterialTheme.typography.titleSmall)
-            Picker(t("Set category"), QuickAddViewModel.grouped(s.activeCategories), s.category(category), { s.fullName(it, f) }, none = t("No change")) { category = it?.id }
+            CategoryBox(s, QuickAddViewModel.grouped(s.activeCategories), s.category(category), label = t("Set category"), none = t("No change")) { category = it?.id }
             if (s.tags.isNotEmpty()) Picker(t("Add tag"), s.tags, s.tags.firstOrNull { it.id == tag }, { it.name }, none = t("None")) { tag = it?.id }
             TextBox(payee, { payee = it }, t("Rename payee to (optional)"))
-            Picker(t("Split part into"), QuickAddViewModel.grouped(s.activeCategories).filter { it.id != category }, s.category(second), { s.fullName(it, f) }, none = t("No split")) { second = it?.id }
+            CategoryBox(s, QuickAddViewModel.grouped(s.activeCategories).filter { it.id != category }, s.category(second), label = t("Split part into"), none = t("No split")) { second = it?.id }
             if (second != null) ChoiceChips(listOf(2_500L, 3_333L, 5_000L, 6_667L, 7_500L), share, { f.percent(it) }) { share = it }
             ChoiceChips(listOf(0, 5, 10), priority, { f.t(when (it) { 0 -> "Normal"; 5 -> "Before others"; else -> "Always first" }) }) { priority = it }
         }
@@ -461,7 +460,7 @@ fun TemplatesScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewMod
             ChoiceChips(listOf(TxType.EXPENSE, TxType.INCOME), type, { f.t(f.typeName(it)) }) { type = it; category = null }
             Picker(t("Account"), s.activeAccounts, s.account(account), { it.name }, none = t("Last used")) { account = it?.id }
             AmountBox(amount, { amount = it }, t("Amount (optional)"), s.account(account)?.currency ?: s.settings.baseCurrency)
-            Picker(t("Category"), QuickAddViewModel.categoriesFor(s.activeCategories, type), s.category(category), { s.fullName(it, f) }, none = t("Uncategorized")) { category = it?.id }
+            CategoryBox(s, QuickAddViewModel.categoriesFor(s.activeCategories, type), s.category(category), none = t("Uncategorized")) { category = it?.id }
             SwitchRow(t("Show on Home and in the widget"), pinned) { pinned = it }
         }
     }

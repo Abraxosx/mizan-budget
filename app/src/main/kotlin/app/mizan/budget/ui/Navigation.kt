@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -182,10 +183,12 @@ object MizanNavigation {
         if (!ui.settings.onboarded) {
             LaunchedEffect(target) { if (target == "account") { first = "account"; onTarget() } }
             androidx.activity.compose.BackHandler(first.isNotEmpty()) { first = "" }
+            // Whatever was already chosen is still there after a look at the account page.
+            val pages = rememberSaveableStateHolder()
             when (first) {
                 "backup" -> BackupScreen(null, tools) { first = "" }
                 "account" -> AccountScreen(ui.settings, koinViewModel<AccountViewModel>()) { first = "" }
-                else -> OnboardingScreen(ui.settings, app, { first = "account" }) { first = "backup" }
+                else -> pages.SaveableStateProvider("first") { OnboardingScreen(ui.settings, app, { first = "account" }) { first = "backup" } }
             }
             return
         }

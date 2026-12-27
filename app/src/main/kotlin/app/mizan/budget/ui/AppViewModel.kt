@@ -175,7 +175,7 @@ class AppViewModel(
             if (setup.extraUsdAccount && currency != "USD") ledger.saveAccount(Account(name = strings.get("Dollar account"), type = AccountType.BANK, currency = "USD", color = 0xFF3F7CAC.toInt()))
         }
         val own = added.map { StarterCategory(it, CategoryKind.EXPENSE, Bucket.WANTS, "category", OWN_COLOR) }
-        ledger.addCategories(setup.categories.filter { it.name !in skipped } + own)
+        ledger.addCategories(setup.categories.filter { it.name !in skipped }.map { c -> c.copy(children = c.children.filter { c.name + "/" + it.name !in skipped }) } + own)
         settings.update { it.copy(onboarded = true) }
     }
 

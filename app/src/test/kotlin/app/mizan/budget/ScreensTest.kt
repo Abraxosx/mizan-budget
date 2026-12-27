@@ -578,23 +578,44 @@ class ScreensTest {
     @Test
     fun starterCategoriesCanBeChangedBeforeStarting() {
         show { s -> OnboardingScreen(s.settings, app, {}) {} }
-        sees("Start with")
         fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
-        sees("You can change this later in Settings, under Starting setup.")
+        fun next(title: String) { rule.waitForIdle(); rule.onNodeWithTag("onboarding_next").performClick(); sees(title); rule.waitForIdle() }
+        sees("Know what you can spend")
         rule.onNodeWithTag("onboarding_account").assertExists()
+        rule.saveScreenshot("start_1_welcome")
+        next("Write down an expense in seconds")
+        rule.saveScreenshot("start_2_entries")
+        next("See what you can still spend")
+        inBothThemes("start_3_budgets")
+        next("Save for what matters")
+        rule.saveScreenshot("start_4_goals")
+        // Back and forward again keeps everything in place.
+        rule.onNodeWithTag("onboarding_back").performClick()
+        sees("See what you can still spend")
+        rule.waitForIdle()
+        rule.onNodeWithTag("onboarding_skip").performClick()
+        sees("Which currency do you use?")
+        rule.waitForIdle()
+        rule.saveScreenshot("start_5_currency")
+        next("Choose your saving mode")
+        sees("You can change this later in Settings, under Starting setup.")
         tap("Freelancer or multi-currency")
-        // The test household has every category but this one, which comes chosen and is left out.
-        fun chip(text: String) = rule.onNode(hasText(text, substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).performScrollTo()
-        waitFor(hasText("Business ·", substring = true))
-        chip("Business ·").performClick()
+        rule.saveScreenshot("start_6_mode")
+        next("Pick your categories")
+        rule.saveScreenshot("start_7_categories")
+        // The test household has every category but this one, which comes chosen. Only one of its parts is wanted.
+        rule.onNodeWithTag("take_Business").performScrollTo().performClick()
+        rule.onNodeWithTag("starter_Business").performScrollTo().performClick()
+        rule.onNodeWithTag("take_Advertising").performScrollTo().performClick()
+        rule.saveScreenshot("start_7_categories_open")
         rule.onNodeWithTag("onboarding_category").performScrollTo().performTextInput("Beekeeping")
-        tap("Add")
-        sees("Beekeeping")
-        rule.saveScreenshot("onboarding_categories_light")
+        next("When do you get paid?")
+        rule.saveScreenshot("start_8_payday")
         rule.onNodeWithTag("onboarding_start").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { app.ui.value?.settings?.onboarded == true && ledger.categories().first().any { it.name == "Beekeeping" } } }
         val all = runBlocking { ledger.categories().first() }
-        assertEquals(false, all.any { it.name == "Business" || it.name == "Advertising" })
+        val business = all.single { it.name == "Business" && it.parentId == null }
+        assertEquals(listOf("Advertising"), all.filter { it.parentId == business.id }.map { it.name })
         assertEquals(1, all.count { it.name == "Vehicle" })
     }
 
@@ -802,19 +823,32 @@ class ScreensTest {
         waitFor(hasTestTag("quick_save"))
         val box = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
         fun picked() = app.ui.value?.finance?.category(quick.ui.value.categoryId)?.name
-        rule.onNode(hasText("Vehicle") and box).performScrollTo().performClick()
-        waitFor(hasText("Parking") and box)
-        rule.saveScreenshot("quick_add_vehicle")
-        rule.onNode(hasText("Parking") and box).performScrollTo().performClick()
+        rule.onNodeWithTag("category_box").performScrollTo().performClick()
+        waitFor(hasTestTag("category_list"))
+        rule.saveScreenshot("quick_add_list")
+        fun row(tag: String) { rule.onNodeWithTag("category_list").performScrollToNode(hasTestTag(tag)); rule.onNodeWithTag(tag).performClick(); rule.waitForIdle() }
+        row("pick_Vehicle")
+        rule.saveScreenshot("quick_add_list_open")
+        row("pick_Parking")
         rule.runOnIdle { assertEquals("Parking", picked()) }
-        // The way back shows every category again, and the search finds one by its own name.
-        rule.onNodeWithTag("other_category").performScrollTo().performClick()
-        rule.saveScreenshot("quick_add_all")
-        rule.onNodeWithTag("find_category").performScrollTo().performClick()
-        rule.onNodeWithTag("category_search").performScrollTo().performTextInput("dent")
-        waitFor(hasText("Health · Dentist") and box)
-        rule.onNode(hasText("Health · Dentist") and box).performScrollTo().performClick()
+        rule.onNodeWithTag("category_list").assertDoesNotExist()
+        sees("Vehicle · Parking")
+        rule.saveScreenshot("quick_add_vehicle")
+        // The category itself can be chosen as well, and the search finds a subcategory by its own name.
+        rule.onNodeWithTag("category_box").performScrollTo().performClick()
+        waitFor(hasTestTag("category_list"))
+        row("general_Vehicle")
+        rule.runOnIdle { assertEquals("Vehicle", picked()) }
+        rule.onNodeWithTag("category_box").performScrollTo().performClick()
+        rule.onNodeWithTag("category_search").performTextInput("dent")
+        waitFor(hasText("Health · Dentist"))
+        rule.onNodeWithTag("pick_Dentist").performClick()
         rule.runOnIdle { assertEquals("Dentist", picked()) }
+        // One of the categories used most is a single tap, and a second tap takes it back.
+        rule.onNode(hasText("Groceries") and box).performScrollTo().performClick()
+        rule.runOnIdle { assertEquals("Groceries", picked()) }
+        rule.onNode(hasText("Groceries") and box).performClick()
+        rule.runOnIdle { assertEquals(null, picked()) }
     }
 
     @Test

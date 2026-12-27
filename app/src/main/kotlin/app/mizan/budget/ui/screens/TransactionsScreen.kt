@@ -417,7 +417,7 @@ private fun FilterSheet(f: TransactionFilter, s: FinanceState, vm: TransactionsV
         ChoiceChips(listOf(null, TxScope.PERSONAL, TxScope.BUSINESS), f.scope, { v -> x.t(if (v == null) "Personal and business" else scopeName(v)) }) { v -> vm.setFilter { it.copy(scope = v) } }
         ChoiceChips(listOf(null, TxStatus.CLEARED, TxStatus.PENDING), f.status, { v -> x.t(when (v) { null -> "Any status"; TxStatus.CLEARED -> "Cleared"; TxStatus.PENDING -> "Pending" }) }) { v -> vm.setFilter { it.copy(status = v) } }
         Picker(t("Account"), s.accounts, s.account(f.accountId), { it.name }, none = t("All accounts")) { v -> vm.setFilter { it.copy(accountId = v?.id) } }
-        Picker(t("Category"), QuickAddViewModel.grouped(s.categories), s.category(f.categoryId), { s.fullName(it, x) }, none = t("All categories")) { v -> vm.setFilter { it.copy(categoryId = v?.id, categoryIds = emptySet()) } }
+        CategoryBox(s, QuickAddViewModel.grouped(s.categories), s.category(f.categoryId), none = t("All categories")) { v -> vm.setFilter { it.copy(categoryId = v?.id, categoryIds = emptySet()) } }
         if (s.tags.isNotEmpty()) Picker(t("Tag"), s.tags, s.tags.firstOrNull { it.id == f.tagId }, { it.name }, none = t("Any tag")) { v -> vm.setFilter { it.copy(tagId = v?.id) } }
         DateBox(t("From"), f.period?.start, clearable = true) { d -> vm.setFilter { it.copy(period = d?.let { a -> Period(a, maxOf(a, it.period?.end ?: s.today)) }) } }
         DateBox(t("To"), f.period?.end, clearable = true) { d -> vm.setFilter { it.copy(period = d?.let { b -> Period(minOf(b, it.period?.start ?: s.analytics.earliest ?: b), b) }) } }
@@ -450,7 +450,7 @@ private fun BulkEditSheet(ids: Set<Long>, s: FinanceState, vm: TransactionsViewM
     val f = fmt
     FormSheet(t("Edit %1 entries", f.digits("${ids.size}")), onDismiss, t("Apply"), edit != BulkEdit(), { vm.edit(ids, edit, onDismiss) }) {
         Hint(t("Only the fields you fill in are changed. You can undo this right afterward."))
-        Picker(t("Category"), QuickAddViewModel.grouped(s.activeCategories), s.category(edit.categoryId), { s.fullName(it, f) }, none = t("No change")) { edit = edit.copy(categoryId = it?.id) }
+        CategoryBox(s, QuickAddViewModel.grouped(s.activeCategories), s.category(edit.categoryId), none = t("No change")) { edit = edit.copy(categoryId = it?.id) }
         Picker(t("Account"), s.activeAccounts, s.account(edit.accountId), { it.name }, none = t("No change")) { edit = edit.copy(accountId = it?.id) }
         if (s.tags.isNotEmpty()) Picker(t("Add tag"), s.tags, s.tags.firstOrNull { it.id == edit.addTagId }, { it.name }, none = t("No change")) { edit = edit.copy(addTagId = it?.id) }
         DateBox(t("Date"), edit.date, clearable = true) { edit = edit.copy(date = it) }

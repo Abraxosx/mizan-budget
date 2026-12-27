@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,21 +14,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,15 +36,12 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -58,75 +50,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import app.mizan.budget.data.AppSettings
-import app.mizan.budget.data.Clock
 import app.mizan.budget.ui.AppLock
-import app.mizan.budget.ui.AppViewModel
-import app.mizan.budget.ui.Chip
-import app.mizan.budget.ui.ChoiceChips
-import app.mizan.budget.ui.CurrencyPicker
-import app.mizan.budget.ui.Hint
-import app.mizan.budget.ui.Picker
 import app.mizan.budget.ui.Strings
-import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.t
-import app.mizan.core.domain.Starter
-import app.mizan.core.domain.StarterTemplate
-import app.mizan.core.math.BudgetCycle
-import app.mizan.core.math.Currencies
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-@Composable
-fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> Unit, onRestore: () -> Unit) {
-    val f = fmt
-    var template by rememberSaveable { mutableStateOf(StarterTemplate.FIFTY_THIRTY_TWENTY) }
-    var currency by rememberSaveable { mutableStateOf(settings.baseCurrency) }
-    var cycle by remember { mutableStateOf<BudgetCycle>(BudgetCycle.Monthly(1)) }
-    // Names in English for the template's own categories; the ones typed here are kept as typed.
-    var skipped by rememberSaveable { mutableStateOf(Starter.setup(template).optional.toList()) }
-    var added by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var typed by rememberSaveable { mutableStateOf("") }
-    fun add() {
-        val name = typed.trim()
-        if (name.isNotEmpty() && added.none { it.equals(name, true) } && Starter.setup(template).categories.none { f.t(it.name).equals(name, true) }) added = added + name
-        typed = ""
-    }
-    var starting by rememberSaveable { mutableStateOf(false) }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(t("Know what you can spend"), style = MaterialTheme.typography.headlineLarge)
-                    Text(t("No ads, no limits. Your entries stay encrypted on this phone, and an account is optional. Only exchange rates are downloaded, and nothing about you is sent."), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (Strings.LANGUAGES.size > 1) ChoiceChips(Strings.LANGUAGES, Strings.LANGUAGES.first { it.first == f.strings.language }, { it.second }) { (code, _) -> app.update { it.copy(language = code) } }
-                    // Someone who moves to a new phone should not have to read any further.
-                    if (settings.accountEmail.isEmpty()) FilledTonalButton(onAccount, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("onboarding_account")) { Icon(Icons.Rounded.AccountCircle, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(t("Log in or create an account")) }
-                    else Chip(t("Logged in as %1", settings.accountEmail), true, Icons.Rounded.AccountCircle) { onAccount() }
-                    OutlinedButton(onRestore, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t("I have a backup")) }
-                    CurrencyPicker(t("Main currency"), Currencies.of(currency)) { currency = it.code }
-                    Text(t("Start with"), style = MaterialTheme.typography.titleMedium)
-                    TemplateChoice(template) { x -> template = x; skipped = Starter.setup(x).optional.toList() }
-                    Hint(t("You can change this later in Settings, under Starting setup."))
-                    Text(t("Categories"), style = MaterialTheme.typography.titleMedium)
-                    Hint(t("The number shows how many ready subcategories come with it. Tap one to leave it out or take it in, or add your own. You can change all of this later."))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Starter.setup(template).categories.forEach { c -> Chip(f.t(c.name) + if (c.children.isEmpty()) "" else " · " + f.digits("${c.children.size}"), c.name !in skipped) { skipped = if (c.name in skipped) skipped - c.name else skipped + c.name } }
-                        added.forEach { name -> Chip(name, true) { added = added - name } }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextBox(typed, { typed = it.take(40) }, t("New category"), Modifier.weight(1f).testTag("onboarding_category"))
-                        TextButton({ add() }, enabled = typed.isNotBlank()) { Text(t("Add")) }
-                    }
-                    Text(t("When do you get paid?"), style = MaterialTheme.typography.titleMedium)
-                    CycleEditor(cycle, Clock.today()) { cycle = it }
-                }
-                Button({ add(); starting = true; app.finishOnboarding(template, currency, cycle, settings.language, f.strings, skipped.toSet(), added) { starting = false } }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).heightIn(min = 54.dp).testTag("onboarding_start"), enabled = !starting) { Text(t("Start")) }
-            }
-        }
-    }
-}
 
 @Composable
 fun LockScreen(settings: AppSettings, lock: AppLock) {

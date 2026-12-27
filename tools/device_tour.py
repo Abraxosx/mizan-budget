@@ -135,15 +135,34 @@ def add(amount, category, income=False):
     for k in re.findall("000|00|.", amount):
         tap(f"#key_{k}")
     *parents, last = category.split(" > ")
-    for name in parents:
-        tap(name)
+    if parents:  # the list drops down every category, and a category its subcategories
+        tap("#category_box")
         time.sleep(0.8)
-    if parents:
+        for name in parents:
+            tap(f"#pick_{name}", scroll=4)
+            time.sleep(0.8)
         shot("quick_add_" + parents[0].lower())
-    tap(last)
+        tap(f"#pick_{last}", scroll=4)
+        time.sleep(0.5)
+    else:
+        tap(last)
     if last == "Groceries":
         shot("quick_add")
     tap("#quick_save")
+
+
+def first_start(pictures=False):
+    """Through the pages of the first start with everything as it is offered."""
+    for i in range(30):
+        if find("#onboarding_start") is not None:
+            if pictures:
+                shot("onboarding_last")
+            return tap("#onboarding_start")
+        if pictures and i < 8:
+            shot(f"onboarding_{i + 1}")
+        tap("#onboarding_next")
+        time.sleep(0.9)
+    problems.append("the first start did not end")
 
 
 def prepare():
@@ -157,11 +176,8 @@ def prepare():
     shell(f"pm clear {PKG}")
     adb("logcat", "-c")
     shell(f"am start -W -n {PKG}/.MainActivity")
-    if find("#onboarding_start") is not None:
-        tap("#onboarding_start")
-        time.sleep(3)
     for _ in range(20):
-        if find("#add") is not None or find("#onboarding_start") is not None:
+        if find("#add") is not None or find("#onboarding_next") is not None:
             break
         time.sleep(1)
     if find("#add") is None:
@@ -170,7 +186,8 @@ def prepare():
         time.sleep(1)
         shot("onboarding_account")
         back()
-        tap("#onboarding_start", scroll=4)
+        time.sleep(1)
+        first_start(pictures=True)
     time.sleep(1)
 
 
@@ -363,7 +380,7 @@ def data():
     # Not -W: on a busy emulator it can wait for a window that has long been drawn.
     print(shell(f"am start -n {PKG}/.MainActivity"))
     for _ in range(40):
-        if find("#onboarding_start") is not None:
+        if find("#onboarding_next") is not None:
             break
         time.sleep(1)
     else:
@@ -715,9 +732,9 @@ def random_taps():
         if PKG in adb("logcat", "-d", "-b", "crash"):
             break
         shell("input keyevent 4; input keyevent 4")
-        if find("#onboarding_start") is not None:  # everything was deleted by chance
+        if find("#onboarding_next") is not None:  # everything was deleted by chance
             print("started over", flush=True)
-            tap("#onboarding_start", scroll=4)
+            first_start()
     shot("random_end")
     print(f"{events} random events in {rounds} rounds")
 

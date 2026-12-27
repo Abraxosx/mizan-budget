@@ -591,6 +591,14 @@ class QuickAddViewModel(
         /** Every category followed by its subcategories, spending first. */
         fun grouped(all: List<Category>): List<Category> = all.groupBy { it.parentId }.let { children -> all.filter { it.parentId == null }.sortedBy { it.kind }.flatMap { p -> listOf(p) + children[p.id].orEmpty() } }
 
+        /** The categories of [all] by how often they were chosen themselves. Before the first entries it is the order of the list, main ones first. */
+        fun often(s: FinanceState, all: List<Category>): List<Category> {
+            val used = usage(s)
+            val inside = all.groupBy { it.parentId }
+            fun own(c: Category) = (used[c.id] ?: 0) - inside[c.id].orEmpty().sumOf { used[it.id] ?: 0 }
+            return all.sortedWith(compareByDescending<Category> { it.pinned }.thenByDescending(::own).thenBy { it.parentId != null })
+        }
+
         /** How often each category was used lately. The ones used most stand first, so a long list stays quick. */
         fun usage(s: FinanceState): Map<Long, Int> {
             val since = s.today.plusDays(-90)

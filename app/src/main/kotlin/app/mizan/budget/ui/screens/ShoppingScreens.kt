@@ -64,7 +64,6 @@ import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
-import app.mizan.budget.ui.fullName
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.core.data.FamilySpace
@@ -84,7 +83,6 @@ import app.mizan.core.domain.ShoppingUnit
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.FamilyAction
-import app.mizan.core.math.Fx
 import app.mizan.core.parsing.AmountParser
 import app.mizan.core.parsing.ShoppingParser
 import kotlinx.coroutines.flow.StateFlow
@@ -187,7 +185,7 @@ private fun ListForm(l: ShoppingList, s: FinanceState, vm: ShoppingViewModel, on
     FormSheet(if (l.id == 0L) t("New list") else t("Edit list"), onDismiss, t("Save"), name.isNotBlank(), { vm.saveList(l.copy(name = name, categoryId = category, familyId = if (shared) space?.id else null, createdAt = l.createdAt), onSaved) }, if (l.id == 0L) null else ({ deleting = true })) {
         TextBox(name, { name = it }, t("Name"))
         if (l.id == 0L) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Weekly bazaar", "Supermarket", "Household", "Trip").forEach { x -> f.t(x).let { v -> Chip(v) { name = v } } } }
-        Picker(t("Paid from this category"), categories, s.category(category), { c -> s.fullName(c, f) + (s.buckets[c.id]?.let { " · " + f.money(it.remaining) } ?: "") }, none = t("Uncategorized")) { category = it?.id }
+        CategoryBox(s, categories, s.category(category), label = t("Paid from this category"), none = t("Uncategorized")) { category = it?.id }
         if (l.id == 0L && FamilyRepository.can(space?.role, FamilyAction.MANAGE_LISTS)) SwitchRow(t("Share with family"), shared, t("Everyone in the family sees this list and can tick things off")) { shared = it }
     }
     if (deleting) ConfirmDialog(t("Delete this list?"), t("What you bought from it stays in the history."), t("Delete"), { deleting = false }, danger = true) { vm.deleteList(l) { onSaved(0) } }
@@ -310,7 +308,7 @@ private fun ItemForm(i: ShoppingItem, s: FinanceState, vm: ShoppingViewModel, pr
             if (m.times > 1) Hint(t("Between %1 and %2 in %3 purchases", f.money(m.lowest.price), f.money(m.highest.price), f.digits("${m.times}")))
         }
         if (amount != null) price?.takeIf { it > 0 }?.let { Hint(t("Together: %1", f.money(app.mizan.core.math.MoneyMath.mulDiv(it, amount, 1_000)))) }
-        Picker(t("Category"), QuickAddViewModel.categoriesFor(s.activeCategories, TxType.EXPENSE), s.category(category), { s.fullName(it, f) }, none = t("Same as the list")) { category = it?.id }
+        CategoryBox(s, QuickAddViewModel.categoriesFor(s.activeCategories, TxType.EXPENSE), s.category(category), none = t("Same as the list")) { category = it?.id }
         TextBox(note, { note = it }, t("Note"))
         SwitchRow(t("Urgent"), urgent) { urgent = it }
     }

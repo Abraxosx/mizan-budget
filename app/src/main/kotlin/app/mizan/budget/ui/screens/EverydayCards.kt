@@ -50,7 +50,6 @@ import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
-import app.mizan.budget.ui.fullName
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.core.data.FxQuote
@@ -279,7 +278,7 @@ fun GeneratorForm(s: FinanceState, plan: PlanViewModel, onDismiss: () -> Unit) {
         price?.let { SmallNotes.thousands(it, currency) }?.let { v -> Hint(t("Did you mean %1?", f.money(v, currency, reveal = true))) }
         total?.let { Text(t("%1 a month", f.money(it, currency)), Modifier.testTag("generator_total"), style = MaterialTheme.typography.titleLarge) }
         Picker(t("Account"), s.activeAccounts, s.account(accountId), { it.name }) { a -> a?.let { accountId = it.id } }
-        Picker(t("Category"), QuickAddViewModel.categoriesFor(s.activeCategories, TxType.EXPENSE), s.category(categoryId), { s.fullName(it, f) }, none = t("Uncategorized")) { categoryId = it?.id }
+        CategoryBox(s, QuickAddViewModel.categoriesFor(s.activeCategories, TxType.EXPENSE), s.category(categoryId), none = t("Uncategorized")) { categoryId = it?.id }
         DateBox(t("Next date"), next) { d -> d?.let { next = it } }
     }
 }
