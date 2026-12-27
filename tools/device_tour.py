@@ -439,12 +439,12 @@ def everyday():
     fill("100 dollars cost", "150000", in_sheet=True)
     tap("#form_save", scroll=1)
     time.sleep(1.5)
+    expect("150,000", "the typed dollar price is not on the rates page")
     shot("dollar_rate")
     home()
     if find("Hide") is not None:
         tap("Hide")
         time.sleep(1)
-    expect("150,000", "the dollar price is not on Home")
 
     # The real channel, over the network of the test machine. Live prices are on by themselves, but a typed rate stays in use.
     setting("Exchange rates")

@@ -145,7 +145,7 @@ private val ROW = 44.dp
 
 @Composable
 private fun Cell(text: String, strong: Boolean = false, faint: Boolean = false, left: Boolean = false, onClick: (() -> Unit)? = null) = Row(
-    Modifier.height(ROW).width(if (left) 124.dp else 84.dp).let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
+    Modifier.height(ROW).width(if (left) 124.dp else 76.dp).let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
 ) { Text(text, Modifier.fillMaxWidth(), style = if (strong) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodySmall, fontWeight = if (strong) FontWeight.SemiBold else null, color = if (faint) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, textAlign = if (left) TextAlign.Start else TextAlign.End, maxLines = 1) }
 
 /** The same table as a file any spreadsheet opens. */
