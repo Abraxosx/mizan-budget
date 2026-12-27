@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -81,7 +80,11 @@ import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.chartColor
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
+import app.mizan.budget.ui.moved
+import app.mizan.budget.ui.rememberReorderState
+import app.mizan.budget.ui.reorderable
 import app.mizan.budget.ui.t
+import app.mizan.budget.ui.withShownOrder
 import app.mizan.core.domain.Copilot
 import app.mizan.core.domain.ScheduleBuilder
 import app.mizan.core.math.BudgetLevel
@@ -108,6 +111,11 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
             else -> true
         }
     }
+    // While a card is in hand its new place is only known here; it is saved when the card is dropped.
+    var draft by remember { mutableStateOf<List<HomeCard>?>(null) }
+    val order = draft?.filter { it in cards } ?: cards
+    androidx.compose.runtime.LaunchedEffect(cards) { draft = null }
+    val reorder = rememberReorderState(rememberLazyListState())
     Screen(
         t("Mizan"), null,
         actions = {
@@ -118,21 +126,32 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
             IconButton({ go("settings") }, Modifier.testTag("open_settings")) { Icon(Icons.Rounded.Settings, t("Settings")) }
         },
     ) { inner ->
-        ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp) {
+        ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp, state = reorder.list,
+            listModifier = Modifier.testTag("home_cards").reorderable(
+                reorder, canMove = { key -> cards.any { it.name == key } },
+                onMove = { from, to -> draft = order.let { o -> o.moved(HomeCard.valueOf(from as String), HomeCard.valueOf(to as String)) } },
+                onDrop = { draft?.let { shown -> if (shown != cards) app.update { it.copy(homeCards = it.homeCards.withShownOrder(shown)) } } },
+            )) {
             if (s.missingRates.isNotEmpty()) item(key = "rates", contentType = "notice") {
                 SectionCard(onClick = { go("rates") }, color = MaterialTheme.colorScheme.errorContainer) {
                     Text(t("Add a rate for %1 so its balance counts in your totals.", s.missingRates.joinToString()), color = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
-            cards.forEach { card -> item(key = card.name, contentType = card.name) { HomeCardContent(card, s, app, plan, quick, go) } }
+            order.forEach { card ->
+                item(key = card.name, contentType = card.name) {
+                    val held = reorder.dragged == card.name
+                    // The card in hand follows the finger; the others glide out of its way.
+                    Box(if (held) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift; scaleX = 1.02f; scaleY = 1.02f; alpha = 0.95f } else Modifier.animateItem()) { HomeCardContent(card, s, app, plan, quick, go) }
+                }
+            }
         }
     }
     if (arranging) ArrangeCards(s, app) { arranging = false }
 }
 
 @Composable
-private fun LazyItemScope.HomeCardContent(card: HomeCard, s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: QuickAddViewModel, go: (String) -> Unit) {
-    Box(Modifier.animateItem()) {
+private fun HomeCardContent(card: HomeCard, s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: QuickAddViewModel, go: (String) -> Unit) {
+    Box {
         when (card) {
             HomeCard.SAFE -> SafeCard(s, go)
             HomeCard.ALERTS -> AlertsCard(plan, go)

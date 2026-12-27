@@ -87,6 +87,14 @@ class AnalyticsTest {
         }
     }
 
+    @Test fun taxesAndBillsHaveTheirOwnPlaceInTheFlow() {
+        val categories = listOf(Category(1, null, "Food", CategoryKind.EXPENSE), Category(2, null, "Taxes", CategoryKind.EXPENSE), Category(3, 2, "Road", CategoryKind.EXPENSE), Category(4, null, "Salary", CategoryKind.INCOME), Category(5, null, "Taxi", CategoryKind.EXPENSE))
+        fun at(amount: Long, category: Long, bill: Long? = null) = tx("2026-12-02", amount, category).copy(recurringId = bill)
+        val s = Analytics(listOf(Account(1, "Cash", AccountType.CASH, "IQD")), categories, listOf(at(1_000, 4), at(-100, 1), at(-50, 1, bill = 9), at(-30, 2, bill = 8), at(-20, 3), at(-10, 5))).sankey(december)
+        assertEquals(listOf("Taxes" to 50L, "Bills" to 50L, "Food" to 100L, "Taxi" to 10L, "Saved" to 790L), s.targets.map { it.to to it.amount })
+        assertEquals(s.total, s.targets.sumOf { it.amount })
+    }
+
     @Test fun merchantsAndDays() {
         val a = analytics(tx("2026-12-01", -100, 1, "Shop"), tx("2026-12-05", -300, 1, "shop "), tx("2026-12-05", -50, 2, "Cafe"))
         val m = a.merchants(december)
@@ -184,6 +192,15 @@ class AnomalyTest {
         assertTrue(Finding.Kind.PRICE_HIKE in kinds)
         assertTrue(Finding.Kind.STALE_PENDING in kinds)
         assertTrue(Finding.Kind.NEW_SUBSCRIPTION in kinds)
+    }
+
+    @Test fun smallStepsThatAddUpAreFound() {
+        fun rises(step: Long) = (0..7).map { tx(d("2026-05-05").plusMonths(it).toString(), -(10_000 + step * it), 2, "Phone") }
+        fun drift(t: List<Transaction>) = AnomalyDetector.scan(Analytics(listOf(cash), categories, t), t, december, cycle, today).filter { it.kind == Finding.Kind.PRICE_HIKE }
+        // 1% a month: the latest charge is close to the usual one, but 7% above the first.
+        assertEquals("%1 has crept up from %2 to %3 since %4.", drift(rises(100)).single().message.key)
+        assertTrue(drift(rises(0)).isEmpty())
+        assertTrue(drift(rises(50)).isEmpty())
     }
 
     @Test fun weeklyAndYearlyChargesAreFoundToo() {

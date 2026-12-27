@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -19,6 +20,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -26,6 +31,7 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
+import app.mizan.budget.data.HomeCard
 import app.mizan.budget.data.MizanDatabase
 import app.mizan.budget.data.RoomBucketRepository
 import app.mizan.budget.data.RoomFxRepository
@@ -66,6 +72,7 @@ import app.mizan.core.domain.ShoppingList
 import app.mizan.core.domain.ShoppingUnit
 import app.mizan.core.domain.Starter
 import app.mizan.core.domain.StarterTemplate
+import app.mizan.core.domain.TxScope
 import app.mizan.core.domain.TxSplit
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
@@ -75,6 +82,7 @@ import app.mizan.core.math.FamilyRole
 import app.mizan.core.math.Frequency
 import app.mizan.core.math.Fx
 import app.mizan.core.math.Recurrence
+import app.mizan.core.math.TimeRanges
 import kotlin.test.assertEquals
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
@@ -162,6 +170,25 @@ class ScreensTest {
         inBothThemes("home")
         for (title in listOf("Spending pace", "Budgets", "Coming up", "Phone plan", "Top categories", "Goals", "Last period in three lines", "Recent")) scrollTo(title)
         rule.saveScreenshot("home_end_dark")
+    }
+
+    @Test
+    fun aHomeCardCanBeHeldAndDragged() {
+        show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {} }
+        sees("Safe to spend")
+        val before = runBlocking { settings.settings.first().homeCards }
+        val list = rule.onNodeWithTag("home_cards")
+        // The first card is held and pulled down over the ones below it.
+        list.performTouchInput { down(topCenter + Offset(0f, 60.dp.toPx())); advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100) }
+        rule.waitForIdle()
+        repeat(12) { list.performTouchInput { moveBy(Offset(0f, 40.dp.toPx())) }; rule.waitForIdle() }
+        rule.saveScreenshot("home_dragging")
+        list.performTouchInput { up() }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { settings.settings.first().homeCards } != before }
+        val after = runBlocking { settings.settings.first().homeCards }
+        assertEquals(before.toSet(), after.toSet())
+        assertEquals(before.size, after.size)
+        assertEquals(true, after.indexOf(HomeCard.SAFE) > before.indexOf(HomeCard.SAFE))
     }
 
     @Test
@@ -290,6 +317,39 @@ class ScreensTest {
         rule.onNodeWithTag("toggle_calendar").performClick()
         waitFor(hasContentDescription("Next month"))
         rule.saveScreenshot("calendar_dark")
+    }
+
+    @Test
+    fun monthsAreSwipedInTheEntryList() {
+        show { s -> TransactionsScreen(s, transactions, quick, PaddingValues(), wide = false, onBack = null) {} }
+        sees("All months")
+        val bar = rule.onNodeWithTag("month_bar")
+        bar.performTouchInput { swipeRight() }
+        rule.waitUntil(WAIT) { transactions.filter.value.period == TimeRanges.monthOf(Clock.today()) }
+        bar.performTouchInput { swipeRight() }
+        val earlier = TimeRanges.monthOf(TimeRanges.monthOf(Clock.today()).start.plusDays(-1))
+        rule.waitUntil(WAIT) { transactions.filter.value.period == earlier }
+        rule.saveScreenshot("transactions_month_light")
+        repeat(2) { bar.performTouchInput { swipeLeft() }; rule.waitForIdle() }
+        rule.waitUntil(WAIT) { transactions.filter.value.period == null }
+        sees("All months")
+    }
+
+    @Test
+    fun insightsShowOneSideOfTheMoney() {
+        runBlocking {
+            val s = ledger.accounts().first().first { it.name == "Bank account" }
+            ledger.saveAll(listOf(EntryDraft(type = TxType.EXPENSE, accountId = s.id, amount = 77_000, date = Clock.today(), utcMillis = Clock.now(), payee = "Web hosting", scope = TxScope.BUSINESS)))
+        }
+        var opened = ""
+        show { s -> InsightsScreen(s, PaddingValues()) { opened = it } }
+        waitFor(hasText("Business"))
+        rule.onNode(hasText("Business")).performClick()
+        sees("-IQD 77,000", substring = true)
+        rule.saveScreenshot("insights_business_light")
+        scrollTo("Difference")
+        rule.onNode(hasText("Difference")).performClick()
+        rule.waitUntil(WAIT) { opened.endsWith("&scope=BUSINESS") }
     }
 
     @Test

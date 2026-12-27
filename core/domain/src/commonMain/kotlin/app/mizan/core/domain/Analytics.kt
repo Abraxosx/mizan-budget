@@ -30,6 +30,8 @@ data class Line(
     val amount: Long,
     val pending: Boolean,
     val isIncome: Boolean,
+    /** Paid by a scheduled bill or subscription. */
+    val bill: Boolean = false,
 ) {
     val spend: Long get() = if (isIncome) 0L else -amount
     val income: Long get() = if (isIncome) amount else 0L
@@ -40,7 +42,8 @@ data class MerchantTotal(val name: String, val total: Long, val visits: Int) {
     val average: Long get() = if (visits == 0) 0 else MoneyMath.mulDiv(total, 1, visits.toLong())
 }
 data class MonthTotals(val month: Period, val income: Long, val spend: Long, val byCategory: Map<Long?, Long>)
-data class Flow(val from: String, val to: String, val amount: Long, val color: Int)
+/** [categoryId] is set when one category stands behind the target, so a tap can open its entries. */
+data class Flow(val from: String, val to: String, val amount: Long, val color: Int, val categoryId: Long? = null)
 
 /** Money in, on the left; where it went, on the right. Both sides always add up to the same total. */
 data class Sankey(val sources: List<Flow>, val targets: List<Flow>, val total: Long)
@@ -83,7 +86,7 @@ class Analytics(
         fun add(categoryId: Long?, amount: Long) {
             out += Line(
                 t.id, t.date, t.utcMillis, t.accountId, categoryId, t.payee, amount,
-                t.status == TxStatus.PENDING, t.type == TxType.INCOME,
+                t.status == TxStatus.PENDING, t.type == TxType.INCOME, t.recurringId != null,
             )
         }
         if (t.splits.isEmpty()) add(t.categoryId, t.baseAmount) else {
@@ -189,14 +192,19 @@ class Analytics(
         MonthTotals(m, income(m), spend(m), byCategory(m).associate { it.categoryId to it.total })
     }
 
-    fun sankey(p: Period, maxTargets: Int = 7): Sankey {
-        val income = byCategory(p, income = true).map { Flow(it.name, "", it.total, it.color) }
-        val spend = byCategory(p).filter { it.total > 0 }
-        val shown = spend.take(maxTargets)
-        val rest = spend.drop(maxTargets).sumOf { it.total }
+    private fun isTax(categoryId: Long?): Boolean = listOfNotNull(category(categoryId), category(topLevel(categoryId))).any { TAX.containsMatchIn(it.name) }
+
+    /** Income sources to taxes, bills, the largest categories and what was saved. Every amount appears in one place only. */
+    fun sankey(p: Period, maxTargets: Int = 6): Sankey {
+        val income = byCategory(p, income = true).map { Flow(it.name, "", it.total, it.color, it.categoryId) }
+        // Taxes win over bills: a scheduled tax payment is still a tax.
+        val groups = totals(p, income = false) { if (isTax(it.categoryId)) TAXES to null else if (it.bill) BILLS to null else "" to topLevel(it.categoryId) }.filterValues { it > 0 }
+        val fixed = listOf(TAXES, BILLS).mapNotNull { name -> groups[name to null]?.let { Flow("", name, it, 0) } }
+        val spend = groups.filterKeys { it.first.isEmpty() }.map { (k, total) -> category(k.second).let { Flow("", it?.name ?: UNCATEGORIZED, total, it?.color ?: 0, k.second ?: 0L) } }.sortedByDescending { it.amount }
+        val rest = spend.drop(maxTargets).sumOf { it.amount }
         val totalIn = income.sumOf { it.amount }
-        val totalOut = spend.sumOf { it.total }
-        val targets = shown.mapTo(ArrayList()) { Flow("", it.name, it.total, it.color) }
+        val totalOut = groups.values.sum()
+        val targets = ArrayList(fixed + spend.take(maxTargets))
         if (rest > 0) targets += Flow("", OTHER, rest, 0)
         val sources = ArrayList(income)
         if (totalIn > totalOut) targets += Flow("", SAVED, totalIn - totalOut, 0)
@@ -235,6 +243,9 @@ class Analytics(
         const val OTHER = "Other"
         const val SAVED = "Saved"
         const val FROM_SAVINGS = "From savings"
+        const val TAXES = "Taxes"
+        const val BILLS = "Bills"
+        private val TAX = Regex("\\btax(es)?\\b|ضريبة|ضرائب", RegexOption.IGNORE_CASE)
     }
 }
 
@@ -346,6 +357,13 @@ object AnomalyDetector {
             val change = MoneyMath.deltaBps(last, before)
             if (change != null && change >= HIKE_BPS) {
                 out += Finding(Finding.Kind.PRICE_HIKE, Msg("%1 went up from %2 to %3 (%4).", Arg.Text(s.payee), Arg.Money(before, s.currency), Arg.Money(last, s.currency), Arg.Percent(change)), listOf(s.charges.last().id), 2)
+            } else {
+                // Small steps that never look like a jump, but add up over half a year or more.
+                val first = s.charges.first().let { -it.amount }
+                val drift = MoneyMath.deltaBps(last, first)
+                if (drift != null && drift >= HIKE_BPS && s.charges.first().date.daysUntil(s.charges.last().date) >= 150) {
+                    out += Finding(Finding.Kind.PRICE_HIKE, Msg("%1 has crept up from %2 to %3 since %4.", Arg.Text(s.payee), Arg.Money(first, s.currency), Arg.Money(last, s.currency), Arg.Day(s.charges.first().date)), listOf(s.charges.last().id), 1)
+                }
             }
             if (knownRecurring.none { it.name.equals(s.payee, true) }) {
                 out += Finding(Finding.Kind.NEW_SUBSCRIPTION, Msg("%1 repeats every month at about %2. Track it as a subscription?", Arg.Text(s.payee), Arg.Money(before, s.currency)), s.charges.map { it.id }, 0)

@@ -272,7 +272,7 @@ fun Gauge(fraction: Float, color: Color, spoken: String, modifier: Modifier = Mo
 
 /** Income on the start side, destinations on the end side; ribbon widths are proportional. */
 @Composable
-fun SankeyChart(data: Sankey, modifier: Modifier = Modifier, height: Dp = 300.dp, onTap: (String) -> Unit = {}) {
+fun SankeyChart(data: Sankey, modifier: Modifier = Modifier, height: Dp = 300.dp, onTap: (app.mizan.core.domain.Flow) -> Unit = {}) {
     if (data.total <= 0) return
     val shown = reveal(data)
     val f = fmt
@@ -293,7 +293,7 @@ fun SankeyChart(data: Sankey, modifier: Modifier = Modifier, height: Dp = 300.dp
                 var y = 0f
                 for (t in data.targets) {
                     val h = room * ratio(t.amount, data.total)
-                    if (at.y in y..(y + h + gap)) { onTap(t.to); break }
+                    if (at.y in y..(y + h + gap)) { onTap(t); break }
                     y += h + gap
                 }
             }

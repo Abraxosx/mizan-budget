@@ -142,12 +142,12 @@ Tap + at the bottom. Choose Expense, Income or Transfer, type the amount, pick t
 ## edit-entry | Change, delete or undo an entry
 tags: edit entry, delete entry, delete transaction, remove, change entry, fix mistake, wrong amount, wrong category, undo, bulk
 open: transactions | Transactions
-Open Transactions and tap the entry. Choose Edit or Delete. You can also swipe an entry left to delete it or right to copy it. To change many at once, press and hold one entry, tap the others, then tap the pencil or the bin. An Undo button appears right after a delete. Later, deleted entries are in Settings, Trash for 30 days.
+Open Transactions and tap the entry. Choose Edit or Delete. You can also swipe an entry left to delete it or right to change it; keep pulling to the right to copy it. To change many at once, press and hold one entry, tap the others, then tap the pencil or the bin. An Undo button appears right after a delete. Later, deleted entries are in Settings, Trash for 30 days.
 
 ## find | Find old entries and the calendar
 tags: search, find, filter, calendar, history, old entries, list, missing transaction, disappeared
 open: transactions | Transactions
-Open Transactions. The magnifier searches the shop name and the note. The filter button narrows by account, category, tag, date and more. The calendar button shows each day's income, spending and coming bills. If an entry seems to be missing, clear the filters first, then look in Settings, Trash.
+Open Transactions. Swipe the month at the top, or tap its arrows, to step through the months. The magnifier searches the shop name and the note. The filter button narrows by account, category, tag, date and more. The calendar button shows each day's income, spending and coming bills. If an entry seems to be missing, clear the filters first, then look in Settings, Trash.
 
 ## accounts | Add or change an account
 tags: add account, bank account, wallet, cash, savings account, credit card, opening balance, archive account, delete account, card
@@ -197,7 +197,7 @@ Tap the eye at the top of Home. Every amount turns into dots until you tap it ag
 ## home-cards | Arrange the Home screen
 tags: home screen, arrange cards, reorder, move card, remove card, customize, customise, dashboard
 open: home | Home
-On Home, tap the arrange button at the top, next to the gear. Press and hold a card's handle and drag it, or use the arrows, to change the order, and switch off the cards you do not need. Compact layout in Settings, Appearance and formats fits more on the screen.
+On Home, press and hold a card and drag it to its new place. To see all cards, tap the arrange button at the top, next to the gear. Press and hold a card's handle and drag it, or use the arrows, to change the order, and switch off the cards you do not need. Compact layout in Settings, Appearance and formats fits more on the screen.
 
 ## forgot-pin | I forgot my PIN
 tags: forgot pin, forgotten pin, pin, change pin, locked out, unlock, reset pin, fingerprint
@@ -288,7 +288,7 @@ In Quick Add, More options, mark an entry as Business or freelance, or as Tax-de
 ## insights | Charts and statistics
 tags: chart, charts, graph, graphs, statistics, report, heatmap, insights, trend, no spend days, streak
 open: insights | Insights
-Open Insights and choose a range at the top, such as a week, month or year. You see where the money went, your busiest days, top merchants, needs and wants, and net worth. Tap a part of a chart to see its entries. If a chart is empty, that range has no entries. Transfers between your own accounts are left out. No-spend days are counted here and on Home.
+Open Insights and choose a range at the top, such as a week, month or year. If you mark entries as business, a switch there shows personal or business money alone. You see where the money went, your busiest days, top merchants, needs and wants, and net worth. Tap a part of a chart to see its entries. If a chart is empty, that range has no entries. Transfers between your own accounts are left out. No-spend days are counted here and on Home.
 
 ## main-currency | Change the main currency
 tags: change currency, main currency, base currency, default currency

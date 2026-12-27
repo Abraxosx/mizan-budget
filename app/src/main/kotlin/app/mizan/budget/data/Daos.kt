@@ -9,6 +9,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
+import app.mizan.core.domain.TxScope
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.Bucket
@@ -97,7 +98,7 @@ interface LedgerDao {
         AND (:status IS NULL OR status = :status)
         AND (:from IS NULL OR date >= :from) AND (:to IS NULL OR date <= :to)
         AND (:payee IS NULL OR payee = :payee)
-        AND (:taxOnly = 0 OR taxDeductible = 1) AND (:businessOnly = 0 OR scope = 'BUSINESS')
+        AND (:taxOnly = 0 OR taxDeductible = 1) AND (:scope IS NULL OR scope = :scope) AND (:billsOnly = 0 OR recurringId IS NOT NULL)
         AND (:tagId IS NULL OR EXISTS (SELECT 1 FROM transaction_tags g WHERE g.transactionId = transactions.id AND g.tagId = :tagId))
         AND (:weekday IS NULL OR CAST(strftime('%w', date) AS INTEGER) = :weekday)
         AND (:hours IS NULL OR ((utcMillis + :offset) / 10800000) % 8 = :hours)
@@ -112,7 +113,7 @@ interface LedgerDao {
     )
     fun page(
         text: String, accountId: Long?, type: TxType?, status: TxStatus?, from: CalendarDate?, to: CalendarDate?, payee: String?,
-        taxOnly: Boolean, businessOnly: Boolean, tagId: Long?, uncategorized: Boolean, categoryId: Long?,
+        taxOnly: Boolean, scope: TxScope?, billsOnly: Boolean, tagId: Long?, uncategorized: Boolean, categoryId: Long?,
         /** 0 is Sunday, as in SQLite. */
         weekday: Int?, hours: Int?, offset: Long, bucket: Bucket?,
     ): PagingSource<Int, TransactionWithParts>

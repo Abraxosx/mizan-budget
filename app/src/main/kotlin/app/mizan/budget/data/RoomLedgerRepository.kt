@@ -19,6 +19,7 @@ import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.Rule
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
+import app.mizan.core.domain.TxScope
 import app.mizan.core.domain.TxSource
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
@@ -50,7 +51,9 @@ data class TransactionFilter(
     val payee: String? = null,
     val tagId: Long? = null,
     val taxOnly: Boolean = false,
-    val businessOnly: Boolean = false,
+    val scope: TxScope? = null,
+    /** Only entries made by a scheduled bill or income. */
+    val billsOnly: Boolean = false,
     val uncategorized: Boolean = false,
     val weekday: Weekday? = null,
     /** Three-hour block of the day, 0 to 7. */
@@ -58,8 +61,8 @@ data class TransactionFilter(
     val bucket: Bucket? = null,
 ) {
     val activeCount: Int
-        get() = listOf(accountId, categoryId, type, status, period, payee, tagId, weekday, hours, bucket).count { it != null } +
-            listOf(taxOnly, businessOnly, uncategorized).count { it }
+        get() = listOf(accountId, categoryId, type, status, period, payee, tagId, weekday, hours, bucket, scope).count { it != null } +
+            listOf(taxOnly, billsOnly, uncategorized).count { it }
 }
 
 /** What Quick Add stores next to an entry. [shares] null means "leave the IOUs alone". */
@@ -93,7 +96,7 @@ class RoomLedgerRepository(
         dao.transactions(period?.start ?: MIN_DATE, period?.end ?: MAX_DATE).map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.IO)
 
     fun page(f: TransactionFilter): PagingSource<Int, TransactionWithParts> = dao.page(
-        f.text.trim(), f.accountId, f.type, f.status, f.period?.start, f.period?.end, f.payee, f.taxOnly, f.businessOnly, f.tagId, f.uncategorized, f.categoryId,
+        f.text.trim(), f.accountId, f.type, f.status, f.period?.start, f.period?.end, f.payee, f.taxOnly, f.scope, f.billsOnly, f.tagId, f.uncategorized, f.categoryId,
         f.weekday?.let { (it.ordinal + 1) % 7 }, f.hours, Clock.offset(), f.bucket,
     )
 

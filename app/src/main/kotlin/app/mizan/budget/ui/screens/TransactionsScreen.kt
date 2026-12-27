@@ -105,6 +105,7 @@ import app.mizan.budget.ui.t
 import app.mizan.core.data.BulkEdit
 import app.mizan.core.domain.ScheduleBuilder
 import app.mizan.core.domain.Transaction
+import app.mizan.core.domain.TxScope
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.CalendarDate
@@ -205,6 +206,7 @@ fun TransactionsScreen(s: FinanceState, vm: TransactionsViewModel, quick: QuickA
                     filter.text, { x -> vm.setFilter { it.copy(text = x) } }, Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 4.dp).testTag("search"),
                     placeholder = { Text(t("Payee or note")) }, singleLine = true, shape = MaterialTheme.shapes.medium, leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 )
+                if (!calendar && selection.isEmpty()) MonthBar(filter, s, vm)
                 ActiveFilters(filter, s, vm)
                 if (calendar) CalendarView(s, body.calculateBottomPadding()) { id -> if (wide) open = id else go("tx/$id") }
                 else LedgerList(s, vm, selection, body.calculateBottomPadding(), onOpen = { id -> if (wide) open = id else go("tx/$id") }, onEdit = { quick.openExisting(it, asNew = false) }, onClone = { quick.openExisting(it, asNew = true) })
@@ -220,13 +222,36 @@ fun TransactionsScreen(s: FinanceState, vm: TransactionsViewModel, quick: QuickA
     if (editing) BulkEditSheet(selection, s, vm) { editing = false }
 }
 
+fun scopeName(v: TxScope) = when (v) { TxScope.PERSONAL -> "Personal"; TxScope.BUSINESS -> "Business" }
+
+private fun wholeMonth(p: Period?): Period? = p?.takeIf { it == TimeRanges.monthOf(it.start) }
+
+/** Swipe it, or use the arrows, to step through the months. A tap on the name goes back to everything. */
+@Composable
+private fun MonthBar(f: TransactionFilter, s: FinanceState, vm: TransactionsViewModel) {
+    val x = fmt
+    val now = TimeRanges.monthOf(s.today)
+    val month = wholeMonth(f.period)
+    val first = s.analytics.earliest ?: s.today
+    fun show(p: Period) = vm.setFilter { it.copy(period = p) }
+    // Coming from "all", the first step back is the running month.
+    val earlier = { show(if (month == null) now else TimeRanges.monthOf(month.start.plusDays(-1))) }
+    val later = { if (month != null) { if (month.end < s.today) show(TimeRanges.monthOf(month.end.plusDays(1))) else vm.setFilter { it.copy(period = null) } } }
+    Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().swipePeriods({ if (month == null || month.start > first) earlier() }, later).padding(horizontal = 8.dp).testTag("month_bar"), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(earlier, enabled = month == null || month.start > first) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, t("Previous month")) }
+        TextButton({ vm.setFilter { it.copy(period = if (it.period == null) now else null) } }, Modifier.weight(1f)) { Text(if (month != null) x.month(month.start) else if (f.period != null) t("Chosen dates") else t("All months"), style = MaterialTheme.typography.titleSmall) }
+        IconButton(later, enabled = month != null) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, t("Next month")) }
+    }
+}
+
 @Composable
 private fun ActiveFilters(f: TransactionFilter, s: FinanceState, vm: TransactionsViewModel) {
-    if (f.activeCount == 0) return
+    // A whole month is already named in the bar above.
+    if (f.activeCount == 0 || (f.activeCount == 1 && wholeMonth(f.period) != null)) return
     val x = fmt
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable fun chip(label: String, clear: (TransactionFilter) -> TransactionFilter) = Chip(label, true, Icons.Rounded.Close) { vm.setFilter(clear) }
-        f.period?.let { p -> chip("${x.date(p.start)} – ${x.date(p.end)}") { it.copy(period = null) } }
+        f.period?.takeIf { wholeMonth(it) == null }?.let { p -> chip("${x.date(p.start)} – ${x.date(p.end)}") { it.copy(period = null) } }
         f.accountId?.let { id -> chip(s.account(id)?.name.orEmpty()) { it.copy(accountId = null) } }
         f.categoryId?.let { id -> chip(x.t(s.category(id)?.name.orEmpty())) { it.copy(categoryId = null) } }
         f.payee?.let { p -> chip(p) { it.copy(payee = null) } }
@@ -234,7 +259,8 @@ private fun ActiveFilters(f: TransactionFilter, s: FinanceState, vm: Transaction
         f.status?.let { v -> chip(x.t(if (v == TxStatus.PENDING) "Pending" else "Cleared")) { it.copy(status = null) } }
         f.tagId?.let { id -> chip(s.tags.firstOrNull { it.id == id }?.name.orEmpty()) { it.copy(tagId = null) } }
         if (f.taxOnly) chip(x.t("Tax-deductible")) { it.copy(taxOnly = false) }
-        if (f.businessOnly) chip(x.t("Business or freelance")) { it.copy(businessOnly = false) }
+        f.scope?.let { v -> chip(x.t(scopeName(v))) { it.copy(scope = null) } }
+        if (f.billsOnly) chip(x.t("Bills")) { it.copy(billsOnly = false) }
         f.weekday?.let { d -> chip(x.t(x.weekdayName(d))) { it.copy(weekday = null) } }
         f.hours?.let { h -> chip(x.digits("${h * 3}:00 – ${h * 3 + 3}:00")) { it.copy(hours = null) } }
         f.bucket?.let { b -> chip(x.t(bucketName(b))) { it.copy(bucket = null) } }
@@ -265,7 +291,7 @@ private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Se
                     is LedgerRow.Heading -> Text(f.dayHeading(r.date, s.today), Modifier.padding(top = 18.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     is LedgerRow.Entry -> {
                         val x = r.transaction
-                        SwipeRow(Icons.Rounded.ContentCopy, Icons.Rounded.Delete, { onClone(x.id) }, { vm.delete(setOf(x.id)) }, enabled = !selecting) {
+                        SwipeRow(Icons.Rounded.Edit, Icons.Rounded.Delete, { onEdit(x.id) }, { vm.delete(setOf(x.id)) }, enabled = !selecting, farIcon = Icons.Rounded.ContentCopy, onFar = { onClone(x.id) }) {
                             TransactionLine(
                                 x, s, f, Modifier.background(if (x.id in selection) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background),
                                 onClick = { if (selecting) vm.toggle(x.id) else onOpen(x.id) }, onLongClick = { vm.toggle(x.id) }, selected = x.id in selection,
@@ -347,6 +373,7 @@ private fun FilterSheet(f: TransactionFilter, s: FinanceState, vm: TransactionsV
     val settings = org.koin.compose.koinInject<SettingsStore>()
     FormSheet(t("Filter"), onDismiss) {
         ChoiceChips(listOf(null, TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER), f.type, { v -> if (v == null) x.t("All types") else x.t(x.typeName(v)) }) { v -> vm.setFilter { it.copy(type = v) } }
+        ChoiceChips(listOf(null, TxScope.PERSONAL, TxScope.BUSINESS), f.scope, { v -> x.t(if (v == null) "Personal and business" else scopeName(v)) }) { v -> vm.setFilter { it.copy(scope = v) } }
         ChoiceChips(listOf(null, TxStatus.CLEARED, TxStatus.PENDING), f.status, { v -> x.t(when (v) { null -> "Any status"; TxStatus.CLEARED -> "Cleared"; TxStatus.PENDING -> "Pending" }) }) { v -> vm.setFilter { it.copy(status = v) } }
         Picker(t("Account"), s.accounts, s.account(f.accountId), { it.name }, none = t("All accounts")) { v -> vm.setFilter { it.copy(accountId = v?.id) } }
         Picker(t("Category"), s.categories, s.category(f.categoryId), { x.t(it.name) }, none = t("All categories")) { v -> vm.setFilter { it.copy(categoryId = v?.id) } }
@@ -355,7 +382,7 @@ private fun FilterSheet(f: TransactionFilter, s: FinanceState, vm: TransactionsV
         DateBox(t("To"), f.period?.end, clearable = true) { d -> vm.setFilter { it.copy(period = d?.let { b -> Period(minOf(b, it.period?.start ?: s.analytics.earliest ?: b), b) }) } }
         SwitchRow(t("Uncategorized"), f.uncategorized) { v -> vm.setFilter { it.copy(uncategorized = v) } }
         SwitchRow(t("Tax-deductible"), f.taxOnly) { v -> vm.setFilter { it.copy(taxOnly = v) } }
-        SwitchRow(t("Business or freelance"), f.businessOnly) { v -> vm.setFilter { it.copy(businessOnly = v) } }
+        SwitchRow(t("Scheduled bills and income"), f.billsOnly) { v -> vm.setFilter { it.copy(billsOnly = v) } }
         if (f.activeCount > 0) {
             var name by rememberSaveable { mutableStateOf("") }
             val scope = rememberCoroutineScope()

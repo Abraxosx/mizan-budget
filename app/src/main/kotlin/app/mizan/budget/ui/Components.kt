@@ -249,10 +249,10 @@ fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.(
 
 /** Scrollable screen body that stays readable on tablets. */
 @Composable
-fun ScreenList(padding: PaddingValues, modifier: Modifier = Modifier, bottom: Dp = 32.dp, content: LazyListScope.() -> Unit) {
+fun ScreenList(padding: PaddingValues, modifier: Modifier = Modifier, bottom: Dp = 32.dp, state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), listModifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            Modifier.widthIn(max = 720.dp).fillMaxHeight(),
+            listModifier.widthIn(max = 720.dp).fillMaxHeight(), state,
             contentPadding = PaddingValues(ScreenPadding, padding.calculateTopPadding() + 4.dp, ScreenPadding, padding.calculateBottomPadding() + bottom),
             verticalArrangement = Arrangement.spacedBy(LocalDensityMode.current.gap), content = content,
         )
@@ -484,38 +484,46 @@ fun InfoButton(onClick: () -> Unit, label: String) {
 
 /**
  * Swipe actions. Only the draw layer moves while dragging, so a fling through a long list stays
- * inside the frame budget. Dragging towards the end runs [onStart], towards the start [onEnd].
+ * inside the frame budget. Dragging towards the end runs [onStart], or [onFar] when dragged further,
+ * and towards the start [onEnd]. The icon changes when the second action is reached.
  */
 @Composable
-fun SwipeRow(startIcon: ImageVector, endIcon: ImageVector, onStart: () -> Unit, onEnd: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable BoxScope.() -> Unit) {
+fun SwipeRow(startIcon: ImageVector, endIcon: ImageVector, onStart: () -> Unit, onEnd: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, farIcon: ImageVector? = null, onFar: () -> Unit = {}, content: @Composable BoxScope.() -> Unit) {
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val start by rememberUpdatedState(onStart)
     val end by rememberUpdatedState(onEnd)
+    val far by rememberUpdatedState(onFar)
+    val farAt = with(androidx.compose.ui.platform.LocalDensity.current) { 150.dp.toPx() }
+    val reached by remember(rtl, farAt) { androidx.compose.runtime.derivedStateOf { (if (rtl) -offset.value else offset.value) > farAt } }
     Box(modifier.fillMaxWidth()) {
         Row(Modifier.matchParentSize().padding(horizontal = 22.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Icon(startIcon, null, Modifier.graphicsLayer { alpha = ((if (rtl) -offset.value else offset.value) / 160f).coerceIn(0f, 1f) }, tint = moneyColors.income)
+            Icon(if (farIcon != null && reached) farIcon else startIcon, null, Modifier.graphicsLayer { alpha = ((if (rtl) -offset.value else offset.value) / 160f).coerceIn(0f, 1f) }, tint = moneyColors.income)
             Icon(endIcon, null, Modifier.graphicsLayer { alpha = ((if (rtl) offset.value else -offset.value) / 160f).coerceIn(0f, 1f) }, tint = moneyColors.expense)
         }
         Box(
             Modifier.fillMaxWidth().graphicsLayer { translationX = offset.value }.pointerInput(enabled, rtl) {
                 if (!enabled) return@pointerInput
-                val trigger = 96.dp.toPx()
-                var armed = false
+                val trigger = 80.dp.toPx()
+                val furthest = if (farIcon == null) trigger * 1.6f else farAt * 1.25f
+                // 0: nothing yet, 1: first action, 2: the one further out.
+                var armed = 0
                 detectHorizontalDragGestures(
-                    onDragStart = { armed = false },
+                    onDragStart = { armed = 0 },
                     onDragEnd = {
                         val v = if (rtl) -offset.value else offset.value
-                        if (v > trigger) start() else if (v < -trigger) end()
+                        if (farIcon != null && v > farAt) far() else if (v > trigger) start() else if (v < -trigger) end()
                         scope.launch { offset.animateTo(0f, Motion.settle()) }
                     },
                     onDragCancel = { scope.launch { offset.animateTo(0f, Motion.settle()) } },
                 ) { change, amount ->
                     change.consume()
-                    val next = (offset.value + amount).coerceIn(-trigger * 1.6f, trigger * 1.6f)
-                    if (!armed && kotlin.math.abs(next) > trigger) { armed = true; haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+                    val next = (offset.value + amount).let { if (rtl) it.coerceIn(-furthest, trigger * 1.6f) else it.coerceIn(-trigger * 1.6f, furthest) }
+                    val forward = if (rtl) -next else next
+                    val stage = if (farIcon != null && forward > farAt) 2 else if (kotlin.math.abs(next) > trigger) 1 else 0
+                    if (stage > armed) { armed = stage; haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
                     scope.launch { offset.snapTo(next) }
                 }
             },
