@@ -49,13 +49,14 @@ create or replace function public.family_member(p_family text) returns text
 -- Packets are written once. Nobody can change or delete one, not even the owner.
 drop policy if exists family_read on public.family_packets;
 create policy family_read on public.family_packets for select to authenticated using (
-  case public.family_role(family_id)
+  -- Everyone may see what they sent. Postgres also asks for this when a packet is sent a second time.
+  case when public.family_role(family_id) <> 'REMOVED' and author = public.family_member(family_id) then true else case public.family_role(family_id)
     when 'OWNER' then true
     when 'ADULT' then audience <> 'join' and (audience not like 'keys:%' or audience = 'keys:' || public.family_member(family_id))
     when 'CHILD' then audience in ('all', 'child:' || public.family_member(family_id), 'keys:' || public.family_member(family_id))
     when 'PENDING' then audience = 'keys:' || public.family_member(family_id)
     else false
-  end
+  end end
 );
 
 drop policy if exists family_write on public.family_packets;

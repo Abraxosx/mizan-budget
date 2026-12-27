@@ -56,7 +56,7 @@ test("roles are enforced by the database", async () => {
   await call("mum", "admit_member", "fam", "kid", "CHILD");
 
   assert.deepEqual(await sees("mum"), ["all", "adults", "child:kid", "keys:dad", "keys:kid", "join"]);
-  assert.deepEqual(await sees("dad"), ["all", "adults", "child:kid", "keys:dad"]);
+  assert.deepEqual(await sees("dad"), ["all", "adults", "child:kid", "keys:dad", "join"]);
   assert.deepEqual(await sees("kid"), ["all", "child:kid", "keys:kid"]);
   assert.deepEqual(await sees("stranger"), []);
 

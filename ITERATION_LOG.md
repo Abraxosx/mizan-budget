@@ -32,3 +32,5 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 26 | Screenshots | The bucket warning in Quick Add was below 20 category chips | It followed the picker | It sits under the amount now |
 | 27 | Device tour | Save was behind the keyboard in long forms | The button scrolled with the form | The button stays above the keyboard |
 | 28 | Code review | "Undo import" kept the entries in the trash, so importing the same file again skipped all of it | The bank's fingerprints were still known | Undo removes the imported rows completely |
+| 29 | Database rules test | Joining through the sync service would have failed: "new row violates row-level security policy" | An insert that ignores duplicates also has to pass the read rule, and a new member could not read its own request | Everyone may read what they sent; the test now sends exactly what the app sends |
+| 30 | Emulator tour | "Income" was tapped but not chosen, once in many runs | The sheet was still sliding in | The tour waits for the result of the tap |
