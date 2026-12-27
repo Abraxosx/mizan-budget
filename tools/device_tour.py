@@ -169,6 +169,18 @@ def screens():
         add(amount, category)
     add("1500000", "Salary", income=True)
     shot("home")
+    # A card is held and dragged below the next one, and stays there.
+    safe, accounts = find("Safe to spend"), find("Accounts")
+    if safe is not None and accounts is not None:
+        y, target = box(safe)[1] + 20, box(accounts)[3] + 700
+        shell(f"input draganddrop 300 {y} 300 {min(target, 1900)} 1500")
+        time.sleep(1.5)
+        shot("home_dragged")
+        a, b = find("Safe to spend"), find("Accounts")
+        if a is not None and b is not None and box(a)[1] < box(b)[1]:
+            problems.append("the card did not move")
+    else:
+        problems.append("no cards to drag")
     swipe_up(2)
     shot("home_lower")
 
@@ -179,6 +191,18 @@ def screens():
     swipe_up(2)
     shot("insights_lower")
     tap("#tab_transactions")
+    bar = find("#month_bar")
+    if bar is None:
+        problems.append("no month bar")
+    else:
+        x1, y1, x2, y2 = box(bar)
+        shell(f"input swipe 300 {(y1 + y2) // 2} 850 {(y1 + y2) // 2} 200")
+        time.sleep(1)
+        shot("one_month")
+        if find("All months") is not None:
+            problems.append("the month did not change")
+        shell(f"input swipe 850 {(y1 + y2) // 2} 300 {(y1 + y2) // 2} 200")
+        time.sleep(1)
     tap("Coffee")
     shot("entry_details")
     back()

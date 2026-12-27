@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -27,18 +28,18 @@ class SmokeTest {
 
         // The app keeps its data between runs on the same device.
         val first = assertNotNull(device.wait(Until.findObject(By.res(Pattern.compile("onboarding_start|add"))), FIRST_START), "The app did not start. ${onScreen()}")
-        if (first.resourceName == "onboarding_start") first.click()
+        if (first.resourceName == "onboarding_start") press(By.res("onboarding_start"))
 
-        find(By.res("add")).click()
-        for (key in listOf("1", "2", "0", "0", "0")) find(By.res("key_$key")).click()
-        find(By.text("Groceries")).click()
-        find(By.res("quick_save")).click()
+        press(By.res("add"))
+        for (key in listOf("1", "2", "0", "0", "0")) press(By.res("key_$key"))
+        press(By.text("Groceries"))
+        press(By.res("quick_save"))
         assertTrue(device.wait(Until.gone(By.res("quick_save")), WAIT), "The form stayed open after saving")
 
-        find(By.res("tab_transactions")).click()
+        press(By.res("tab_transactions"))
         assertNotNull(find(By.textContains("12,000")))
         for (tab in listOf("budgets", "insights", "home")) {
-            find(By.res("tab_$tab")).click()
+            press(By.res("tab_$tab"))
             assertTrue(device.wait(Until.hasObject(By.res("tab_$tab").selected(true)), WAIT), "$tab did not open")
         }
         device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 1f)
@@ -48,6 +49,12 @@ class SmokeTest {
     private fun onScreen(): String {
         val texts = device.findObjects(By.text(Pattern.compile(".+"))).mapNotNull { runCatching { it.text }.getOrNull() }.take(12)
         return "In front: ${device.currentPackageName}, showing $texts"
+    }
+
+    /** The screen may redraw between finding a button and clicking it, which makes the found object useless. Then it is looked up again. */
+    private fun press(what: BySelector) {
+        repeat(4) { try { return find(what).click() } catch (_: StaleObjectException) { } }
+        find(what).click()
     }
 
     private fun find(what: BySelector): UiObject2 = assertNotNull(device.wait(Until.findObject(what), WAIT), "Not on screen: $what. ${onScreen()}")
