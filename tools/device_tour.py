@@ -172,13 +172,23 @@ def screens():
     # A card is held and dragged below the next one, and stays there.
     safe, accounts = find("Safe to spend"), find("Accounts")
     if safe is not None and accounts is not None:
-        y, target = box(safe)[1] + 20, box(accounts)[3] + 700
-        shell(f"input draganddrop 300 {y} 300 {min(target, 1900)} 1500")
+        y, target = box(safe)[1] + 20, box(safe)[1] + 450
+        shell(f"input draganddrop 300 {y} 300 {target} 1500")
         time.sleep(1.5)
         shot("home_dragged")
         a, b = find("Safe to spend"), find("Accounts")
         if a is not None and b is not None and box(a)[1] < box(b)[1]:
             problems.append("the card did not move")
+        # And back up again, over the card that took its place.
+        a, b = find("Safe to spend"), find("Accounts")
+        if a is not None and b is not None:
+            shell(f"input draganddrop 300 {box(a)[1] + 20} 300 {max(box(b)[1] - 150, 320)} 1500")
+            time.sleep(1.5)
+            a, b = find("Safe to spend"), find("Accounts")
+            if a is None or (b is not None and box(a)[1] > box(b)[1]):
+                problems.append("the card did not move back up")
+        else:
+            problems.append("the cards are gone after dragging")
     else:
         problems.append("no cards to drag")
     swipe_up(2)
