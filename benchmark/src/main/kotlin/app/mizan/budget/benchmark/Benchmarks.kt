@@ -28,7 +28,7 @@ private fun MacrobenchmarkScope.pastOnboarding() {
 }
 
 private fun MacrobenchmarkScope.visitTabs() {
-    for (tab in listOf("tab_transactions", "tab_budgets", "tab_insights", "tab_home")) {
+    for (tab in listOf("tab_transactions", "tab_budgets", "tab_insights", "tab_tools", "tab_home")) {
         device.findObject(By.res(tab))?.click()
         device.waitForIdle()
         device.findObject(By.scrollable(true))?.apply {

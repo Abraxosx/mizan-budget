@@ -106,6 +106,7 @@ import app.mizan.budget.ui.screens.OutlookScreen
 import app.mizan.budget.ui.screens.PlanViewModel
 import app.mizan.budget.ui.screens.PlannedScreen
 import app.mizan.budget.ui.screens.QuickAddHost
+import app.mizan.budget.ui.screens.QuickAddUi
 import app.mizan.budget.ui.screens.QuickAddViewModel
 import app.mizan.budget.ui.screens.RatesScreen
 import app.mizan.budget.ui.screens.ReceiptsScreen
@@ -320,7 +321,7 @@ private fun Graph(
         composable("year") { YearScreen(s, back, go) }
         composable("cash") { CashCheckScreen(s, plan, back) }
         composable("business") { BusinessScreen(s, plan, back, go) }
-        composable("receipts") { ReceiptsScreen(s, plan, back, { quick.openNew(ask = app.mizan.budget.ui.screens.QuickAddUi.AskFor.PHOTO) }, go) }
+        composable("receipts") { ReceiptsScreen(s, plan, back, { quick.openNew(ask = QuickAddUi.AskFor.PHOTO) }, go) }
         composable("trash") { TrashScreen(plan, back) }
         composable("copilot") { CopilotScreen(s, koinViewModel<CopilotViewModel>(), plan, back, go) }
         composable("whatif") { WhatIfScreen(s, plan, back) }

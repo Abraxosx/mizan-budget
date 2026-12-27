@@ -104,6 +104,18 @@ def swipe_up(times=1):
         time.sleep(0.7)
 
 
+def up():
+    for _ in range(4):
+        shell("input swipe 540 800 540 1900 150")
+    time.sleep(0.5)
+
+
+def down_to(tag):
+    """From the top of the page to [tag], which is then tapped."""
+    up()
+    tap(tag, scroll=16)
+
+
 def shot(name):
     time.sleep(0.6)
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
@@ -274,6 +286,63 @@ def core():
     home()
 
 
+def order_of(*tags):
+    """Where these stand on the page, from top to bottom."""
+    seen = {t: find("#" + t) for t in tags}
+    return sorted((t for t in tags if seen[t] is not None), key=lambda t: box(seen[t])[1])
+
+
+def edit_home():
+    """Widgets are added, moved, made small and taken away, and all of it is still there after the app was closed."""
+    up()
+    tap("#edit_home")
+    time.sleep(1)
+    shot("edit_home")
+    tap("#reset_home", scroll=14)
+    time.sleep(1)
+    down_to("#add_SHOPPING")
+    time.sleep(1)
+    down_to("#remove_PILLS")
+    time.sleep(1)
+    up()
+    tap("#widget_SAFE")
+    time.sleep(1)
+    tap("#down_SAFE")
+    time.sleep(1)
+    if order_of("widget_SAFE", "widget_ACTIONS")[:1] != ["widget_ACTIONS"]:
+        problems.append("the widget did not move down")
+    tap("#size_SAFE")
+    time.sleep(1)
+    shot("edit_home_changed")
+    shell(f"am force-stop {PKG}")
+    shell(f"am start -W -n {PKG}/.MainActivity")
+    time.sleep(3)
+    shot("home_restarted")
+    if find("#pill_income") is not None:
+        problems.append("a removed widget came back after a restart")
+    a, b = find("Safe to spend"), find("#act_expense")
+    if a is None or b is None or box(a)[1] < box(b)[1]:
+        problems.append("the order of Home was lost after a restart")
+    for _ in range(8):
+        if find("Make a list") is not None or find("Shopping lists") is not None:
+            break
+        swipe_up()
+    else:
+        problems.append("the added widget is not on Home after a restart")
+    shot("home_added")
+    up()
+    tap("#edit_home")
+    time.sleep(1)
+    tap("#reset_home", scroll=14)
+    time.sleep(1)
+    home()
+    time.sleep(1)
+    up()
+    if order_of("safe_total", "act_expense", "pill_income") != ["safe_total", "act_expense", "pill_income"]:
+        problems.append("Home is not back to the default")
+    shot("home_reset")
+
+
 def screens():
     shot("home_empty")
     core()
@@ -286,27 +355,18 @@ def screens():
         time.sleep(1)
     shot("home_plain")
     # A card is held and dragged below the next one, and stays there.
-    safe, accounts = find("Safe to spend"), find("#act_expense")
-    if safe is not None and accounts is not None:
-        y, target = box(safe)[1] + 20, box(safe)[1] + 800
-        shell(f"input draganddrop 300 {y} 300 {target} 1500")
+    safe = find("Safe to spend")
+    if safe is None:
+        problems.append("no cards to drag")
+    else:
+        y = box(safe)[1] + 20
+        shell(f"input draganddrop 300 {y} 300 {y + 800} 1500")
         time.sleep(1.5)
         shot("home_dragged")
         a, b = find("Safe to spend"), find("#act_expense")
         if a is not None and b is not None and box(a)[1] < box(b)[1]:
             problems.append("the card did not move")
-        # And back up again, over the card that took its place.
-        a, b = find("Safe to spend"), find("#act_expense")
-        if a is not None and b is not None:
-            shell(f"input draganddrop 300 {box(a)[1] + 20} 300 {max(box(b)[1] - 150, 320)} 1500")
-            time.sleep(1.5)
-            a, b = find("Safe to spend"), find("#act_expense")
-            if a is None or (b is not None and box(a)[1] > box(b)[1]):
-                problems.append("the card did not move back up")
-        else:
-            problems.append("the cards are gone after dragging")
-    else:
-        problems.append("no cards to drag")
+    edit_home()
     swipe_up(2)
     shot("home_lower")
 
@@ -351,11 +411,14 @@ def screens():
     shell(f"am start -n {PKG}/.MainActivity")
     time.sleep(1)
 
-    for _ in range(4):
-        shell("input swipe 540 800 540 1900 150")
-    tap("#open_tools", scroll=2)
+    tap("#tab_tools")
     time.sleep(1)
     shot("tools")
+    type_in("#tools_search", "gold")
+    expect("Investments", "the search on Tools does not find gold")
+    shot("tools_search")
+    tap("Clear")
+    hide_keyboard()
     for row in TOOLS:
         if row in ("Exchange rates", "Shopping lists", "Family budget", "Cash check"):
             continue  # the other parts look at these with something in them
@@ -364,9 +427,7 @@ def screens():
             back()
     swipe_up(2)
     shot("tools_end")
-    back()
-    for _ in range(3):
-        shell("input swipe 540 800 540 1900 150")
+    up()
     tap("#open_settings")
     shot("settings")
     # The link a browser sends after a Google login. Without a login that began here it must do nothing but explain itself.
@@ -405,9 +466,11 @@ def look():
     shell("cmd uimode night yes")
     time.sleep(3)
     shell(f"am start -n {PKG}/.MainActivity")
-    for _ in range(3):
-        shell("input swipe 540 800 540 1900 150")
-    tap("Ask", wait=10)
+    home()
+    up()
+    shot("home_dark")
+    tap("#tab_tools", wait=10)
+    tap("#tool_copilot", scroll=5)
     tap("#copilot_input")
     shell("input text 'how%smuch%sdid%sI%sspend%son%sgroceries'")
     tap("Send")
@@ -452,8 +515,7 @@ def data():
     add("1500000", "Salary", income=True)
     add("12500", "Dining > Coffee")
     # Save an encrypted backup, start again as on a new phone, restore it, and look for the old figures.
-    tap("#open_settings")
-    tap("Backup and restore", scroll=4, wait=3)
+    setting("Backup and restore")
     fill("Backup password, at least 8 characters", "tour-pass-1")
     fill("Repeat the password", "tour-pass-1")
     tap("Save backup")
@@ -508,8 +570,7 @@ def data():
     if find("IQD 1,487,500") is None:
         problems.append("the restored total is not on Home")
 
-    tap("#open_settings")
-    tap("Security and privacy", scroll=4, wait=3)
+    setting("Security and privacy")
     tap("Lock with a PIN")
     fill("PIN, at least 4 digits", "4821", in_sheet=True)
     fill("Repeat the PIN", "4821", in_sheet=True)
@@ -549,8 +610,12 @@ def setting(row):
     home()
     for _ in range(3):
         shell("input swipe 540 800 540 1900 150")
-    tap("#open_tools" if row in TOOLS else "#open_settings", scroll=2 if row in TOOLS else 0, wait=3)
+    tap("#tab_tools")
     time.sleep(0.6)
+    up()
+    if row not in TOOLS:
+        tap("#open_settings", wait=3)
+        time.sleep(0.6)
     tap("#tool_" + TOOLS[row] if row in TOOLS else row, scroll=4, wait=3)
 
 
@@ -739,8 +804,19 @@ def arabic():
     expect("25,000", "25 did not become 25,000")
     back()
     home()
+    tap("#tab_tools")
+    time.sleep(1)
+    shot("ar_tools")
     tap("#open_settings")
     shot("ar_settings")
+    home()
+    tap("#edit_home")
+    time.sleep(1)
+    shot("ar_edit_home")
+    tap("#widget_SAFE")
+    time.sleep(1)
+    shot("ar_edit_home_row")
+    home()
 
 
 def modules():

@@ -383,7 +383,7 @@ fun TransactionLine(x: Transaction, s: FinanceState, f: Formatter, modifier: Mod
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         MoneyText(
-            if (merged && x.type == TxType.TRANSFER) MoneyMath.abs(x.amount) else x.amount, currency = x.currency, signed = x.amount > 0 && !(merged && x.type == TxType.TRANSFER),
+            if (merged && x.type == TxType.TRANSFER) kotlin.math.abs(x.amount) else x.amount, currency = x.currency, signed = x.amount > 0 && !(merged && x.type == TxType.TRANSFER),
             color = when { x.status == TxStatus.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant; x.type == TxType.INCOME -> moneyColors.income; else -> MaterialTheme.colorScheme.onSurface },
         )
     }

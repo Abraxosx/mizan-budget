@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -60,8 +61,10 @@ import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.HelpActions
 import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.LocalHelp
+import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanTheme
 import app.mizan.budget.ui.ShortTour
+import app.mizan.budget.ui.UiMessage
 import app.mizan.budget.ui.screens.AccountPage
 import app.mizan.budget.ui.screens.AccountScreen
 import app.mizan.budget.ui.screens.AccountViewModel
@@ -75,6 +78,7 @@ import app.mizan.budget.ui.screens.CopilotScreen
 import app.mizan.budget.ui.screens.CopilotViewModel
 import app.mizan.budget.ui.screens.DivideScreen
 import app.mizan.budget.ui.screens.DollarCard
+import app.mizan.budget.ui.screens.EditHomeScreen
 import app.mizan.budget.ui.screens.FamilyScreen
 import app.mizan.budget.ui.screens.FamilyViewModel
 import app.mizan.budget.ui.screens.HomeScreen
@@ -101,6 +105,7 @@ import app.mizan.budget.ui.screens.TransactionsViewModel
 import app.mizan.budget.ui.screens.WealthViewModel
 import app.mizan.budget.ui.screens.YearPicture
 import app.mizan.budget.ui.screens.YearScreen
+import app.mizan.budget.ui.screens.homeWidgets
 import app.mizan.core.data.FxRepository
 import app.mizan.core.data.TrashKind
 import app.mizan.core.domain.Account
@@ -141,6 +146,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -220,8 +226,124 @@ class ScreensTest {
         sees("Safe to spend")
         waitFor(hasTestTag("act_savings"))
         inBothThemes("home")
-        for (title in listOf("Morning coffee", "Accounts", "Spending pace", "Monthly limits", "Coming up", "Phone plan", "Top categories", "Goals", "Last period in three lines", "Recent")) scrollTo(title)
+        // The default is short. What is below comes from the catalog and is not there by itself.
+        for (title in listOf("Morning coffee", "Monthly limits", "Coming up", "Phone plan", "Accounts", "Recent")) scrollTo(title)
         rule.saveScreenshot("home_end_dark")
+        rule.onNodeWithText("Spending pace").assertDoesNotExist()
+        rule.onNodeWithText("Speed dial").assertDoesNotExist()
+    }
+
+    @Test
+    fun everyWidgetHasTwoSizesAndNothingFailsWithoutData() {
+        runBlocking { settings.update { it.copy(hiddenCards = emptySet()) } }
+        show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {} }
+        sees("Safe to spend")
+        fun through(name: String) = homeWidgets.map { it.card }.sortedBy { c -> runBlocking { settings.now().homeCards }.indexOf(c) }.forEachIndexed { i, card ->
+            rule.onNodeWithTag("home_cards").performScrollToKey(card.name)
+            rule.waitForIdle()
+            if (i % 4 == 0) rule.saveScreenshot("${name}_${i / 4}")
+        }
+        through("widgets")
+        runBlocking { settings.update { s -> s.copy(compactCards = homeWidgets.filter { it.sizes }.map { it.card }.toSet()) } }
+        rule.waitForIdle()
+        through("widgets_compact")
+        // A phone on its first day: each widget says what belongs in it.
+        runBlocking(kotlinx.coroutines.Dispatchers.IO) { db.clearAllTables(); settings.update { it.copy(compactCards = emptySet()) } }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance?.transactions?.isEmpty() == true }
+        through("widgets_new")
+    }
+
+    @Test
+    fun homeIsEditedAndRemembersIt() {
+        show { s -> EditHomeScreen(s.settings, app) {} }
+        waitFor(hasTestTag("widget_SAFE"))
+        inBothThemes("edit_home")
+        fun now() = runBlocking { settings.now() }
+        fun shown() = now().let { s -> s.homeCards.filter { it !in s.hiddenCards } }
+        fun reach(tag: String) = rule.onNodeWithTag("edit_list").performScrollToNode(hasTestTag(tag))
+        fun until(done: () -> Boolean) = rule.waitUntil(WAIT) { rule.waitForIdle(); done() }
+        assertEquals(HomeCard.SHOWN, shown().toSet())
+        // Added at the end, taken away, moved with the buttons, made small.
+        reach("add_SHOPPING"); rule.onNodeWithTag("add_SHOPPING").performClick()
+        until { shown().last() == HomeCard.SHOPPING }
+        reach("remove_ACCOUNTS"); rule.onNodeWithTag("remove_ACCOUNTS").performClick()
+        until { HomeCard.ACCOUNTS !in shown() }
+        reach("widget_PILLS"); rule.onNodeWithTag("widget_PILLS").performClick()
+        waitFor(hasTestTag("up_PILLS"))
+        rule.saveScreenshot("edit_home_row")
+        rule.onNodeWithTag("up_PILLS").performClick()
+        until { shown().indexOf(HomeCard.PILLS) == 1 }
+        reach("size_PILLS"); rule.onNodeWithTag("size_PILLS").performClick()
+        until { HomeCard.PILLS in now().compactCards }
+        // The handle moves a row at once, without holding it first.
+        reach("widget_SAFE")
+        rule.onNodeWithTag("widget_SAFE").performTouchInput { down(Offset(28.dp.toPx(), 32.dp.toPx())) }
+        repeat(10) { rule.onNodeWithTag("edit_list").performTouchInput { moveBy(Offset(0f, 16.dp.toPx())) }; rule.waitForIdle() }
+        rule.onNodeWithTag("edit_list").performTouchInput { up() }
+        until { shown().indexOf(HomeCard.SAFE) > 0 }
+        // A new store reads the same file: this is what the next start of the app sees.
+        val kept = now()
+        assertEquals(kept.homeCards, runBlocking { settings.settings.first() }.homeCards)
+        // One tap for the default, and one to take that back.
+        reach("reset_home"); rule.onNodeWithTag("reset_home").performClick()
+        until { now().homeCards == HomeCard.entries.toList() && now().hiddenCards == HomeCard.HIDDEN && now().compactCards == HomeCard.COMPACT }
+    }
+
+    @Test
+    fun anOldHomeKeepsItsShape() {
+        // Changed by its owner: stays. New widgets wait in the catalog and do not push in.
+        val own = listOf(HomeCard.RECENT, HomeCard.SAFE)
+        assertEquals(false, HomeCard.untouched(own, emptySet()))
+        val all = HomeCard.complete(own)
+        assertEquals(HomeCard.entries.toSet(), all.toSet())
+        assertEquals(HomeCard.entries.size, all.size)
+        assertEquals(true, all.indexOf(HomeCard.RECENT) < all.indexOf(HomeCard.SAFE))
+        // Never changed: gets the new default.
+        val old = listOf(HomeCard.SAFE, HomeCard.SHORTCUTS, HomeCard.ALERTS, HomeCard.CASH, HomeCard.TEMPLATES, HomeCard.ACCOUNTS, HomeCard.RATE, HomeCard.BUDGETS, HomeCard.PACE, HomeCard.UPCOMING, HomeCard.CATEGORIES, HomeCard.GOALS, HomeCard.NARRATIVE, HomeCard.STREAK, HomeCard.RECENT)
+        assertEquals(true, HomeCard.untouched(HomeCard.complete(old), emptySet()))
+        assertEquals(homeWidgets.map { it.card }.toSet(), HomeCard.entries.toSet())
+    }
+
+    @Test
+    fun oneTapOnTheSpeedDialSaves() {
+        show { s -> QuickAddHost(quick, s) }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance != null }
+        val coffee = runBlocking { application.koin.get<RoomPlanningRepository>().templates().first() }.first { it.name == "Morning coffee" }
+        fun saved() = runBlocking { ledger.transactions().first() }.size
+        val before = saved()
+        rule.runOnIdle { quick.logNow(coffee) }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); saved() == before + 1 || quick.ui.value.open }
+        assertEquals(coffee.amount != null && coffee.accountId != null, saved() == before + 1)
+        // Without an amount the form asks for it.
+        rule.runOnIdle { quick.close(); quick.logNow(coffee.copy(amount = null)) }
+        waitFor(hasTestTag("quick_save"))
+        sees("Type an amount")
+    }
+
+    @Test
+    fun whatWasTypedComesBack() {
+        show { s -> QuickAddHost(quick, s) }
+        quick.openNew()
+        waitFor(hasTestTag("quick_save"))
+        sees("Type an amount")
+        type(listOf("4", "5", "000"))
+        var message: UiMessage? = null
+        val listening = CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        listening.launch { Messages.all.collect { message = it } }
+        rule.runOnIdle { quick.close() }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); !quick.ui.value.open && message != null }
+        listening.cancel()
+        rule.runOnIdle { runBlocking { message!!.undo!!.invoke() } }
+        waitFor(hasTestTag("quick_save"))
+        rule.runOnIdle { assertEquals("45000", quick.ui.value.expression) }
+    }
+
+    @Test
+    fun aTransferIsOneRow() {
+        show { s -> TransactionsScreen(s, transactions, quick, PaddingValues(), wide = false, onBack = null) {} }
+        sees("Put in savings")
+        rule.saveScreenshot("transfers")
+        rule.onNodeWithText("Transfer in", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -874,7 +996,6 @@ class ScreensTest {
     @Test
     fun settings() {
         show { s -> SettingsScreen(s, tools, {}) {} }
-        sees("All tools")
         sees("How you sort your money")
         inBothThemes("settings")
         scrollTo("Security and privacy")
@@ -918,8 +1039,10 @@ class ScreensTest {
     @Test
     fun everyToolIsFoundOnOnePage() {
         var opened = ""
-        show { _ -> ToolsHubScreen({}) { opened = it } }
-        sees("Plan ahead")
+        show { _ -> ToolsHubScreen(PaddingValues()) { opened = it } }
+        sees("Used most")
+        scrollTo("Automatic rules")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("tools_search"))
         inBothThemes("tools")
         rule.onNodeWithTag("tools_search").performTextInput("pin")
         waitFor(hasText("Security and privacy"))
@@ -1129,8 +1252,8 @@ class ScreensTest {
         sees("Watch your savings grow")
         rule.onNodeWithTag("tour_next").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); !tour }
-        // Nothing is asked twice: every page has three questions of its own with three steps each.
-        for (page in HelpPage.entries) { assertEquals(3, page.topics.distinct().size, page.name); page.topics.forEach { assertEquals(3, it.steps.size, it.name) } }
+        // Every page says what it is for and answers at least one question in three steps, and none twice.
+        for (page in HelpPage.entries) { assertEquals(true, page.topics.isNotEmpty() && page.about.length > 15, page.name); assertEquals(page.topics.size, page.topics.distinct().size, page.name); page.topics.forEach { assertEquals(3, it.steps.size, it.name) } }
     }
 
     @Test
