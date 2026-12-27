@@ -1,10 +1,11 @@
 """Drives the installed app through its screens with adb, saves a picture of each, and fails if the app crashes.
 
     pip install uiautomator2
-    python3 tools/device_tour.py app-release.apk out_folder [screens] [data] [modules]
+    python3 tools/device_tour.py app-release.apk out_folder [screens] [data] [modules] [random]
 
 Used on the optimized release build, because code shrinking can break what works in a debug build.
 """
+import os
 import pathlib
 import re
 import subprocess
@@ -693,7 +694,37 @@ def modules():
     arabic()
 
 
+def random_taps():
+    """Thousands of taps, swipes and keys without any plan, starting from every page in turn. The seed is printed, so a crash can be repeated."""
+    add("1500000", "Salary", income=True)
+    add("25000", "Groceries")
+    add("8000", "Dining")
+    pages = ["home", "budgets", "insights", "accounts", "recurring", "settings", "lists", "family", "planned", "cash", "backup", "export", "review", "account"]
+    first = int(time.time()) % 100_000
+    events = rounds = 0
+    while time.time() - START < 13 * 60:
+        page, seed = pages[rounds % len(pages)], first + rounds
+        shell(f"am start -n {PKG}/.MainActivity --es route {page}")
+        time.sleep(1.5)
+        # Other apps stay closed. A process that ends because "Delete everything" was hit is not a crash; those are read from the log.
+        out = shell(f"monkey -p {PKG} -s {seed} --throttle 40 --pct-touch 55 --pct-motion 15 --pct-nav 5 --pct-majornav 5 --pct-syskeys 0 --pct-appswitch 5 --pct-anyevent 10 --pct-pinchzoom 5 --pct-trackball 0 --pct-rotation 0 "
+                    "--ignore-crashes --ignore-timeouts --ignore-security-exceptions 1000 2>&1 | grep -E 'CRASH|NOT RESPONDING|Events injected|Long Msg' | head -5")
+        events += 1000
+        rounds += 1
+        print(f"{page} seed {seed}: {' '.join(out.split())}", flush=True)
+        if PKG in adb("logcat", "-d", "-b", "crash"):
+            break
+        shell("input keyevent 4; input keyevent 4")
+        if find("#onboarding_start") is not None:  # everything was deleted by chance
+            print("started over", flush=True)
+            tap("#onboarding_start", scroll=4)
+    shot("random_end")
+    print(f"{events} random events in {rounds} rounds")
+
+
 prepare()
+if "random" in PARTS:
+    random_taps()
 if "modules" in PARTS:
     modules()
 if "screens" in PARTS:
@@ -708,6 +739,11 @@ crash = adb("logcat", "-d", "-b", "crash")
 if PKG in crash:
     problems.append("crash log is not empty")
     print(crash[-6000:])
+    names = pathlib.Path("app/build/outputs/mapping/release/mapping.txt")
+    tool = sorted(pathlib.Path(os.environ.get("ANDROID_HOME", "/none")).glob("cmdline-tools/*/bin/retrace"))
+    if names.exists() and tool:
+        readable = subprocess.run([str(tool[-1]), str(names)], input="\n".join(re.sub(r"^.*? E AndroidRuntime: ", "", l) for l in crash.splitlines()), capture_output=True, text=True)
+        print("With the original names:\n" + readable.stdout[:9000])
 print("\n".join(l for l in shell(f"dumpsys gfxinfo {PKG}").splitlines() if re.search(r"Total frames|Janky frames:|percentile", l)))
 if problems:
     print("::error::" + "; ".join(problems))
