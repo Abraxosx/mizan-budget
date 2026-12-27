@@ -325,7 +325,7 @@ class ScreensTest {
 
     @Test
     fun starterCategoriesCanBeChangedBeforeStarting() {
-        show { OnboardingScreen(app.ui.value!!.settings, app) {} }
+        show { s -> OnboardingScreen(s.settings, app) {} }
         sees("Start with")
         fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
         tap("Freelancer or multi-currency")

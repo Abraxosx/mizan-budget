@@ -145,7 +145,7 @@ private fun BudgetForm(b: Budget, s: FinanceState, plan: PlanViewModel, onDismis
     ) {
         AmountBox(limit, { limit = it }, t("Limit per period"), s.settings.baseCurrency)
         Text(t("Categories"), style = MaterialTheme.typography.titleSmall)
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip(t("All spending"), ids.isEmpty()) { ids = emptyList() }
             top.forEach { c -> Chip(f.t(c.name), c.id in ids) { ids = if (c.id in ids) ids - c.id else ids + c.id } }
         }

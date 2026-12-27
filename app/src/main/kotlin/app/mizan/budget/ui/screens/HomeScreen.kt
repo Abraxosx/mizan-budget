@@ -140,8 +140,11 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
             order.forEach { card ->
                 item(key = card.name, contentType = card.name) {
                     val held = reorder.dragged == card.name
+                    val corners = MaterialTheme.shapes.large
+                    // The row of pinned chips has no surface that could cast a shadow.
+                    val raised = card != HomeCard.TEMPLATES
                     // The card in hand follows the finger; the others glide out of its way.
-                    val place = if (held) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift; scaleX = 1.02f; scaleY = 1.02f; alpha = 0.95f } else Modifier.animateItem()
+                    val place = if (held) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift; scaleX = 1.02f; scaleY = 1.02f; if (raised) { shadowElevation = 10.dp.toPx(); shape = corners } } else Modifier.animateItem()
                     Box(Modifier.reorderItem(reorder, card.name).then(place)) { HomeCardContent(card, s, app, plan, quick, go) }
                 }
             }

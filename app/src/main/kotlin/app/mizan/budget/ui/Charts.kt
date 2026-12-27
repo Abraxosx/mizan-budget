@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.mizan.core.domain.Sankey
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Period
@@ -270,6 +271,16 @@ fun Gauge(fraction: Float, color: Color, spoken: String, modifier: Modifier = Mo
     }
 }
 
+/** Middles for a column of labels: as close to [wanted] as possible, at least [pitch] apart, and inside [height]. */
+internal fun spreadLabels(wanted: List<Float>, pitch: Float, height: Float): List<Float> {
+    if (wanted.isEmpty()) return wanted
+    val step = minOf(pitch, height / wanted.size)
+    val out = wanted.toMutableList()
+    for (i in out.indices) out[i] = maxOf(out[i], if (i == 0) step / 2 else out[i - 1] + step)
+    for (i in out.indices.reversed()) out[i] = minOf(out[i], if (i == out.lastIndex) height - step / 2 else out[i + 1] - step)
+    return out
+}
+
 /** Income on the start side, destinations on the end side; ribbon widths are proportional. */
 @Composable
 fun SankeyChart(data: Sankey, modifier: Modifier = Modifier, height: Dp = 300.dp, onTap: (app.mizan.core.domain.Flow) -> Unit = {}) {
@@ -291,11 +302,13 @@ fun SankeyChart(data: Sankey, modifier: Modifier = Modifier, height: Dp = 300.dp
                 val gap = 8.dp.toPx()
                 val room = size.height - gap * (data.targets.size - 1)
                 var y = 0f
-                for (t in data.targets) {
-                    val h = room * ratio(t.amount, data.total)
-                    if (at.y in y..(y + h + gap)) { onTap(t); break }
-                    y += h + gap
-                }
+                val middles = data.targets.map { t -> val h = room * ratio(t.amount, data.total); (y + h / 2).also { y += h + gap } }
+                // The labels are what one aims at, so they decide, and small flows are as easy to hit as large ones.
+                val rows = spreadLabels(middles, 17.sp.toPx(), size.height.toFloat())
+                var top = 0f
+                val inBar = data.targets.indexOfFirst { t -> val h = room * ratio(t.amount, data.total); (at.y >= top && at.y <= top + h && h > 48.dp.toPx()).also { top += h + gap } }
+                val hit = if (inBar >= 0) inBar else rows.indices.minByOrNull { kotlin.math.abs(rows[it] - at.y) } ?: return@detectTapGestures
+                onTap(data.targets[hit])
             }
         },
     ) {
@@ -304,13 +317,13 @@ fun SankeyChart(data: Sankey, modifier: Modifier = Modifier, height: Dp = 300.dp
         val textWidth = size.width * 0.27f
         fun mx(x: Float) = if (rtl) size.width - x else x
         fun box(x: Float, y: Float, h: Float, c: Color) = drawRoundRect(c, Offset(if (rtl) size.width - x - node else x, y), Size(node, maxOf(h, 2f)), CornerRadius(3.dp.toPx()))
-        fun text(name: String, amount: Long, x: Float, y: Float, h: Float, alignEnd: Boolean) {
+        fun text(name: String, amount: Long, x: Float, middle: Float, h: Float, alignEnd: Boolean) {
             val box = Constraints(maxWidth = textWidth.toInt())
             val a = measurer.measure(name, label, TextOverflow.Ellipsis, maxLines = 1, constraints = box)
             val b = measurer.measure(f.compact(amount), small, TextOverflow.Ellipsis, maxLines = 1, constraints = box)
             val both = h >= (a.size.height + b.size.height) * 0.8f
             val total = a.size.height + if (both) b.size.height else 0
-            val top = (y + (h - total) / 2).coerceIn(0f, size.height - total)
+            val top = (middle - total / 2f).coerceIn(0f, size.height - total)
             fun left(w: Int) = if (alignEnd != rtl) mx(x) - w else mx(x)
             drawText(a, topLeft = Offset(left(a.size.width), top))
             if (both) drawText(b, topLeft = Offset(left(b.size.width), top + a.size.height))
@@ -337,22 +350,30 @@ fun SankeyChart(data: Sankey, modifier: Modifier = Modifier, height: Dp = 300.dp
         val unit = minOf(sourceRoom, hubHeight)
         var y = (size.height - unit - gap * (sources.size - 1).coerceAtLeast(0)) / 2
         var hy = hubTop
-        sources.forEach { (name, amount, c) ->
+        val pitch = 17.sp.toPx()
+        fun middles(from: Float, amounts: List<Long>): List<Float> {
+            var at = from
+            return spreadLabels(amounts.map { a -> val h = unit * ratio(a, data.total); (at + h / 2).also { at += h + gap } }, pitch, size.height)
+        }
+        val sourceLabels = middles(y, sources.map { it.second })
+        sources.forEachIndexed { i, (name, amount, c) ->
             val h = unit * ratio(amount, data.total)
             ribbon(leftX + node, y, hubX, hy, h, c)
             box(leftX, y, h, c)
-            text(name, amount, leftX - 6.dp.toPx(), y, h, alignEnd = true)
+            text(name, amount, leftX - 6.dp.toPx(), sourceLabels[i], h, alignEnd = true)
             y += h + gap
             hy += h
         }
         box(hubX, hubTop, hubHeight, hub)
         y = 0f
         hy = hubTop
-        targets.forEach { (name, amount, c) ->
+        var from = 0f
+        val targetLabels = spreadLabels(targets.map { x -> val h = hubHeight * ratio(x.second, data.total); (from + h / 2).also { from += h + gap } }, pitch, size.height)
+        targets.forEachIndexed { i, (name, amount, c) ->
             val h = hubHeight * ratio(amount, data.total)
             ribbon(hubX + node, hy, rightX, y, h, c)
             box(rightX, y, h, c)
-            text(name, amount, rightX + node + 6.dp.toPx(), y, h, alignEnd = false)
+            text(name, amount, rightX + node + 6.dp.toPx(), targetLabels[i], h, alignEnd = false)
             y += h + gap
             hy += h
         }

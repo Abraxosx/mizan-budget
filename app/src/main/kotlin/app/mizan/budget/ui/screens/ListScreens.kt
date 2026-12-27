@@ -190,7 +190,7 @@ fun CategoriesScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
                 item(key = c.id) {
                     SectionCard {
                         ListRow(f.t(c.name) + if (c.archived) " · " + t("Archived") else "", onClick = { editing = c }, subtitle = if (kind == CategoryKind.EXPENSE) f.t(bucketName(c.bucket)) else null, leading = { CategoryDot(c.icon, c.color) }, trailing = { if (c.pinned) Icon(Icons.Rounded.PushPin, t("Pinned"), tint = MaterialTheme.colorScheme.primary) })
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             s.categories.filter { it.parentId == c.id }.forEach { x -> Chip(f.t(x.name)) { editing = x } }
                             Chip(t("Add subcategory"), icon = Icons.Rounded.Add) { editing = fresh.copy(parentId = c.id, icon = c.icon, color = c.color, bucket = c.bucket) }
                         }
@@ -215,7 +215,7 @@ fun CategoriesScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             TextBox(name, { name = it }, t("Name"))
             if (c.kind == CategoryKind.EXPENSE) ChoiceChips(Bucket.entries.toList(), bucket, { f.t(bucketName(it)) }) { bucket = it }
             ColorChoice(AccountColors, color) { color = it }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CategoryIcons.all.forEach { (key, image) -> IconButton({ icon = key }) { Icon(image, key, tint = if (icon == key) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) } }
             }
             SwitchRow(t("Pin to the front"), pinned) { pinned = it }

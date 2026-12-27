@@ -147,7 +147,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
     Screen(t("Insights"), null, actions = { IconButton({ go("copilot") }) { Icon(Icons.Rounded.AutoAwesome, t("Ask")) } }) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp) {
             item(key = "range", contentType = "range") {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ChoiceChips(RangeKind.entries.toList(), kind, { f.t(rangeName(it)) }) { k ->
                         if (k == RangeKind.CUSTOM) picking = 1 else { kind = k; start = null; end = null }
                     }

@@ -53,6 +53,7 @@ import app.mizan.budget.ui.SankeyChart
 import app.mizan.budget.ui.StackedBars
 import app.mizan.budget.ui.Strings
 import app.mizan.budget.ui.SwitchRow
+import app.mizan.budget.ui.spreadLabels
 import app.mizan.core.domain.Flow
 import app.mizan.core.domain.Sankey
 import app.mizan.core.math.BudgetLevel
@@ -80,6 +81,17 @@ private val parts = listOf("bars", "money", "chips", "switch", "amount", "month"
 class UiTest {
     @get:Rule
     val rule = createComposeRule()
+
+    @Test
+    fun labelsKeepTheirDistance() {
+        val out = spreadLabels(listOf(50f, 100f, 104f, 108f, 199f), 16f, 200f)
+        assertEquals(50f, out[0])
+        out.zipWithNext { a, b -> assertEquals(true, b - a >= 15.99f) }
+        assertEquals(true, out.last() <= 192f)
+        // Too many for the height: they share it evenly instead of running out of it.
+        val tight = spreadLabels(List(20) { 0f }, 16f, 100f)
+        assertEquals(true, tight.first() >= 0f && tight.last() <= 100f && tight.zipWithNext { a, b -> b - a }.all { it > 4.9f })
+    }
 
     @Test
     fun galleryInLight() {
@@ -208,7 +220,7 @@ private fun Gallery() {
     val spending = month.dates().filter { it <= today }.associateWith { (it.day * 7_919L) % 60_000 }
     val sankey = Sankey(
         sources = listOf(Flow("Salary", "", 1_500_000, 0), Flow("Other income", "", 250_000, 0)),
-        targets = listOf(Flow("", "Rent", 400_000, 0), Flow("", "Groceries", 350_000, 0), Flow("", "Dining", 180_000, 0), Flow("", "Fuel", 90_000, 0), Flow("", "Saved", 730_000, 0)),
+        targets = listOf(Flow("", "Rent", 400_000, 0), Flow("", "Groceries", 350_000, 0), Flow("", "Dining", 180_000, 0), Flow("", "Fuel", 90_000, 0), Flow("", "Coffee", 9_000, 0), Flow("", "Gifts", 6_000, 0), Flow("", "Other", 4_000, 0), Flow("", "Saved", 711_000, 0)),
         total = 1_750_000,
     )
     val columns = listOf("Sep", "Oct", "Nov", "Dec").mapIndexed { i, name ->

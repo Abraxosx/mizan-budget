@@ -261,11 +261,11 @@ fun CategoryPicker(s: FinanceState, type: TxType, selected: Long?, onPick: (Long
     val all = QuickAddViewModel.categoriesFor(s.activeCategories, type)
     val parent = s.category(selected)?.let { it.parentId ?: it.id }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             all.filter { it.parentId == null }.forEach { c -> BucketChip(c, s, c.id == parent, app.mizan.budget.ui.CategoryIcons.of(c.icon)) { onPick(c.id) } }
         }
         val children = all.filter { it.parentId != null && it.parentId == parent }
-        if (children.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { children.forEach { c -> BucketChip(c, s, c.id == selected, null) { onPick(c.id) } } }
+        if (children.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { children.forEach { c -> BucketChip(c, s, c.id == selected, null) { onPick(c.id) } } }
     }
 }
 
@@ -338,7 +338,7 @@ private fun MoreOptions(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
             }
             SplitEditor(ui, s, vm, currency, amount)
             Text(t("Tags"), style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 s.tags.forEach { tag -> Chip(tag.name, tag.id in ui.tagIds) { vm.set { it.copy(tagIds = if (tag.id in it.tagIds) it.tagIds - tag.id else it.tagIds + tag.id) } } }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -112,7 +112,7 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onRestore: () -> 
                     }
                     Text(t("Categories"), style = MaterialTheme.typography.titleMedium)
                     Hint(t("Tap one to leave it out, or add your own. You can change all of this later."))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Starter.setup(template).categories.forEach { c -> Chip(f.t(c.name), c.name !in skipped) { skipped = if (c.name in skipped) skipped - c.name else skipped + c.name } }
                         added.forEach { name -> Chip(name, true) { added = added - name } }
                     }
