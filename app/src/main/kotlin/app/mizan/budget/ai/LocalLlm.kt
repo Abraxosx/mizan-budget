@@ -117,7 +117,7 @@ class LocalLlm(private val context: Context) {
                     LlmInferenceSession.createFromOptions(open(), options).use { session ->
                         session.addQueryChunk(talk(question, before, facts, language))
                         val out = StringBuilder()
-                        suspendCancellableCoroutine { wait ->
+                        suspendCancellableCoroutine<Unit> { wait ->
                             session.generateResponseAsync { part, done ->
                                 out.append(part)
                                 if (done) { if (wait.isActive) wait.resume(Unit) } else onText(out.toString())
