@@ -51,6 +51,7 @@ import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.largeText
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.core.data.FxQuote
@@ -112,10 +113,15 @@ fun DollarGlance(s: FinanceState, plan: PlanViewModel, go: (String) -> Unit) {
                 Text(t("Price of 100 dollars"), style = MaterialTheme.typography.titleSmall)
                 Hint(when { street != null -> streetWhen(c); shown == null -> t("Tap to enter it, or turn on live prices."); rates.own != null -> t("Your market rate from %1", f.date(rates.own.date)); else -> t("International rate from %1", f.date(rates.downloaded!!.date)) })
             }
-            if (shown != null) Column(horizontalAlignment = Alignment.End) {
+            if (shown != null && !largeText) Column(horizontalAlignment = Alignment.End) {
                 Text(f.money(shown, reveal = true), Modifier.testTag("dollar_rate"), style = MaterialTheme.typography.titleMedium)
                 if (official != null && official != shown) MoneyMath.deltaBps(shown, official)?.let { Hint(t("%1 to international", f.percent(it, signed = true))) }
             }
+        }
+        if (shown != null && largeText) {
+            VSpace(6.dp)
+            Text(f.money(shown, reveal = true), Modifier.testTag("dollar_rate"), style = MaterialTheme.typography.titleMedium)
+            if (official != null && official != shown) MoneyMath.deltaBps(shown, official)?.let { Hint(t("%1 to international", f.percent(it, signed = true))) }
         }
         if (!c.streetOn && c.streetCurrency == base) {
             VSpace(10.dp)

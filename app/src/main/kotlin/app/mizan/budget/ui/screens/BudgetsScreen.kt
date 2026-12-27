@@ -212,9 +212,10 @@ private fun TotalCard(s: FinanceState, views: List<BudgetPlanner.BudgetView>, ru
         MoneyMath.ratioBps(spent, limit)?.let { BudgetBar(it, null, if (spent > limit) BudgetLevel.OVER else if (it >= 7_500) BudgetLevel.WARNING else BudgetLevel.OK, height = 10.dp) }
         VSpace(6.dp)
         HeroText(t("%1 spent of %2", f.money(spent), f.money(limit)))
-        // What is planned for savings is part of the reserve already.
+        // Savings count with their limit, as on the page that divides the money, however much was moved already.
+        val saving = s.limitOf(s.savingsCategory?.id)?.limit ?: s.context.safe.input.goalContributions
         val spending = BudgetPlanner.apart(views.filter { v -> v.budget.categoryIds.isNotEmpty() && v.budget.categoryIds != listOfNotNull(s.savingsCategory?.id) }, s.categories)
-        val free = ZeroBased.unassigned(s.context.safe.input.income, spending.map { it.budget.limit } + s.context.safe.input.goalContributions + s.context.safe.input.sinkingFunds)
+        val free = ZeroBased.unassigned(s.context.safe.input.income, spending.map { it.budget.limit } + saving + s.context.safe.input.sinkingFunds)
         if (running && s.context.safe.input.income > 0) { VSpace(4.dp); HeroText(if (free >= 0) t("Income not divided yet: %1", f.money(free)) else t("Divided more than your income: %1", f.money(-free))) }
     }
 }

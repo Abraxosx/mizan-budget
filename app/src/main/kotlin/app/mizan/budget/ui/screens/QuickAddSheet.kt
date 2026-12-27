@@ -103,6 +103,7 @@ import app.mizan.budget.ui.SheetMessages
 import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.largeText
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.core.data.FamilySpace
@@ -185,7 +186,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
                 if (ui.expression.all(Char::isDigit)) amount?.let { SmallNotes.thousands(it, currency) }?.let { v ->
                     Chip(f.money(v, currency, reveal = true), selected = true, icon = Icons.Rounded.Bolt, modifier = Modifier.testTag("thousands")) { vm.set { it.copy(expression = it.expression + "000") } }
                 }
-                if (ui.type == TxType.EXPENSE) listOf("÷2", "÷3", "÷4", "+5%", "+10%", "+15%").forEach { c -> Chip(f.digits(c)) { vm.adjust(c) } }
+                if (ui.type == TxType.EXPENSE) listOf("÷2", "÷3", "÷4", "+5%", "+10%", "+15%").forEach { c -> Chip("\u2066" + f.digits(c) + "\u2069") { vm.adjust(c) } }
             }
 
             val accounts = s.activeAccounts.sortedByDescending { it.pinned }
@@ -220,7 +221,8 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
         LaunchedEffect(rateNeeded) { if (rateNeeded != null) vm.set { it.copy(more = true) } }
         val ready = amount != null && ui.accountId != null && !ui.saving && (ui.splits.isEmpty() || (vm.remaining(ui, currency) == 0L && ui.splits.all { it.amount > 0 })) && (ui.savings || ui.type != TxType.TRANSFER || ui.toAccountId != null)
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (ui.editId == 0L) OutlinedButton({ vm.save(andNew = true) }, Modifier.heightIn(min = 52.dp), enabled = ready) { Text(t("Save and add more")) }
+            // With large letters there is room for one button, and that is the one everybody needs.
+            if (ui.editId == 0L && !largeText) OutlinedButton({ vm.save(andNew = true) }, Modifier.heightIn(min = 52.dp), enabled = ready) { Text(t("Save and add more")) }
             val haptics = LocalHapticFeedback.current
             Button({ haptics.performHapticFeedback(HapticFeedbackType.Confirm); if (vm.isImpulse(ui, s)) impulse = true else vm.save(onDone = onDone) }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("quick_save"), enabled = ready) {
                 // A gray button that keeps quiet leaves people guessing.

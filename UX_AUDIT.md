@@ -43,4 +43,31 @@ Priority: **1** confuses or loses work, **2** costs a tap or a second every time
 
 ## After the changes
 
-See the end of this file for the second look.
+All 17 findings are done in version 1.5.0. The way there from Home, in taps:
+
+| Task | 1.4.0 | 1.5.0 |
+|---|---|---|
+| Add an expense | 1 + amount + save | the same, and one tap in all with the speed dial |
+| Add a salary, move money to savings | 1 + amount + save | the same |
+| Open any tool | 2 after scrolling Home, or 3 through Settings | 2: Tools and the tool; or search |
+| Tick something off the shopping list | 4 | 1 with the widget |
+| Change Home | scroll to the end of Home, then a sheet | 1, from the top of Home |
+| Get a closed form back | not possible | 1 |
+
+### Second look
+
+Made on pictures of the finished pages: light, dark, OLED black, 160 % text and Arabic.
+
+| # | Where | Finding | Done |
+|---|---|---|---|
+| 18 | Debts widget | A full green bar next to a debt that nobody paid off yet | The bar shows what is paid since the highest amount |
+| 19 | Savings widget | "In 1 year" equal to today when nothing was saved in earlier months | A sentence instead, until there is a month to go by |
+| 20 | Tip widget | The tip was cut after two lines | It is shown in full |
+| 21 | Empty widgets | The button stood 12 dp to the right of the text above it | One edge |
+| 22 | Add form, 160 % text | "Type" was all that was left of "Type an amount" | "Save and add more" makes room |
+| 23 | Dollar price, 160 % text | One word per line | The price moves below |
+| 24 | Arabic | "5%+" and "2÷" | The signs keep their place |
+| 25 | Budgets and Divide money | Two different figures for the same plan | One way of counting |
+| 26 | Dark themes | Button text at 2.3 : 1 with five accents | At least 4.5 : 1, computed in a test |
+
+Left as it is: the + button covers the end of a line while a list is not scrolled to its end. The list can be scrolled past the button, and a button that hides while scrolling would have to be waited for.
