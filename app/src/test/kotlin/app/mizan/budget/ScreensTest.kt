@@ -24,7 +24,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.or
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -1041,7 +1040,7 @@ class ScreensTest {
 
     @Test
     fun aCategoryWithItsLimitIsOneSheet() {
-        show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues(), {}) }
+        show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues()) {} }
         waitFor(hasTestTag("add_category"))
         rule.onNodeWithTag("add_category").performClick()
         waitFor(hasTestTag("category_name"))
@@ -1057,7 +1056,7 @@ class ScreensTest {
 
     @Test
     fun aLimitIsChangedByTappingItsNumber() {
-        show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues(), {}) }
+        show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues()) {} }
         sees("Categories and limits")
         roll("limit_Dining")
         rule.onNodeWithTag("limit_Dining").performClick()

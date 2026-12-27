@@ -58,7 +58,7 @@ import kotlinx.collections.immutable.toImmutableList
 private const val CUSTOM = 0
 
 @Composable
-fun SavingsScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit, onAdd: () -> Unit = {}) {
+fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, go: (String) -> Unit) {
     val f = fmt
     val marked = s.accounts.any { it.savings } || s.context.goals.isNotEmpty()
     var basis by rememberSaveable { mutableStateOf(if (marked) SavingsBasis.MOVED else SavingsBasis.KEPT) }

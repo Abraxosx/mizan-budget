@@ -284,10 +284,10 @@ private fun Graph(
         composable("home") { HomeScreen(s, app, plan, quick, padding, go) }
         composable("transactions") { Shared(this) { TransactionsScreen(s, ledger, quick, padding, wide, null, go) } }
         composable("entries") { Shared(this) { TransactionsScreen(s, ledger, quick, padding, wide, back, go) } }
-        composable("budgets") { BudgetsScreen(s, plan, buckets, padding, go) }
+        composable("budgets") { BudgetsScreen(s, plan, buckets, padding, go = go) }
         composable("lists") { ShoppingListsScreen(s, koinViewModel<ShoppingViewModel>(), back, go) }
         composable("list/{id}") { e -> ShoppingListScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<ShoppingViewModel>(), back, go) }
-        composable("savings") { SavingsScreen(s, back, go) { quick.openSavings() } }
+        composable("savings") { SavingsScreen(s, back, { quick.openSavings() }, go) }
         composable("divide") { DivideScreen(s, plan, back) }
         composable("family") { FamilyScreen(s, koinViewModel<FamilyViewModel>(), back, go) }
         composable("family/members") { FamilyMembersScreen(koinViewModel<FamilyViewModel>(), back) }
@@ -303,7 +303,7 @@ private fun Graph(
         composable("groups") { SplitGroupsScreen(s, koinViewModel<WealthViewModel>(), back, go) }
         composable("group/{id}") { e -> SplitGroupScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<WealthViewModel>(), back, go) }
         composable("cards") { CardsScreen(koinViewModel<WealthViewModel>(), back) }
-        composable("categories") { BudgetsScreen(s, plan, buckets, PaddingValues(bottom = padding.calculateBottomPadding()), go, back) }
+        composable("categories") { BudgetsScreen(s, plan, buckets, PaddingValues(bottom = padding.calculateBottomPadding()), back, go) }
         composable("goals") { GoalsScreen(s, plan, back) { quick.openSavings(it) } }
         composable("debts") { DebtsScreen(s, plan, back) }
         composable("recurring") { RecurringScreen(s, plan, back) }

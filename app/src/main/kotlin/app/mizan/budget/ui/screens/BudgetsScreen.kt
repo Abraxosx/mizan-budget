@@ -88,7 +88,7 @@ import app.mizan.core.math.ZeroBased
  * It is the Budgets tab, and with [onBack] the page behind the Categories button of Home.
  */
 @Composable
-fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, padding: PaddingValues, go: (String) -> Unit, onBack: (() -> Unit)? = null) {
+fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, padding: PaddingValues, onBack: (() -> Unit)? = null, go: (String) -> Unit) {
     val f = fmt
     var editing by remember { mutableStateOf<Budget?>(null) }
     var category by remember { mutableStateOf<Category?>(null) }
