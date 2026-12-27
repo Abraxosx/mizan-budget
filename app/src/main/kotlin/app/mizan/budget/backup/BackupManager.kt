@@ -146,9 +146,9 @@ class BackupManager(
     private val secrets = KeystoreCipher(KeystoreCipher.FILES)
     private val savedPassword = File(context.noBackupFilesDir, "backup.key")
 
-    suspend fun export(out: OutputStream, password: String) = withContext(Dispatchers.IO) {
+    suspend fun export(out: OutputStream, password: String, withReceipts: Boolean = true) = withContext(Dispatchers.IO) {
         val preferences = settings.portable()
-        BackupCrypto.encrypt(out, password.toCharArray()).use { writeZip(it, preferences, withReceipts = true) }
+        BackupCrypto.encrypt(out, password.toCharArray()).use { writeZip(it, preferences, withReceipts) }
     }
 
     /** Copies that were being unpacked when the app was stopped hold readable data, so they go first. */

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
@@ -121,6 +122,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
 
 val settingPlaces: List<Pair<String, List<Place>>> = listOf(
     "How you sort your money" to listOf(
+        Place("Starting setup", "setup", Icons.Rounded.Dashboard, 0xFF7A6BC4, "start with template minimal 50/30/20 zero-based"),
         Place("Categories", "categories", Icons.Rounded.Category, 0xFF0F766E, "subcategory"),
         Place("Tags", "tags", Icons.Rounded.Sell, 0xFFAD5389),
         Place("Automatic rules", "rules", Icons.Rounded.AutoFixHigh, 0xFF7A6BC4),
@@ -136,6 +138,7 @@ val settingPlaces: List<Pair<String, List<Place>>> = listOf(
         Place("Security and privacy", "security", Icons.Rounded.Lock, 0xFF2B6CB0, "pin fingerprint lock رمز"),
     ),
     "Your data" to listOf(
+        Place("Account", "account", Icons.Rounded.AccountCircle, 0xFF2B6CB0, "login log in sign up google email password حساب دخول"),
         Place("Backup and restore", "backup", Icons.Rounded.Backup, 0xFF0F766E, "drive"),
         Place("Import", "import", Icons.Rounded.FileDownload, 0xFF3F7CAC, "csv excel ofx bank"),
         Place("Export", "export", Icons.Rounded.FileUpload, 0xFF3F7CAC, "csv excel pdf"),
@@ -224,7 +227,7 @@ private fun startSteps(s: FinanceState): List<Step> = listOf(
     Step("Add your first entry", "Tap + and type what you spent", "add", s.transactions.isNotEmpty()),
     Step("Add your salary and bills", "Safe to spend then knows what is still coming", "recurring", s.context.recurring.isNotEmpty()),
     Step("Set a budget", "A limit for one category is enough to begin", "budgets", s.context.budgets.isNotEmpty() || s.buckets.isNotEmpty()),
-    Step("Make a backup", "So nothing is lost with the phone", "backup", s.settings.lastBackupAt > 0 || s.settings.lastDriveBackupAt > 0),
+    Step("Make a backup", "So nothing is lost with the phone", "backup", s.settings.lastBackupAt > 0 || s.settings.lastDriveBackupAt > 0 || s.settings.lastAccountBackupAt > 0),
 )
 
 @Composable

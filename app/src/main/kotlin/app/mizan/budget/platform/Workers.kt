@@ -13,6 +13,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.mizan.budget.account.AccountRepository
 import app.mizan.budget.backup.BackupManager
 import app.mizan.budget.backup.DriveBlobStore
 import app.mizan.budget.backup.ExportFormat
@@ -60,6 +61,16 @@ object Schedule {
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             "family", ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<FamilyWorker>(1, TimeUnit.HOURS).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build(),
+        )
+    }
+
+    /** Soon after the last change, so a lost phone costs minutes and not days. A big ledger with photos waits longer. */
+    fun accountCopy(context: Context, delayMinutes: Long) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "account", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<AccountWorker>().setInitialDelay(delayMinutes, TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 5, TimeUnit.MINUTES).build(),
         )
     }
 
@@ -157,7 +168,7 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
             notices.reminder(6, f.t("Time to count your cash"), f.t("Compare your wallet with Mizan and find what was forgotten."), "cash")
             settings.update { it.copy(lastCashNoticeAt = now) }
         }
-        if (s.backupReminder && state.transactions.isNotEmpty() && now - maxOf(s.lastBackupAt, s.lastDriveBackupAt, s.lastReminderAt) > 30 * DAY) {
+        if (s.backupReminder && state.transactions.isNotEmpty() && now - maxOf(s.lastBackupAt, s.lastDriveBackupAt, s.lastAccountBackupAt, s.lastReminderAt) > 30 * DAY) {
             notices.reminder(3, f.t("Time for a backup"), f.t("There is no encrypted backup from the last month. Save one now."), "backup")
             settings.update { it.copy(lastReminderAt = now) }
         }
@@ -243,10 +254,26 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 failed = true
             }
         }
+        if (s.accountReady && s.accountBackup && now - s.lastAccountBackupAt > NEARLY_A_DAY) Schedule.accountCopy(applicationContext, 0)
         return if (failed && runAttemptCount < 8) Result.retry() else Result.success()
     }
 
     private companion object { const val NEARLY_A_DAY = 20 * 3_600_000L }
+}
+
+/** Puts an encrypted copy into the person's account. */
+class AccountWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+    private val settings: SettingsStore by inject()
+    private val account: AccountRepository by inject()
+    private val gate: StartupGate by inject()
+
+    override suspend fun doWork(): Result {
+        val s = settings.now()
+        if (!gate.isReady() || !s.onboarded || !s.accountReady || !s.accountBackup || s.accountProblem) return Result.success()
+        val again = account.backUpQuietly()
+        if (settings.now().accountProblem) { val f = Formatter(Strings.load(applicationContext, s.language), s); Notices(applicationContext).reminder(8, f.t("Your account needs you"), f.t("Log in again, so that copies are saved."), "account") }
+        return if (again && runAttemptCount < 8) Result.retry() else Result.success()
+    }
 }
 
 /** Keeps the market price of the dollar fresh while the app is closed. */

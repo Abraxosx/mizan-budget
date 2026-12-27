@@ -17,10 +17,13 @@ import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.security.PinHasher
 import app.mizan.core.data.LedgerException
+import app.mizan.core.data.TrashKind
 import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
+import app.mizan.core.domain.SetupChange
+import app.mizan.core.domain.SetupEffect
 import app.mizan.core.domain.Starter
 import app.mizan.core.domain.StarterCategory
 import app.mizan.core.domain.StarterTemplate
@@ -166,7 +169,7 @@ class AppViewModel(
     /** Runs again safely after it was cut short: what is already there is not added twice. */
     private suspend fun applyTemplate(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String>, added: List<String>) {
         val setup = Starter.setup(template)
-        settings.update { it.copy(baseCurrency = currency, language = language, savingsBps = if (setup.savingsGoalBps > 0) setup.savingsGoalBps else it.savingsBps, cycle = cycle, seenVersion = app.mizan.budget.BuildConfig.VERSION_CODE) }
+        settings.update { it.copy(template = template.name, baseCurrency = currency, language = language, savingsBps = if (setup.savingsGoalBps > 0) setup.savingsGoalBps else it.savingsBps, cycle = cycle, seenVersion = app.mizan.budget.BuildConfig.VERSION_CODE) }
         if (ledger.accounts().first().isEmpty()) {
             ledger.saveAccount(Account(name = strings.get("Cash"), type = AccountType.CASH, currency = currency, color = 0xFF2E7D6B.toInt()))
             if (setup.extraUsdAccount && currency != "USD") ledger.saveAccount(Account(name = strings.get("Dollar account"), type = AccountType.BANK, currency = "USD", color = 0xFF3F7CAC.toInt()))
@@ -174,6 +177,35 @@ class AppViewModel(
         val own = added.map { StarterCategory(it, CategoryKind.EXPENSE, Bucket.WANTS, "category", OWN_COLOR) }
         ledger.addCategories(setup.categories.filter { it.name !in skipped } + own)
         settings.update { it.copy(onboarded = true) }
+    }
+
+    fun setupEffect(s: FinanceState, template: StarterTemplate, hide: Boolean): SetupEffect = SetupChange.plan(template, s.categories, inUse(s), hide, s.activeAccounts.any { it.currency == "USD" })
+
+    /** Whatever an entry, a budget, a bucket or a bill points to stays in sight. */
+    private fun inUse(s: FinanceState): Set<Long> = buildSet {
+        s.transactions.forEach { t -> t.categoryId?.let(::add); t.splits.forEach { x -> x.categoryId?.let(::add) } }
+        s.context.budgets.forEach { addAll(it.budget.categoryIds) }
+        s.context.recurring.forEach { it.categoryId?.let(::add) }
+        addAll(s.buckets.keys)
+    }
+
+    /** The choice of the first start, made again. Undo takes back every part of it. */
+    fun changeSetup(s: FinanceState, template: StarterTemplate, hide: Boolean, strings: Strings, done: () -> Unit) = work(done) {
+        val setup = Starter.setup(template)
+        val effect = setupEffect(s, template, hide)
+        val before = settings.now()
+        effect.back.forEach { ledger.setCategoryArchived(it, false) }
+        val added = ledger.addCategories(setup.categories.filter { it.name !in setup.optional })
+        effect.hidden.forEach { ledger.setCategoryArchived(it, true) }
+        val dollars = if (effect.dollars) ledger.saveAccount(Account(name = strings.get("Dollar account"), type = AccountType.BANK, currency = "USD", color = 0xFF3F7CAC.toInt())) else null
+        settings.update { it.copy(template = template.name, savingsBps = if (setup.savingsGoalBps > 0) setup.savingsGoalBps else it.savingsBps) }
+        Messages.show("Starting setup changed", undo = {
+            added.reversed().forEach { ledger.moveToTrash(TrashKind.CATEGORY, it) }
+            effect.hidden.forEach { ledger.setCategoryArchived(it, false) }
+            effect.back.forEach { ledger.setCategoryArchived(it, true) }
+            dollars?.let { ledger.moveToTrash(TrashKind.ACCOUNT, it) }
+            settings.update { it.copy(template = before.template, savingsBps = before.savingsBps) }
+        })
     }
 
     private companion object { const val OWN_COLOR = 0xFF5F6F79.toInt() }

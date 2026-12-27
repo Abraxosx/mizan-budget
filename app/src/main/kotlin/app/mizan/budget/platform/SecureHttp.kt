@@ -16,7 +16,8 @@ import javax.net.ssl.SSLSocketFactory
  * Android 9 and below have no TLS 1.3, so the optional online features stay off there.
  */
 object SecureHttp {
-    class HttpException(val code: Int) : IOException("HTTP $code")
+    /** [text] is what the service answered, only used to choose the right sentence. */
+    class HttpException(val code: Int, val text: String = "") : IOException("HTTP $code")
 
     private val factory: SSLSocketFactory by lazy {
         val context = SSLContext.getInstance("TLSv1.3")
@@ -36,7 +37,7 @@ object SecureHttp {
                 connection.outputStream.use(body)
             }
             val code = connection.responseCode
-            if (code !in 200..299) throw HttpException(code)
+            if (code !in 200..299) throw HttpException(code, runCatching { connection.errorStream?.use { s -> ByteArray(4_096).let { b -> String(b, 0, maxOf(0, s.read(b))) } } }.getOrNull().orEmpty())
             return connection.inputStream.use(read)
         } finally {
             connection.disconnect()

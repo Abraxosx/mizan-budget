@@ -120,7 +120,7 @@ Add the Mizan widgets from your home screen: Safe to spend, budgets, coming bill
 
 ## privacy | Privacy and the app lock
 tags: privacy, pin, fingerprint, lock, encryption, data, hide, is it safe, safe to use, secure, security, hacked, private, who can see, steal, sell my data, tracking
-The database is encrypted with a key held in the phone's secure hardware. Mizan has no server, no account and no ads. Settings, Security and privacy, offers a PIN, fingerprint unlock, blocked screenshots and a button that erases everything. A forgotten PIN cannot be recovered, so keep an encrypted backup.
+The database is encrypted with a key held in the phone's secure hardware. There are no ads, and an account is optional. Its copies are encrypted with your password, so the server cannot read them. Settings, Security and privacy, offers a PIN, fingerprint unlock, blocked screenshots and a button that erases everything. A forgotten PIN cannot be recovered, so keep an encrypted backup.
 
 ## assistant | What the assistant can do
 tags: assistant, ai, model, download, llm, offline
@@ -373,3 +373,13 @@ It shows the year's income, spending and what you kept, the largest category, th
 tags: menu, tools, all tools, where is, find a feature, shortcuts, hub
 open: tools | All tools
 Home has a row of shortcuts. All tools at its end shows every feature in four groups, with a search that also finds settings. How the app looks, locks and saves is under Settings, the gear at the top right. Budgets has its own shortcuts to bills, goals, savings and debts, and Insights is divided into Overview, Habits and Trends.
+
+## account | Account and login
+tags: account, login, log in, sign in, sign up, register, google, email, password, other phone, new phone, sync, log out, delete account
+open: account | Account
+An account is optional. Open Settings, Account, then log in with Google or create one with an email and a password. It keeps encrypted copies of everything and saves a new one a few minutes after a change. On another phone, log in and tap Load it. Copies are not mixed, so use one phone at a time. The password encrypts your data, so nobody can reset it. Log out and Delete account are on the same page.
+
+## setup | Change the starting setup
+tags: starting setup, start with, template, minimal, 50/30/20, zero-based, freelancer, start blank, change later
+open: setup | Starting setup
+Open Settings, Starting setup and tap another choice, such as Minimal or Zero-based. You see how many categories it adds and hides. Only ready-made categories you never used are hidden. Entries, budgets and your own categories stay, and Undo takes it all back.

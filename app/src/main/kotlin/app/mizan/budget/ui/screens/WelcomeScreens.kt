@@ -17,19 +17,19 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,7 +79,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onRestore: () -> Unit) {
+fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> Unit, onRestore: () -> Unit) {
     val f = fmt
     var template by rememberSaveable { mutableStateOf(StarterTemplate.FIFTY_THIRTY_TWENTY) }
     var currency by rememberSaveable { mutableStateOf(settings.baseCurrency) }
@@ -99,20 +99,16 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onRestore: () -> 
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(t("Know what you can spend"), style = MaterialTheme.typography.headlineLarge)
-                    Text(t("No account, no ads, no limits. Your entries stay encrypted on this phone."), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(t("No ads, no limits. Your entries stay encrypted on this phone, and an account is optional."), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (Strings.LANGUAGES.size > 1) ChoiceChips(Strings.LANGUAGES, Strings.LANGUAGES.first { it.first == f.strings.language }, { it.second }) { (code, _) -> app.update { it.copy(language = code) } }
                     // Someone who moves to a new phone should not have to read any further.
+                    if (settings.accountEmail.isEmpty()) FilledTonalButton(onAccount, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("onboarding_account")) { Icon(Icons.Rounded.AccountCircle, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(t("Log in or create an account")) }
+                    else Chip(t("Logged in as %1", settings.accountEmail), true, Icons.Rounded.AccountCircle) { onAccount() }
                     OutlinedButton(onRestore, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t("I have a backup")) }
                     CurrencyPicker(t("Main currency"), Currencies.of(currency)) { currency = it.code }
                     Text(t("Start with"), style = MaterialTheme.typography.titleMedium)
-                    StarterTemplate.entries.forEach { x ->
-                        Surface(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).selectable(x == template, role = Role.RadioButton) { template = x; skipped = Starter.setup(x).optional.toList() }, shape = MaterialTheme.shapes.medium, color = if (x == template) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(x == template, null)
-                                Column(Modifier.padding(start = 12.dp)) { Text(f.t(x.title), style = MaterialTheme.typography.titleSmall); Hint(f.t(x.summary)) }
-                            }
-                        }
-                    }
+                    TemplateChoice(template) { x -> template = x; skipped = Starter.setup(x).optional.toList() }
+                    Hint(t("You can change this later in Settings, under Starting setup."))
                     Text(t("Categories"), style = MaterialTheme.typography.titleMedium)
                     Hint(t("The number shows how many ready subcategories come with it. Tap one to leave it out or take it in, or add your own. You can change all of this later."))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -26,10 +26,14 @@ android {
         applicationId = "app.mizan.budget"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "HAS_FIREBASE", "$hasFirebase")
+        // The optional account server. Both values are public by design; the rules in docs/account.sql protect the data.
+        fun plain(name: String) = "\"" + System.getenv(name).orEmpty().trim().filter { it.isLetterOrDigit() || it in ":/._-" } + "\""
+        buildConfigField("String", "ACCOUNT_URL", plain("MIZAN_ACCOUNT_URL"))
+        buildConfigField("String", "ACCOUNT_KEY", plain("MIZAN_ACCOUNT_KEY"))
     }
 
     signingConfigs {

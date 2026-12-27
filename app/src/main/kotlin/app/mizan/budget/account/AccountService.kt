@@ -1,0 +1,104 @@
+package app.mizan.budget.account
+
+import app.mizan.budget.platform.SecureHttp
+import app.mizan.core.data.LedgerException
+import java.io.IOException
+import java.net.URLEncoder
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** One request. Swapped in tests for a plain connection to a service on the same machine. */
+fun interface AccountHttp {
+    fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): ByteArray
+
+    companion object {
+        val SECURE = AccountHttp { method, url, headers, body -> SecureHttp.request(method, url, headers, body?.let { b -> { it.write(b) } }) { it.readBytes() } }
+    }
+}
+
+data class AccountSession(val userId: String, val email: String, val access: String, val refresh: String, val expiresIn: Long)
+
+/** [name] is "time-key-phone.bak". The key part tells which password opens it, without giving anything about the password away. */
+data class AccountCopy(val name: String, val at: Long, val keyId: String, val phone: String, val size: Long)
+
+/** Talks to the sign-in and the storage of a Supabase project. It only ever sees what [AccountKeys] made of the password. */
+class AccountService(address: String, private val http: AccountHttp = AccountHttp.SECURE) {
+    private val url = address.substringBefore('|')
+    private val key = address.substringAfter('|')
+
+    private fun call(method: String, path: String, token: String? = null, body: ByteArray? = null, type: String = "application/json"): ByteArray =
+        http.send(method, url + path, buildMap { put("apikey", key); if (token != null) put("Authorization", "Bearer $token"); if (body != null) put("Content-Type", type) }, body)
+
+    private fun json(method: String, path: String, token: String? = null, body: JSONObject? = null): JSONObject =
+        JSONObject(call(method, path, token, body?.toString()?.toByteArray()).decodeToString().ifBlank { "{}" })
+
+    private fun session(o: JSONObject): AccountSession = o.getJSONObject("user").let { AccountSession(it.getString("id"), it.optString("email"), o.getString("access_token"), o.getString("refresh_token"), o.getLong("expires_in")) }
+
+    private inline fun <T> explain(block: () -> T): T = try { block() } catch (e: SecureHttp.HttpException) { throw LedgerException(sentence(e)) } catch (e: IOException) { throw LedgerException(OFFLINE) }
+
+    fun signUp(email: String, secret: String): AccountSession = explain {
+        val o = json("POST", "/auth/v1/signup", body = JSONObject().put("email", email).put("password", secret))
+        if (!o.has("access_token")) throw LedgerException("This account server asks to confirm the email address first. Turn off Confirm email in the Supabase project.")
+        session(o)
+    }
+
+    fun logIn(email: String, secret: String): AccountSession = explain { session(json("POST", "/auth/v1/token?grant_type=password", body = JSONObject().put("email", email).put("password", secret))) }
+
+    /** The second half of the Google login. Without the [verifier] kept on this phone, the code from the link is worth nothing. */
+    fun exchange(code: String, verifier: String): AccountSession = explain { session(json("POST", "/auth/v1/token?grant_type=pkce", body = JSONObject().put("auth_code", code).put("code_verifier", verifier))) }
+
+    /** Not explained, because the caller has to tell "expired" from "no connection". */
+    fun refresh(token: String): AccountSession = session(json("POST", "/auth/v1/token?grant_type=refresh_token", body = JSONObject().put("refresh_token", token)))
+
+    fun hasGoogle(): Boolean = explain { json("GET", "/auth/v1/settings").optJSONObject("external")?.optBoolean("google") == true }
+
+    fun googlePage(challenge: String): String = "$url/auth/v1/authorize?provider=google&redirect_to=${URLEncoder.encode(RETURN, "UTF-8")}&code_challenge=$challenge&code_challenge_method=s256"
+
+    fun changeSecret(token: String, secret: String) { explain { json("PUT", "/auth/v1/user", token, JSONObject().put("password", secret)) } }
+
+    /** Ends this phone's session only. */
+    fun logOut(token: String) { call("POST", "/auth/v1/logout?scope=local", token) }
+
+    fun copies(token: String, userId: String): List<AccountCopy> = explain {
+        val body = JSONObject().put("prefix", userId).put("limit", 100).put("sortBy", JSONObject().put("column", "name").put("order", "desc"))
+        val a = JSONArray(call("POST", "/storage/v1/object/list/$BUCKET", token, body.toString().toByteArray()).decodeToString())
+        List(a.length()) { a.getJSONObject(it) }.mapNotNull { o ->
+            val m = NAME.matchEntire(o.getString("name")) ?: return@mapNotNull null
+            AccountCopy(o.getString("name"), m.groupValues[1].toLong(), m.groupValues[2], m.groupValues[3], o.optJSONObject("metadata")?.optLong("size") ?: 0)
+        }.sortedByDescending { it.at }
+    }
+
+    fun upload(token: String, userId: String, name: String, bytes: ByteArray) { explain { call("POST", "/storage/v1/object/$BUCKET/$userId/$name", token, bytes, "application/octet-stream") } }
+    fun download(token: String, userId: String, name: String): ByteArray = explain { call("GET", "/storage/v1/object/authenticated/$BUCKET/$userId/$name", token) }
+    fun delete(token: String, userId: String, names: List<String>) {
+        if (names.isNotEmpty()) explain { call("DELETE", "/storage/v1/object/$BUCKET", token, JSONObject().put("prefixes", JSONArray(names.map { "$userId/$it" })).toString().toByteArray()) }
+    }
+
+    fun deleteAccount(token: String) { explain { call("POST", "/rest/v1/rpc/delete_account", token, "{}".toByteArray()) } }
+
+    companion object {
+        const val RETURN = "mizan://login"
+        const val OFFLINE = "The account server could not be reached. Check your internet connection and try again."
+        private const val BUCKET = "backups"
+        private val NAME = Regex("([0-9]{13})-([0-9a-f]{12})-([0-9a-f]{8})\\.bak")
+
+        fun name(at: Long, keyId: String, phone: String) = "$at-$keyId-$phone.bak"
+
+        /** The answers of the service differ between versions, so the code decides first and the text only helps. */
+        private fun sentence(e: SecureHttp.HttpException): String = e.text.lowercase().let { text ->
+            when {
+                e.code == 429 -> "Too many attempts. Wait a moment and try again."
+                "already" in text -> "There is already an account with this email. Log in instead."
+                "email_not_confirmed" in text || "not confirmed" in text -> "This account server asks to confirm the email address first. Turn off Confirm email in the Supabase project."
+                "email_address_invalid" in text || "validate email" in text || "invalid format" in text -> "Enter a valid email address."
+                "invalid_credentials" in text || "invalid login" in text -> "Wrong email or password."
+                "same_password" in text -> "Choose a password that is different from the old one."
+                "signup_disabled" in text || "signups not allowed" in text -> "This account server does not accept new accounts."
+                "flow_state" in text || "code verifier" in text || "code challenge" in text -> "The Google login was not finished. Try again."
+                e.code == 413 -> "The copy is too large for the account."
+                e.code == 401 -> "Log in again to go on."
+                else -> "The account server refused the request. Check that it was set up as described."
+            }
+        }
+    }
+}

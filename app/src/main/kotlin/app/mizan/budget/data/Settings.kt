@@ -115,6 +115,16 @@ data class AppSettings(
     val generatorItem: Long = 0,
     /** The market price of the dollar, read from a public channel of money changers. The city is only a label. */
     val streetOn: Boolean = false,
+    /** The starting setup in use, the name of a [app.mizan.core.domain.StarterTemplate]. */
+    val template: String = "",
+    /** The optional account. Ready means its password is known on this phone, a problem means logging in again. */
+    val accountEmail: String = "",
+    val accountReady: Boolean = false,
+    val accountGoogle: Boolean = false,
+    val accountProblem: Boolean = false,
+    val accountBackup: Boolean = true,
+    val accountServer: String = "",
+    val lastAccountBackupAt: Long = 0,
     /** The first steps on Home were put away. */
     val startHidden: Boolean = false,
     val streetChannel: String = STREET_CHANNEL,
@@ -196,6 +206,14 @@ class SettingsStore(private val context: Context) {
             p[GEN_ITEM] = s.generatorItem
             p[STREET_ON] = s.streetOn
             p[START_HIDDEN] = s.startHidden
+            p[K_TEMPLATE] = s.template
+            p[K_ACCOUNT_EMAIL] = s.accountEmail
+            p[K_ACCOUNT_READY] = s.accountReady
+            p[K_ACCOUNT_GOOGLE] = s.accountGoogle
+            p[K_ACCOUNT_PROBLEM] = s.accountProblem
+            p[K_ACCOUNT_BACKUP] = s.accountBackup
+            p[K_ACCOUNT_SERVER] = s.accountServer
+            p[K_LAST_ACCOUNT] = s.lastAccountBackupAt
             p[STREET_CHANNEL] = s.streetChannel
             p[STREET_CITY] = s.streetCity
             p[STREET_CURRENCY] = s.streetCurrency
@@ -274,6 +292,13 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    /** Tells the copies of several phones apart. It is random and says nothing about the phone. */
+    suspend fun phoneId(): String {
+        context.dataStore.data.first()[PHONE]?.let { return it }
+        context.dataStore.edit { p -> if (p[PHONE] == null) p[PHONE] = java.util.UUID.randomUUID().toString().take(8) }
+        return context.dataStore.data.first()[PHONE]!!
+    }
+
     suspend fun clear() { context.dataStore.edit { it.clear() } }
 
     private fun read(p: Preferences): AppSettings {
@@ -323,6 +348,14 @@ class SettingsStore(private val context: Context) {
             generatorItem = p[GEN_ITEM] ?: d.generatorItem,
             streetOn = p[STREET_ON] ?: d.streetOn,
             startHidden = p[START_HIDDEN] ?: d.startHidden,
+            template = p[K_TEMPLATE] ?: d.template,
+            accountEmail = p[K_ACCOUNT_EMAIL] ?: d.accountEmail,
+            accountReady = p[K_ACCOUNT_READY] ?: d.accountReady,
+            accountGoogle = p[K_ACCOUNT_GOOGLE] ?: d.accountGoogle,
+            accountProblem = p[K_ACCOUNT_PROBLEM] ?: d.accountProblem,
+            accountBackup = p[K_ACCOUNT_BACKUP] ?: d.accountBackup,
+            accountServer = p[K_ACCOUNT_SERVER] ?: d.accountServer,
+            lastAccountBackupAt = p[K_LAST_ACCOUNT] ?: d.lastAccountBackupAt,
             streetChannel = p[STREET_CHANNEL] ?: d.streetChannel,
             streetCity = p[STREET_CITY] ?: d.streetCity,
             streetCurrency = p[STREET_CURRENCY] ?: d.streetCurrency,
@@ -403,6 +436,15 @@ class SettingsStore(private val context: Context) {
         val UPDATE_CHECK = boolean("update_check")
         val STREET_ON = boolean("street_on")
         val START_HIDDEN = boolean("start_hidden")
+        val K_TEMPLATE = string("template")
+        val K_ACCOUNT_EMAIL = string("account_email")
+        val K_ACCOUNT_READY = boolean("account_ready")
+        val K_ACCOUNT_GOOGLE = boolean("account_google")
+        val K_ACCOUNT_PROBLEM = boolean("account_problem")
+        val K_ACCOUNT_BACKUP = boolean("account_backup")
+        val K_ACCOUNT_SERVER = string("account_server")
+        val K_LAST_ACCOUNT = long("last_account")
+        val PHONE = string("phone_id")
         val STREET_CHANNEL = string("street_channel")
         val STREET_CITY = string("street_city")
         val STREET_CURRENCY = string("street_currency")
@@ -455,7 +497,7 @@ class SettingsStore(private val context: Context) {
             "onboarded", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
             "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "sms", "last_digest",
             "failures", "failure_boot", "last_failure", "pending_base", "last_report", "last_reminder", "notified_planned", "voice_notice",
-            "last_fx", "last_street", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
+            "last_fx", "phone_id", "account_email", "account_ready", "account_google", "account_problem", "account_backup", "account_server", "last_account", "last_street", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
         )
         val LAST_FAILURE = long("last_failure")
     }

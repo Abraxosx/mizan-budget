@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
@@ -206,18 +207,12 @@ class ToolsViewModel(
     fun restoreFrom(uri: Uri, password: String) = busyWork {
         val rows = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { backup.restore(it, password) } ?: throw LedgerException("That file could not be read. Try again, or choose another file.") }
         settings.update { it.copy(onboarded = true, seenVersion = BuildConfig.VERSION_CODE) }
-        matchBaseCurrency()
+        matchBaseCurrency(db, settings)
         Messages.show("Backup restored. Items: %1", "$rows")
     }
 
-    /** A restored ledger may have been kept in another main currency. */
-    private suspend fun matchBaseCurrency() {
-        val used = db.ledger().allRaw().groupingBy { it.baseCurrency }.eachCount().maxByOrNull { it.value }?.key ?: return
-        settings.update { it.copy(baseCurrency = used) }
-    }
-
     fun loadSnapshots() = work { points.value = withContext(Dispatchers.IO) { backup.listSnapshots() } }
-    fun rollback(s: Snapshot) = busyWork { backup.rollback(s); matchBaseCurrency(); Messages.show("Safety copy restored"); points.value = backup.listSnapshots() }
+    fun rollback(s: Snapshot) = busyWork { backup.rollback(s); matchBaseCurrency(db, settings); Messages.show("Safety copy restored"); points.value = backup.listSnapshots() }
 
     private suspend fun withDrive(consent: (IntentSenderRequest) -> Unit, block: suspend () -> Unit) {
         try { block() } catch (e: DriveBlobStore.NeedsConsent) {
@@ -242,7 +237,7 @@ class ToolsViewModel(
     fun disconnectDrive() = work { backup.rememberPassword(null); settings.update { it.copy(driveBackup = false) } }
     fun loadDrive(consent: (IntentSenderRequest) -> Unit) = busyWork { withDrive(consent) { remote.value = drive.list() } }
     fun restoreDrive(b: EncryptedBlobStore.Blob, password: String, consent: (IntentSenderRequest) -> Unit) = busyWork {
-        withDrive(consent) { backup.restore(ByteArrayInputStream(drive.download(b.id)), password); settings.update { it.copy(onboarded = true, seenVersion = BuildConfig.VERSION_CODE) }; matchBaseCurrency(); Messages.show("Backup restored") }
+        withDrive(consent) { backup.restore(ByteArrayInputStream(drive.download(b.id)), password); settings.update { it.copy(onboarded = true, seenVersion = BuildConfig.VERSION_CODE) }; matchBaseCurrency(db, settings); Messages.show("Backup restored") }
     }
 
     fun check() = busyWork { report.value = ledger.checkIntegrity() }
@@ -308,6 +303,12 @@ class ToolsViewModel(
     }.flowOn(Dispatchers.IO).keep(emptyList())
 }
 
+/** A restored ledger may have been kept in another main currency. */
+suspend fun matchBaseCurrency(db: MizanDatabase, settings: SettingsStore) {
+    val used = db.ledger().allRaw().groupingBy { it.baseCurrency }.eachCount().maxByOrNull { it.value }?.key ?: return
+    settings.update { it.copy(baseCurrency = used) }
+}
+
 /** What is set right now, so many questions are answered without opening the page. */
 @Composable
 private fun settingNow(route: String, s: FinanceState): String? {
@@ -319,6 +320,7 @@ private fun settingNow(route: String, s: FinanceState): String? {
         "backup" -> maxOf(c.lastBackupAt, c.lastDriveBackupAt).let { at -> if (at == 0L) f.t("No backup yet") else f.t("Last backup %1", f.date(app.mizan.core.math.CalendarDate.fromUtcMillis(at, Clock.offset(at)))) }
         "alerts" -> f.t("Bank notifications, SMS and reminders")
         "rates" -> if (c.streetOn) f.t("Live prices are on") else null
+        "setup" -> app.mizan.core.domain.StarterTemplate.entries.firstOrNull { it.name == c.template }?.let { f.t(it.title) } ?: f.t("Change what you chose at the start")
         "categories" -> s.activeCategories.count { it.parentId == null }.let { f.t("%1 categories", f.digits("$it")) }
         "accounts" -> f.t("%1 accounts", f.digits("${s.activeAccounts.size}"))
         else -> null
@@ -340,6 +342,10 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
                     Hint(t("Tap to download it from GitHub. Your data stays on the phone when you install it."))
                 }
             }
+            item(key = "account") { SectionCard {
+                val c = s.settings
+                NavRow(if (c.accountEmail.isEmpty()) t("Log in or create an account") else c.accountEmail, Icons.Rounded.AccountCircle, when { c.accountEmail.isEmpty() -> t("Your data on every phone"); c.accountProblem || !c.accountReady -> t("Your account needs you"); else -> t("Encrypted copies are saved to your account") }, 0xFF2B6CB0) { go("account") }
+            } }
             item(key = "tools") { SectionCard { NavRow(t("All tools"), Icons.Rounded.Apps, t("Bills, goals, shopping, family and everything else")) { go("tools") } } }
             settingPlaces.forEach { (title, places) ->
                 item(key = title) {
@@ -364,6 +370,7 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
 fun ChangelogDialog(onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
     onDismiss, title = { Text(t("What is new")) }, confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
     text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(
+        "An optional account: log in with Google or your email, and your data comes back on any phone.", "The starting setup can be changed at any time in Settings.",
         "Arabic, with the whole layout from right to left.", "Type 25 and get 25,000 with one tap.", "The live market price of 100 dollars for your city, next to the international rate.", "Many ready subcategories, such as fuel, leasing and parking under Vehicle.", "A new look, with every tool on one page.", "A bill for your generator: amperes times price.",
         "Shopping lists remember what you paid last time.", "Year in review, with a picture you can share.", "A weekly cash check that finds the gap.", "Home screen widgets for budgets and coming bills.", "Alerts when a budget runs low or a price goes up.",
     ).forEach { Text("•  " + t(it)) } } },

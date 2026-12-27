@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import app.mizan.budget.account.AccountRepository
 import app.mizan.budget.ai.LocalLlm
 import app.mizan.budget.ai.ReceiptScanner
 import app.mizan.budget.ai.VoiceInput
@@ -34,6 +35,7 @@ import app.mizan.budget.security.PinHasher
 import app.mizan.budget.ui.AppLock
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.Strings
+import app.mizan.budget.ui.screens.AccountViewModel
 import app.mizan.budget.ui.screens.BucketsViewModel
 import app.mizan.budget.ui.screens.CopilotViewModel
 import app.mizan.budget.ui.screens.FamilyViewModel
@@ -54,6 +56,7 @@ import app.mizan.core.domain.KnowledgeBase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -89,6 +92,7 @@ val appModule: Module = module {
     single { FinanceStore(get(), get(), get(), get(), get(), get()) }
     single { BackupManager(get(), get(), get(), get()) }
     single { DriveBlobStore(get()) }
+    single { AccountRepository(get(), get(), get()) }
     single { AlertIntake(get(), get()) }
     single { SmsScanner(get(), get(), get()) }
     single { LocalLlm(get()) }
@@ -97,6 +101,7 @@ val appModule: Module = module {
     single { PinHasher() }
     single { AppLock(get(), get(), get(), get()) }
     single { Copilot(knowledge(get(), Strings.resolve(""))) }
+    viewModel { AccountViewModel(get(), get(), get(), get(), get()) }
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get()) }
@@ -122,6 +127,17 @@ private fun knowledge(context: Context, language: String): KnowledgeBase {
 }
 
 class MizanApp : Application() {
+    /** Every change moves the copy a few minutes ahead, so a row of entries makes one copy. Downloaded rates do not count. */
+    private suspend fun copyAfterChanges(settings: SettingsStore, db: MizanDatabase) {
+        settings.settings.map { it.onboarded && it.accountReady && it.accountBackup && !it.accountProblem }.distinctUntilChanged().collectLatest { on ->
+            if (on) db.invalidationTracker.createFlow(*(MizanDatabase.TABLES - "fx_rates").toTypedArray(), emitInitialState = false).debounce(2_000).collect {
+                // Photos make a copy large, and the free storage and the person's data plan are not endless.
+                val photos = java.io.File(filesDir, "receipts").listFiles().orEmpty().sumOf { it.length() }
+                Schedule.accountCopy(this@MizanApp, if (photos < 2_000_000) 5 else 180)
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         val koin = startKoin {
@@ -152,6 +168,7 @@ class MizanApp : Application() {
             val gate = koin.get<StartupGate>()
             gate.open()
             if (!gate.isReady()) return@launch
+            launch { copyAfterChanges(koin.get(), koin.get()) }
             launch { koin.get<RoomShoppingRepository>().items().debounce(1_000).collect { ShoppingWidget.refresh(this@MizanApp) } }
             koin.get<FinanceStore>().state.filterNotNull()
                 .distinctUntilChangedBy { listOf(it.context.safe.total, it.context.safe.leftToday, it.settings, it.context.budgets, it.buckets, it.context.recurring) }

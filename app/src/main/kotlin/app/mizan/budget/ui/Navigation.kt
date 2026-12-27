@@ -62,6 +62,8 @@ import androidx.navigation.compose.rememberNavController
 import app.mizan.budget.BuildConfig
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.TransactionFilter
+import app.mizan.budget.ui.screens.AccountScreen
+import app.mizan.budget.ui.screens.AccountViewModel
 import app.mizan.budget.ui.screens.AccountsScreen
 import app.mizan.budget.ui.screens.AlertsScreen
 import app.mizan.budget.ui.screens.AppearanceScreen
@@ -103,6 +105,7 @@ import app.mizan.budget.ui.screens.RulesScreen
 import app.mizan.budget.ui.screens.SavingsScreen
 import app.mizan.budget.ui.screens.SecurityScreen
 import app.mizan.budget.ui.screens.SettingsScreen
+import app.mizan.budget.ui.screens.SetupScreen
 import app.mizan.budget.ui.screens.ShoppingListScreen
 import app.mizan.budget.ui.screens.ShoppingListsScreen
 import app.mizan.budget.ui.screens.ShoppingViewModel
@@ -167,9 +170,15 @@ object MizanNavigation {
     @Composable
     operator fun invoke(ui: AppUi, app: AppViewModel, quick: QuickAddViewModel, width: Dp, target: String?, onTarget: () -> Unit) {
         val tools = koinViewModel<ToolsViewModel>()
-        var restoring by rememberSaveable { mutableStateOf(false) }
+        var first by rememberSaveable { mutableStateOf("") }
         if (!ui.settings.onboarded) {
-            if (restoring) BackupScreen(null, tools) { restoring = false } else OnboardingScreen(ui.settings, app) { restoring = true }
+            LaunchedEffect(target) { if (target == "account") { first = "account"; onTarget() } }
+            androidx.activity.compose.BackHandler(first.isNotEmpty()) { first = "" }
+            when (first) {
+                "backup" -> BackupScreen(null, tools) { first = "" }
+                "account" -> AccountScreen(ui.settings, koinViewModel<AccountViewModel>()) { first = "" }
+                else -> OnboardingScreen(ui.settings, app, { first = "account" }) { first = "backup" }
+            }
             return
         }
         val s = ui.finance ?: return
@@ -284,6 +293,8 @@ private fun Graph(
         composable("import") { ImportScreen(s, koinViewModel<ImportViewModel>(), back, go) }
         composable("export") { ExportScreen(s, app, tools, back) }
         composable("backup") { BackupScreen(s, tools, back) }
+        composable("account") { AccountScreen(s.settings, koinViewModel<AccountViewModel>(), back) }
+        composable("setup") { SetupScreen(s, app, back, go) }
         composable("integrity") { IntegrityScreen(tools, back) }
         composable("tools") { ToolsHubScreen(back, go) }
         composable("settings") { SettingsScreen(s, tools, back, go) }

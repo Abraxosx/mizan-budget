@@ -19,6 +19,8 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -34,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.work.Configuration
 import androidx.work.WorkManager
+import app.mizan.budget.account.AccountRepository
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FxRateEntity
@@ -49,6 +52,8 @@ import app.mizan.budget.data.ThemeMode
 import app.mizan.budget.platform.StreetRateCheck
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.MizanTheme
+import app.mizan.budget.ui.screens.AccountScreen
+import app.mizan.budget.ui.screens.AccountViewModel
 import app.mizan.budget.ui.screens.AlertsScreen
 import app.mizan.budget.ui.screens.BudgetsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
@@ -65,6 +70,7 @@ import app.mizan.budget.ui.screens.QuickAddViewModel
 import app.mizan.budget.ui.screens.RecurringScreen
 import app.mizan.budget.ui.screens.SavingsScreen
 import app.mizan.budget.ui.screens.SettingsScreen
+import app.mizan.budget.ui.screens.SetupScreen
 import app.mizan.budget.ui.screens.ShoppingListScreen
 import app.mizan.budget.ui.screens.ShoppingViewModel
 import app.mizan.budget.ui.screens.ToolsHubScreen
@@ -343,10 +349,63 @@ class ScreensTest {
     }
 
     @Test
+    fun theAccountPageLeadsFromLoginToCopies() {
+        runBlocking { settings.update { it.copy(accountServer = "https://fake.example|public-key-of-the-project") } }
+        val server = FakeAccountServer()
+        val plain = object : AccountRepository.Cipher { override fun seal(b: ByteArray) = b; override fun open(b: ByteArray) = b }
+        val account = AccountViewModel(testContext(), AccountRepository(testContext(), settings, application.koin.get(), server, plain, 1_000), settings, db, application.koin.get())
+        show { s -> AccountScreen(s.settings, account) {} }
+        sees("Continue with Google")
+        rule.saveScreenshot("account_login_light")
+        rule.onNodeWithTag("account_new").performScrollTo().performClick()
+        waitFor(hasText("Password, at least 8 characters"))
+        rule.onNodeWithTag("account_email").performScrollTo().performTextInput("ali@example.com")
+        rule.onNodeWithText("Password, at least 8 characters").performScrollTo().performTextInput("correct horse")
+        rule.onNodeWithTag("account_go").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Repeat the password").performScrollTo().performTextInput("correct horse")
+        rule.saveScreenshot("account_new_light")
+        rule.onNodeWithTag("account_go").performScrollTo().performClick()
+        waitFor(hasTestTag("account_copy"))
+        sees("ali@example.com")
+        rule.onNodeWithTag("account_copy").performClick()
+        waitFor(hasText("This phone", substring = true))
+        rule.waitForIdle()
+        inBothThemes("account_mine")
+        rule.onNodeWithText("Log out").performScrollTo().performClick()
+        sees("Log out?")
+        rule.onAllNodesWithText("Log out").onLast().performClick()
+        sees("Continue with Google")
+        account.viewModelScope.cancel()
+    }
+
+    @Test
+    fun theStartingSetupCanBeChangedLater() {
+        fun names(archived: Boolean) = runBlocking { ledger.categories().first() }.filter { it.archived == archived && it.parentId == null }.map { it.name }.toSet()
+        val before = names(false)
+        var back = false
+        show { s -> SetupScreen(s, app, { back = true }) {} }
+        sees("Starting setup")
+        rule.onNodeWithTag("start_minimal").performScrollTo().performClick()
+        waitFor(hasTestTag("setup_apply"))
+        rule.saveScreenshot("setup_light")
+        val s = app.ui.value!!.finance!!
+        val used = s.transactions.mapNotNull { it.categoryId }.toSet()
+        rule.onNodeWithTag("setup_apply").performScrollTo().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); back }
+        assertEquals("MINIMAL", runBlocking { settings.now() }.template)
+        assertEquals(true, names(false).size < before.size, "nothing was hidden")
+        assertEquals(emptyList(), runBlocking { ledger.categories().first() }.filter { it.archived && it.id in used })
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.categories.any { it.archived } }
+        assertEquals(s.transactions.size, app.ui.value!!.finance!!.transactions.size)
+    }
+
+    @Test
     fun starterCategoriesCanBeChangedBeforeStarting() {
-        show { s -> OnboardingScreen(s.settings, app) {} }
+        show { s -> OnboardingScreen(s.settings, app, {}) {} }
         sees("Start with")
         fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
+        sees("You can change this later in Settings, under Starting setup.")
+        rule.onNodeWithTag("onboarding_account").assertExists()
         tap("Freelancer or multi-currency")
         // The test household has every category but this one, which comes chosen and is left out.
         fun chip(text: String) = rule.onNode(hasText(text, substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).performScrollTo()
@@ -497,10 +556,12 @@ class ScreensTest {
                 "year" -> YearScreen(s, {}) {}
                 "alerts" -> AlertsScreen(s, app, tools, {}) {}
                 "bills" -> RecurringScreen(s, plan) {}
-                "onboarding" -> OnboardingScreen(s.settings, app) {}
+                "setup" -> SetupScreen(s, app, {}) {}
+                "account" -> AccountScreen(s.settings, application.koin.get()) {}
+                "onboarding" -> OnboardingScreen(s.settings, app, {}) {}
             }
         }
-        val titles = mapOf("home" to "المتاح للصرف", "insights" to "التحليلات", "transactions" to "القيود", "budgets" to "الميزانيات", "savings" to "الادخار", "settings" to "الإعدادات", "year" to "السنة في لمحة", "alerts" to "تنبيهات المصرف", "bills" to "الفواتير والاشتراكات", "onboarding" to "اعرف كم تستطيع أن تصرف")
+        val titles = mapOf("home" to "المتاح للصرف", "insights" to "التحليلات", "transactions" to "القيود", "budgets" to "الميزانيات", "savings" to "الادخار", "settings" to "الإعدادات", "year" to "السنة في لمحة", "alerts" to "تنبيهات المصرف", "bills" to "الفواتير والاشتراكات", "setup" to "إعداد البداية", "account" to "الحساب", "onboarding" to "اعرف كم تستطيع أن تصرف")
         for ((name, title) in titles) {
             page = name
             sees(title)

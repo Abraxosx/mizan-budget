@@ -37,6 +37,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.metrics.performance.JankStats
+import app.mizan.budget.account.AccountRepository
 import app.mizan.budget.data.AppSettings
 import app.mizan.budget.data.StartupGate
 import app.mizan.budget.platform.FrameWatch
@@ -147,12 +148,13 @@ private fun MessageHost(host: SnackbarHostState, f: Formatter, app: AppViewModel
 class MainActivity : MizanActivity() {
     private val app: AppViewModel by viewModel()
     private val quick: QuickAddViewModel by viewModel()
+    private val account: AccountRepository by inject()
     private val route = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestSmoothest()
-        if (savedInstanceState == null) route.value = intent.getStringExtra(ROUTE)?.takeIf(::known)
+        if (savedInstanceState == null) open(intent)
         setContent {
             WhenReady { Shell(app, lock, floating = false) { ui ->
                 val host = remember { SnackbarHostState() }
@@ -174,7 +176,13 @@ class MainActivity : MizanActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Only known screens can be opened from outside.
-        route.value = intent.getStringExtra(ROUTE)?.takeIf(::known)
+        open(intent)
+    }
+
+    private fun open(intent: Intent) {
+        val link = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW && it.scheme == "mizan" && it.host == "login" }
+        if (link != null) { account.arrived.value = link; route.value = "account" }
+        else route.value = intent.getStringExtra(ROUTE)?.takeIf(::known)
     }
 
     @Composable
@@ -188,7 +196,7 @@ class MainActivity : MizanActivity() {
 
     companion object {
         const val ROUTE = "route"
-        private val ROUTES = setOf("home", "review", "planned", "backup", "family", "lists", "budgets", "insights", "accounts", "recurring", "settings", "cash")
+        private val ROUTES = setOf("home", "review", "planned", "backup", "family", "lists", "budgets", "insights", "accounts", "recurring", "settings", "cash", "account")
         private val ENTRY = Regex("tx/[0-9]{1,18}")
         private fun known(route: String) = route in ROUTES || ENTRY.matches(route)
     }

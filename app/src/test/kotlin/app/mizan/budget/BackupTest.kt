@@ -74,9 +74,11 @@ class BackupTest {
         val store = SettingsStore(androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>())
         store.clear()
         // Small whole numbers look the same in the file, whether the app keeps them as a short or a long number.
-        store.update { it.copy(streetOn = true, streetUsed = true, street = 1_686_000_000_000, streetAt = 5, streetBefore = 0, generatorAmps = 5_000, generatorPrice = 12, runwayMonths = 9, quietStart = 21, homeCards = it.homeCards.reversed(), hideBalances = true) }
+        store.update { it.copy(streetOn = true, streetUsed = true, street = 1_686_000_000_000, streetAt = 5, streetBefore = 0, generatorAmps = 5_000, generatorPrice = 12, runwayMonths = 9, quietStart = 21, homeCards = it.homeCards.reversed(), hideBalances = true, template = "MINIMAL") }
         val before = store.now()
+        store.update { it.copy(accountEmail = "ali@example.com", accountReady = true, lastAccountBackupAt = 9) }
         val file = store.portable()
+        assertFalse("ali@example.com" in file || "account_ready" in file)
         store.clear()
         store.restorePortable(file)
         val after = store.now()

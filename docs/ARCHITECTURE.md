@@ -55,6 +55,14 @@ The family is a list of small signed events (`FamilyEvent`). `FamilyReducer` rep
 - Transport: encrypted files, or a free Supabase project with `docs/supabase.sql`. Its row rules repeat the roles. `tools/family-rules` runs them in a real Postgres.
 - The tables `family_*` are worked out from `family_events` and can be rebuilt.
 
+## Account
+
+- Optional, in `account/`. `AccountKeys` stretches the password once and derives two unrelated values: one logs in, the other encrypts the copies and never leaves the phone.
+- `AccountService` speaks to the sign-in and storage of a Supabase project prepared with `docs/account.sql`. `AccountRepository` holds the session, sealed with a Keystore key.
+- Google login opens the browser with PKCE and comes back to `mizan://login`. Google gives no secret to encrypt with, so a backup password is asked for once.
+- A copy is a normal encrypted backup. Copies are never merged: loading one replaces the ledger after a safety copy. The file name says which key opens it, so a password changed on another phone is noticed.
+- `AccountTest` runs against a stand-in, and in CI also against a real Supabase server.
+
 ## Money rules
 
 - An amount is a `Long` in the smallest unit: cents for USD, whole dinars for IQD. Never use `Float` or `Double` for money.

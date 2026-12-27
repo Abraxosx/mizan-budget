@@ -1,0 +1,3 @@
+- Optional account: log in with Google or your email
+- Encrypted copies of your data, loaded on any phone after logging in
+- The starting setup can be changed later in Settings

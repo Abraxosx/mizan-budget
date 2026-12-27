@@ -165,6 +165,10 @@ def prepare():
         time.sleep(1)
     if find("#add") is None:
         shot("onboarding")
+        tap("#onboarding_account", scroll=2)
+        time.sleep(1)
+        shot("onboarding_account")
+        back()
         tap("#onboarding_start", scroll=4)
     time.sleep(1)
 
@@ -261,6 +265,24 @@ def screens():
         shell("input swipe 540 800 540 1900 150")
     tap("#open_settings")
     shot("settings")
+    # The link a browser sends after a Google login. Without a login that began here it must do nothing but explain itself.
+    if tap("Log in or create an account", wait=4):
+        shot("account")
+        back()
+    shell(f"am start -a android.intent.action.VIEW -d 'mizan://login?code=1' {PKG}")
+    time.sleep(2)
+    shot("account_link")
+    back()
+    tap("#open_settings")
+    if tap("Starting setup", scroll=3, wait=4):
+        tap("#start_zero_based")
+        swipe_up()
+        shot("setup")
+        if tap("#setup_apply", scroll=2):
+            time.sleep(2)
+            shot("setup_changed")
+        else:
+            back()
     for row in ("Categories", "Automatic rules", "Exchange rates", "Bank alerts", "Assistant", "Appearance and formats", "Security and privacy"):
         if tap(row, scroll=3, wait=4):
             shot("screen_" + re.sub(r"\W+", "_", row).lower())

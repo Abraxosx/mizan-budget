@@ -1,6 +1,8 @@
+New in 1.2: an optional account with Google or email login, which keeps encrypted copies and brings them back on any phone, and the starting setup can be changed later.
+
 New in 1.1: Arabic, the live market price of 100 dollars, over 200 ready subcategories, a generator bill, price memory for the bazaar, a weekly cash check, a year in review, and two more widgets.
 
-Offline personal budgeting for Android 8 and newer. Free, no ads, no account, no limits.
+Offline personal budgeting for Android 8 and newer. Free, no ads, no limits, and an account only if you want one.
 
 **Which file?** Most phones need `arm64-v8a`. If you are not sure, take `universal`.
 

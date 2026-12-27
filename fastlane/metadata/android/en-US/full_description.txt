@@ -2,7 +2,7 @@ Mizan answers one question first: how much can I safely spend today?
 
 It takes your income, subtracts upcoming bills, goals and what you already spent, and shows what is left. Tap the info button to see the full calculation.
 
-Mizan works offline. There is no account, no ads and no paid version. Your entries are kept in an encrypted database on your phone.
+Mizan works offline. There are no ads and no paid version, and an account is optional. Your entries are kept in an encrypted database on your phone.
 
 LOG YOUR MONEY
 • Expenses, income and transfers in a few taps, with a built-in calculator

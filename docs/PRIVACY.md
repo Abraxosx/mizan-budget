@@ -9,7 +9,7 @@ This privacy policy covers the Android app **Mizan** (package `app.mizan.budget`
 ## The short version
 
 - Your budget data stays on your phone, in an encrypted database.
-- There is no Mizan server and no Mizan account. The developer never receives your entries.
+- An account is optional. It keeps copies that are encrypted on your phone with your password, so neither the developer nor the server can read your entries.
 - There are no ads. The developer does not use any analytics service.
 - Every online feature is optional and off until you use it.
 - Two Google libraries inside the app send technical usage numbers to Google when you use them. They never send your photos, text or amounts. See "Technical numbers sent to Google".
@@ -25,6 +25,7 @@ This privacy policy covers the Android app **Mizan** (package `app.mizan.budget`
 | Safety copies, saved before imports, bulk changes, restores and currency changes | The app's private folder | Encrypted. The newest five are kept. Receipt photos are not included. |
 | Settings, such as theme, main currency, impulse limit, saved filters and the folder you chose for reports | The app's private folder | Not encrypted by Mizan. Other apps cannot read this folder. A saved filter can contain a shop name. |
 | Your PIN, if you set one | Settings | Only a salted, slow hash that is tied to this phone. The PIN itself is never stored. |
+| Your account login and the key of its copies, if you log in | A file outside Android's own backups | Encrypted with a Keystore key |
 | Your Drive backup password, if you connect Drive | A file outside Android's own backups | Encrypted with a Keystore key |
 
 If you scan a receipt with the camera, the last photo stays as an unencrypted temporary file in the app's private cache. The next photo replaces it. While you restore a backup, an unencrypted temporary copy exists in the same cache. It is deleted when the restore ends.
@@ -68,6 +69,7 @@ Mizan connects only over HTTPS with TLS 1.3. The features below need Android 10 
 | Feature | Starts when | Connects to | What is sent |
 | --- | --- | --- | --- |
 | Exchange rates | You tap "Update now" or turn on the daily download | `open.er-api.com` ([ExchangeRate-API](https://www.exchangerate-api.com)) | A request for the public list of US dollar rates. Nothing about you or your money. |
+| Account | You log in or create an account | The Supabase project of whoever published the app, or your own. With Google login also Google | Your email address, a value made from your password, and encrypted copies of your data. Not the password, and nothing readable about your money. While you are logged in, a new copy is sent after changes; you can turn that off. "Delete account" on the same page removes the account and all copies at once. |
 | Market price of the dollar | You turn on live prices | `t.me` ([Telegram](https://telegram.org/privacy)), the public web page of the channel you chose | A request for that page, without any account. Nothing about you or your money. While it is on, this happens when the app is open and once an hour. |
 | New versions | You turn on "Tell me about new versions" or tap "Check now" | `api.github.com` ([GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)) | A request for the number of the newest release. Nothing about you, your phone or your money. |
 | Language model | You tap "Download on Wi-Fi" | [Hugging Face](https://huggingface.co/privacy), or another address that you type | A request for the model file. The model then runs on your phone. Your questions stay on the phone. |
