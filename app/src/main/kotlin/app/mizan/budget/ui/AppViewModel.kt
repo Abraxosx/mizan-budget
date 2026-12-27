@@ -20,8 +20,11 @@ import app.mizan.core.data.LedgerException
 import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.Category
+import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.Starter
+import app.mizan.core.domain.StarterCategory
 import app.mizan.core.domain.StarterTemplate
+import app.mizan.core.math.Bucket
 import app.mizan.core.math.BudgetCycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -72,6 +75,10 @@ abstract class MizanViewModel : ViewModel() {
         Messages.show("That amount is too large. Enter a smaller one."); false
     } catch (e: android.database.sqlite.SQLiteFullException) {
         Messages.show("There is not enough free storage. Free up some space, then try again."); false
+    } catch (e: java.io.IOException) {
+        // A full phone also shows up while writing a photo, a copy or a file.
+        val full = generateSequence<Throwable>(e) { it.cause }.any { (it as? android.system.ErrnoException)?.errno == android.system.OsConstants.ENOSPC }
+        Messages.show(if (full) "There is not enough free storage. Free up some space, then try again." else "Something went wrong. Check whether your last change was saved, then try again."); false
     } catch (e: Exception) {
         Messages.show("Something went wrong. Check whether your last change was saved, then try again."); false
     }
@@ -152,7 +159,12 @@ class AppViewModel(
 
     fun update(change: (AppSettings) -> AppSettings) = work { settings.update(change) }
 
-    fun finishOnboarding(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings) = work {
+    fun finishOnboarding(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String> = emptySet(), added: List<String> = emptyList(), failed: () -> Unit = {}) = viewModelScope.launch {
+        if (!attempt { applyTemplate(template, currency, cycle, language, strings, skipped, added) }) failed()
+    }
+
+    /** Runs again safely after it was cut short: what is already there is not added twice. */
+    private suspend fun applyTemplate(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String>, added: List<String>) {
         val setup = Starter.setup(template)
         val names = ledger.categories().first().map { it.name }.toSet()
         settings.update { it.copy(baseCurrency = currency, language = language, savingsBps = if (setup.savingsGoalBps > 0) setup.savingsGoalBps else it.savingsBps, cycle = cycle, seenVersion = app.mizan.budget.BuildConfig.VERSION_CODE) }
@@ -160,7 +172,8 @@ class AppViewModel(
             ledger.saveAccount(Account(name = strings.get("Cash"), type = AccountType.CASH, currency = currency, color = 0xFF2E7D6B.toInt()))
             if (setup.extraUsdAccount && currency != "USD") ledger.saveAccount(Account(name = strings.get("Dollar account"), type = AccountType.BANK, currency = "USD", color = 0xFF3F7CAC.toInt()))
         }
-        setup.categories.forEachIndexed { i, c ->
+        val own = added.map { StarterCategory(it, CategoryKind.EXPENSE, Bucket.WANTS, "category", OWN_COLOR) }
+        (setup.categories.filter { it.name !in skipped } + own).forEachIndexed { i, c ->
             val name = strings.get(c.name)
             if (name in names) return@forEachIndexed
             val id = ledger.saveCategory(Category(name = name, kind = c.kind, bucket = c.bucket, icon = c.icon, color = c.color, sortOrder = i))
@@ -168,6 +181,8 @@ class AppViewModel(
         }
         settings.update { it.copy(onboarded = true) }
     }
+
+    private companion object { const val OWN_COLOR = 0xFF5F6F79.toInt() }
 
     fun undoable(message: UiMessage) = work { message.undo?.invoke() }
 

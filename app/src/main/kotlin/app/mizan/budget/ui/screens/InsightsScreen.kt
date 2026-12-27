@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mizan.budget.data.Clock
@@ -314,13 +316,13 @@ private fun SavingsAndRunway(r: Report, s: FinanceState, f: Formatter) {
     val warn = moneyColors.warning
     SectionCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Show the math")) { math = 1 }, horizontalAlignment = Alignment.CenterHorizontally) {
                 val rate = r.savings ?: 0
                 Gauge(rate / 5_000f, if (rate >= s.settings.savingsBps) good else if (rate > 0) warn else bad, t("Savings rate") + " " + f.percent(rate)) { Text(if (r.savings == null) "–" else f.percent(rate), style = MaterialTheme.typography.titleLarge) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(t("Savings rate"), style = MaterialTheme.typography.labelLarge); InfoButton({ math = 1 }, t("Show the math")) }
                 DeltaChip(r.savingsDelta, goodWhenUp = true)
             }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Show the math")) { math = 2 }, horizontalAlignment = Alignment.CenterHorizontally) {
                 val months = r.runway.centiMonths
                 Gauge(months / (s.settings.runwayMonths * 100f), if (r.runway.shortfall == 0L) good else if (months >= 300) warn else bad, t("Money lasts")) { Text(t("%1 months", f.digits("${months / 100}.${months % 100 / 10}")), style = MaterialTheme.typography.titleMedium) }
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(t("Money lasts"), style = MaterialTheme.typography.labelLarge); InfoButton({ math = 2 }, t("Show the math")) }

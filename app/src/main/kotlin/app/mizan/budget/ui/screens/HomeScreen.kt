@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -82,7 +84,7 @@ import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.moved
 import app.mizan.budget.ui.rememberReorderState
-import app.mizan.budget.ui.reorderable
+import app.mizan.budget.ui.reorderItem
 import app.mizan.budget.ui.t
 import app.mizan.budget.ui.withShownOrder
 import app.mizan.core.domain.Copilot
@@ -115,7 +117,11 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
     var draft by remember { mutableStateOf<List<HomeCard>?>(null) }
     val order = draft?.filter { it in cards } ?: cards
     androidx.compose.runtime.LaunchedEffect(cards) { draft = null }
-    val reorder = rememberReorderState(rememberLazyListState())
+    val reorder = rememberReorderState(
+        rememberLazyListState(), canMove = { key -> cards.any { it.name == key } },
+        onMove = { from, to -> draft = order.moved(HomeCard.valueOf(from as String), HomeCard.valueOf(to as String)) },
+        onDrop = { draft?.let { shown -> if (shown != cards) app.update { it.copy(homeCards = it.homeCards.withShownOrder(shown)) } } },
+    )
     Screen(
         t("Mizan"), null,
         actions = {
@@ -126,12 +132,7 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
             IconButton({ go("settings") }, Modifier.testTag("open_settings")) { Icon(Icons.Rounded.Settings, t("Settings")) }
         },
     ) { inner ->
-        ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp, state = reorder.list,
-            listModifier = Modifier.testTag("home_cards").reorderable(
-                reorder, canMove = { key -> cards.any { it.name == key } },
-                onMove = { from, to -> draft = order.let { o -> o.moved(HomeCard.valueOf(from as String), HomeCard.valueOf(to as String)) } },
-                onDrop = { draft?.let { shown -> if (shown != cards) app.update { it.copy(homeCards = it.homeCards.withShownOrder(shown)) } } },
-            )) {
+        ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp, state = reorder.list, listModifier = Modifier.testTag("home_cards")) {
             if (s.missingRates.isNotEmpty()) item(key = "rates", contentType = "notice") {
                 SectionCard(onClick = { go("rates") }, color = MaterialTheme.colorScheme.errorContainer) {
                     Text(t("Add a rate for %1 so its balance counts in your totals.", s.missingRates.joinToString()), color = MaterialTheme.colorScheme.onErrorContainer)
@@ -141,7 +142,8 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
                 item(key = card.name, contentType = card.name) {
                     val held = reorder.dragged == card.name
                     // The card in hand follows the finger; the others glide out of its way.
-                    Box(if (held) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift; scaleX = 1.02f; scaleY = 1.02f; alpha = 0.95f } else Modifier.animateItem()) { HomeCardContent(card, s, app, plan, quick, go) }
+                    val place = if (held) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift; scaleX = 1.02f; scaleY = 1.02f; alpha = 0.95f } else Modifier.animateItem()
+                    Box(Modifier.reorderItem(reorder, card.name).then(place)) { HomeCardContent(card, s, app, plan, quick, go) }
                 }
             }
         }
@@ -181,7 +183,7 @@ private fun SafeCard(s: FinanceState, go: (String) -> Unit) {
             Text(t("Safe to spend"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             InfoButton({ math = true }, t("Show the math"))
         }
-        BigMoney(safe.total, Modifier.fillMaxWidth().testTag("safe_total"), style = MaterialTheme.typography.displayLarge, color = if (negative) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
+        BigMoney(safe.total, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Show the math")) { math = true }.testTag("safe_total"), style = MaterialTheme.typography.displayLarge, color = if (negative) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
         VSpace(6.dp)
         Text(
             if (negative) t("Over by this amount for the period ending %1", f.date(s.context.period.end)) else t("%1 a day until %2", f.money(safe.dailyAllowance), f.date(s.context.period.end)),
@@ -249,7 +251,7 @@ private fun AccountsCard(s: FinanceState, go: (String) -> Unit) {
     SectionCard {
         CardTitle(t("Accounts"), action = t("See all"), onAction = { go("accounts") })
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Hint(t("Net worth")); BigMoney(s.context.netWorth, style = MaterialTheme.typography.headlineMedium) }
+            Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Show the math")) { math = true }) { Hint(t("Net worth")); BigMoney(s.context.netWorth, style = MaterialTheme.typography.headlineMedium) }
             InfoButton({ math = true }, t("Show the math"))
         }
         VSpace(6.dp)

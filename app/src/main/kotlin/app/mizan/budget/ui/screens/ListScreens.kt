@@ -370,7 +370,7 @@ fun IousScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
                 }
             }
             val done = all.filter { it.settledOn != null }
-            if (done.isNotEmpty()) item { SectionCard { CardTitle(t("Settled")); done.take(20).forEach { x -> ListRow(x.person, subtitle = x.settledOn?.let(f::date), trailing = { Text(f.money(x.amount, x.currency, signed = true)) }) } } }
+            if (done.isNotEmpty()) item { SectionCard { CardTitle(t("Settled")); Growing(done, 20) { x -> ListRow(x.person, subtitle = x.settledOn?.let(f::date), trailing = { Text(f.money(x.amount, x.currency, signed = true)) }) } } }
         }
     }
     settling?.let { x ->
@@ -534,6 +534,14 @@ fun ReviewScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel,
     }
 }
 
+/** The first [step] entries, and a button for more. Nothing is ever out of reach. */
+@Composable
+private fun <T> Growing(all: List<T>, step: Int, row: @Composable (T) -> Unit) {
+    var shown by rememberSaveable { mutableStateOf(step) }
+    all.take(shown).forEach { row(it) }
+    if (all.size > shown) TextButton({ shown += step * 2 }) { Text(t("Show more: %1", fmt.digits("${all.size - shown}"))) }
+}
+
 @Composable
 fun BusinessScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go: (String) -> Unit) {
     val f = fmt
@@ -567,7 +575,7 @@ fun BusinessScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
                 SectionCard {
                     CardTitle(t("Mileage"), action = t("Add"), onAction = { trip = MileageTrip(date = s.today, meters = 0, purpose = "", ratePerKm = trips.firstOrNull()?.ratePerKm ?: 0) })
                     if (trips.isEmpty()) Hint(t("No trips yet."))
-                    trips.take(30).forEach { x -> ListRow(x.purpose.ifBlank { t("Trip") }, onClick = { trip = x }, subtitle = f.date(x.date) + " · " + f.digits(AmountParser.toPlain(x.meters, 3).trimEnd('0').trimEnd('.')) + " km", trailing = { MoneyText(x.value) }) }
+                    Growing(trips, 30) { x -> ListRow(x.purpose.ifBlank { t("Trip") }, onClick = { trip = x }, subtitle = f.date(x.date) + " · " + f.digits(AmountParser.toPlain(x.meters, 3).trimEnd('0').trimEnd('.')) + " km", trailing = { MoneyText(x.value) }) }
                 }
             }
         }

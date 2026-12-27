@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -47,6 +49,7 @@ import app.mizan.budget.ui.screens.FamilyScreen
 import app.mizan.budget.ui.screens.FamilyViewModel
 import app.mizan.budget.ui.screens.HomeScreen
 import app.mizan.budget.ui.screens.InsightsScreen
+import app.mizan.budget.ui.screens.OnboardingScreen
 import app.mizan.budget.ui.screens.PlanViewModel
 import app.mizan.budget.ui.screens.QuickAddHost
 import app.mizan.budget.ui.screens.QuickAddViewModel
@@ -320,6 +323,22 @@ class ScreensTest {
     }
 
     @Test
+    fun starterCategoriesCanBeChangedBeforeStarting() {
+        show { OnboardingScreen(app.ui.value!!.settings, app) {} }
+        fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
+        tap("Freelancer or multi-currency")
+        sees("Taxes")
+        tap("Taxes")
+        rule.onNodeWithTag("onboarding_category").performScrollTo().performTextInput("Pets")
+        tap("Add")
+        sees("Pets")
+        rule.saveScreenshot("onboarding_categories_light")
+        rule.onNodeWithTag("onboarding_start").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { ledger.categories().first().any { it.name == "Business" } && ledger.categories().first().any { it.name == "Pets" } } }
+        assertEquals(false, runBlocking { ledger.categories().first().any { it.name == "Taxes" } })
+    }
+
+    @Test
     fun monthsAreSwipedInTheEntryList() {
         show { s -> TransactionsScreen(s, transactions, quick, PaddingValues(), wide = false, onBack = null) {} }
         sees("All months")
@@ -345,7 +364,7 @@ class ScreensTest {
         show { s -> InsightsScreen(s, PaddingValues()) { opened = it } }
         waitFor(hasText("Business"))
         rule.onNode(hasText("Business")).performClick()
-        sees("-IQD 77,000", substring = true)
+        sees("−IQD 77,000", substring = true)
         rule.saveScreenshot("insights_business_light")
         scrollTo("Difference")
         rule.onNode(hasText("Difference")).performClick()

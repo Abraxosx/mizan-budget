@@ -6,12 +6,12 @@ import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -36,6 +36,10 @@ fun <T> List<T>.withShownOrder(shown: List<T>): List<T> {
 /** Press and hold an item of a lazy list, then drag it. [dragged] is the key of the item in hand. */
 @Stable
 class ReorderState(val list: LazyListState) {
+    internal var onMove: (Any, Any) -> Unit = { _, _ -> }
+    internal var onDrop: () -> Unit = {}
+    internal var canMove: (Any) -> Boolean = { true }
+
     var dragged by mutableStateOf<Any?>(null)
         internal set
     /** Where the top edge of the item in hand is drawn, inside the list. */
@@ -45,7 +49,23 @@ class ReorderState(val list: LazyListState) {
     /** How far the item in hand is drawn from its own place. */
     val shift: Float get() = item(dragged)?.let { top - it.offset } ?: 0f
 
-    internal fun at(y: Float): LazyListItemInfo? = list.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }
+    internal fun pick(key: Any): Boolean {
+        top = (item(key) ?: return false).offset.toFloat()
+        dragged = key
+        return true
+    }
+
+    internal fun drop() { if (dragged != null) { dragged = null; onDrop() } }
+
+    /** Swaps places once the item in hand has passed the middle of another one. */
+    internal fun settle() {
+        val target = over() ?: return
+        val mine = dragged ?: return
+        if (!canMove(target.key)) return
+        // The list follows its first item by key, so without this it would jump along with the item.
+        list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        onMove(mine, target.key)
+    }
 
     /** The item whose middle has been passed. Tall and short items do not flicker back and forth this way. */
     internal fun over(): LazyListItemInfo? {
@@ -71,49 +91,32 @@ class ReorderState(val list: LazyListState) {
     }
 }
 
-/**
- * [canMove] says which keys may be picked up or passed, [onMove] is called while dragging and [onDrop] once at the end.
- * Goes on the lazy list itself.
- */
+/** [canMove] says which keys may be passed, [onMove] is called while dragging and [onDrop] once at the end. */
 @Composable
-fun Modifier.reorderable(state: ReorderState, canMove: (Any) -> Boolean, onMove: (Any, Any) -> Unit, onDrop: () -> Unit): Modifier {
-    val haptics = LocalHapticFeedback.current
-    val allowed by rememberUpdatedState(canMove)
-    val move by rememberUpdatedState(onMove)
-    val drop by rememberUpdatedState(onDrop)
-    fun settle() {
-        val target = state.over() ?: return
-        val mine = state.dragged ?: return
-        if (!allowed(target.key)) return
-        // The list follows its first item by key, so without this it would jump along with the item.
-        state.list.requestScrollToItem(state.list.firstVisibleItemIndex, state.list.firstVisibleItemScrollOffset)
-        move(mine, target.key)
-    }
+fun rememberReorderState(list: LazyListState, canMove: (Any) -> Boolean, onMove: (Any, Any) -> Unit, onDrop: () -> Unit): ReorderState {
+    val state = remember(list) { ReorderState(list) }
+    SideEffect { state.canMove = canMove; state.onMove = onMove; state.onDrop = onDrop }
     LaunchedEffect(state.dragged) {
         while (state.dragged != null) {
             withFrameNanos { }
             val by = state.edge()
-            if (by != 0f) { state.list.scrollBy(by); settle() }
+            if (by != 0f) { state.list.scrollBy(by); state.settle() }
         }
     }
-    return pointerInput(state) {
+    return state
+}
+
+/** Goes on each item, not on the list: the list would take the movement for scrolling first. */
+@Composable
+fun Modifier.reorderItem(state: ReorderState, key: Any): Modifier {
+    val haptics = LocalHapticFeedback.current
+    return pointerInput(state, key) {
         detectDragGesturesAfterLongPress(
-            onDragStart = { at ->
-                // Pointer positions start at the edge of the list, item offsets after its padding.
-                val found = state.at(at.y + state.list.layoutInfo.viewportStartOffset)
-                if (found != null && allowed(found.key)) {
-                    state.top = found.offset.toFloat()
-                    state.dragged = found.key
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                }
-            },
-            onDragEnd = { if (state.dragged != null) { state.dragged = null; drop() } },
-            onDragCancel = { if (state.dragged != null) { state.dragged = null; drop() } },
+            onDragStart = { if (state.pick(key)) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+            onDragEnd = { state.drop() },
+            onDragCancel = { state.drop() },
         ) { change, amount ->
-            if (state.dragged != null) { change.consume(); state.top += amount.y; settle() }
+            if (state.dragged == key) { change.consume(); state.top += amount.y; state.settle() }
         }
     }
 }
-
-@Composable
-fun rememberReorderState(list: LazyListState): ReorderState = remember(list) { ReorderState(list) }
