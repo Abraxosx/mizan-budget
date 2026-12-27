@@ -627,9 +627,16 @@ def data():
 
 def home():
     for _ in range(6):
+        # A sheet that is still closing hides the tabs for a moment, and one "back" too many leaves the app.
+        end = time.time() + 2.5
+        while time.time() < end and find("#tab_home") is None:
+            time.sleep(0.3)
         if find("#tab_home") is not None:
             break
         back()
+        if PKG not in shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'"):
+            shell(f"am start -n {PKG}/.MainActivity")
+            time.sleep(1.5)
     tap("#tab_home")
 
 
