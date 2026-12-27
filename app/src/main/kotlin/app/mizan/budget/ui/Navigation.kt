@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -230,6 +231,11 @@ private fun Graph(
     nav: NavHostController, s: FinanceState, app: AppViewModel, quick: QuickAddViewModel, ledger: TransactionsViewModel, tools: ToolsViewModel, padding: PaddingValues, wide: Boolean, go: (String) -> Unit,
 ) {
     val plan = koinViewModel<PlanViewModel>()
+    // Fresh while the app is in front, quiet when nobody looks.
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(s.settings.streetOn, owner) {
+        if (s.settings.streetOn) owner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { plan.refreshStreet(quiet = true); kotlinx.coroutines.delay(5 * 60_000L) } }
+    }
     val buckets = koinViewModel<BucketsViewModel>()
     val copilot = koinInject<Copilot>()
     // A second tap while the screen is already leaving would close the one below as well.
@@ -285,7 +291,7 @@ private fun Graph(
         composable("assistant") { AssistantScreen(s, app, tools, back) }
         composable("licenses") { LicensesScreen(back) }
         composable("tags") { TagsScreen(s, plan, back) }
-        composable("rates") { RatesScreen(s, app, tools, back) }
+        composable("rates") { RatesScreen(s, app, tools, plan, back) }
     } }
 }
 

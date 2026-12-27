@@ -104,10 +104,29 @@ data class AppSettings(
     val generatorAmps: Long = 0,
     val generatorPrice: Long = 0,
     val generatorItem: Long = 0,
+    /** The market price of the dollar, read from a public channel of money changers. The city is only a label. */
+    val streetOn: Boolean = false,
+    val streetChannel: String = STREET_CHANNEL,
+    val streetCity: String = STREET_CITY,
+    val streetCurrency: String = "IQD",
+    /** Whether the person's own money is counted at that price. */
+    val streetUsed: Boolean = false,
+    /** The last price: one dollar in [streetCurrency] times 10^9, when it was posted, and the last price of the day before. */
+    val street: Long = 0,
+    val streetAt: Long = 0,
+    val streetBefore: Long = 0,
+    val streetClosed: Boolean = false,
+    /** Other currencies in dollars, such as "EUR=1065000000;GBP=1260000000". */
+    val streetOthers: String = "",
+    val lastStreetAt: Long = 0,
 ) {
     val locked: Boolean get() = pinHash.isNotEmpty()
 
-    companion object { const val DEFAULT_ACCENT: Int = 0xFF0F766E.toInt() }
+    companion object {
+        const val DEFAULT_ACCENT: Int = 0xFF0F766E.toInt()
+        const val STREET_CHANNEL = "PMCgroup"
+        const val STREET_CITY = "Sulaymaniyah"
+    }
 }
 
 private val Context.dataStore by preferencesDataStore("settings")
@@ -164,6 +183,17 @@ class SettingsStore(private val context: Context) {
             p[GEN_AMPS] = s.generatorAmps
             p[GEN_PRICE] = s.generatorPrice
             p[GEN_ITEM] = s.generatorItem
+            p[STREET_ON] = s.streetOn
+            p[STREET_CHANNEL] = s.streetChannel
+            p[STREET_CITY] = s.streetCity
+            p[STREET_CURRENCY] = s.streetCurrency
+            p[STREET_USED] = s.streetUsed
+            p[STREET] = s.street
+            p[STREET_AT] = s.streetAt
+            p[STREET_BEFORE] = s.streetBefore
+            p[STREET_CLOSED] = s.streetClosed
+            p[STREET_OTHERS] = s.streetOthers
+            p[LAST_STREET] = s.lastStreetAt
             p[BIOMETRIC] = s.biometric
             p[TIMEOUT] = s.lockTimeoutSeconds
             p[SECURE] = s.secureScreen
@@ -274,6 +304,17 @@ class SettingsStore(private val context: Context) {
             generatorAmps = p[GEN_AMPS] ?: d.generatorAmps,
             generatorPrice = p[GEN_PRICE] ?: d.generatorPrice,
             generatorItem = p[GEN_ITEM] ?: d.generatorItem,
+            streetOn = p[STREET_ON] ?: d.streetOn,
+            streetChannel = p[STREET_CHANNEL] ?: d.streetChannel,
+            streetCity = p[STREET_CITY] ?: d.streetCity,
+            streetCurrency = p[STREET_CURRENCY] ?: d.streetCurrency,
+            streetUsed = p[STREET_USED] ?: d.streetUsed,
+            street = p[STREET] ?: d.street,
+            streetAt = p[STREET_AT] ?: d.streetAt,
+            streetBefore = p[STREET_BEFORE] ?: d.streetBefore,
+            streetClosed = p[STREET_CLOSED] ?: d.streetClosed,
+            streetOthers = p[STREET_OTHERS] ?: d.streetOthers,
+            lastStreetAt = p[LAST_STREET] ?: d.lastStreetAt,
             biometric = p[BIOMETRIC] ?: d.biometric,
             lockTimeoutSeconds = p[TIMEOUT] ?: d.lockTimeoutSeconds,
             secureScreen = p[SECURE] ?: d.secureScreen,
@@ -334,6 +375,17 @@ class SettingsStore(private val context: Context) {
         val VOICE_OK = booleanPreferencesKey("voice_notice")
         val LAST_FX = longPreferencesKey("last_fx")
         val UPDATE_CHECK = booleanPreferencesKey("update_check")
+        val STREET_ON = booleanPreferencesKey("street_on")
+        val STREET_CHANNEL = stringPreferencesKey("street_channel")
+        val STREET_CITY = stringPreferencesKey("street_city")
+        val STREET_CURRENCY = stringPreferencesKey("street_currency")
+        val STREET_USED = booleanPreferencesKey("street_used")
+        val STREET = longPreferencesKey("street")
+        val STREET_AT = longPreferencesKey("street_at")
+        val STREET_BEFORE = longPreferencesKey("street_before")
+        val STREET_CLOSED = booleanPreferencesKey("street_closed")
+        val STREET_OTHERS = stringPreferencesKey("street_others")
+        val LAST_STREET = longPreferencesKey("last_street")
         val LATEST = stringPreferencesKey("latest_version")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val NUDGES = booleanPreferencesKey("nudges")

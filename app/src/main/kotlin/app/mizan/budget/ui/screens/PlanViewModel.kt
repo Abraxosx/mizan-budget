@@ -8,6 +8,8 @@ import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.SuggestionEntity
+import app.mizan.budget.platform.Schedule
+import app.mizan.budget.platform.StreetRateCheck
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanViewModel
 import app.mizan.core.data.LedgerException
@@ -39,6 +41,7 @@ import app.mizan.core.math.Fx
 import app.mizan.core.math.GeneratorBill
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Recurrence
+import app.mizan.core.parsing.StreetChannel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 
@@ -50,6 +53,7 @@ class PlanViewModel(
     private val settings: SettingsStore,
     private val vault: ReceiptVault,
     private val fx: RoomFxRepository,
+    private val context: android.content.Context,
 ) : MizanViewModel() {
     val templates: StateFlow<List<EntryTemplate>> = planning.templates().keep(emptyList())
     val ious: StateFlow<List<Iou>> = planning.ious().keep(emptyList())
@@ -68,12 +72,59 @@ class PlanViewModel(
         if (id == null) Messages.show("The balance already matches.") else Messages.show("Balance adjusted", undo = { ledger.trashTransactions(setOf(id)) })
     }
 
+    private val checking = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** True while the market price is being read. */
+    val streetBusy: StateFlow<Boolean> = checking
+
+    /** Turns on both live prices: the market from the channel and the international rate to compare it with. */
+    fun liveRates(on: Boolean) = work {
+        settings.update { it.copy(streetOn = on, streetUsed = on, fxAuto = it.fxAuto || on) }
+        Schedule.street(context, on)
+        if (on) refreshStreet(quiet = false)
+    }
+
+    /** [quiet] is the check that runs by itself while the app is open. */
+    fun refreshStreet(quiet: Boolean) {
+        if (checking.value) return
+        work {
+            val s = settings.now()
+            if (!s.streetOn || quiet && Clock.now() - s.lastStreetAt < FRESH) return@work
+            checking.value = true
+            try {
+                if (Clock.now() - s.lastFxAt > OFFICIAL && fx.refresh(s.baseCurrency)) settings.update { it.copy(lastFxAt = Clock.now()) }
+                val r = StreetRateCheck.run(settings, fx)
+                if (!quiet) Messages.show(when (r) { StreetRateCheck.Result.UPDATED -> "Rates updated"; StreetRateCheck.Result.NO_PRICE -> "No dollar price was found in this channel. The last one stays in use."; StreetRateCheck.Result.OFFLINE -> "Telegram could not be reached. The last price stays in use." })
+            } finally { checking.value = false }
+        }
+    }
+
+    /** Takes over another channel only when a price can be read from it. */
+    fun saveStreet(link: String, city: String, currency: String, done: () -> Unit) = work(done) {
+        val channel = StreetChannel.name(link) ?: throw LedgerException("Enter the link of a public Telegram channel, such as t.me/PMCgroup.")
+        val s = settings.now()
+        if (channel != s.streetChannel || currency != s.streetCurrency) {
+            checking.value = true
+            val (result, _) = try { StreetRateCheck.look(channel, currency, fx) } finally { checking.value = false }
+            if (result == StreetRateCheck.Result.OFFLINE) throw LedgerException("Telegram could not be reached. Check your internet connection and try again.")
+            if (result == StreetRateCheck.Result.NO_PRICE) throw LedgerException("No dollar price was found in this channel. Mizan looks for a line such as 100 USD = 168,600.")
+            if (s.streetUsed && currency != s.streetCurrency) fx.clearManual("USD", s.streetCurrency)
+            settings.update { it.copy(streetChannel = channel, streetCurrency = currency, street = 0, streetAt = 0, streetBefore = 0, streetOthers = "") }
+            StreetRateCheck.run(settings, fx)
+        }
+        settings.update { it.copy(streetCity = city.trim()) }
+    }
+
+    /** Which price the person's dollars are counted at. */
+    fun useStreet() = work { settings.update { it.copy(streetUsed = true) }; StreetRateCheck.use(settings, fx) }
+    fun useInternational() = work { val s = settings.now(); settings.update { it.copy(streetUsed = false) }; fx.clearManual("USD", s.baseCurrency) }
+
     /** [hundred] is the price of 100 dollars in the main currency, as money changers quote it. */
     fun saveDollarPrice(hundred: Long, done: () -> Unit) = work(done) {
         val base = settings.now().baseCurrency
         var unit = 1L
         repeat(Currencies.of(base).decimals) { unit *= 10 }
         fx.setManual("USD", base, MoneyMath.mulDiv(hundred, Fx.SCALE, 100 * unit).takeIf { it > 0 } ?: throw LedgerException("Enter the exchange rate as a number above zero."), Clock.today())
+        settings.update { it.copy(streetUsed = false) }
         Messages.show("Rate saved")
     }
 
@@ -205,5 +256,10 @@ class PlanViewModel(
         val irregular = s.context.recurring.filter { r -> r.active && r.type == TxType.EXPENSE && r.recurrence.monthlyEquivalent(r.amount) < r.amount && s.context.goals.none { it.name == r.name } }
         irregular.forEach { r -> planning.saveGoal(Goal(name = r.name, kind = GoalKind.SINKING_FUND, target = s.context.toBase(r.accountId, r.amount), due = r.nextDate)) }
         Messages.show("Sinking funds created: %1", "${irregular.size}")
+    }
+
+    private companion object {
+        const val FRESH = 4 * 60_000L
+        const val OFFICIAL = 20 * 3_600_000L
     }
 }

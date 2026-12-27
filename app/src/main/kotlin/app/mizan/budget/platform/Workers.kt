@@ -63,6 +63,16 @@ object Schedule {
         )
     }
 
+    /** Once an hour while the market price is switched on, and never otherwise. */
+    fun street(context: Context, on: Boolean) {
+        val work = WorkManager.getInstance(context)
+        if (!on) { work.cancelUniqueWork("street"); return }
+        work.enqueueUniquePeriodicWork(
+            "street", ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<StreetWorker>(1, TimeUnit.HOURS).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build(),
+        )
+    }
+
     /** Carries family changes to the sync service soon after they were made. */
     fun familyNow(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(
@@ -237,6 +247,18 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     }
 
     private companion object { const val NEARLY_A_DAY = 20 * 3_600_000L }
+}
+
+/** Keeps the market price of the dollar fresh while the app is closed. */
+class StreetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+    private val settings: SettingsStore by inject()
+    private val fx: FxRepository by inject()
+    private val gate: StartupGate by inject()
+
+    override suspend fun doWork(): Result {
+        if (gate.isReady() && settings.now().streetOn) StreetRateCheck.run(settings, fx)
+        return Result.success()
+    }
 }
 
 /** Exchanges encrypted packets with the family's sync service and tells about budgets that are running out. */

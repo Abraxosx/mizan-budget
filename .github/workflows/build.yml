@@ -52,11 +52,6 @@ jobs:
           key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: robolectric-
 
-      - name: Channel check (temporary)
-        run: |
-          mkdir -p app/build/screenshots
-          curl --tlsv1.3 -sS -m 30 -o app/build/screenshots/channel.html -w '%{http_code} %{ssl_verify_result} %{size_download}\n' https://t.me/s/PMCgroup || true
-
       - name: App unit, database and UI tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 

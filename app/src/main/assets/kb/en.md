@@ -12,7 +12,7 @@ Safe to spend = income this period − upcoming bills − goals − sinking fund
 
 ## budgets | Budgets and the today marker
 tags: budget, limit, bar, pace, marker, overspent, add budget, set a budget, set budget, delete budget, change budget, edit budget, budget limit
-Open Budgets and tap + to set a limit. A budget is a limit for one or more categories per period. The thin line on the bar marks today: if the color is past the line, you are spending faster than an even pace. Green is fine, amber means 75% or more is used, red means the limit is passed. The most urgent budgets come first.
+Open Budgets and tap + to set a limit. A budget is a limit for one or more categories per period, or only for a part of one, such as Fuel. The thin line on the bar marks today: if the color is past the line, you are spending faster than an even pace. Green is fine, amber means 75% or more is used, red means the limit is passed. The most urgent budgets come first.
 
 ## rollover | Carry money to the next period
 tags: rollover, carry, unused, overspent, envelope
@@ -137,7 +137,7 @@ Net worth is what you own minus what you owe: every account that is set to count
 ## add-entry | Add an expense or income
 tags: add expense, add income, record, log entry, enter spending, new entry, my salary, add my salary, wage, log again, calculator
 open: home | Home
-Tap + at the bottom. Choose Expense, Income or Transfer, type the amount, pick the account and category, then tap Save. You can type a sum such as 12000+3500. For another day, tap Yesterday or Other date. More options has notes, tags, pending, sharing and splitting. To repeat an old entry, open it and tap Log again. For a salary that comes regularly, add it once under Bills and subscriptions.
+Tap + at the bottom. Choose Expense, Income or Transfer, type the amount, pick the account and category, then tap Save. When a category has subcategories, they appear as soon as you tap it, and Search finds any of them by name. You can type a sum such as 12000+3500. For another day, tap Yesterday or Other date. More options has notes, tags, pending, sharing and splitting. To repeat an old entry, open it and tap Log again. For a salary that comes regularly, add it once under Bills and subscriptions.
 
 ## edit-entry | Change, delete or undo an entry
 tags: edit entry, delete entry, delete transaction, remove, change entry, fix mistake, wrong amount, wrong category, undo, bulk
@@ -157,7 +157,7 @@ Open Settings, Accounts and tap +. Enter a name, the type, the currency and the 
 ## categories | Add or change categories
 tags: category, categories, subcategory, needs or wants, rename, icon, uncategorized
 open: categories | Categories
-Open Settings, Categories and tap +. Give it a name and choose Needs, Wants or Savings and debt. Tap Add subcategory for smaller groups, such as Internet under Utilities. Tap a category to rename, archive or delete it. Archive hides it but keeps old entries and charts as they are.
+Open Settings, Categories and tap +. Give it a name and choose Needs, Wants or Savings and debt. Tap the arrow on a category to see its subcategories or to add one. Ready categories holds many options, such as Fuel, Leasing, Parking and Car insurance under Vehicle: tap what you need and add it all at once. Tap a category to rename, archive or delete it. Archive hides it but keeps old entries and charts as they are.
 
 ## bills | Bills, subscriptions and regular income
 tags: bill, add bill, subscription, recurring, rent, salary, repeat, due date, cancel subscription, regular income, pay bill
@@ -346,9 +346,9 @@ open: cash | Cash check
 Count your wallet and type what is there. Mizan shows the gap and corrects the balance. Missing money can count as spending that was not written down, or as a plain correction. For a reminder once a week, turn on Weekly cash check in Settings, Bank alerts, Reminders.
 
 ## dollar | The market price of 100 dollars
-tags: dollar price, dollar rate, 100 dollars, market rate, official rate, today's rate, street price
-open: home | Home
-The card Price of 100 dollars on Home shows the rate in use. Tap Today's rate and type what 100 dollars cost at the market. If downloaded rates are there too, you see the international rate, the difference in percent, and your net worth at both.
+tags: dollar price, dollar rate, 100 dollars, market rate, official rate, today's rate, street price, live rate, telegram, channel, city
+open: rates | Exchange rates
+On Home, in the card Price of 100 dollars, tap Turn on live prices. Mizan then reads the price from a public Telegram channel, with its time and city, and compares it with the international rate. Below, choose what your money is counted at: Market price, International rate or My own rate. For another city, tap City and channel and enter the link of a channel that posts its price. To type a price yourself, tap Today's rate.
 
 ## thousands | Type amounts faster
 tags: thousand, thousands, zeros, type faster, 25 thousand

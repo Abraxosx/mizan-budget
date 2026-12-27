@@ -100,6 +100,7 @@ import app.mizan.core.math.Fx
 import app.mizan.core.math.Recurrence
 import app.mizan.core.math.TimeRanges
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -342,15 +343,20 @@ class ScreensTest {
         sees("Start with")
         fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
         tap("Freelancer or multi-currency")
-        sees("Taxes")
-        tap("Taxes")
-        rule.onNodeWithTag("onboarding_category").performScrollTo().performTextInput("Pets")
+        // Entertainment comes chosen and is left out, pets are only offered and are taken in.
+        fun chip(text: String) = rule.onNode(hasText(text, substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).performScrollTo()
+        waitFor(hasText("Entertainment ·", substring = true))
+        chip("Entertainment ·").performClick()
+        chip("Pets ·").performClick()
+        rule.onNodeWithTag("onboarding_category").performScrollTo().performTextInput("Beekeeping")
         tap("Add")
-        sees("Pets")
+        sees("Beekeeping")
         rule.saveScreenshot("onboarding_categories_light")
         rule.onNodeWithTag("onboarding_start").performClick()
-        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { ledger.categories().first().any { it.name == "Business" } && ledger.categories().first().any { it.name == "Pets" } } }
-        assertEquals(false, runBlocking { ledger.categories().first().any { it.name == "Taxes" } })
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { app.ui.value?.settings?.onboarded == true && ledger.categories().first().any { it.name == "Beekeeping" } } }
+        val all = runBlocking { ledger.categories().first() }
+        assertTrue(all.any { it.name == "Vet" } && all.any { it.name == "Business" })
+        assertEquals(false, all.any { it.name == "Entertainment" || it.name == "Concerts and events" })
     }
 
     @Test
@@ -378,6 +384,40 @@ class ScreensTest {
         rule.waitForIdle()
         plan.saveDollarPrice(150_000) {}
         waitFor(hasContentDescription("150,000", substring = true))
+    }
+
+    @Test
+    fun theMarketPriceComesFromTheChannel() {
+        val now = Clock.now()
+        fun page(vararg posts: Pair<Long, String>) = posts.joinToString("") { (at, text) ->
+            """<div data-post="PMCgroup/$at"><div class="tgme_widget_message_text js-message_text" dir="auto">$text</div><time datetime="${java.time.Instant.ofEpochMilli(at).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)}" class="time">x</time></div>"""
+        }
+        val fx = application.koin.get<app.mizan.core.data.FxRepository>()
+        fun read(html: String?) = runBlocking { app.mizan.budget.platform.StreetRateCheck.run(settings, fx) { html } }
+        runBlocking {
+            db.fx().upsert(listOf(FxRateEntity("USD", "IQD", Clock.today(), false, 1_310 * Fx.SCALE)))
+            settings.update { it.copy(streetOn = true, streetUsed = true) }
+        }
+        assertEquals(app.mizan.budget.platform.StreetRateCheck.Result.UPDATED, read(page(now - 30 * 3_600_000L to "100&#036;=168,400", now to "100&#036;=168,600<br/>100€=106&#036;/107&#036;")))
+        show { s -> DollarCard(s, plan) }
+        waitFor(hasContentDescription("168,600", substring = true))
+        sees("Market in Sulaymaniyah", substring = true)
+        sees("131,000", substring = true)
+        sees("The market is", substring = true)
+        inBothThemes("dollar_live")
+        assertEquals(1_686 * Fx.SCALE, runBlocking { fx.rate("USD", "IQD") })
+        // Without a connection, or with a page that says nothing, the last price stays.
+        assertEquals(app.mizan.budget.platform.StreetRateCheck.Result.OFFLINE, read(null))
+        assertEquals(app.mizan.budget.platform.StreetRateCheck.Result.NO_PRICE, read("<html></html>"))
+        assertEquals(1_686 * Fx.SCALE, runBlocking { settings.now().street })
+        // One tap counts the money at the international rate, while the market price stays on the card.
+        rule.onNodeWithTag("use_international").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { fx.rate("USD", "IQD") } == 1_310 * Fx.SCALE }
+        read(page(now to "100&#036;=169,000"))
+        waitFor(hasContentDescription("169,000", substring = true))
+        assertEquals(1_310 * Fx.SCALE, runBlocking { fx.rate("USD", "IQD") })
+        rule.onNodeWithTag("use_street").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { fx.rate("USD", "IQD") } == 1_690 * Fx.SCALE }
     }
 
     @Test

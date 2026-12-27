@@ -15,6 +15,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.Payments
@@ -191,6 +193,7 @@ fun accountTypeName(x: AccountType) = when (x) {
 fun CategoriesScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val f = fmt
     var library by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf(listOf<Long>()) }
     if (library) { androidx.activity.compose.BackHandler { library = false }; CategoryLibraryScreen(s, plan) { library = false }; return }
     var kind by rememberSaveable { mutableStateOf(CategoryKind.EXPENSE) }
     var editing by remember { mutableStateOf<Category?>(null) }
@@ -202,9 +205,18 @@ fun CategoriesScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             s.categories.filter { it.kind == kind && it.parentId == null }.forEach { c ->
                 item(key = c.id) {
                     SectionCard {
-                        ListRow(f.t(c.name) + if (c.archived) " · " + t("Archived") else "", onClick = { editing = c }, subtitle = if (kind == CategoryKind.EXPENSE) f.t(bucketName(c.bucket)) else null, leading = { CategoryDot(c.icon, c.color) }, trailing = { if (c.pinned) Icon(Icons.Rounded.PushPin, t("Pinned"), tint = MaterialTheme.colorScheme.primary) })
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            s.categories.filter { it.parentId == c.id }.forEach { x -> Chip(f.t(x.name), icon = CategoryIcons.of(x.icon)) { editing = x } }
+                        val inside = s.categories.filter { it.parentId == c.id }
+                        val unfolded = c.id in opened
+                        ListRow(
+                            f.t(c.name) + if (c.archived) " · " + t("Archived") else "", onClick = { editing = c }, leading = { CategoryDot(c.icon, c.color) },
+                            subtitle = listOfNotNull(if (kind == CategoryKind.EXPENSE) f.t(bucketName(c.bucket)) else null, if (inside.isEmpty()) null else t("%1 subcategories", f.digits("${inside.size}"))).joinToString(" · ").ifEmpty { null },
+                            trailing = {
+                                if (c.pinned) Icon(Icons.Rounded.PushPin, t("Pinned"), tint = MaterialTheme.colorScheme.primary)
+                                IconButton({ opened = if (unfolded) opened - c.id else opened + c.id }, Modifier.testTag("open_${c.name}")) { Icon(if (unfolded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, t("Subcategories of %1", f.t(c.name))) }
+                            },
+                        )
+                        if (unfolded) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            inside.forEach { x -> Chip(f.t(x.name), icon = CategoryIcons.of(x.icon)) { editing = x } }
                             Chip(t("Add subcategory"), icon = Icons.Rounded.Add) { editing = fresh.copy(parentId = c.id, icon = c.icon, color = c.color, bucket = c.bucket) }
                         }
                     }
@@ -565,10 +577,13 @@ private fun CategoryLibraryScreen(s: FinanceState, plan: PlanViewModel, onBack: 
     Screen(t("Ready categories"), onBack) { inner ->
         ScreenList(inner) {
             item { Hint(t("Tap what you need, then add it all at once. What you already have is ticked.")) }
-            Starter.library.filter { it.children.isNotEmpty() }.forEach { c ->
+            // What still has something to add comes first.
+            val owned = Starter.library.filter { it.children.isNotEmpty() }.associateWith { c ->
+                val mine = s.categories.firstOrNull { it.parentId == null && it.kind == c.kind && it.name.equals(c.name, true) }
+                s.categories.filter { mine != null && it.parentId == mine.id }.map { it.name.lowercase() }.toSet()
+            }
+            owned.entries.sortedBy { (c, have) -> c.children.all { it.name.lowercase() in have } }.forEach { (c, have) ->
                 item(key = c.name) {
-                    val mine = s.categories.firstOrNull { it.parentId == null && it.kind == c.kind && it.name.equals(c.name, true) }
-                    val have = s.categories.filter { mine != null && it.parentId == mine.id }.map { it.name.lowercase() }.toSet()
                     val open = c.children.filter { it.name.lowercase() !in have }
                     val keys = open.map { c.name + "/" + it.name }
                     val all = keys.isNotEmpty() && keys.all { it in chosen }

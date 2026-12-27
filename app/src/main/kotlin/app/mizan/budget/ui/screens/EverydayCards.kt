@@ -1,6 +1,7 @@
 package app.mizan.budget.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,12 +23,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mizan.budget.data.AppSettings
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.CategoryDot
+import app.mizan.budget.ui.Chip
+import app.mizan.budget.ui.CurrencyPicker
 import app.mizan.budget.ui.DateBox
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
@@ -52,6 +57,7 @@ import app.mizan.core.domain.BudgetIdeas
 import app.mizan.core.domain.Msg
 import app.mizan.core.domain.RateView
 import app.mizan.core.domain.TxType
+import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.Fx
 import app.mizan.core.math.GeneratorBill
@@ -75,37 +81,99 @@ class DollarRates(quotes: List<FxQuote>, private val base: String) {
 /** Shown where the street and the official rate differ, or where dollars are kept next to another main currency. */
 fun wantsDollarRate(s: FinanceState): Boolean = s.settings.baseCurrency != DOLLAR && (SmallNotes.thousands(1, s.settings.baseCurrency) != null || s.activeAccounts.any { it.currency == DOLLAR })
 
+/** "Sulaymaniyah, today at 12:13", or only the time when no city is set. */
+@Composable
+fun streetWhen(c: AppSettings): String {
+    val f = fmt
+    val offset = Clock.offset(c.streetAt)
+    val day = CalendarDate.fromUtcMillis(c.streetAt, offset)
+    val time = (if (day == Clock.today()) t("today at %1", f.time(c.streetAt, offset)) else f.date(day) + " " + f.time(c.streetAt, offset)) + if (c.streetClosed) " · " + t("market closed") else ""
+    return if (c.streetCity.isBlank()) t("Market price, %1", time) else t("Market in %1, %2", f.t(c.streetCity), time)
+}
+
 @Composable
 fun DollarCard(s: FinanceState, plan: PlanViewModel) {
     val f = fmt
-    val base = s.settings.baseCurrency
+    val c = s.settings
+    val base = c.baseCurrency
+    val busy by plan.streetBusy.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf(false) }
+    var source by rememberSaveable { mutableStateOf(false) }
     val rates = remember(s.quotes, base) { DollarRates(s.quotes, base) }
-    val shown = rates.own ?: rates.downloaded
+    val official = rates.downloaded
+    val own = rates.own?.takeIf { !c.streetUsed || c.street == 0L || !c.streetOn }
+    val street = c.street.takeIf { c.streetOn && it > 0 && c.streetCurrency == base }
+    fun hundred(nanos: Long) = Fx.convert(100_00, Currencies.of(DOLLAR), Currencies.of(base), nanos)
+    /** What the person's dollars are worth right now is worked out from this one. */
+    val used = when { c.streetUsed && street != null -> hundred(street); own != null -> rates.hundred(own); official != null -> rates.hundred(official); else -> null }
     SectionCard {
         CardTitle(t("Price of 100 dollars"), action = t("Today's rate"), onAction = { editing = true })
-        if (shown == null) Hint(t("Enter the market rate you see today. It is used for your dollars."))
+        val shown = street?.let(::hundred) ?: used
+        if (shown == null) Hint(if (c.streetOn) t("The price is loaded as soon as there is a connection.") else t("Enter the market rate you see today. It is used for your dollars."))
         else {
-            BigMoney(rates.hundred(shown), Modifier.testTag("dollar_rate"), style = MaterialTheme.typography.headlineMedium)
-            Hint(if (rates.own != null) t("Your market rate from %1", f.date(shown.date)) else t("International rate from %1", f.date(shown.date)))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BigMoney(shown, Modifier.weight(1f, fill = false).testTag("dollar_rate"), style = MaterialTheme.typography.headlineMedium)
+                if (street != null && c.streetBefore > 0 && c.streetBefore != c.street) {
+                    val step = hundred(street) - hundred(c.streetBefore)
+                    Text(f.money(step, signed = true, reveal = true), Modifier.padding(horizontal = 10.dp).testTag("dollar_step"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
+                }
+            }
+            Hint(when { street != null -> streetWhen(c); own != null -> t("Your market rate from %1", f.date(own.date)); else -> t("International rate from %1", f.date(official!!.date)) })
         }
-        val own = rates.own
-        val official = rates.downloaded
-        if (own != null && official != null) {
-            val (mine, theirs) = rates.hundred(own) to rates.hundred(official)
-            ListRow(t("International rate"), trailing = { Text(f.money(theirs), style = MaterialTheme.typography.titleSmall) })
-            MoneyMath.deltaBps(mine, theirs)?.takeIf { it != 0L }?.let { Hint(if (it > 0) t("The market is %1 higher.", f.percent(it)) else t("The market is %1 lower.", f.percent(-it))) }
-            val other = remember(s, rates) { RateView.netWorth(s.balances, base) { c -> if (c == DOLLAR) official.rateNanos else s.quotes.filter { q -> !q.manual && q.base == DOLLAR && q.quote == c }.maxByOrNull { it.date }?.let { Fx.cross(it.rateNanos, official.rateNanos) } } }
-            if (other != null && other != s.context.netWorth) { ListRow(t("Net worth at your rate"), trailing = { Text(f.money(s.context.netWorth), style = MaterialTheme.typography.titleSmall) }); ListRow(t("Net worth at the international rate"), trailing = { Text(f.money(other), style = MaterialTheme.typography.titleSmall) }) }
+        if (official != null && (street != null || own != null)) {
+            val theirs = rates.hundred(official)
+            ListRow(t("International rate"), subtitle = f.date(official.date), trailing = { Text(f.money(theirs, reveal = true), style = MaterialTheme.typography.titleSmall) })
+            MoneyMath.deltaBps(shown!!, theirs)?.takeIf { it != 0L }?.let { Hint(if (it > 0) t("The market is %1 higher.", f.percent(it)) else t("The market is %1 lower.", f.percent(-it))) }
+        }
+        if (street != null && own != null) ListRow(t("Your own rate"), subtitle = f.date(own.date), trailing = { Text(f.money(rates.hundred(own), reveal = true), style = MaterialTheme.typography.titleSmall) })
+        if (street != null) {
+            VSpace(6.dp)
+            Text(t("Count my money at"), style = MaterialTheme.typography.titleSmall)
+            VSpace(4.dp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip(t("Market price"), c.streetUsed, modifier = Modifier.testTag("use_street")) { plan.useStreet() }
+                if (official != null) Chip(t("International rate"), !c.streetUsed && own == null, modifier = Modifier.testTag("use_international")) { plan.useInternational() }
+                Chip(t("My own rate"), own != null) { editing = true }
+            }
+        }
+        if (official != null && used != null) {
+            val other = remember(s, rates) { RateView.netWorth(s.balances, base) { x -> if (x == DOLLAR) official.rateNanos else s.quotes.filter { q -> !q.manual && q.base == DOLLAR && q.quote == x }.maxByOrNull { it.date }?.let { Fx.cross(it.rateNanos, official.rateNanos) } } }
+            if (other != null && other != s.context.netWorth) { ListRow(if (c.streetUsed && street != null) t("Net worth at the market price") else t("Net worth at your rate"), trailing = { Text(f.money(s.context.netWorth), style = MaterialTheme.typography.titleSmall) }); ListRow(t("Net worth at the international rate"), trailing = { Text(f.money(other), style = MaterialTheme.typography.titleSmall) }) }
+        }
+        if (c.streetOn) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton({ plan.refreshStreet(quiet = false) }, enabled = !busy) { Text(if (busy) t("Loading") else t("Update now")) }
+            TextButton({ source = true }) { Text(t("City and channel")) }
+        } else if (c.streetCurrency == base) {
+            VSpace(6.dp)
+            Hint(t("Mizan can read the market price from the public Telegram channel %1 and compare it with the international rate. Nothing about you is sent.", c.streetChannel))
+            OutlinedButton({ plan.liveRates(true) }, Modifier.padding(top = 8.dp).testTag("live_rates"), enabled = !busy) { Text(t("Turn on live prices")) }
         }
     }
+    if (source) StreetForm(c, plan) { source = false }
     if (editing) {
-        var price by rememberSaveable { mutableStateOf(rates.own?.let(rates::hundred)) }
+        var price by rememberSaveable { mutableStateOf(used) }
         FormSheet(t("Price of 100 dollars"), { editing = false }, t("Save"), (price ?: 0) > 0, { plan.saveDollarPrice(price ?: 0) { editing = false } }) {
             Hint(t("Entries you already saved keep their own rate."))
             AmountBox(price, { price = it }, t("100 dollars cost"), base, Modifier.testTag("dollar_price"))
             price?.let { SmallNotes.thousands(it, base) }?.let { v -> TextButton({ plan.saveDollarPrice(v) { editing = false } }) { Text(t("Use %1", f.money(v, reveal = true))) } }
         }
+    }
+}
+
+/** Where the market price comes from. Another city needs only the link of a channel that posts its price. */
+@Composable
+fun StreetForm(c: AppSettings, plan: PlanViewModel, onDismiss: () -> Unit) {
+    val shownCity = fmt.t(c.streetCity)
+    var city by rememberSaveable { mutableStateOf(shownCity) }
+    var link by rememberSaveable { mutableStateOf("t.me/" + c.streetChannel) }
+    var currency by rememberSaveable { mutableStateOf(c.streetCurrency) }
+    val busy by plan.streetBusy.collectAsStateWithLifecycle()
+    FormSheet(t("City and channel"), onDismiss, t("Save"), link.isNotBlank() && !busy, { plan.saveStreet(link, if (city == shownCity) c.streetCity else city, currency, onDismiss) }) {
+        TextBox(city, { city = it.take(40) }, t("City (optional)"), Modifier.testTag("street_city"))
+        TextBox(link, { link = it.take(120) }, t("Telegram channel"), Modifier.testTag("street_channel"))
+        CurrencyPicker(t("Price is in"), Currencies.of(currency), without = DOLLAR) { currency = it.code }
+        Hint(t("Any public channel works that posts a line such as 100 USD = 168,600. Mizan opens its web page, so no Telegram account is needed."))
+        if (c.streetOn) SwitchRow(t("Live prices"), true) { plan.liveRates(false); onDismiss() }
     }
 }
 

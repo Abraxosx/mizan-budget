@@ -267,8 +267,9 @@ class ToolsViewModel(
 
     fun setRate(from: String, to: String, text: String, done: () -> Unit) = work(done) {
         fx.setManual(from, to, AmountParser.parse(text, 9)?.takeIf { it > 0 } ?: throw LedgerException("Enter the exchange rate as a number above zero."), Clock.today())
+        if ("USD" in listOf(from, to)) settings.update { it.copy(streetUsed = false) }
     }
-    fun clearRate(from: String, to: String) = work { fx.clearManual(from, to) }
+    fun clearRate(from: String, to: String) = work { if ("USD" in listOf(from, to)) settings.update { it.copy(streetUsed = false) }; fx.clearManual(from, to) }
     /** The free service asks not to be called more often than its rates change. */
     fun setUpdateCheck(on: Boolean) = work { settings.update { it.copy(updateCheck = on) }; if (on) checkUpdate() }
     fun checkUpdate() = busyWork {
@@ -372,7 +373,7 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
 fun ChangelogDialog(onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
     onDismiss, title = { Text(t("What is new")) }, confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
     text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(
-        "Arabic, with the whole layout from right to left.", "Type 25 and get 25,000 with one tap.", "The market price of 100 dollars on Home, next to the international rate.", "A bill for your generator: amperes times price.",
+        "Arabic, with the whole layout from right to left.", "Type 25 and get 25,000 with one tap.", "The live market price of 100 dollars for your city, next to the international rate.", "Many ready subcategories, such as fuel, leasing and parking under Vehicle.", "A bill for your generator: amperes times price.",
         "Shopping lists remember what you paid last time.", "Year in review, with a picture you can share.", "A weekly cash check that finds the gap.", "Home screen widgets for budgets and coming bills.", "Alerts when a budget runs low or a price goes up.",
     ).forEach { Text("•  " + t(it)) } } },
 )
@@ -620,7 +621,7 @@ fun IntegrityScreen(vm: ToolsViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack: () -> Unit) {
+fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, plan: PlanViewModel, onBack: () -> Unit) {
     val f = fmt
     val quotes by vm.quotes.collectAsStateWithLifecycle()
     val links = LocalUriHandler.current
@@ -634,12 +635,14 @@ fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack: 
                 TextButton({ vm.refreshRates() }) { Text(t("Update now")) }
                 TextButton({ runCatching { links.openUri(RoomFxRepository.ATTRIBUTION) } }) { Text("Rates By Exchange Rate API") }
             } }
+            item(key = "street") { StreetCard(s, plan) }
             items(used.size, key = { used[it] }) { i ->
                 val code = used[i]
+                val live = s.settings.streetUsed && s.settings.streetOn && ((code == "USD" && base == s.settings.streetCurrency) || (base == "USD" && code == s.settings.streetCurrency))
                 val manual = quotes.firstOrNull { it.manual && ((it.base == code && it.quote == base) || (it.base == base && it.quote == code)) }
                 val sample = if (base == "USD") quotes.firstOrNull { !it.manual && it.quote == code } else null
                 SectionCard {
-                    ListRow(code, onClick = { editing = code }, subtitle = when { manual != null -> t("Your own rate: 1 %1 = %2 %3", manual.base, f.digits(Fx.formatRate(manual.rateNanos)), manual.quote); code in s.missingRates -> t("No rate yet"); sample != null -> t("Downloaded on %1", f.date(sample.date)); else -> t("Downloaded rate") }, trailing = { TextButton({ editing = code }) { Text(t("Set my rate")) } })
+                    ListRow(code, onClick = { editing = code }, subtitle = when { live && manual != null -> t("Market price: 1 %1 = %2 %3", manual.base, f.digits(Fx.formatRate(manual.rateNanos)), manual.quote); manual != null -> t("Your own rate: 1 %1 = %2 %3", manual.base, f.digits(Fx.formatRate(manual.rateNanos)), manual.quote); code in s.missingRates -> t("No rate yet"); sample != null -> t("Downloaded on %1", f.date(sample.date)); else -> t("Downloaded rate") }, trailing = { TextButton({ editing = code }) { Text(t("Set my rate")) } })
                     if (manual != null) TextButton({ vm.clearRate(code, base) }) { Text(t("Use the downloaded rate")) }
                 }
             }
@@ -651,6 +654,25 @@ fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack: 
         var text by rememberSaveable { mutableStateOf("") }
         FormSheet(t("Set my rate"), { editing = null }, t("Save"), text.isNotBlank(), { vm.setRate(code, base, text) { editing = null } }) { TextBox(text, { text = it }, t("1 %1 in %2", code, base), keyboard = KeyboardType.Decimal); AmountParser.parse(text, 9)?.takeIf { it > 0 }?.let { Hint("1 $code = " + f.digits(Fx.formatRate(it)) + " " + base) } }
     }
+}
+
+/** The market price and what the channel says about other currencies, in local money. */
+@Composable
+private fun StreetCard(s: FinanceState, plan: PlanViewModel) {
+    val f = fmt
+    val c = s.settings
+    var source by rememberSaveable { mutableStateOf(false) }
+    SectionCard {
+        SwitchRow(t("Live market price"), c.streetOn, t("Reads the public Telegram channel %1 while the app is open and once an hour. Nothing about you is sent.", c.streetChannel)) { plan.liveRates(it) }
+        if (c.streetOn && c.street > 0) {
+            ListRow("USD", subtitle = streetWhen(c), trailing = { Text(f.digits(Fx.formatRate(c.street)) + " " + c.streetCurrency, style = MaterialTheme.typography.titleSmall) })
+            app.mizan.budget.platform.StreetRateCheck.others(c).keys.sorted().forEach { code ->
+                app.mizan.budget.platform.StreetRateCheck.local(c, code)?.let { v -> ListRow(code, subtitle = Currencies.find(code)?.let(f::currencyName), trailing = { Text(f.digits(Fx.formatRate(v)) + " " + c.streetCurrency, style = MaterialTheme.typography.titleSmall) }) }
+            }
+        }
+        TextButton({ source = true }) { Text(t("City and channel")) }
+    }
+    if (source) StreetForm(c, plan) { source = false }
 }
 
 @Composable

@@ -382,8 +382,27 @@ def expect(text, problem):
 
 def everyday():
     """What was added in 1.1: dollar price, generator, cash check and the year."""
+    # The real channel, over the network of the test machine.
     home()
-    tap("Today's rate", scroll=3, wait=2)
+    tap("Turn on live prices", scroll=4, wait=2)
+    for _ in range(20):
+        if find("Market in Sulaymaniyah", exact=False) is not None:
+            break
+        time.sleep(1)
+    expect("Market in Sulaymaniyah", "the market price did not arrive")
+    expect("The market is", "the international rate did not arrive")
+    shot("dollar_live")
+    setting("Exchange rates")
+    expect("USD", "no dollar on the rates screen")
+    shot("rates_live")
+    home()
+    setting("Categories")
+    shot("categories")
+    tap("Ready categories")
+    time.sleep(1)
+    shot("category_library")
+    home()
+    tap("Today's rate", scroll=4, wait=2)
     fill("100 dollars cost", "150000", in_sheet=True)
     tap("#form_save", scroll=1)
     time.sleep(1.5)
