@@ -48,7 +48,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -183,7 +182,7 @@ private fun SafeCard(s: FinanceState, go: (String) -> Unit) {
             Text(t("Safe to spend"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             InfoButton({ math = true }, t("Show the math"))
         }
-        BigMoney(safe.total, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Show the math")) { math = true }.testTag("safe_total"), style = MaterialTheme.typography.displayLarge, color = if (negative) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
+        BigMoney(safe.total, Modifier.fillMaxWidth().clickable(onClickLabel = t("Show the math")) { math = true }.testTag("safe_total"), style = MaterialTheme.typography.displayLarge, color = if (negative) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
         VSpace(6.dp)
         Text(
             if (negative) t("Over by this amount for the period ending %1", f.date(s.context.period.end)) else t("%1 a day until %2", f.money(safe.dailyAllowance), f.date(s.context.period.end)),
@@ -251,7 +250,7 @@ private fun AccountsCard(s: FinanceState, go: (String) -> Unit) {
     SectionCard {
         CardTitle(t("Accounts"), action = t("See all"), onAction = { go("accounts") })
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Show the math")) { math = true }) { Hint(t("Net worth")); BigMoney(s.context.netWorth, style = MaterialTheme.typography.headlineMedium) }
+            Column(Modifier.weight(1f).clickable(onClickLabel = t("Show the math")) { math = true }) { Hint(t("Net worth")); BigMoney(s.context.netWorth, style = MaterialTheme.typography.headlineMedium) }
             InfoButton({ math = true }, t("Show the math"))
         }
         VSpace(6.dp)

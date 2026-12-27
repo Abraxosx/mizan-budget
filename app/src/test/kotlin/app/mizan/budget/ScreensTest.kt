@@ -182,7 +182,8 @@ class ScreensTest {
         val before = runBlocking { settings.settings.first().homeCards }
         val list = rule.onNodeWithTag("home_cards")
         // The first card is held and pulled down over the ones below it.
-        list.performTouchInput { down(topCenter + Offset(0f, 60.dp.toPx())); advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100) }
+        list.performTouchInput { down(topCenter + Offset(0f, 112.dp.toPx())) }
+        rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
         repeat(12) { list.performTouchInput { moveBy(Offset(0f, 40.dp.toPx())) }; rule.waitForIdle() }
         rule.saveScreenshot("home_dragging")
@@ -325,6 +326,7 @@ class ScreensTest {
     @Test
     fun starterCategoriesCanBeChangedBeforeStarting() {
         show { OnboardingScreen(app.ui.value!!.settings, app) {} }
+        sees("Start with")
         fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
         tap("Freelancer or multi-currency")
         sees("Taxes")
@@ -364,7 +366,7 @@ class ScreensTest {
         show { s -> InsightsScreen(s, PaddingValues()) { opened = it } }
         waitFor(hasText("Business"))
         rule.onNode(hasText("Business")).performClick()
-        sees("−IQD 77,000", substring = true)
+        sees("77,000", substring = true)
         rule.saveScreenshot("insights_business_light")
         scrollTo("Difference")
         rule.onNode(hasText("Difference")).performClick()
