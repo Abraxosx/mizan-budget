@@ -525,7 +525,7 @@ class ScreensTest {
         rule.saveScreenshot("assistant_two_light")
         ask("bar chart of my spending by weekday", "Highest: ")
         rule.saveScreenshot("assistant_weekday_light")
-        rule.onNodeWithTag("keep_chart").performScrollTo().performClick()
+        rule.onAllNodesWithTag("keep_chart").onLast().performScrollTo().performClick()
         rule.waitUntil(WAIT) { runBlocking { settings.now() }.savedCharts.size == 1 }
         copilot.viewModelScope.cancel()
     }

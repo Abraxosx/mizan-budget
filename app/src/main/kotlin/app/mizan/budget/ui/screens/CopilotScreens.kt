@@ -190,7 +190,7 @@ fun KeptChart(question: String, s: FinanceState, onRemove: () -> Unit, onOpen: (
     val a by produceState<CopilotAnswer?>(null, question, s) { value = withContext(Dispatchers.Default) { copilot.answer(question, s.context) } }
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(question.trim().removeSuffix(" chart").replaceFirstChar { it.uppercase() }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(question.trim().replace(Regex("\\s+"), " ").replace(Regex(" (?:as an? )?chart$"), "").replaceFirstChar { it.uppercase() }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             IconButton(onOpen) { Icon(Icons.Rounded.AutoAwesome, t("Ask Mizan")) }
             IconButton(onRemove) { Icon(Icons.Rounded.Close, t("Remove")) }
         }
