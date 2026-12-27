@@ -486,9 +486,9 @@ fun FamilyMembersScreen(vm: FamilyViewModel, onBack: () -> Unit) {
     }
     invite?.let { i ->
         val code = remember(i) { i.encode() }
-        val image = remember(code) { QrCode.draw(code).asImageBitmap() }
+        val image by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, code) { value = withContext(Dispatchers.Default) { QrCode.draw(code).asImageBitmap() } }
         FormSheet(t("Invitation"), vm::hideInvite, t("Share as text"), true, { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, code), null)) }) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Image(image, t("QR code of the invitation"), Modifier.size(260.dp)) }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { image?.let { Image(it, t("QR code of the invitation"), Modifier.size(260.dp)) } ?: VSpace(260.dp) }
             Hint(t("Only give this to the person you are inviting. Whoever has it can join."))
         }
     }
