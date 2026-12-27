@@ -11,6 +11,7 @@ import app.mizan.budget.platform.SecureHttp
 import app.mizan.budget.security.KeystoreCipher
 import app.mizan.budget.security.Sealer
 import app.mizan.core.data.LedgerException
+import app.mizan.core.parsing.Numerals
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -69,7 +70,22 @@ class AccountRepository(
         val keys = AccountKeys.of(email, password, iterations)
         val session = how(service(address), email, keys)
         save(Saved(address, "", email, "", "", 0, keys.secret, keys.data).with(session))
-        settings.update { it.copy(accountEmail = email, accountReady = true, accountGoogle = false, accountProblem = false, lastAccountBackupAt = 0) }
+        settings.update { it.copy(accountEmail = email, accountReady = true, accountSeparate = false, accountProblem = false, lastAccountBackupAt = 0) }
+    } }
+
+    /** Asks for a code and returns the address of the bot that brings it. Telegram carries it, because every SMS costs money. */
+    suspend fun sendCode(typed: String): String = withContext(Dispatchers.IO) {
+        val number = phone(typed)
+        val s = service(address())
+        val bot = s.phoneBot() ?: throw LedgerException(AccountService.NO_PHONE)
+        s.sendCode(number)
+        "https://t.me/$bot?start=login"
+    }
+
+    suspend fun checkCode(typed: String, code: String) = one.withLock { withContext(Dispatchers.IO) {
+        val address = address()
+        val number = phone(typed)
+        proven(address, service(address).checkCode(number, code.trim()), number)
     } }
 
     /** The page to open in the browser. Google's own page asks for the Google password, this app never sees it. */
@@ -90,13 +106,18 @@ class AccountRepository(
         if (code.isNullOrEmpty() || started == null) throw LedgerException("The Google login was not finished. Try again.")
         val address = started.getString("service")
         val session = service(address).exchange(code, started.getString("verifier"))
+        proven(address, session, "Google")
+    } }
+
+    /** Google or the phone number shows who somebody is, but there is no password to encrypt with yet. */
+    private suspend fun proven(address: String, session: AccountSession, name: String) {
         // The same person logging in again on this phone keeps the backup password.
         val known = load()?.takeIf { it.user == session.userId && it.service == address }
         val saved = save(Saved(address, "", "", "", "", 0, known?.secret.orEmpty(), known?.data.orEmpty()).with(session))
-        settings.update { it.copy(accountEmail = saved.email.ifEmpty { "Google" }, accountReady = saved.data.isNotEmpty(), accountGoogle = true, accountProblem = false, lastAccountBackupAt = 0) }
-    } }
+        settings.update { it.copy(accountEmail = saved.email.ifEmpty { name }, accountReady = saved.data.isNotEmpty(), accountSeparate = true, accountProblem = false, lastAccountBackupAt = 0) }
+    }
 
-    /** For a Google account: chooses the backup password, or enters it when copies are there already. */
+    /** After Google or a phone number: chooses the backup password, or enters it when copies are there already. */
     suspend fun setPassword(password: String) = one.withLock { withContext(Dispatchers.IO) {
         val a = saved()
         if (password.length < SHORTEST) throw LedgerException("Choose a password with at least 8 characters.")
@@ -174,7 +195,7 @@ class AccountRepository(
     private suspend fun forget() {
         file.delete()
         waiting.delete()
-        settings.update { it.copy(accountEmail = "", accountReady = false, accountGoogle = false, accountProblem = false, lastAccountBackupAt = 0) }
+        settings.update { it.copy(accountEmail = "", accountReady = false, accountSeparate = false, accountProblem = false, lastAccountBackupAt = 0) }
     }
 
     private fun saved(): Saved = load() ?: throw LedgerException("Log in again to go on.")
@@ -202,6 +223,22 @@ class AccountRepository(
         private const val KEEP = 3
         private const val LARGEST = 45_000_000
         private val EMAIL = Regex("[^@\\s]{1,64}@[^@\\s]+\\.[^@\\s]{2,}")
+
+        /** "0770…" is taken for an Iraqi number; every other country needs its code. */
+        fun phone(typed: String): String {
+            val text = Numerals.normalize(typed).filter { it.isDigit() || it == '+' }
+            val digits = text.filter { it.isDigit() }
+            val full = when {
+                text.startsWith("+") -> digits
+                digits.startsWith("00") -> digits.drop(2)
+                digits.startsWith("07") && digits.length == 11 -> "964" + digits.drop(1)
+                digits.startsWith("7") && digits.length == 10 -> "964$digits"
+                digits.startsWith("964") -> digits
+                else -> ""
+            }.let { if (it.startsWith("9640")) "964" + it.drop(4) else it }
+            if (full.length !in 8..15 || full.startsWith("0")) throw LedgerException("Enter the phone number with its country code, for example +964 770 123 4567.")
+            return "+$full"
+        }
 
         /** The server this app was built with, unless the person uses their own. */
         fun address(s: AppSettings): String = s.accountServer.ifEmpty { if (BuildConfig.ACCOUNT_URL.isEmpty() || BuildConfig.ACCOUNT_KEY.isEmpty()) "" else BuildConfig.ACCOUNT_URL.trimEnd('/') + "|" + BuildConfig.ACCOUNT_KEY }

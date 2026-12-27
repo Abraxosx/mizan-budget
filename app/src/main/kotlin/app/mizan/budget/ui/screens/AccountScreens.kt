@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -68,6 +69,7 @@ import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.t
 import app.mizan.core.math.CalendarDate
+import app.mizan.core.parsing.Numerals
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -107,6 +109,11 @@ class AccountViewModel(
         val page = account.googlePage()
         withContext(Dispatchers.Main) { lock.expectReturn(); open(page) }
     }
+
+    fun sendCode(phone: String, sent: (String) -> Unit) = busyWork { val bot = account.sendCode(phone); withContext(Dispatchers.Main) { sent(bot) } }
+    fun checkCode(phone: String, code: String) = busyWork { account.checkCode(phone, code); if (settings.now().accountReady) entered() }
+    /** Leaving for Telegram and coming back with the code should not ask for the PIN each time. */
+    fun leaving() = lock.expectReturn()
 
     fun returned(link: Uri) {
         account.arrived.value = null
@@ -161,7 +168,7 @@ fun AccountScreen(c: AppSettings, vm: AccountViewModel, onBack: () -> Unit) {
             if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             when {
                 c.accountEmail.isEmpty() -> item(key = "enter") { EnterAccount(c, vm, busy) }
-                !c.accountReady -> item(key = "password") { GooglePassword(c, vm, busy) }
+                !c.accountReady -> item(key = "password") { BackupPassword(c, vm, busy) }
                 else -> {
                     item(key = "mine") { MyAccount(c, vm, busy) }
                     item(key = "copies") { Copies(vm, busy) }
@@ -189,6 +196,7 @@ private fun EnterAccount(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
     var password by remember { mutableStateOf("") }
     var repeat by remember { mutableStateOf("") }
     var server by rememberSaveable { mutableStateOf(false) }
+    var calling by rememberSaveable { mutableStateOf(false) }
     val ready = AccountRepository.address(c).isNotEmpty()
     androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionCard {
@@ -201,9 +209,14 @@ private fun EnterAccount(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
             Button({ server = true }, Modifier.padding(top = 10.dp).testTag("account_server")) { Text(t("Connect a server")) }
         }
         SectionCard {
-            OutlinedButton({ vm.google { page -> runCatching { links.openUri(page) }.onFailure { Messages.show("No browser was found on this phone.") } } }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("account_google"), enabled = ready && !busy) {
+            OutlinedButton({ vm.google { page -> runCatching { links.openUri(page) }.onFailure { Messages.show("No browser was found on this phone.") } } }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("account_separate"), enabled = ready && !busy) {
                 Icon(Icons.Rounded.AccountCircle, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(t("Continue with Google"))
             }
+            VSpace(8.dp)
+            OutlinedButton({ calling = !calling }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("account_phone"), enabled = ready && !busy) {
+                Icon(Icons.Rounded.PhoneAndroid, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(t("Continue with a phone number"))
+            }
+            if (calling) PhoneLogin(vm, busy)
             Text(t("or with your email"), Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Segments(listOf(false, true), creating, { if (it) t("Create account") else t("Log in") }, { if (it) "account_new" else "account_old" }) { creating = it }
             VSpace(10.dp)
@@ -223,15 +236,37 @@ private fun EnterAccount(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
     if (server) ServerForm(c, vm) { server = false }
 }
 
-/** Google's login gives no password, and without one the copies could not be encrypted. */
+/** The number, then the code. The first time, Telegram has to be told which number belongs to whom. */
 @Composable
-private fun GooglePassword(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
+private fun PhoneLogin(vm: AccountViewModel, busy: Boolean) {
+    val links = LocalUriHandler.current
+    var phone by rememberSaveable { mutableStateOf("") }
+    var bot by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
+    androidx.compose.foundation.layout.Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextBox(phone, { phone = it.take(24); bot = ""; code = "" }, t("Phone number"), Modifier.testTag("account_number"), keyboard = KeyboardType.Phone)
+        if (bot.isEmpty()) {
+            Button({ vm.sendCode(phone) { bot = it } }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("account_send"), enabled = !busy && phone.length > 6) { Text(t("Send me a code")) }
+            Hint(t("The code comes as a Telegram message, because an SMS is never free."))
+        } else {
+            Hint(t("Open Telegram and read the code there. The first time, press Start and then Share my number."))
+            OutlinedButton({ vm.leaving(); runCatching { links.openUri(bot) }.onFailure { Messages.show("Telegram could not be opened on this phone.") } }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("account_telegram")) { Text(t("Open Telegram")) }
+            TextBox(code, { code = Numerals.normalize(it).filter(Char::isDigit).take(8) }, t("Code from the message"), Modifier.testTag("account_code"), keyboard = KeyboardType.Number)
+            Button({ vm.checkCode(phone, code) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("account_check"), enabled = !busy && code.length >= 6) { Text(t("Log in")) }
+            TextButton({ vm.sendCode(phone) { bot = it } }, enabled = !busy) { Text(t("Send a new code")) }
+        }
+    }
+}
+
+/** Neither Google nor a phone number gives a password, and without one the copies could not be encrypted. */
+@Composable
+private fun BackupPassword(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
     var password by remember { mutableStateOf("") }
     SectionCard {
         CardTitle(t("Backup password"))
         Text(t("Logged in as %1", c.accountEmail), style = MaterialTheme.typography.bodyMedium)
         VSpace(6.dp)
-        Hint(t("One more step. This password encrypts your data, so that Google and the server cannot read it. If you used this account before, enter the same one. Nobody can reset it, so write it down."))
+        Hint(t("One more step. This password encrypts your data, so that nobody else can read it, not even the server. If you used this account before, enter the same one. Nobody can reset it, so write it down."))
         VSpace(10.dp)
         SecretBox(password, { password = it }, t("Password, at least 8 characters"))
         VSpace(12.dp)
@@ -243,7 +278,7 @@ private fun GooglePassword(c: AppSettings, vm: AccountViewModel, busy: Boolean) 
 @Composable
 private fun MyAccount(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
     HeroCard(alarm = c.accountProblem) {
-        HeroText(if (c.accountGoogle) t("Logged in with Google") else t("Logged in"))
+        HeroText(if (c.accountEmail.startsWith("+")) t("Logged in with your phone number") else if (c.accountSeparate) t("Logged in with Google") else t("Logged in"))
         Text(c.accountEmail, Modifier.testTag("account_name"), style = MaterialTheme.typography.titleLarge, color = LocalContentColor.current)
         VSpace(4.dp)
         HeroText(if (c.accountProblem) t("Log in again to go on.") else if (c.lastAccountBackupAt == 0L) t("No copy from this phone yet.") else t("Last copy: %1", moment(c.lastAccountBackupAt)))
@@ -283,7 +318,7 @@ private fun ManageAccount(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
     var deleting by rememberSaveable { mutableStateOf(false) }
     SectionCard {
         SwitchRow(t("Save copies automatically"), c.accountBackup, t("A few minutes after a change, when there is a connection.")) { vm.automatic(it) }
-        NavRow(if (c.accountGoogle) t("Change the backup password") else t("Change password"), Icons.Rounded.Key) { if (!busy) changing = true }
+        NavRow(if (c.accountSeparate) t("Change the backup password") else t("Change password"), Icons.Rounded.Key) { if (!busy) changing = true }
         NavRow(t("Log out"), Icons.AutoMirrored.Rounded.Logout, t("Your data stays on this phone"), 0xFF5F6F79) { leaving = true }
         NavRow(t("Delete account"), Icons.Rounded.Delete, t("Removes the account and its copies"), 0xFFB5483A) { deleting = true }
     }

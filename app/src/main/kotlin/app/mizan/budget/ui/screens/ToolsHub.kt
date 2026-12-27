@@ -138,7 +138,7 @@ val settingPlaces: List<Pair<String, List<Place>>> = listOf(
         Place("Security and privacy", "security", Icons.Rounded.Lock, 0xFF2B6CB0, "pin fingerprint lock رمز"),
     ),
     "Your data" to listOf(
-        Place("Account", "account", Icons.Rounded.AccountCircle, 0xFF2B6CB0, "login log in sign up google email password حساب دخول"),
+        Place("Account", "account", Icons.Rounded.AccountCircle, 0xFF2B6CB0, "login log in sign up google email phone number telegram password حساب دخول"),
         Place("Backup and restore", "backup", Icons.Rounded.Backup, 0xFF0F766E, "drive"),
         Place("Import", "import", Icons.Rounded.FileDownload, 0xFF3F7CAC, "csv excel ofx bank"),
         Place("Export", "export", Icons.Rounded.FileUpload, 0xFF3F7CAC, "csv excel pdf"),

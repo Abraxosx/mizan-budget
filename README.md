@@ -15,7 +15,7 @@ An offline-first personal budgeting app for Android 8 and newer. Free, with no a
 - **Savings:** the total, what was saved each month, and where that leads in 1 and 5 years, with a what-if slider.
 - **Family budget:** a separate, end-to-end encrypted space with roles, contributions, shared budgets and goals. Personal data never enters it unless its owner shares it.
 - **Getting data in:** Quick Add, one typed or spoken sentence, receipt scan, CSV/OFX/QIF import, text shared from other apps, and optional reading of bank notifications or SMS on the phone.
-- **Account (optional):** log in with Google or an email address. The phone encrypts a copy of everything before it is uploaded, and another phone gets it back after logging in.
+- **Account (optional):** log in with Google, a phone number or an email address. The phone encrypts a copy of everything before it is uploaded, and another phone gets it back after logging in.
 - **Getting data out:** Excel, CSV, PDF and an encrypted backup file. Google Drive is optional.
 - **Assistant:** works offline from exact calculations and a built-in help library. A language model can be downloaded, but it only rewords answers.
 
@@ -47,7 +47,7 @@ Signing uses four repository secrets: `MIZAN_KEYSTORE_BASE64`, `MIZAN_KEYSTORE_P
 
 ## Optional setup
 
-- **Accounts and Google login** need a free Supabase project. It takes about ten minutes, once: [`docs/ACCOUNT_SETUP.md`](docs/ACCOUNT_SETUP.md). Until then the page asks for a server.
+- **Accounts, with Google and phone login,** need a free Supabase project. It takes about ten minutes, once: [`docs/ACCOUNT_SETUP.md`](docs/ACCOUNT_SETUP.md). Until then the page asks for a server.
 - **Google Drive backup** needs a free OAuth client. In Google Cloud, enable the Drive API and create an Android client for the package `app.mizan.budget` with your signing key's SHA-1. Until then, the app says that Drive is not set up. Backup files work without it.
 - **Family sync** works with encrypted update files and needs no setup. For automatic sync, create a free Supabase project, run [`docs/supabase.sql`](docs/supabase.sql) in its SQL editor, turn on anonymous sign-ins, and enter the address and public key in the app under Family budget, Members, Automatic sync. A free project pauses after a week without use.
 - **Crash reports** are off unless you add your own `app/google-services.json`, and then only with the user's consent.

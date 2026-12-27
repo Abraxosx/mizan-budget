@@ -52,3 +52,4 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 46 | Arabic screenshots | Amounts inside sentences had the currency on the wrong side | Two nested isolates are laid out wrongly | One isolate from right to left with marks around the digits |
 | 47 | Family test, once in hundreds of runs | "4242" was found in an encrypted packet | Four digits turn up by chance in random text | The test looks for a nine-digit amount |
 | 48 | First use by the owner | There was no login, and the starting setup could not be changed later | Both were left out on purpose or by oversight | An optional account with email or Google, and a page called Starting setup |
+| 49 | Prices of the services | Login by SMS cannot be free: Firebase bills every message, and so does every SMS provider | – | The code comes from a Telegram bot of the owner. Telegram vouches for the number, and the rules run inside the free database |

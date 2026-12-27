@@ -32,7 +32,7 @@ class AccountService(address: String, private val http: AccountHttp = AccountHtt
     private fun json(method: String, path: String, token: String? = null, body: JSONObject? = null): JSONObject =
         JSONObject(call(method, path, token, body?.toString()?.toByteArray()).decodeToString().ifBlank { "{}" })
 
-    private fun session(o: JSONObject): AccountSession = o.getJSONObject("user").let { AccountSession(it.getString("id"), it.optString("email"), o.getString("access_token"), o.getString("refresh_token"), o.getLong("expires_in")) }
+    private fun session(o: JSONObject): AccountSession = o.getJSONObject("user").let { AccountSession(it.getString("id"), it.optString("email").ifEmpty { it.optString("phone").let { p -> if (p.isEmpty()) "" else "+" + p.removePrefix("+") } }, o.getString("access_token"), o.getString("refresh_token"), o.getLong("expires_in")) }
 
     private inline fun <T> explain(block: () -> T): T = try { block() } catch (e: SecureHttp.HttpException) { throw LedgerException(sentence(e)) } catch (e: IOException) { throw LedgerException(OFFLINE) }
 
@@ -53,6 +53,13 @@ class AccountService(address: String, private val http: AccountHttp = AccountHtt
     fun hasGoogle(): Boolean = explain { json("GET", "/auth/v1/settings").optJSONObject("external")?.optBoolean("google") == true }
 
     fun googlePage(challenge: String): String = "$url/auth/v1/authorize?provider=google&redirect_to=${URLEncoder.encode(RETURN, "UTF-8")}&code_challenge=$challenge&code_challenge_method=s256"
+
+    /** The Telegram bot that brings the codes, or null when this server has no login by phone number. */
+    fun phoneBot(): String? = try { call("POST", "/rest/v1/rpc/mizan_phone_bot", body = "{}".toByteArray()).decodeToString().trim().trim('"').takeIf { BOT.matches(it) && it != "null" } }
+    catch (e: SecureHttp.HttpException) { if (e.code == 404) null else throw LedgerException(sentence(e)) } catch (e: IOException) { throw LedgerException(OFFLINE) }
+
+    fun sendCode(phone: String) { explain { call("POST", "/auth/v1/otp", body = JSONObject().put("phone", phone).put("create_user", true).toString().toByteArray()) } }
+    fun checkCode(phone: String, code: String): AccountSession = explain { session(json("POST", "/auth/v1/verify", body = JSONObject().put("type", "sms").put("phone", phone).put("token", code))) }
 
     fun changeSecret(token: String, secret: String) { explain { json("PUT", "/auth/v1/user", token, JSONObject().put("password", secret)) } }
 
@@ -79,7 +86,9 @@ class AccountService(address: String, private val http: AccountHttp = AccountHtt
     companion object {
         const val RETURN = "mizan://login"
         const val OFFLINE = "The account server could not be reached. Check your internet connection and try again."
+        const val NO_PHONE = "Phone login is not turned on for this account server yet."
         private const val BUCKET = "backups"
+        private val BOT = Regex("[A-Za-z0-9_]{4,40}")
         private val NAME = Regex("([0-9]{13})-([0-9a-f]{12})-([0-9a-f]{8})\\.bak")
 
         fun name(at: Long, keyId: String, phone: String) = "$at-$keyId-$phone.bak"
@@ -88,6 +97,8 @@ class AccountService(address: String, private val http: AccountHttp = AccountHtt
         private fun sentence(e: SecureHttp.HttpException): String = e.text.lowercase().let { text ->
             when {
                 e.code == 429 -> "Too many attempts. Wait a moment and try again."
+                "phone_provider_disabled" in text || "unsupported phone" in text -> NO_PHONE
+                "otp_expired" in text || "otp_disabled" in text || "token has expired or is invalid" in text -> "This code is wrong or too old. Ask for a new one."
                 "already" in text -> "There is already an account with this email. Log in instead."
                 "email_not_confirmed" in text || "not confirmed" in text -> "This account server asks to confirm the email address first. Turn off Confirm email in the Supabase project."
                 "email_address_invalid" in text || "validate email" in text || "invalid format" in text -> "Enter a valid email address."

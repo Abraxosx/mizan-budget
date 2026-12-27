@@ -120,7 +120,7 @@ data class AppSettings(
     /** The optional account. Ready means its password is known on this phone, a problem means logging in again. */
     val accountEmail: String = "",
     val accountReady: Boolean = false,
-    val accountGoogle: Boolean = false,
+    val accountSeparate: Boolean = false,
     val accountProblem: Boolean = false,
     val accountBackup: Boolean = true,
     val accountServer: String = "",
@@ -209,7 +209,7 @@ class SettingsStore(private val context: Context) {
             p[K_TEMPLATE] = s.template
             p[K_ACCOUNT_EMAIL] = s.accountEmail
             p[K_ACCOUNT_READY] = s.accountReady
-            p[K_ACCOUNT_GOOGLE] = s.accountGoogle
+            p[K_ACCOUNT_SEPARATE] = s.accountSeparate
             p[K_ACCOUNT_PROBLEM] = s.accountProblem
             p[K_ACCOUNT_BACKUP] = s.accountBackup
             p[K_ACCOUNT_SERVER] = s.accountServer
@@ -351,7 +351,7 @@ class SettingsStore(private val context: Context) {
             template = p[K_TEMPLATE] ?: d.template,
             accountEmail = p[K_ACCOUNT_EMAIL] ?: d.accountEmail,
             accountReady = p[K_ACCOUNT_READY] ?: d.accountReady,
-            accountGoogle = p[K_ACCOUNT_GOOGLE] ?: d.accountGoogle,
+            accountSeparate = p[K_ACCOUNT_SEPARATE] ?: d.accountSeparate,
             accountProblem = p[K_ACCOUNT_PROBLEM] ?: d.accountProblem,
             accountBackup = p[K_ACCOUNT_BACKUP] ?: d.accountBackup,
             accountServer = p[K_ACCOUNT_SERVER] ?: d.accountServer,
@@ -439,7 +439,7 @@ class SettingsStore(private val context: Context) {
         val K_TEMPLATE = string("template")
         val K_ACCOUNT_EMAIL = string("account_email")
         val K_ACCOUNT_READY = boolean("account_ready")
-        val K_ACCOUNT_GOOGLE = boolean("account_google")
+        val K_ACCOUNT_SEPARATE = boolean("account_separate")
         val K_ACCOUNT_PROBLEM = boolean("account_problem")
         val K_ACCOUNT_BACKUP = boolean("account_backup")
         val K_ACCOUNT_SERVER = string("account_server")
@@ -497,7 +497,7 @@ class SettingsStore(private val context: Context) {
             "onboarded", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
             "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "sms", "last_digest",
             "failures", "failure_boot", "last_failure", "pending_base", "last_report", "last_reminder", "notified_planned", "voice_notice",
-            "last_fx", "phone_id", "account_email", "account_ready", "account_google", "account_problem", "account_backup", "account_server", "last_account", "last_street", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
+            "last_fx", "phone_id", "account_email", "account_ready", "account_separate", "account_problem", "account_backup", "account_server", "last_account", "last_street", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
         )
         val LAST_FAILURE = long("last_failure")
     }

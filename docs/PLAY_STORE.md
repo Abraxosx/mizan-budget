@@ -134,6 +134,7 @@ Data types to tick:
 
 | Data type | Collected | Shared | Ephemeral | Required or optional | Purpose |
 | --- | --- | --- | --- | --- | --- |
+| Personal info: **Phone number**, if you turn on phone login | Yes | No | No | Optional | Account management |
 | Personal info: **Email address** | Yes | No | No | Optional | Account management, app functionality |
 | App info and performance: **Diagnostics** | Yes | No | No | Required (there is no switch) | Analytics |
 | **Device or other IDs** (an identifier for the installation) | Yes | No | No | Required (there is no switch) | Analytics |

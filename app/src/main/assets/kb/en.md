@@ -375,9 +375,9 @@ open: tools | All tools
 Home has a row of shortcuts. All tools at its end shows every feature in four groups, with a search that also finds settings. How the app looks, locks and saves is under Settings, the gear at the top right. Budgets has its own shortcuts to bills, goals, savings and debts, and Insights is divided into Overview, Habits and Trends.
 
 ## account | Account and login
-tags: account, login, log in, sign in, sign up, register, google, email, password, other phone, new phone, sync, log out, delete account
+tags: account, login, log in, sign in, sign up, register, google, phone number, code, telegram, sms, email, password, other phone, new phone, sync, log out, delete account
 open: account | Account
-An account is optional. Open Settings, Account, then log in with Google or create one with an email and a password. It keeps encrypted copies of everything and saves a new one a few minutes after a change. On another phone, log in and tap Load it. Copies are not mixed, so use one phone at a time. The password encrypts your data, so nobody can reset it. Log out and Delete account are on the same page.
+An account is optional. Open Settings, Account, then log in with Google or your phone number, or create one with an email and a password. The code for a phone number comes as a free Telegram message: the first time, press Start in the bot and share your number. It keeps encrypted copies of everything and saves a new one a few minutes after a change. On another phone, log in and tap Load it. Copies are not mixed, so use one phone at a time. The password encrypts your data, so nobody can reset it. Log out and Delete account are on the same page.
 
 ## setup | Change the starting setup
 tags: starting setup, start with, template, minimal, 50/30/20, zero-based, freelancer, start blank, change later

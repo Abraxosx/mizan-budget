@@ -211,12 +211,56 @@ class AccountTest {
     }
 
     @Test
+    fun aPhoneNumberLogsInWithACodeFromTheBot() = runBlocking {
+        val digits = "77" + (10_000_000 + kotlin.random.Random.nextInt(89_999_999))
+        val number = "+964$digits"
+        val sender = kotlin.random.Random.nextInt(1_000_000, 900_000_000)
+        fun say(what: JSONObject) { telegram("say", JSONObject().put("from", JSONObject().put("id", sender)).put("chat", JSONObject().put("id", sender).put("type", "private")).also { o -> what.keys().forEach { o.put(it, what.get(it)) } }) }
+        fun heard(): List<JSONObject> = JSONArray(JSONObject(telegram("heard", JSONObject())).getString("result")).let { a -> List(a.length(), a::getJSONObject) }.filter { it.getInt("chat_id") == sender }
+        fun answer(count: Int): JSONObject { repeat(60) { heard().getOrNull(count - 1)?.let { return it }; Thread.sleep(500) }; error("The bot did not answer: ${heard()}") }
+        fun code(text: String) = Regex("^[0-9]{6}").find(text)!!.value
+
+        assertEquals("https://t.me/mizan_test_bot?start=login", account.sendCode("0$digits"))
+        val first = if (!real) fake.codeFor(number) else {
+            say(JSONObject().put("text", "/start login"))
+            assertTrue("request_contact" in answer(1).toString())
+            // The contact of somebody else proves nothing.
+            say(JSONObject().put("contact", JSONObject().put("phone_number", number).put("user_id", sender + 1)))
+            assertTrue("request_contact" in answer(2).toString())
+            say(JSONObject().put("contact", JSONObject().put("phone_number", number).put("user_id", sender)))
+            code(answer(3).getString("text"))
+        }
+        refused("This code is wrong or too old. Ask for a new one.") { account.checkCode(number, if (first == "111111") "222222" else "111111") }
+        account.checkCode("0$digits", first)
+        assertEquals(number, settings.now().accountEmail)
+        assertFalse(settings.now().accountReady)
+        account.setPassword("correct horse")
+        wallet("Cash"); account.backUp()
+
+        newPhone()
+        if (real) Thread.sleep(6_000)
+        account.sendCode(number)
+        account.checkCode(number, if (real) code(answer(4).getString("text")) else fake.codeFor(number))
+        refused("This is not the password your copies were saved with.") { account.setPassword("wrong horse") }
+        account.setPassword("correct horse")
+        account.restore(account.copies().single())
+        assertEquals(listOf("Cash"), wallets())
+    }
+
+    @Test
+    fun phoneNumbersAreUnderstood() {
+        for (x in listOf("0770 123 4567", "770-123-4567", "+964 770 123 4567", "00964 770 1234567", "9647701234567", "٠٧٧٠١٢٣٤٥٦٧", "+964 0770 123 4567")) assertEquals("+9647701234567", AccountRepository.phone(x), x)
+        assertEquals("+491701234567", AccountRepository.phone("+49 170 1234567"))
+        for (x in listOf("", "123", "0170 1234567", "+0", "12345678901234567890")) assertFailsWith<LedgerException>(x) { AccountRepository.phone(x) }
+    }
+
+    @Test
     fun aGoogleAccountHasItsOwnBackupPassword() = runBlocking {
         assumeTrue(!real) // Needs a person at Google's page.
         suspend fun login() = account.finishGoogle(Uri.parse("mizan://login?code=" + fake.google(email, account.googlePage())))
         login()
         assertEquals(email, settings.now().accountEmail)
-        assertTrue(settings.now().accountGoogle)
+        assertTrue(settings.now().accountSeparate)
         assertFalse(settings.now().accountReady)
         refused("Enter your backup password first.") { account.backUp() }
         account.setPassword("correct horse")
@@ -247,6 +291,8 @@ class AccountTest {
         assertNotEquals(keys.secret, AccountKeys.of("b$email", "correct horse", 1_000).secret)
     }
 
+    private fun telegram(path: String, body: JSONObject): String = plain("POST", "http://127.0.0.1:8099/$path", mapOf("Content-Type" to "application/json"), body.toString().toByteArray()).decodeToString()
+
     private fun plain(method: String, url: String, headers: Map<String, String>, body: ByteArray?): ByteArray = (URL(url).openConnection() as HttpURLConnection).run {
         requestMethod = method
         headers.forEach { (k, v) -> setRequestProperty(k, v) }
@@ -265,6 +311,7 @@ class FakeAccountServer : AccountHttp {
     private val users = mutableListOf<User>()
     private val tokens = mutableMapOf<String, User>()
     private val codes = mutableMapOf<String, Pair<User, String>>()
+    private val waiting = mutableMapOf<String, String>()
     private val files = sortedMapOf<String, ByteArray>()
     val seen = mutableListOf<ByteArray>()
 
@@ -274,11 +321,13 @@ class FakeAccountServer : AccountHttp {
         return UUID.randomUUID().toString().also { codes[it] = user to Uri.parse(page).getQueryParameter("code_challenge")!! }
     }
 
+    fun codeFor(phone: String): String = waiting.getValue(phone)
+
     private fun fail(code: Int, text: String): Nothing = throw SecureHttp.HttpException(code, """{"error_code":"$text"}""")
     private fun session(u: User): ByteArray {
         val (a, r) = UUID.randomUUID().toString() to UUID.randomUUID().toString()
         tokens[a] = u; tokens[r] = u
-        return JSONObject().put("access_token", a).put("refresh_token", r).put("expires_in", 3_600).put("user", JSONObject().put("id", u.id).put("email", u.email)).toString().toByteArray()
+        return JSONObject().put("access_token", a).put("refresh_token", r).put("expires_in", 3_600).put("user", JSONObject().put("id", u.id).put(if (u.email.startsWith("+")) "phone" else "email", u.email.removePrefix("+"))).toString().toByteArray()
     }
 
     override fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): ByteArray {
@@ -293,6 +342,9 @@ class FakeAccountServer : AccountHttp {
             path.endsWith("=password") -> { val b = o(); session(users.firstOrNull { it.email == b.getString("email") && it.secret == b.getString("password") } ?: fail(400, "invalid_credentials")) }
             path.endsWith("=refresh_token") -> session(tokens[o().getString("refresh_token")] ?: fail(400, "refresh_token_not_found"))
             path.endsWith("=pkce") -> { val b = o(); val (u, challenge) = codes.remove(b.getString("auth_code")) ?: fail(404, "flow_state_not_found"); if (AccountKeys.challenge(b.getString("code_verifier")) != challenge) fail(400, "bad_code_verifier"); session(u) }
+            path == "/rest/v1/rpc/mizan_phone_bot" -> "\"mizan_test_bot\"".toByteArray()
+            path == "/auth/v1/otp" -> { waiting[o().getString("phone")] = "%06d".format(kotlin.random.Random.nextInt(1_000_000)); "{}".toByteArray() }
+            path == "/auth/v1/verify" -> { val b = o(); val p = b.getString("phone"); if (waiting[p] != b.getString("token")) fail(403, "otp_expired"); waiting.remove(p); session(users.firstOrNull { it.email == p } ?: User(UUID.randomUUID().toString(), p, "").also(users::add)) }
             path == "/auth/v1/settings" -> """{"external":{"google":true}}""".toByteArray()
             path == "/auth/v1/user" -> { user!!.secret = o().getString("password"); "{}".toByteArray() }
             path.startsWith("/auth/v1/logout") -> ByteArray(0)

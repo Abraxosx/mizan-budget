@@ -134,6 +134,8 @@ jobs:
           s = open("supabase/config.toml").read()
           s = re.sub(r'additional_redirect_urls = .*', 'additional_redirect_urls = ["mizan://login"]', s)
           s = re.sub(r'(sign_in_sign_ups|token_refresh) = \d+', r'\1 = 1000', s)
+          s = re.sub(r'(\[auth\.sms\][^\[]*?enable_signup = )false', r'\1true', s)
+          s += '\n[auth.hook.send_sms]\nenabled = true\nuri = "pg-functions://postgres/public/mizan_send_code"\n'
           s += '\n[auth.external.google]\nenabled = true\nclient_id = "test.apps.googleusercontent.com"\nsecret = "test"\n'
           open("supabase/config.toml", "w").write(s)
           PY
@@ -141,6 +143,10 @@ jobs:
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/docs/account.sql"
           # Running it a second time has to be harmless.
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/docs/account.sql"
+          # A stand-in for Telegram next to the server. The rules themselves run unchanged.
+          docker run -d --name telegram --network "$(docker network ls --format '{{.Name}}' | grep supabase_network)" -p 8099:8099 -v "$GITHUB_WORKSPACE/tools/fake_telegram.py:/f.py:ro" python:3-alpine python -u /f.py
+          sleep 3
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -c "update mizan.bot set api = 'http://telegram:8099'" -c "select mizan.telegram('123:TEST')" -c "select mizan.telegram('123:TEST')" | grep '@mizan_test_bot'
           eval "$(npx --yes supabase@2 status -o env | grep -E '^(API_URL|ANON_KEY|PUBLISHABLE_KEY)=')"
           echo "ACCOUNT_TEST_URL=$API_URL" >> "$GITHUB_ENV"
           echo "ACCOUNT_TEST_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}" >> "$GITHUB_ENV"
@@ -148,7 +154,9 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --tests '*AccountTest' --stacktrace
       - name: What the server said
         if: failure()
-        run: for c in $(docker ps --format '{{.Names}}' | grep -E 'auth|storage|kong|rest'); do echo "== $c"; docker logs --tail 40 "$c" 2>&1 | cut -c1-600; done
+        run: |
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -c "select jobname, schedule from cron.job" -c "select status, left(return_message, 300), count(*) from cron.job_run_details group by 1, 2" -c "select phone, at from mizan.codes" -c "select one, name, next_update from mizan.bot" || true
+          for c in $(docker ps --format '{{.Names}}' | grep -E 'auth|storage|kong|rest'); do echo "== $c"; docker logs --tail 40 "$c" 2>&1 | cut -c1-600; done
 
   # The only job that may write to the repository. It runs no build code: it hands over the files the build made.
   release:
