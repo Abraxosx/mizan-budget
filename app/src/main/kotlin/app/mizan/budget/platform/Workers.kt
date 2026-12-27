@@ -219,6 +219,7 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     private val fx: FxRepository by inject()
     private val backup: BackupManager by inject()
     private val drive: DriveBlobStore by inject()
+    private val assets: AssetUpdater by inject()
     private val gate: StartupGate by inject()
 
     override suspend fun doWork(): Result {
@@ -230,6 +231,7 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         if (s.fxAuto && now - s.lastFxAt > NEARLY_A_DAY) {
             if (fx.refresh(s.baseCurrency)) settings.update { it.copy(lastFxAt = now) } else failed = true
         }
+        if (now - s.lastAssetsAt > NEARLY_A_DAY && !assets.run()) failed = true
         if (s.updateCheck && now - s.lastUpdateCheckAt > NEARLY_A_DAY) {
             val before = s.latestVersion
             when (UpdateCheck.run(settings)) {

@@ -19,6 +19,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         PlannedPurchaseEntity::class, FxRateEntity::class, ImportMappingEntity::class, SuggestionEntity::class,
         ShoppingListEntity::class, ShoppingItemEntity::class, AllocationEntity::class, FamilyGroupEntity::class, FamilyEventEntity::class, FamilyMemberEntity::class,
         FamilyTransactionEntity::class, FamilyContributionEntity::class, FamilyGoalEntity::class, FamilyBudgetEntity::class, FamilyBudgetAlertEntity::class,
+        HoldingEntity::class, AssetDayEntity::class, SplitGroupEntity::class, SplitCostEntity::class, LoyaltyCardEntity::class,
     ],
 )
 @TypeConverters(Converters::class)
@@ -27,16 +28,17 @@ abstract class MizanDatabase : RoomDatabase() {
     abstract fun planning(): PlanningDao
     abstract fun fx(): FxDao
     abstract fun modules(): ModulesDao
+    abstract fun wealth(): WealthDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val FILE = "mizan.db"
 
         /**
          * One entry per schema step. MigrationTest fails the build when [VERSION] goes up without a
          * matching migration, and there is deliberately no destructive fallback.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(ModulesMigration)
+        val MIGRATIONS: Array<Migration> = arrayOf(ModulesMigration, WealthMigration)
 
         /** Parents first, so a restore never trips a foreign key. */
         val TABLES = listOf(
@@ -45,6 +47,7 @@ abstract class MizanDatabase : RoomDatabase() {
             "rules", "trips", "invoices", "planned_purchases", "fx_rates", "import_mappings", "suggestions",
             "shopping_lists", "shopping_items", "category_allocations", "family_groups", "family_events", "family_members", "family_transactions", "family_contributions",
             "family_goals", "family_budgets", "family_budget_alerts",
+            "holdings", "asset_days", "split_groups", "split_costs", "loyalty_cards",
         )
 
         fun open(context: Context, key: DatabaseKey): MizanDatabase {

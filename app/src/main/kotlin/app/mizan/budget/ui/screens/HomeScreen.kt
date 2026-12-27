@@ -20,15 +20,12 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.ShoppingCartCheckout
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
@@ -63,10 +60,8 @@ import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.BudgetBar
 import app.mizan.budget.ui.CardTitle
-import app.mizan.budget.ui.CategoryDot
 import app.mizan.budget.ui.CategoryIcons
 import app.mizan.budget.ui.Chip
-import app.mizan.budget.ui.DeltaChip
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.HeroButton
@@ -258,6 +253,7 @@ private fun PinnedBar(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewM
     }
 }
 
+/** Net worth and every account as a tile, side by side, so ten accounts take no more room than two. */
 @Composable
 private fun AccountsCard(s: FinanceState, go: (String) -> Unit) {
     val f = fmt
@@ -269,14 +265,19 @@ private fun AccountsCard(s: FinanceState, go: (String) -> Unit) {
             Column(Modifier.weight(1f).clickable(onClickLabel = t("Show the math")) { math = true }) { Hint(t("Net worth")); BigMoney(s.context.netWorth, style = MaterialTheme.typography.headlineMedium) }
             InfoButton({ math = true }, t("Show the math"))
         }
-        VSpace(6.dp)
-        shown.take(5).forEach { b ->
-            ListRow(
-                b.account.name, onClick = { go("transactions?account=${b.account.id}") },
-                subtitle = if (b.projected != b.current) t("After pending entries: %1", f.money(b.projected, b.account.currency)) else null,
-                leading = { Icon(CategoryIcons.account(b.account.type), null, tint = chartColor(b.account.color, 0)) },
-                trailing = { MoneyText(b.current, currency = b.account.currency, color = if (b.current < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface) },
-            )
+        VSpace(10.dp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            shown.forEach { b ->
+                val tint = chartColor(b.account.color, 0)
+                Surface({ go("accountpage/${b.account.id}") }, shape = MaterialTheme.shapes.medium, color = tint.copy(alpha = 0.12f)) {
+                    Column(Modifier.widthIn(min = 116.dp, max = 170.dp).padding(12.dp)) {
+                        Icon(CategoryIcons.account(b.account.type), null, Modifier.size(20.dp), tint = tint)
+                        VSpace(8.dp)
+                        Text(b.account.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        MoneyText(b.current, currency = b.account.currency, style = MaterialTheme.typography.titleSmall, color = if (b.current < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
         }
     }
     if (math) MathDialog(
@@ -322,7 +323,9 @@ private fun UpcomingCard(s: FinanceState, go: (String) -> Unit) {
     if (next.isEmpty()) return
     SectionCard {
         CardTitle(t("Coming up"), action = t("See all"), onAction = { go("recurring") })
+        val soon = remember(s) { app.mizan.core.domain.OutlookPlanner.plan(s.context, 30).forecast }
         next.forEach { x -> ListRow(x.label, subtitle = f.dayHeading(x.date, s.today), trailing = { MoneyText(x.amount, signed = true, color = if (x.amount > 0) moneyColors.income else MaterialTheme.colorScheme.onSurface) }) }
+        ListRow(t("Balance in 30 days"), subtitle = t("If life goes on as usual"), onClick = { go("outlook") }, trailing = { Text(t("about %1", f.money(soon.end)), style = MaterialTheme.typography.titleSmall, color = if (soon.goesNegative) moneyColors.expense else MaterialTheme.colorScheme.onSurface) })
     }
 }
 

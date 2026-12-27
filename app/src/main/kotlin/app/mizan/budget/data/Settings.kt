@@ -117,6 +117,10 @@ data class AppSettings(
     val streetOn: Boolean = false,
     /** Live prices were switched on once, by themselves. After that the switches belong to the person. */
     val liveChosen: Boolean = false,
+    /** When prices of coins, shares and gold were loaded last. */
+    val lastAssetsAt: Long = 0,
+    /** Home was tidied up once, unless the person had arranged it already. */
+    val homeTidied: Boolean = false,
     /** The starting setup in use, the name of a [app.mizan.core.domain.StarterTemplate]. */
     val template: String = "",
     /** The optional account. Ready means its password is known on this phone, a problem means logging in again. */
@@ -208,6 +212,8 @@ class SettingsStore(private val context: Context) {
             p[GEN_ITEM] = s.generatorItem
             p[STREET_ON] = s.streetOn
             p[LIVE_CHOSEN] = s.liveChosen
+            p[LAST_ASSETS] = s.lastAssetsAt
+            p[HOME_TIDIED] = s.homeTidied
             p[START_HIDDEN] = s.startHidden
             p[K_TEMPLATE] = s.template
             p[K_ACCOUNT_EMAIL] = s.accountEmail
@@ -351,6 +357,8 @@ class SettingsStore(private val context: Context) {
             generatorItem = p[GEN_ITEM] ?: d.generatorItem,
             streetOn = p[STREET_ON] ?: d.streetOn,
             liveChosen = p[LIVE_CHOSEN] ?: d.liveChosen,
+            lastAssetsAt = p[LAST_ASSETS] ?: d.lastAssetsAt,
+            homeTidied = p[HOME_TIDIED] ?: d.homeTidied,
             startHidden = p[START_HIDDEN] ?: d.startHidden,
             template = p[K_TEMPLATE] ?: d.template,
             accountEmail = p[K_ACCOUNT_EMAIL] ?: d.accountEmail,
@@ -440,6 +448,8 @@ class SettingsStore(private val context: Context) {
         val UPDATE_CHECK = boolean("update_check")
         val STREET_ON = boolean("street_on")
         val LIVE_CHOSEN = boolean("live_chosen")
+        val LAST_ASSETS = long("last_assets")
+        val HOME_TIDIED = boolean("home_tidied")
         val START_HIDDEN = boolean("start_hidden")
         val K_TEMPLATE = string("template")
         val K_ACCOUNT_EMAIL = string("account_email")
@@ -502,7 +512,7 @@ class SettingsStore(private val context: Context) {
             "onboarded", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
             "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "sms", "last_digest",
             "failures", "failure_boot", "last_failure", "pending_base", "last_report", "last_reminder", "notified_planned", "voice_notice",
-            "last_fx", "phone_id", "account_email", "account_ready", "account_separate", "account_problem", "account_backup", "account_server", "last_account", "last_street", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
+            "last_fx", "phone_id", "account_email", "account_ready", "account_separate", "account_problem", "account_backup", "account_server", "last_account", "last_street", "last_assets", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
         )
         val LAST_FAILURE = long("last_failure")
     }

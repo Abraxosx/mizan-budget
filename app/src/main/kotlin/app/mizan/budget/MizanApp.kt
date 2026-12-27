@@ -14,6 +14,7 @@ import app.mizan.budget.backup.DriveBlobStore
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FamilyRepository
 import app.mizan.budget.data.FinanceStore
+import app.mizan.budget.data.HomeCard
 import app.mizan.budget.data.MizanDatabase
 import app.mizan.budget.data.ReceiptVault
 import app.mizan.budget.data.RoomBucketRepository
@@ -21,9 +22,11 @@ import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.RoomShoppingRepository
+import app.mizan.budget.data.RoomWealthRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.StartupGate
 import app.mizan.budget.platform.AlertIntake
+import app.mizan.budget.platform.AssetUpdater
 import app.mizan.budget.platform.CrashReports
 import app.mizan.budget.platform.MoneyWidgets
 import app.mizan.budget.platform.Notices
@@ -45,6 +48,7 @@ import app.mizan.budget.ui.screens.QuickAddViewModel
 import app.mizan.budget.ui.screens.ShoppingViewModel
 import app.mizan.budget.ui.screens.ToolsViewModel
 import app.mizan.budget.ui.screens.TransactionsViewModel
+import app.mizan.budget.ui.screens.WealthViewModel
 import app.mizan.core.data.BucketRepository
 import app.mizan.core.data.FamilySyncRepository
 import app.mizan.core.data.FxRepository
@@ -90,7 +94,9 @@ val appModule: Module = module {
     single { RoomBucketRepository(get()) } bind BucketRepository::class
     single { val context = androidContext(); FamilyRepository(get()) { Schedule.familyNow(context) } } bind FamilySyncRepository::class
     single { RoomShoppingRepository(get(), get()) { get() } } bind ShoppingRepository::class
-    single { FinanceStore(get(), get(), get(), get(), get(), get()) }
+    single { RoomWealthRepository(get(), get()) }
+    single { AssetUpdater(get(), get(), get(), get(), get()) }
+    single { FinanceStore(get(), get(), get(), get(), get(), get(), get()) }
     single { BackupManager(get(), get(), get(), get()) }
     single { DriveBlobStore(get()) }
     single { AccountRepository(get(), get(), get()) }
@@ -108,6 +114,7 @@ val appModule: Module = module {
     viewModel { TransactionsViewModel(get(), get(), get(), get()) }
     viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { CopilotViewModel(get(), get(), get(), get(), get()) }
+    viewModel { WealthViewModel(get(), get(), get(), get()) }
     viewModel { ShoppingViewModel(get(), get(), get(), get()) }
     viewModel { BucketsViewModel(get(), get()) }
     viewModel { FamilyViewModel(get(), get(), get()) }
@@ -142,6 +149,11 @@ class MizanApp : Application() {
     /** Prices are live from the start, for new and for older installations. A rate the person typed stays in use. */
     private suspend fun livePrices(settings: SettingsStore, fx: FxRepository) {
         val s = settings.settings.first { it.onboarded }
+        if (!s.homeTidied) settings.update {
+            // The rest is one tap away under Arrange cards, and most of it is on the insights page as well.
+            val untouched = it.hiddenCards.isEmpty() && it.homeCards == HomeCard.entries.toList()
+            it.copy(homeTidied = true, hiddenCards = if (untouched) setOf(HomeCard.PACE, HomeCard.CATEGORIES, HomeCard.GOALS, HomeCard.NARRATIVE, HomeCard.STREAK) else it.hiddenCards)
+        }
         if (!s.liveChosen) {
             val local = s.baseCurrency == s.streetCurrency
             val own = !s.streetOn && fx.quotes().first().any { it.manual && it.base == "USD" && it.quote == s.streetCurrency }

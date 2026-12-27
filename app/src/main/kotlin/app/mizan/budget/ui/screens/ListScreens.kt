@@ -3,7 +3,6 @@ package app.mizan.budget.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.LibraryAdd
-import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -46,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.ReceiptVault
-import app.mizan.budget.ui.AccentChoices
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.CategoryDot
@@ -71,14 +68,12 @@ import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.TrendChart
 import app.mizan.budget.ui.VSpace
-import app.mizan.budget.ui.chartColor
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.fullName
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.core.data.TrashKind
 import app.mizan.core.domain.Account
-import app.mizan.core.domain.AccountBalance
 import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
@@ -109,80 +104,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
-private val AccountColors = ChartPalette.map { it.toArgb() }
+val AccountColors = ChartPalette.map { it.toArgb() }
 
 @Composable
 private fun AddButton(label: String, onClick: () -> Unit) = IconButton(onClick) { Icon(Icons.Rounded.Add, label) }
-
-@Composable
-fun AccountsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go: (String) -> Unit) {
-    val f = fmt
-    var editing by remember { mutableStateOf<Account?>(null) }
-    var reconciling by remember { mutableStateOf<AccountBalance?>(null) }
-    val fresh = Account(name = "", type = AccountType.CASH, currency = s.settings.baseCurrency, color = AccountColors[s.accounts.size % AccountColors.size], sortOrder = s.accounts.size)
-    Screen(t("Accounts"), onBack, actions = { AddButton(t("Add account")) { editing = fresh } }) { inner ->
-        ScreenList(inner) {
-            val (archived, active) = s.balances.partition { it.account.archived }
-            if (cashAccounts(s).isNotEmpty()) item(key = "cash") { SectionCard { app.mizan.budget.ui.NavRow(t("Cash check"), Icons.Rounded.Payments, t("Count your wallet and find the gap")) { go("cash") } } }
-            (active + archived).forEach { b ->
-                item(key = b.account.id) {
-                    SectionCard {
-                        ListRow(
-                            b.account.name + if (b.account.archived) " · " + t("Archived") else "", onClick = { go("transactions?account=${b.account.id}") }, subtitle = f.t(accountTypeName(b.account.type)) + " · " + b.account.currency,
-                            leading = { Icon(CategoryIcons.account(b.account.type), null, tint = chartColor(b.account.color, 0)) },
-                            trailing = { Column(horizontalAlignment = Alignment.End) { MoneyText(b.current, currency = b.account.currency); if (b.account.currency != s.settings.baseCurrency) Hint(f.money(b.base)) } },
-                        )
-                        if (b.projected != b.current) Hint(t("After pending entries: %1", f.money(b.projected, b.account.currency)))
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton({ reconciling = b }) { Text(t("Adjust balance")) }
-                            TextButton({ editing = b.account }) { Text(t("Edit")) }
-                            TextButton({ plan.archiveAccount(b.account) }) { Text(if (b.account.archived) t("Unarchive") else t("Archive")) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    reconciling?.let { b ->
-        var actual by rememberSaveable { mutableStateOf<Long?>(null) }
-        FormSheet(t("Adjust %1", b.account.name), { reconciling = null }, t("Save"), actual != null, { plan.reconcile(b.account, actual ?: 0) { reconciling = null } }) {
-            Text(t("Mizan says %1. What do you really have?", f.money(b.current, b.account.currency, reveal = true)))
-            AmountBox(actual, { actual = it }, t("Real balance"), b.account.currency)
-            actual?.let { Hint(t("This adds an adjustment of %1. It does not count as spending or income.", f.money(it - b.current, b.account.currency, signed = true, reveal = true))) }
-        }
-    }
-    editing?.let { a ->
-        var name by rememberSaveable { mutableStateOf(a.name) }
-        var type by rememberSaveable { mutableStateOf(a.type) }
-        var currency by rememberSaveable { mutableStateOf(a.currency) }
-        var opening by rememberSaveable { mutableStateOf<Long?>(a.openingBalance) }
-        var color by rememberSaveable { mutableStateOf(a.color) }
-        var tail by rememberSaveable { mutableStateOf(a.cardTail.orEmpty()) }
-        var worth by rememberSaveable { mutableStateOf(a.includeInNetWorth) }
-        var safe by rememberSaveable { mutableStateOf(a.includeInSafeToSpend) }
-        var savings by rememberSaveable { mutableStateOf(a.savings) }
-        var stats by rememberSaveable { mutableStateOf(a.includeInStats) }
-        var pinned by rememberSaveable { mutableStateOf(a.pinned) }
-        FormSheet(
-            if (a.id == 0L) t("Add account") else t("Edit account"), { editing = null }, t("Save"), name.isNotBlank(),
-            { plan.saveAccount(a.copy(name = name.trim(), type = type, currency = currency, openingBalance = opening ?: 0, color = color, cardTail = tail.filter { it.isDigit() }.takeLast(4).ifEmpty { null }, includeInNetWorth = worth, includeInSafeToSpend = safe, includeInStats = stats, pinned = pinned, savings = savings)) { editing = null } },
-            if (a.id == 0L) null else ({ plan.trash(TrashKind.ACCOUNT, a.id, a.name); editing = null }),
-        ) {
-            TextBox(name, { name = it }, t("Name"))
-            ChoiceChips(AccountType.entries.toList(), type, { f.t(accountTypeName(it)) }) { if (it == AccountType.SAVINGS && type != it) savings = true; type = it }
-            CurrencyPicker(t("Currency"), Currencies.of(currency)) { currency = it.code }
-            AmountBox(opening, { opening = it }, t("Opening balance"), currency)
-            if (type.liability) Hint(t("Enter what you owe as a negative number."))
-            TextBox(tail, { tail = it }, t("Last 4 digits of the card (optional)"), keyboard = androidx.compose.ui.text.input.KeyboardType.Number)
-            ColorChoice(AccountColors, color) { color = it }
-            SwitchRow(t("Pin to the front"), pinned) { pinned = it }
-            SwitchRow(t("Count in net worth"), worth) { worth = it }
-            SwitchRow(t("This is a savings account"), savings, t("Counts in the savings total and history")) { savings = it }
-            SwitchRow(t("Count in Safe to spend"), safe) { safe = it }
-            SwitchRow(t("Count in statistics"), stats) { stats = it }
-        }
-    }
-}
 
 fun accountTypeName(x: AccountType) = when (x) {
     AccountType.CASH -> "Cash"; AccountType.BANK -> "Bank account"; AccountType.CARD -> "Card"; AccountType.EWALLET -> "E-wallet"; AccountType.SAVINGS -> "Savings account"; AccountType.LOAN -> "Loan or mortgage"
@@ -341,7 +266,8 @@ fun DebtsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val fresh = Debt(name = "", balance = 0, aprBps = 0, minimum = 0)
     Screen(t("Debts"), onBack, actions = { AddButton(t("Add debt")) { editing = fresh } }) { inner ->
         ScreenList(inner) {
-            if (debts.isEmpty()) { item { EmptyState(Icons.Rounded.Inbox, t("No debts recorded"), t("Add what you owe to compare two ways to pay it off."), action = t("Add debt"), onAction = { editing = fresh }) }; return@ScreenList }
+            if (debts.isEmpty()) { item { EmptyState(Icons.Rounded.Inbox, t("No debts recorded"), t("Add what you owe to compare two ways to pay it off."), action = t("Add debt"), onAction = { editing = fresh }) }; item(key = "loan") { LoanCalculator(s) }; return@ScreenList }
+            item(key = "owed") { app.mizan.budget.ui.HeroCard { app.mizan.budget.ui.HeroText(t("Owed in all"), style = MaterialTheme.typography.titleMedium); app.mizan.budget.ui.BigMoney(debts.sumOf { it.balance }, color = androidx.compose.material3.LocalContentColor.current); app.mizan.budget.ui.HeroText(t("%1 a month at least, %2 of it interest now", f.money(debts.sumOf { it.minimum }), f.money(debts.sumOf { DebtMath.monthlyInterest(it.balance, it.aprBps) }))) } }
             items(debts.size, key = { debts[it].id }) { i -> debts[i].let { d -> SectionCard(onClick = { editing = d }) { ListRow(d.name, subtitle = t("%1 interest a year · minimum %2", f.percent(d.aprBps), f.money(d.minimum)), trailing = { MoneyText(d.balance) }) } } }
             item { SectionCard { CardTitle(t("Extra payment each month")); AmountBox(extra, { extra = it }, t("Amount"), s.settings.baseCurrency) } }
             val input = debts.map { DebtInput(it.id, it.name, it.balance, it.aprBps, it.minimum) }
@@ -364,6 +290,7 @@ fun DebtsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             val snow = plans[PayoffStrategy.SNOWBALL]
             val ava = plans[PayoffStrategy.AVALANCHE]
             if (snow != null && ava != null) item { Hint(if (snow.totalInterest > ava.totalInterest) t("Avalanche costs %1 less in interest. Snowball clears the first debt sooner, which some people find easier to stick with.", f.money(snow.totalInterest - ava.totalInterest)) else t("Both plans cost the same here, so pick the one you like."), Modifier.padding(8.dp)) }
+            item(key = "loan") { LoanCalculator(s) }
         }
     }
     editing?.let { d ->
@@ -380,6 +307,29 @@ fun DebtsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             if (linked == null) AmountBox(balance, { balance = it }, t("Amount owed"), s.settings.baseCurrency) else Hint(t("Owed now: %1", f.money(maxOf(0, -linked.base))))
             TextBox(rate, { rate = it }, t("Interest per year, %"), keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
             AmountBox(minimum, { minimum = it }, t("Minimum monthly payment"), s.settings.baseCurrency)
+        }
+    }
+}
+
+/** What a loan would cost, before anybody signs it. */
+@Composable
+private fun LoanCalculator(s: FinanceState) {
+    val f = fmt
+    var amount by rememberSaveable { mutableStateOf<Long?>(null) }
+    var rate by rememberSaveable { mutableStateOf("") }
+    var months by rememberSaveable { mutableStateOf("24") }
+    SectionCard {
+        CardTitle(t("Loan calculator"))
+        AmountBox(amount, { amount = it }, t("Amount of the loan"), s.settings.baseCurrency, Modifier.testTag("loan_amount"))
+        TextBox(rate, { rate = it }, t("Interest per year, %"), Modifier.testTag("loan_rate"), keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
+        TextBox(months, { months = it.filter(Char::isDigit).take(3) }, t("Months"), keyboard = androidx.compose.ui.text.input.KeyboardType.Number)
+        val a = amount ?: 0
+        val n = months.toIntOrNull() ?: 0
+        val p = remember(a, rate, n) { if (a > 0 && n in 1..app.mizan.core.math.LoanMath.MAX_MONTHS) runCatching { app.mizan.core.math.LoanMath.payment(a, (AmountParser.parse(rate, 2) ?: 0).coerceIn(0, 100_000), n) }.getOrNull() else null }
+        if (p != null) {
+            ListRow(t("Every month"), trailing = { Text(f.money(p.payment), Modifier.testTag("loan_payment"), style = MaterialTheme.typography.titleMedium) })
+            ListRow(t("Interest in all"), trailing = { Text(f.money(p.totalInterest), style = MaterialTheme.typography.titleSmall) })
+            ListRow(t("Paid back in all"), trailing = { Text(f.money(p.totalPaid), style = MaterialTheme.typography.titleSmall) })
         }
     }
 }

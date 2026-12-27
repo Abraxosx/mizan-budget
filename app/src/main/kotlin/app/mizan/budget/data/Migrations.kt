@@ -33,3 +33,18 @@ object ModulesMigration : Migration(1, 2) {
         "CREATE TABLE IF NOT EXISTS `family_budget_alerts` (`familyId` TEXT NOT NULL, `budgetId` TEXT NOT NULL, `month` TEXT NOT NULL, `level` TEXT NOT NULL, `at` INTEGER NOT NULL, `shown` INTEGER NOT NULL, PRIMARY KEY(`familyId`, `budgetId`, `month`, `level`), FOREIGN KEY(`familyId`) REFERENCES `family_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
     )
 }
+
+/** Version 3 adds holdings with their daily value, shared costs and shop cards. Nothing existing is touched. */
+object WealthMigration : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS.forEach(db::execSQL)
+
+    private val STATEMENTS = listOf(
+        "CREATE TABLE IF NOT EXISTS `holdings` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `accountId` INTEGER NOT NULL, `kind` TEXT NOT NULL, `symbol` TEXT NOT NULL, `name` TEXT NOT NULL, `quantity` INTEGER NOT NULL, `cost` INTEGER, `booked` INTEGER NOT NULL, `price` INTEGER NOT NULL, `priceCurrency` TEXT NOT NULL, `priceAt` INTEGER NOT NULL, `priceBefore` INTEGER NOT NULL, `karat` INTEGER NOT NULL, `source` TEXT NOT NULL, `checkedAt` INTEGER NOT NULL, FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        "CREATE INDEX IF NOT EXISTS `index_holdings_accountId` ON `holdings` (`accountId`)",
+        "CREATE TABLE IF NOT EXISTS `asset_days` (`accountId` INTEGER NOT NULL, `day` TEXT NOT NULL, `value` INTEGER NOT NULL, PRIMARY KEY(`accountId`, `day`), FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        "CREATE TABLE IF NOT EXISTS `split_groups` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `currency` TEXT NOT NULL, `members` TEXT NOT NULL, `archived` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `split_costs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `groupId` INTEGER NOT NULL, `title` TEXT NOT NULL, `amount` INTEGER NOT NULL, `paidBy` INTEGER NOT NULL, `shares` TEXT NOT NULL, `exact` INTEGER NOT NULL, `date` TEXT NOT NULL, `settlement` INTEGER NOT NULL, `transactionId` INTEGER, FOREIGN KEY(`groupId`) REFERENCES `split_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        "CREATE INDEX IF NOT EXISTS `index_split_costs_groupId` ON `split_costs` (`groupId`)",
+        "CREATE TABLE IF NOT EXISTS `loyalty_cards` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `code` TEXT NOT NULL, `format` TEXT NOT NULL, `color` INTEGER NOT NULL, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
+    )
+}

@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Relation
 import androidx.room.TypeConverter
 import app.mizan.core.domain.AccountType
+import app.mizan.core.domain.AssetKind
 import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.FamilyKind
 import app.mizan.core.domain.GoalKind
@@ -453,3 +454,51 @@ data class FamilyBudgetEntity(val familyId: String, val id: String, val name: St
     foreignKeys = [ForeignKey(entity = FamilyGroupEntity::class, parentColumns = ["id"], childColumns = ["familyId"], onDelete = ForeignKey.CASCADE)],
 )
 data class FamilyBudgetAlertEntity(val familyId: String, val budgetId: String, val month: CalendarDate, val level: AlertLevel, val at: Long, val shown: Boolean)
+
+/** Coins, shares, gold and other things of value inside an account. See [app.mizan.core.domain.Holding]. */
+@Entity(
+    tableName = "holdings", indices = [Index("accountId")],
+    foreignKeys = [ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["accountId"], onDelete = ForeignKey.CASCADE)],
+)
+data class HoldingEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val accountId: Long,
+    val kind: AssetKind,
+    val symbol: String,
+    val name: String,
+    val quantity: Long,
+    val cost: Long?,
+    val booked: Long,
+    val price: Long,
+    val priceCurrency: String,
+    val priceAt: Long,
+    val priceBefore: Long,
+    val karat: Int,
+    val source: String,
+    val checkedAt: Long,
+)
+
+/** What the holdings added to the balance of an account at the end of a day, in the currency of the account. */
+@Entity(
+    tableName = "asset_days", primaryKeys = ["accountId", "day"],
+    foreignKeys = [ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["accountId"], onDelete = ForeignKey.CASCADE)],
+)
+data class AssetDayEntity(val accountId: Long, val day: CalendarDate, val value: Long)
+
+/** [members] is a JSON list of names; the owner of the phone comes first. */
+@Entity(tableName = "split_groups")
+data class SplitGroupEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val currency: String, val members: String, val archived: Boolean, val createdAt: Long)
+
+/** [shares] is a list of numbers with commas, one for every member. */
+@Entity(
+    tableName = "split_costs", indices = [Index("groupId")],
+    foreignKeys = [ForeignKey(entity = SplitGroupEntity::class, parentColumns = ["id"], childColumns = ["groupId"], onDelete = ForeignKey.CASCADE)],
+)
+data class SplitCostEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0, val groupId: Long, val title: String, val amount: Long, val paidBy: Int, val shares: String, val exact: Boolean, val date: CalendarDate,
+    val settlement: Boolean, val transactionId: Long?,
+)
+
+/** The number behind a shop's card, shown as a barcode at the till. */
+@Entity(tableName = "loyalty_cards")
+data class LoyaltyCardEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val code: String, val format: String, val color: Int, val note: String, val createdAt: Long)

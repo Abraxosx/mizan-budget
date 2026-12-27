@@ -254,8 +254,10 @@ def screens():
     tap("#open_tools")
     time.sleep(1)
     shot("tools")
-    for row in ("Bills and subscriptions", "Goals and sinking funds", "Debts", "Cooling-off list", "Accounts", "Templates", "Shared bills and IOUs", "Business and tax", "Receipts and warranties"):
-        if tap(row, scroll=2, wait=4):
+    for row in TOOLS:
+        if row in ("Exchange rates", "Shopping lists", "Family budget", "Cash check"):
+            continue  # the other parts look at these with something in them
+        if tap("#tool_" + TOOLS[row], scroll=2, wait=4):
             shot("screen_" + re.sub(r"\W+", "_", row).lower())
             back()
     swipe_up(2)
@@ -282,7 +284,7 @@ def screens():
             shot("setup_changed")
         else:
             back()
-    for row in ("Categories", "Automatic rules", "Exchange rates", "Bank alerts", "Assistant", "Appearance and formats", "Security and privacy"):
+    for row in ("Categories", "Automatic rules", "Bank alerts", "Assistant", "Appearance and formats", "Security and privacy"):
         if tap(row, scroll=3, wait=4):
             shot("screen_" + re.sub(r"\W+", "_", row).lower())
             back()
@@ -408,7 +410,11 @@ def home():
     tap("#tab_home")
 
 
-TOOLS = ("Bills and subscriptions", "Goals and sinking funds", "Debts", "Shopping lists", "Savings", "Year in review", "Cash check", "Family budget", "Shared bills and IOUs", "Cooling-off list", "Business and tax", "Receipts and warranties")
+TOOLS = {
+    "Bills and subscriptions": "recurring", "Goals and sinking funds": "goals", "Debts": "debts", "Savings": "savings", "Outlook": "outlook", "Cooling-off list": "planned", "Accounts": "accounts", "Investments": "assets",
+    "Exchange rates": "rates", "Cash check": "cash", "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Family budget": "family", "Group costs": "groups", "Shared bills and IOUs": "ious",
+    "Business and tax": "business", "Shopping lists": "lists", "Shop cards": "cards", "Templates": "templates",
+}
 
 
 def setting(row):
@@ -417,7 +423,7 @@ def setting(row):
         shell("input swipe 540 800 540 1900 150")
     tap("#open_tools" if row in TOOLS else "#open_settings", scroll=1 if row in TOOLS else 0, wait=3)
     time.sleep(0.6)
-    tap(row, scroll=4, wait=3)
+    tap("#tool_" + TOOLS[row] if row in TOOLS else row, scroll=4, wait=3)
 
 
 def expect(text, problem):

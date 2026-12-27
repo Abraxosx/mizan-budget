@@ -19,13 +19,13 @@ LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 TOKENS = re.compile(r'"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|//[^\n]*|/\*[\s\S]*?\*/')
 # Files whose strings are labels or sentences shown through t(), Msg(), Messages.show() or an exception key.
 FILES = [*sorted((APP / "ui").rglob("*.kt")), *sorted((APP / "platform").glob("*.kt")), *sorted((APP / "backup").glob("*.kt")), *sorted((APP / "account").glob("*.kt")),
-         *sorted((APP / "data").glob("Room*.kt")), APP / "ai/Capture.kt", *(DOMAIN / f for f in ("Copilot.kt", "Analytics.kt", "Starter.kt", "Everyday.kt"))]
+         *sorted((APP / "data").glob("Room*.kt")), APP / "ai/Capture.kt", *(DOMAIN / f for f in ("Copilot.kt", "Analytics.kt", "Starter.kt", "Everyday.kt", "Outlook.kt"))]
 CALLS = re.compile(r'(?:\bt|\.t|Msg|show|Exception|Failed|get|MathLine|chip|named|subtitle)\(\s*(?:if \([^"]*\)\s*)?$')
-NOT_TEXT = re.compile(r'^(?:[a-z_/{}$.:?&=0-9%-]+|https?:.*|.*\$\{?.*|SELECT .*|PRAGMA .*|DELETE .*|[A-Z_]+|[A-Z]{3}|\W*)$')
+NOT_TEXT = re.compile(r'^(?:0x[0-9a-fA-F]+|X-[A-Z-]+|OK-ACCESS-[A-Z]+|[A-Z]+_[0-9]+|[A-Za-z0-9]{30,}|[a-z_/{}$.:?&=0-9%-]+|https?:.*|.*\$\{?.*|SELECT .*|PRAGMA .*|DELETE .*|[A-Z_]+|[A-Z]{3}|\W*)$')
 SKIP = {
     "UNCHECKED_CAST", "UTF-8", "DEPRECATION", "StartActivityAndCollapseDeprecated", "Alerts", "Summary and reminders", "Helvetica", "Rates By Exchange Rate API",
     "Mizan ", "Date", "HmacSha256", "Authorization", "Content-Type", "Bearer ", "Drive access has to be approved first", "Color.", "Range", "Location",
-    "Only HTTPS is allowed", "HmacSHA256", "SHA-256", "Accept", "User-Agent", "Excel", "PDF", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "YYYY", "DD", "MM", "HH:mm", "TLSv1.3", "no file", "Arabic", "Central Kurdish", "Tax deductible", "Amount in main currency", "Google Drive", "Google",
+    "Only HTTPS is allowed", "HmacSHA256", "SHA-256", "Accept", "User-Agent", "Excel", "PDF", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "YYYY", "DD", "MM", "HH:mm", "TLSv1.3", "no file", "Arabic", "Central Kurdish", "Tax deductible", "Amount in main currency", "Google Drive", "Google", "Binance", "Bybit", "GBp", "price", "value", "usd", "regularMarketPrice",
 }
 EXTRA = ["Sulaymaniyah", "Baghdad", "Erbil", "K", "M", "B", "km", "pcs", "kg", "g", "L", "pack", "box", "bunch", "dozen", "New bank alerts to review", "Open Mizan to confirm them.", "OK", "Undo", "Date", "Mizan", "Amount", "Category", "Account", "Payee", "Note", "Status"]
 
@@ -52,7 +52,7 @@ def main():
             if path.name == "Starter.kt" and re.search(r":[a-z_]+(?:,|$)", s):
                 keys |= {part.split(":")[0].strip() for part in s.split(",")}
                 continue
-            if s in SKIP or (s not in EXTRA and NOT_TEXT.match(s)) and not (shown and re.search("[a-z]", s) and "$" not in s and "/" not in s and len(s) > 2):
+            if re.match(r"^(?:0x[0-9a-fA-F]+|X-[A-Z-]+|OK-ACCESS-[A-Z]+|[A-Z]+_[0-9]+|[A-Za-z0-9]{30,})$", s) or s in SKIP or (s not in EXTRA and NOT_TEXT.match(s)) and not (shown and re.search("[a-z]", s) and "$" not in s and "/" not in s and len(s) > 2):
                 continue
             if any(x in before for x in ("testTag(", "Regex(", "getQueryParameter(", "PreferencesKey(", "Channel(", "file(", "File(", "mapOf(\"⌫\"")) and not shown:
                 continue

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mizan.budget.data.Clock
@@ -75,12 +77,9 @@ import app.mizan.core.domain.CategoryTotal
 import app.mizan.core.domain.Finding
 import app.mizan.core.domain.MerchantTotal
 import app.mizan.core.domain.MonthTotals
-import app.mizan.core.domain.NetWorth
 import app.mizan.core.domain.RunwayView
 import app.mizan.core.domain.Sankey
 import app.mizan.core.domain.TxScope
-import app.mizan.core.domain.TxStatus
-import app.mizan.core.domain.TxType
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.EmergencyFund
@@ -136,7 +135,7 @@ private class Report(s: FinanceState, val period: Period, kind: RangeKind, val s
     /** How long the money lasted when this budget period began. */
     val runwayDelta: Long? = EmergencyFund.runway(RunwayView.liquidAt(s.context.liquid, s.transactions, s.accounts.filter { it.type.liquid && !it.archived }.map { it.id }.toSet(), s.context.period.start, s.today), essential, s.settings.runwayMonths).let { MoneyMath.deltaBps(runway.centiMonths, it.centiMonths) }
     val findings: List<Finding> = if (scope != null) emptyList() else AnomalyDetector.scan(a, s.transactions, s.context.period, s.context.cycle, s.today, s.context.recurring)
-    val worth: ImmutableList<Long> = NetWorth.history(s.context.netWorth, s.accounts, s.transactions.filter { it.status == TxStatus.CLEARED }, s.today).toImmutableList()
+    val worth: ImmutableList<Long> = s.worthHistory().toImmutableList()
     // Budgets cover everything, so one side alone is compared with its own income.
     val planned: Long = if (scope != null) income else s.context.budgets.filter { it.budget.categoryIds.isEmpty() }.maxOfOrNull { it.status.available } ?: s.context.budgets.sumOf { it.status.available }.takeIf { it > 0 } ?: income
 }
@@ -158,9 +157,10 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
     val report by produceState<Report?>(null, s, period, kind, scope) { value = withContext(Dispatchers.Default) { Report(s, period, kind, scope) } }
     fun entries(extra: String = "") = go("transactions?from=${period.start}&to=${period.end}$extra" + (scope?.let { "&scope=${it.name}" } ?: ""))
 
-    Screen(t("Insights"), null, actions = { IconButton({ go("copilot") }) { Icon(Icons.Rounded.AutoAwesome, t("Ask")) } }) { inner ->
+    Screen(t("Insights"), null, actions = { IconButton({ go("reports") }, Modifier.testTag("open_reports")) { Icon(Icons.Rounded.TableChart, t("Reports")) }; IconButton({ go("copilot") }) { Icon(Icons.Rounded.AutoAwesome, t("Ask")) } }) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp) {
-            item(key = "range", contentType = "range") {
+            item(key = "view", contentType = "view") { Segments(InsightView.entries.toList(), view, { f.t(when (it) { InsightView.OVERVIEW -> "Overview"; InsightView.FLOW -> "Cash flow"; InsightView.HABITS -> "Habits"; InsightView.TRENDS -> "Trends" }) }, { "view_" + it.name.lowercase() }) { view = it } }
+            if (view != InsightView.FLOW) item(key = "range", contentType = "range") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ChoiceChips(RangeKind.entries.toList(), kind, { f.t(rangeName(it)) }) { k ->
                         if (k == RangeKind.CUSTOM) picking = 1 else { kind = k; start = null; end = null }
@@ -174,23 +174,23 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
                 }
             }
             val r = report ?: return@ScreenList
-            if (view == InsightView.OVERVIEW && r.findings.any { it.severity > 0 }) item(key = "findings", contentType = "findings") {
-                SectionCard {
-                    CardTitle(t("Worth a look"))
-                    r.findings.filter { it.severity > 0 }.take(5).forEach { x -> ListRow(f.message(x.message), onClick = x.transactionIds.lastOrNull()?.let { id -> { go("tx/$id") } }) }
-                }
-            }
+            if (view == InsightView.FLOW) { flowView(s, f, go); return@ScreenList }
             if (r.income == 0L && r.spend == 0L) {
                 item { EmptyState(Icons.Rounded.Insights, t("Nothing in this range"), t("Choose another range, or add some entries first.")) }
                 return@ScreenList
             }
-            item(key = "view", contentType = "view") { Segments(InsightView.entries.toList(), view, { f.t(when (it) { InsightView.OVERVIEW -> "Overview"; InsightView.HABITS -> "Habits"; InsightView.TRENDS -> "Trends" }) }, { "view_" + it.name.lowercase() }) { view = it } }
             val overview = view == InsightView.OVERVIEW
             val habits = view == InsightView.HABITS
             val trends = view == InsightView.TRENDS
             if (overview) item(key = "kpi", contentType = "kpi") { Totals(r, f) { entries(it) } }
-            if (overview) item(key = "ring", contentType = "ring") { CategoriesRing(r, f) { id -> entries("&category=${id ?: 0}") } }
+            if (overview) item(key = "ring", contentType = "ring") { CategoriesRing(r, f, { go("reports") }) { id -> entries("&category=${id ?: 0}") } }
             if (habits && r.pace.isNotEmpty()) item(key = "pace", contentType = "pace") { SectionCard { CardTitle(t("Spending pace"), delta = r.spendDelta); Hint(t("Your spending so far, compared with an even pace")); VSpace(8.dp); PaceChart(r.pace, period.days, r.planned) { day -> period.start.plusDays(day).let { d -> go("transactions?type=EXPENSE&from=$d&to=$d" + (scope?.let { "&scope=${it.name}" } ?: "")) } } } }
+            if (view == InsightView.OVERVIEW && r.findings.any { it.severity > 0 }) item(key = "findings", contentType = "findings") {
+                SectionCard {
+                    CardTitle(t("Worth a look"))
+                    r.findings.filter { it.severity > 0 }.take(3).forEach { x -> ListRow(f.message(x.message), onClick = x.transactionIds.lastOrNull()?.let { id -> { go("tx/$id") } }) }
+                }
+            }
             if (overview && r.sankey.total > 0) item(key = "sankey", contentType = "sankey") {
                 SectionCard { CardTitle(t("Where the money went"), delta = r.spendDelta); VSpace(10.dp); SankeyChart(r.sankey) { x ->
                     when {
@@ -202,6 +202,8 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
                 } }
             }
             if (overview && r.income > 0) item(key = "needs", contentType = "needs") { NeedsRing(r, f) { b -> entries("&bucket=${b.name}") } }
+            if (trends && s.context.debts.any { it.balance > 0 }) item(key = "debts", contentType = "link") { SectionCard(onClick = { go("debts") }) { ListRow(t("Debts"), subtitle = t("%1 a month at least", f.money(s.context.debts.sumOf { it.minimum })), trailing = { Text(f.money(s.context.debts.sumOf { it.balance }), style = MaterialTheme.typography.titleMedium) }) } }
+            if (trends) item(key = "trend", contentType = "trend") { CategoryTrend(s, f, go) }
             if (trends) item(key = "months", contentType = "months") { Months(r, f) { p, id -> go("transactions?from=${p.start}&to=${p.end}" + (id?.let { "&category=$it" } ?: "") + (scope?.let { "&scope=${it.name}" } ?: "")) } }
             if (habits) item(key = "heat", contentType = "heat") {
                 val month = TimeRanges.monthOf(minOf(period.end, s.today))
@@ -236,8 +238,72 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
     if (picking == 2) DateDialog(period.end, { picking = 0; draft = null }) { d -> val a = CalendarDate(draft ?: d.epochDay); show(Period(minOf(a, d), maxOf(a, d))); kind = RangeKind.CUSTOM }
 }
 
+/** Money in and out: the past year, the months ahead, and how old the money is that is spent now. */
+private fun androidx.compose.foundation.lazy.LazyListScope.flowView(s: FinanceState, f: Formatter, go: (String) -> Unit) {
+    item(key = "flow", contentType = "flow") {
+        val past = remember(s) { app.mizan.core.domain.OutlookPlanner.past(s.context, 12) }
+        val done = past.dropLast(1).ifEmpty { past }
+        SectionCard {
+            CardTitle(t("Cash flow"))
+            if (past.isEmpty()) { Hint(t("Nothing recorded for this period yet.")); return@SectionCard }
+            val net = StatsMath.mean(done.map { it.net })
+            Text(if (net >= 0) t("On average %1 a month is left over.", f.money(net)) else t("On average you spend %1 a month more than you receive.", f.money(-net)), style = MaterialTheme.typography.bodyMedium)
+            VSpace(12.dp)
+            app.mizan.budget.ui.FlowChart(flowColumns(past.takeLast(8), f)) { i -> past.takeLast(8)[i].month.let { p -> go("transactions?from=${p.start}&to=${p.end}") } }
+            FlowLegend()
+            VSpace(6.dp)
+            past.takeLast(8).reversed().forEach { m -> ListRow(f.month(m.month.start), subtitle = t("%1 in, %2 out", f.money(m.income), f.money(m.spend)), onClick = { go("transactions?from=${m.month.start}&to=${m.month.end}") }, trailing = { Text(f.money(m.net, signed = true), style = MaterialTheme.typography.titleSmall, color = if (m.net < 0) moneyColors.expense else moneyColors.income) }) }
+        }
+    }
+    item(key = "ahead", contentType = "ahead") {
+        val o = remember(s) { app.mizan.core.domain.OutlookPlanner.plan(s.context, 90) }
+        SectionCard(onClick = { go("outlook") }) {
+            CardTitle(t("The next 90 days"), action = t("Outlook"), onAction = { go("outlook") })
+            Text(t("Expected balance: %1", f.money(o.forecast.end)), style = MaterialTheme.typography.bodyMedium)
+            VSpace(8.dp)
+            TrendChart(o.forecast.points.map { it.balance }.toImmutableList(), t("Now"), f.date(s.today.plusDays(90)), height = 120.dp, mark = o.forecast.points.indexOf(o.forecast.lowest), plannedFrom = 0)
+        }
+    }
+    item(key = "age", contentType = "age") {
+        val days = remember(s) { app.mizan.core.domain.AgeOfMoney.days(s.analytics.lines, s.today) }
+        if (days != null) SectionCard {
+            CardTitle(t("Age of money"))
+            Text(t("%1 days", f.digits("$days")), style = MaterialTheme.typography.headlineSmall)
+            Hint(if (days >= 30) t("The money you spend today arrived more than a month ago. You are not waiting for payday.") else t("So old is the money you spend today. Above 30 days you live on last month's income."))
+        }
+    }
+}
+
+/** One category over a year, with where it is heading. */
+@Composable
+private fun CategoryTrend(s: FinanceState, f: Formatter, go: (String) -> Unit) {
+    var id by rememberSaveable { mutableStateOf<Long?>(null) }
+    val tops = remember(s) { s.analytics.byCategory(Period(s.today.plusMonths(-6), s.today)).filter { it.categoryId != null }.take(8) }
+    val months = remember(s) { (11 downTo 0).map { TimeRanges.monthOf(s.today.withDayClamped(1).plusMonths(-it)) }.filter { p -> s.analytics.earliest?.let { it <= p.end } == true } }
+    val chosen = id ?: tops.firstOrNull()?.categoryId ?: return
+    if (months.size < 2) return
+    val values = remember(s, chosen) { months.map { s.analytics.spendIn(it, listOf(chosen)) } }
+    val trend = app.mizan.core.math.TrendMath.of(values.dropLast(1))
+    val color = chartColor(s.category(chosen)?.color ?: 0, 0)
+    SectionCard {
+        CardTitle(t("Trend of a category"))
+        VSpace(6.dp)
+        ChoiceChips(tops.map { it.categoryId!! }, chosen, { x -> f.t(s.category(x)?.name.orEmpty()) }) { id = it }
+        VSpace(10.dp)
+        val ahead = trend?.let { maxOf(0L, it.next + it.slope) }
+        val columns = months.mapIndexed { i, m -> BarColumn(f.monthShort(m.start.month), listOf(BarSegment(i.toLong(), values[i], color)), f.month(m.start) + " " + f.money(values[i])) } + listOfNotNull(ahead?.let { BarColumn(f.monthShort(s.today.withDayClamped(1).plusMonths(1).month), listOf(BarSegment(-1, it, color.copy(alpha = 0.4f))), t("estimate") + " " + f.money(it)) })
+        StackedBars(columns.toImmutableList(), height = 120.dp) { i, _ -> months.getOrNull(i)?.let { go("transactions?category=$chosen&from=${it.start}&to=${it.end}") } }
+        if (trend != null && trend.average > 0) {
+            VSpace(8.dp)
+            val steep = MoneyMath.abs(trend.slopeBps ?: 0) >= 300
+            Text(if (!steep) t("It stays about the same from month to month.") else if (trend.slope > 0) t("It rises by about %1 a month.", f.money(trend.slope)) else t("It falls by about %1 a month.", f.money(-trend.slope)), style = MaterialTheme.typography.bodyMedium)
+            Hint(t("%1 a month on average. The pale bar is an estimate for next month.", f.money(trend.average)))
+        }
+    }
+}
+
 /** What happened, how the days look, and where it is going. */
-private enum class InsightView { OVERVIEW, HABITS, TRENDS }
+private enum class InsightView { OVERVIEW, FLOW, HABITS, TRENDS }
 
 private fun rangeName(k: RangeKind) = when (k) { RangeKind.WEEK -> "Week"; RangeKind.CYCLE -> "Budget period"; RangeKind.MONTH -> "Month"; RangeKind.QUARTER -> "Quarter"; RangeKind.YEAR -> "Year"; RangeKind.ALL -> "All time"; RangeKind.CUSTOM -> "Custom" }
 
@@ -255,14 +321,14 @@ private fun Totals(r: Report, f: Formatter, open: (String) -> Unit) {
 }
 
 @Composable
-private fun CategoriesRing(r: Report, f: Formatter, open: (Long?) -> Unit) {
+private fun CategoriesRing(r: Report, f: Formatter, onAll: () -> Unit, open: (Long?) -> Unit) {
     val rows = r.categories.filter { it.total > 0 }
     if (rows.isEmpty()) return
     var opened by rememberSaveable { mutableStateOf(listOf<Long>()) }
     val colors = rows.mapIndexed { i, c -> chartColor(c.color, i) }
     val slices = remember(rows, colors) { rows.mapIndexed { i, c -> RingSlice(c.categoryId, f.t(c.name), c.total, colors[i]) }.toImmutableList() }
     SectionCard {
-        CardTitle(t("Categories"), delta = r.spendDelta)
+        CardTitle(t("Categories"), action = t("See all"), onAction = onAll)
         Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             RingChart(slices, onTap = { open(it.key) }) { Hint(t("Spent")); BigMoney(r.spend, style = MaterialTheme.typography.titleLarge) }
         }

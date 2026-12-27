@@ -204,10 +204,15 @@ class Copilot(knowledge: KnowledgeBase) {
         }
     }
 
+    /** The question in full: "and last month?" after "how much on dining?" asks about dining last month. */
+    fun resolve(question: String, before: String?, c: FinanceContext): String = before?.let { followUp(question.lowercase(), it.lowercase(), c, payeesOf(c)) } ?: question
+
+    private fun payeesOf(c: FinanceContext) = c.analytics.lines.mapTo(LinkedHashSet()) { it.payee.trim().lowercase() }.filter { it.length >= 3 && it !in COMMON }
+
     /** [amount] is the figure found in the question, if any (for "can I buy a 300,000 phone"). */
     fun answer(question: String, c: FinanceContext, amount: Long? = null, before: String? = null): CopilotAnswer {
-        val payees = c.analytics.lines.mapTo(LinkedHashSet()) { it.payee.trim().lowercase() }.filter { it.length >= 3 && it !in COMMON }
-        val q = corrected(before?.let { followUp(question.lowercase(), it.lowercase(), c, payees) } ?: question.lowercase(), c, payees)
+        val payees = payeesOf(c)
+        val q = corrected(resolve(question, before, c).lowercase(), c, payees)
         return when (classify(q, c.categories, payees)) {
             Intent.HELLO -> CopilotAnswer(listOf(Msg("Ask me about your money or the app. For example: how much can I spend today, how much did I spend on groceries, how do I back up, scan not working.")))
             Intent.ENTRY -> CopilotAnswer(listOf(Msg("I can fill in the form for you. Nothing is saved until you check it.")), proposals = listOf(ActionProposal.LogEntry(Msg("Fill in the form"), question.trim())))
@@ -656,7 +661,7 @@ class Copilot(knowledge: KnowledgeBase) {
             ),
             series = f.points.map { it.balance },
             proposals = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term("Outlook")), "outlook")),
-            next = listOf("Show my cash flow", "What if I save 10% more?").take(1),
+            next = listOf("Show my cash flow", "Report of all categories"),
         )
     }
 
@@ -786,7 +791,7 @@ class Copilot(knowledge: KnowledgeBase) {
         )
         private val VIEWS = setOf(Intent.TREND, Intent.AVERAGE, Intent.COUNT, Intent.LAST, Intent.COMPARE)
         /** Words of the question before that would pull the answer back to the old view. */
-        private val VIEW_WORDS = listOf("month by month", "on average", "per month", "each month", "over time", "how many times", "how often", "compare", "trend", "report", "breakdown")
+        private val VIEW_WORDS = listOf("month by month", "on average", "per month", "each month", "over time", "how many times", "how often", "compare", "trend", "report", "breakdown", "شهراً بشهر", "شهرياً", "شهريا", "كل شهر", "في المتوسط", "تقرير")
         private val WHOLE = setOf("goal", "goals", "lent", "cost", "edit", "lost", "slow", "leak", "vs", "stocks", "remove", "error")
         private val TIME_WORDS = setOf("average", "the", "this", "that", "last", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "weekends", "everything", "all", "things", "stuff", "least", "most", "what", "my")
         /** Payees with these names would match nearly every question. */

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -135,11 +136,11 @@ private fun AxisLabels(start: String, end: String) {
 
 /** Line for balances or net worth; draws a zero line when values cross it. */
 @Composable
-fun TrendChart(values: ImmutableList<Long>, startLabel: String, endLabel: String, modifier: Modifier = Modifier, height: Dp = 150.dp) {
+fun TrendChart(values: ImmutableList<Long>, startLabel: String, endLabel: String, modifier: Modifier = Modifier, height: Dp = 150.dp, mark: Int? = null, plannedFrom: Int? = null, color: Color? = null) {
     if (values.size < 2) return
     val shown = reveal(values)
     val colors = moneyColors
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = color ?: MaterialTheme.colorScheme.primary
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val high = maxOf(values.max(), 0L)
     val low = minOf(values.min(), 0L).let { if (values.min() > 0 && values.min() > high / 2) values.min() - (high - values.min()) / 4 - 1 else it }
@@ -157,7 +158,11 @@ fun TrendChart(values: ImmutableList<Long>, startLabel: String, endLabel: String
             val w = size.width * shown.value
             clipRect(left = if (rtl) size.width - w else 0f, right = if (rtl) size.width else w) {
                 drawPath(fill, accent.copy(alpha = 0.10f))
-                drawPath(path, accent, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                // What lies ahead is a guess, so it is dashed.
+                val known = if (plannedFrom == null) path else Path().apply { for (i in 0..plannedFrom.coerceIn(0, values.lastIndex)) if (i == 0) moveTo(x(0), y(values[0])) else lineTo(x(i), y(values[i])) }
+                drawPath(known, accent, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                if (plannedFrom != null) drawPath(Path().apply { for (i in plannedFrom.coerceIn(0, values.lastIndex)..values.lastIndex) if (i == plannedFrom) moveTo(x(i), y(values[i])) else lineTo(x(i), y(values[i])) }, accent, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 12f))))
+                if (mark != null && mark in values.indices) { val c = if (values[mark] < 0) colors.expense else colors.warning; drawCircle(c.copy(alpha = 0.25f), 9.dp.toPx(), Offset(x(mark), y(values[mark]))); drawCircle(c, 4.5.dp.toPx(), Offset(x(mark), y(values[mark]))) }
             }
         }
         AxisLabels(startLabel, endLabel)
@@ -454,5 +459,46 @@ fun RankedBar(label: String, value: String, detail: String?, amount: Long, max: 
             if (w > 0) drawRoundRect(color, Offset(if (rtl) size.width - w else 0f, 0f), Size(w, size.height), r)
         }
         if (detail != null) Hint(detail)
+    }
+}
+
+@Immutable
+data class FlowColumn(val label: String, val income: Long, val spend: Long, val planned: Boolean, val spoken: String)
+
+/** Money in beside money out, month by month. What lies ahead is paler. */
+@Composable
+fun FlowChart(columns: ImmutableList<FlowColumn>, modifier: Modifier = Modifier, height: Dp = 150.dp, onTap: (Int) -> Unit = {}) {
+    val shown = reveal(columns)
+    val colors = moneyColors
+    val max = columns.maxOfOrNull { maxOf(it.income, it.spend) }?.coerceAtLeast(1) ?: return
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+            columns.forEachIndexed { i, c ->
+                Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = c.spoken) { onTap(i) }.semantics(mergeDescendants = true) { contentDescription = c.spoken }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Canvas(Modifier.fillMaxWidth().height(height)) {
+                        val w = minOf(size.width / 2 - 1.dp.toPx(), 15.dp.toPx())
+                        val alpha = if (c.planned) 0.4f else 1f
+                        fun bar(v: Long, color: Color, left: Boolean) {
+                            val h = maxOf(3.dp.toPx(), size.height * ratio(v, max) * shown.value)
+                            drawRoundRect(color.copy(alpha = alpha), Offset(if (left != rtl) size.width / 2 - w - 1.dp.toPx() else size.width / 2 + 1.dp.toPx(), size.height - h), Size(w, h), CornerRadius(4.dp.toPx()))
+                        }
+                        bar(c.income, colors.income, true)
+                        bar(c.spend, colors.expense, false)
+                    }
+                    Text(c.label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Clip)
+                }
+            }
+        }
+    }
+}
+
+/** How a whole divides, as one bar. */
+@Composable
+fun ShareBar(parts: ImmutableList<Pair<Color, Long>>, modifier: Modifier = Modifier, height: Dp = 12.dp) {
+    val whole = parts.sumOf { it.second }
+    if (whole <= 0) return
+    Row(modifier.fillMaxWidth().height(height).clip(androidx.compose.foundation.shape.CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        parts.filter { it.second > 0 }.forEach { (color, v) -> Box(Modifier.weight(ratio(v, whole).coerceAtLeast(0.01f)).fillMaxSize().background(color)) }
     }
 }

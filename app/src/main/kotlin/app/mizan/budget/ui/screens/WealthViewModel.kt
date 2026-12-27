@@ -1,0 +1,77 @@
+package app.mizan.budget.ui.screens
+
+import app.mizan.budget.data.Clock
+import app.mizan.budget.data.LoyaltyCardEntity
+import app.mizan.budget.data.RoomLedgerRepository
+import app.mizan.budget.data.RoomWealthRepository
+import app.mizan.budget.data.SettingsStore
+import app.mizan.budget.platform.AssetUpdater
+import app.mizan.budget.platform.Exchange
+import app.mizan.budget.platform.ExchangeKey
+import app.mizan.budget.platform.Quote
+import app.mizan.budget.ui.Messages
+import app.mizan.budget.ui.MizanViewModel
+import app.mizan.core.domain.Account
+import app.mizan.core.domain.Chain
+import app.mizan.core.domain.EntryDraft
+import app.mizan.core.domain.Holding
+import app.mizan.core.domain.SplitCost
+import app.mizan.core.domain.SplitGroup
+import app.mizan.core.domain.TxType
+import app.mizan.core.math.CalendarDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+
+/** Investments, shared costs and shop cards. */
+class WealthViewModel(private val wealth: RoomWealthRepository, private val assets: AssetUpdater, private val ledger: RoomLedgerRepository, private val settings: SettingsStore) : MizanViewModel() {
+    val groups: StateFlow<List<SplitGroup>?> = wealth.groups().keepOrNull()
+    val costs: StateFlow<List<SplitCost>?> = wealth.costs().keepOrNull()
+    val cards: StateFlow<List<LoyaltyCardEntity>?> = wealth.cards().keepOrNull()
+
+    private fun <T> kotlinx.coroutines.flow.Flow<T>.keepOrNull(): StateFlow<T?> = (this as kotlinx.coroutines.flow.Flow<T?>).keep(null)
+
+    private val working = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = working
+
+    private fun busyWork(after: () -> Unit = {}, block: suspend () -> Unit) = work(after) { working.value = true; try { block() } finally { working.value = false } }
+
+    /** [quiet] is the check that runs by itself when the page opens. */
+    fun refresh(quiet: Boolean) {
+        if (working.value) return
+        busyWork {
+            if (quiet && Clock.now() - settings.now().lastAssetsAt < FRESH) return@busyWork
+            val ok = assets.run()
+            if (!quiet) Messages.show(if (ok) "Prices updated" else "No connection. Check your internet and try again.")
+        }
+    }
+
+    fun buy(h: Holding, quantity: Long, cost: Long, from: Long?, paid: Long, day: CalendarDate, done: () -> Unit) = busyWork(done) { wealth.trade(h, quantity, cost, from, paid, day); assets.run() }
+    fun sell(h: Holding, quantity: Long, amount: Long, to: Long?, received: Long, day: CalendarDate, done: () -> Unit) = busyWork(done) { wealth.trade(h, -quantity, amount, to, received, day); assets.remember() }
+    fun save(h: Holding, done: () -> Unit) = busyWork(done) { wealth.save(h); assets.run() }
+    fun delete(h: Holding) = work { if (h.linked) assets.unlink(h.source) else wealth.delete(h.id); assets.remember(); if (!h.linked) Messages.show("Removed", undo = { wealth.save(h.copy(id = 0)) }) }
+    fun linkAddress(account: Long, chain: Chain, address: String, done: () -> Unit) = busyWork(done) { assets.linkAddress(account, chain, address); Messages.show("Linked") }
+    fun linkExchange(account: Long, x: Exchange, key: ExchangeKey, done: () -> Unit) = busyWork(done) { assets.linkExchange(account, x, key); Messages.show("Linked") }
+    /** Coins and shares need an account to live in. The first one is made on the way. */
+    fun newAccount(a: Account, then: (Long) -> Unit) = work { val id = ledger.saveAccount(a); withContext(Dispatchers.Main) { then(id) } }
+    fun lookUp(symbol: String, found: (Quote) -> Unit) = busyWork { val q = assets.stock(symbol); withContext(Dispatchers.Main) { found(q) } }
+
+    fun saveGroup(g: SplitGroup, done: (Long) -> Unit) = work { val id = wealth.saveGroup(g); withContext(Dispatchers.Main) { done(id) } }
+    fun deleteGroup(id: Long) = work { wealth.deleteGroup(id) }
+    fun deleteCost(c: SplitCost) = work { wealth.deleteCost(c.id); c.transactionId?.let { ledger.trashTransactions(setOf(it)) } }
+
+    /** [mine] books the owner's own part as an expense, so the budget sees it. Money lent to the others is not spending. */
+    fun saveCost(c: SplitCost, g: SplitGroup, mine: Mine?, done: () -> Unit) = work(done) {
+        val entry = mine?.let { m -> if (m.amount <= 0) null else ledger.save(EntryDraft(id = c.transactionId ?: 0, type = TxType.EXPENSE, accountId = m.accountId, amount = m.amount, date = c.date, utcMillis = Clock.now(), categoryId = m.categoryId, payee = c.title.trim(), note = g.name)) }
+        if (mine == null) c.transactionId?.let { ledger.trashTransactions(setOf(it)) }
+        wealth.saveCost(c.copy(transactionId = entry), g.members.size)
+    }
+
+    data class Mine(val accountId: Long, val amount: Long, val categoryId: Long?)
+
+    fun saveCard(c: LoyaltyCardEntity, done: () -> Unit) = work(done) { wealth.saveCard(c) }
+    fun deleteCard(id: Long) = work { wealth.deleteCard(id) }
+
+    private companion object { const val FRESH = 10 * 60_000L }
+}

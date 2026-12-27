@@ -8,17 +8,22 @@ import app.mizan.core.data.PlanningRepository
 import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountBalance
 import app.mizan.core.domain.Analytics
+import app.mizan.core.domain.AssetSum
 import app.mizan.core.domain.BudgetPlanner
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.Debt
 import app.mizan.core.domain.FinanceContext
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalContribution
+import app.mizan.core.domain.Holding
 import app.mizan.core.domain.Iou
+import app.mizan.core.domain.NetWorth
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.SafeToSpendPlanner
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
+import app.mizan.core.domain.TxStatus
+import app.mizan.core.domain.Wealth
 import app.mizan.core.math.Allocation
 import app.mizan.core.math.BucketBalance
 import app.mizan.core.math.BucketMath
@@ -67,7 +72,39 @@ data class FinanceState(
     val undivided: Long = 0,
     val goalContributions: List<GoalContribution> = emptyList(),
     val quotes: List<app.mizan.core.data.FxQuote> = emptyList(),
+    /** What the holdings added to each account on each recorded day, oldest first, in the currency of the account. */
+    val assetDays: Map<Long, List<Pair<CalendarDate, Long>>> = emptyMap(),
 ) {
+    val assets: Map<Long, AssetSum> get() = context.assets
+
+    private fun extraOf(id: Long, day: CalendarDate): Long = assetDays[id]?.lastOrNull { it.first <= day }?.second ?: 0L
+
+    /** The balance of an account at the end of each of the last [days] days, worked backwards from today. */
+    fun balanceDays(id: Long, days: Int): List<Long> {
+        val now = balances.firstOrNull { it.account.id == id } ?: return emptyList()
+        val changes = HashMap<CalendarDate, Long>()
+        for (t in transactions) if (t.accountId == id && t.status == TxStatus.CLEARED) changes[t.date] = (changes[t.date] ?: 0L) + t.amount
+        val extra = assets[id]?.extra ?: 0L
+        // Entries with a date in the future are part of today's balance already.
+        var ledger = now.current - extra
+        val out = ArrayList<Long>(days)
+        for (i in 0 until days) {
+            val day = today.plusDays(-i)
+            out += ledger + if (i == 0) extra else extraOf(id, day)
+            ledger -= changes[day] ?: 0L
+        }
+        return out.reversed()
+    }
+
+    /** Month-end net worth, oldest first. Prices of the past are taken from the recorded days. */
+    fun worthHistory(months: Int = 60): List<Long> {
+        val counted = assets.filterKeys { id -> account(id)?.includeInNetWorth == true }
+        val extra = counted.entries.sumOf { (id, a) -> context.toBase(id, a.extra) }
+        val l = NetWorth.history(context.netWorth - extra, accounts, transactions.filter { it.status == TxStatus.CLEARED }, today, months)
+        val first = today.withDayClamped(1)
+        return l.mapIndexed { i, v -> if (i == l.lastIndex) v + extra else first.plusMonths(i + 2 - l.size).plusDays(-1).let { end -> v + counted.keys.sumOf { context.toBase(it, extraOf(it, end)) } } }
+    }
+
     private val parents: Map<Long, Long?> = categories.associate { it.id to it.parentId }
     private val byId: Map<Long, Category> = categories.associateBy { it.id }
     /** Currencies in use that have no exchange rate yet. */
@@ -84,13 +121,14 @@ data class FinanceState(
 
 private data class Ledger(val accounts: List<Account>, val balances: List<AccountBalance>, val categories: List<Category>, val tags: List<Tag>, val transactions: List<Transaction>)
 private data class Plans(val goals: List<Goal>, val debts: List<Debt>, val recurring: List<RecurringItem>, val ious: List<Iou>)
-private data class Divided(val allocations: List<Allocation>, val contributions: List<GoalContribution>)
+private data class Divided(val allocations: List<Allocation>, val contributions: List<GoalContribution>, val holdings: List<Holding>, val days: List<AssetDayEntity>)
 
 class FinanceStore(
     private val ledger: LedgerRepository,
     private val planning: PlanningRepository,
     private val divided: BucketRepository,
     private val fx: FxRepository,
+    wealth: RoomWealthRepository,
     settings: SettingsStore,
     scope: CoroutineScope,
 ) {
@@ -104,13 +142,21 @@ class FinanceStore(
 
     private val ledgerFlow = combine(ledger.accounts(), ledger.balances(), ledger.categories(), ledger.tags(), ledger.transactions(), ::Ledger)
     private val plans = combine(planning.goals(), planning.debts(), planning.recurring(), planning.ious(), ::Plans)
-    private val money = combine(divided.allocations(), divided.goalContributions(), ::Divided)
+    private val money = combine(divided.allocations(), divided.goalContributions(), wealth.holdings(), wealth.days(), ::Divided)
 
     val state: StateFlow<FinanceState?> = combine(settings.settings, today) { s, d -> s to d }
         .distinctUntilChanged()
         .flatMapLatest { (s, day) ->
             val period = s.cycle.periodContaining(day)
-            combine(ledgerFlow, plans, combine(planning.budgets(), planning.budgetAdjustments(period.start), ::Pair), money, fx.quotes()) { l, p, (budgets, adjustments), m, quotes ->
+            combine(ledgerFlow, plans, combine(planning.budgets(), planning.budgetAdjustments(period.start), ::Pair), money, fx.quotes()) { ledgerNow, p, (budgets, adjustments), m, quotes ->
+                val pairs = (ledgerNow.accounts.map { it.currency } + m.holdings.map { it.priceCurrency } + s.baseCurrency).distinct()
+                val cross = if (m.holdings.isEmpty()) emptyMap() else pairs.flatMap { a -> pairs.filter { it != a }.map { b -> (a to b) to fx.rate(a, b) } }.toMap()
+                val assets = Wealth.value(m.holdings, ledgerNow.accounts, s.baseCurrency) { a, b -> cross[a to b] }
+                val l = if (assets.isEmpty()) ledgerNow else ledgerNow.copy(balances = ledgerNow.balances.map { b ->
+                    val extra = assets[b.account.id]?.extra ?: return@map b
+                    val more = if (b.account.currency == s.baseCurrency) extra else fx.rate(b.account.currency, s.baseCurrency)?.let { Fx.convert(extra, Currencies.of(b.account.currency), Currencies.of(s.baseCurrency), it) } ?: 0L
+                    b.copy(current = b.current + extra, projected = b.projected + extra, base = b.base + more)
+                })
                 val rates = l.accounts.map { it.currency }.distinct().associateWith { fx.rate(it, s.baseCurrency) }
                 val byAccount = l.accounts.associateBy { it.id }
                 val toBase: (Long, Long) -> Long = { accountId, amount ->
@@ -133,9 +179,9 @@ class FinanceStore(
                     FinanceContext(
                         day, period, s.cycle, s.baseCurrency, analytics, l.transactions, l.balances, views, p.goals, debts, p.recurring,
                         SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, toBase),
-                        l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filterValues { it == null }.keys.toList(), p.ious.filter { it.settledOn == null },
+                        l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filterValues { it == null }.keys.toList(), p.ious.filter { it.settledOn == null }, assets,
                     ),
-                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes,
+                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } },
                 )
             }
         }

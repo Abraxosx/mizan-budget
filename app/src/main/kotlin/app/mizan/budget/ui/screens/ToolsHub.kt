@@ -7,12 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Apps
@@ -22,9 +22,11 @@ import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Diversity3
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
@@ -46,11 +49,11 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.ShoppingCartCheckout
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -93,30 +96,37 @@ class Place(val name: String, val route: String, val icon: ImageVector, val colo
 /** Everything that is done with money. How the app itself behaves is under [settingPlaces]. */
 val toolGroups: List<Pair<String, List<Place>>> = listOf(
     "Plan ahead" to listOf(
-        Place("Bills and subscriptions", "recurring", Icons.Rounded.EventRepeat, 0xFF2B6CB0, "rent salary income فاتورة راتب إيجار"),
-        Place("Goals and sinking funds", "goals", Icons.Rounded.Flag, 0xFF0F766E, "هدف"),
-        Place("Savings", "savings", Icons.Rounded.Savings, 0xFF2F8F5B, "projection future"),
-        Place("Debts", "debts", Icons.Rounded.MoneyOff, 0xFFB5483A, "loan installment قرض قسط"),
-        Place("Blueprints", "blueprints", Icons.Rounded.Dashboard, 0xFF7A6BC4, "zero-based 50/30/20"),
+        Place("Bills and subscriptions", "recurring", Icons.Rounded.EventRepeat, 0xFF2B6CB0, "rent salary income planned فاتورة راتب إيجار"),
+        Place("Goals and sinking funds", "goals", Icons.Rounded.Flag, 0xFF0F766E, "target هدف"),
+        Place("Debts", "debts", Icons.Rounded.MoneyOff, 0xFFB5483A, "loan calculator installment قرض قسط دين"),
+        Place("Savings", "savings", Icons.Rounded.Savings, 0xFF2F8F5B, "projection future ادخار"),
+        Place("Outlook", "outlook", Icons.Rounded.QueryStats, 0xFF7A6BC4, "forecast balance cash flow projection future توقعات"),
+        Place("Blueprints", "blueprints", Icons.Rounded.Dashboard, 0xFF577590, "zero-based 50/30/20"),
         Place("Cooling-off list", "planned", Icons.Rounded.HourglassTop, 0xFF5F6F79, "wish impulse"),
+        Place("Can I buy it?", "whatif", Icons.Rounded.ShoppingCartCheckout, 0xFFB0892F, "what if afford"),
     ),
-    "Every day" to listOf(
-        Place("Accounts", "accounts", Icons.Rounded.AccountBalance, 0xFF3F7CAC, "wallet bank balance محفظة رصيد"),
-        Place("Shopping lists", "lists", Icons.Rounded.ShoppingBasket, 0xFFC4683C, "bazaar market بازار"),
+    "What you own" to listOf(
+        Place("Accounts", "accounts", Icons.Rounded.AccountBalance, 0xFF3F7CAC, "wallet bank card balance net worth محفظة رصيد"),
+        Place("Investments", "assets", Icons.AutoMirrored.Rounded.TrendingUp, 0xFFC4683C, "crypto bitcoin gold stocks shares portfolio assets binance ذهب أسهم عملات استثمار"),
         Place("Exchange rates", "rates", Icons.Rounded.CurrencyExchange, 0xFF0F766E, "dollar street market telegram دولار صرف"),
         Place("Cash check", "cash", Icons.Rounded.Payments, 0xFF2F8F5B, "count wallet"),
+    ),
+    "Look back" to listOf(
+        Place("Reports", "reports", Icons.Rounded.TableChart, 0xFF2B6CB0, "all categories table month statistics تقرير"),
+        Place("Year in review", "year", Icons.Rounded.WorkspacePremium, 0xFF7A6BC4, "summary"),
         Place("Receipts and warranties", "receipts", Icons.Rounded.ReceiptLong, 0xFF7B5E57, "invoice photo"),
-        Place("Templates", "templates", Icons.Rounded.Bolt, 0xFFB0892F, "repeat quick"),
+        Place("Ask Mizan", "copilot", Icons.Rounded.AutoAwesome, 0xFF0F766E, "help question assistant ai chart مساعدة"),
     ),
     "With others" to listOf(
         Place("Family budget", "family", Icons.Rounded.Groups, 0xFFAD5389, "household kids عائلة"),
+        Place("Group costs", "groups", Icons.Rounded.Diversity3, 0xFF2F8F5B, "split trip share friends settle رحلة تقاسم"),
         Place("Shared bills and IOUs", "ious", Icons.Rounded.Group, 0xFF577590, "friends owe split"),
         Place("Business and tax", "business", Icons.Rounded.Storefront, 0xFF546E7A, "invoice mileage freelance"),
     ),
-    "Look back and ask" to listOf(
-        Place("Year in review", "year", Icons.Rounded.WorkspacePremium, 0xFF7A6BC4, "summary"),
-        Place("Can I buy it?", "whatif", Icons.Rounded.ShoppingCartCheckout, 0xFFB0892F, "what if afford"),
-        Place("Ask Mizan", "copilot", Icons.Rounded.AutoAwesome, 0xFF0F766E, "help question assistant مساعدة"),
+    "Shopping" to listOf(
+        Place("Shopping lists", "lists", Icons.Rounded.ShoppingBasket, 0xFFC4683C, "bazaar market بازار"),
+        Place("Shop cards", "cards", Icons.Rounded.CreditCard, 0xFFAD5389, "loyalty barcode بطاقة"),
+        Place("Templates", "templates", Icons.Rounded.Bolt, 0xFFB0892F, "repeat quick"),
     ),
 )
 
@@ -126,8 +136,6 @@ val settingPlaces: List<Pair<String, List<Place>>> = listOf(
         Place("Categories", "categories", Icons.Rounded.Category, 0xFF0F766E, "subcategory"),
         Place("Tags", "tags", Icons.Rounded.Sell, 0xFFAD5389),
         Place("Automatic rules", "rules", Icons.Rounded.AutoFixHigh, 0xFF7A6BC4),
-        Place("Accounts", "accounts", Icons.Rounded.AccountBalance, 0xFF3F7CAC),
-        Place("Exchange rates", "rates", Icons.Rounded.CurrencyExchange, 0xFF2F8F5B),
     ),
     "Alerts and assistant" to listOf(
         Place("Bank alerts", "alerts", Icons.Rounded.NotificationsActive, 0xFFC4683C, "notification reminder sms quiet"),
@@ -171,22 +179,16 @@ fun ToolsHubScreen(onBack: () -> Unit, go: (String) -> Unit) {
     }
 }
 
-/** Three across, so every tool of a group is seen at once. */
+/** Four across on one sheet, so a whole group is seen at once and nothing shouts. */
 @Composable
 private fun PlaceGrid(places: List<Place>, go: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        places.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { p ->
-                    Surface({ go(p.route) }, Modifier.weight(1f).testTag("tool_${p.route}"), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        Column(Modifier.heightIn(min = 108.dp).padding(horizontal = 6.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            IconTile(p.icon, p.color)
-                            VSpace(8.dp)
-                            Text(t(p.name), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
+    SectionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            places.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { p -> Shortcut(p.icon, p.color, t(short(p)), Modifier.testTag("tool_${p.route}")) { go(p.route) } }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -203,7 +205,7 @@ fun Shortcuts(places: List<Place>, all: Boolean, go: (String) -> Unit) {
     }
 }
 
-private fun short(p: Place) = when (p.route) { "recurring" -> "Bills"; "goals" -> "Goals"; "lists" -> "Shopping"; "family" -> "Family"; else -> p.name }
+private fun short(p: Place) = when (p.route) { "recurring" -> "Bills"; "goals" -> "Goals"; "lists" -> "Shopping"; "family" -> "Family"; "rates" -> "Rates"; "ious" -> "IOUs"; "receipts" -> "Receipts"; "business" -> "Business"; "planned" -> "Cooling-off"; "year" -> "Year"; "cash" -> "Cash check"; else -> p.name }
 
 @Composable
 private fun RowScope.Shortcut(icon: ImageVector, color: Long, label: String, modifier: Modifier, onClick: () -> Unit) {
@@ -215,7 +217,7 @@ private fun RowScope.Shortcut(icon: ImageVector, color: Long, label: String, mod
 }
 
 private fun places(vararg routes: String): List<Place> = toolGroups.flatMap { it.second }.let { all -> routes.map { r -> all.first { it.route == r } } }
-val homeShortcuts: List<Place> = places("recurring", "goals", "lists", "family")
+val homeShortcuts: List<Place> = places("recurring", "debts", "assets", "lists")
 val planShortcuts: List<Place> = places("recurring", "goals", "savings", "debts")
 
 /** Shown until the first three steps are done or it is put away. The backup has a reminder of its own. */

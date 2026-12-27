@@ -104,6 +104,9 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
         }
     }
 
+    /** The figure alone, for tables whose heading names the currency. */
+    fun bare(minor: Long, currency: String = s.baseCurrency): String = if (s.hideBalances) "••••" else LRI + (if (minor < 0) "−" else "") + number(minor, Currencies.of(currency).decimals) + PDI
+
     /** Arabic-script symbols only suit right-to-left text; elsewhere the code is clearer (IQD). */
     private fun symbol(c: app.mizan.core.math.Currency): String = if (!c.symbol.any(::arabic)) c.symbol else if (strings.rtl) whole(c.symbol) else c.code
 

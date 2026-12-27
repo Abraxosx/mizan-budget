@@ -62,6 +62,7 @@ import androidx.navigation.compose.rememberNavController
 import app.mizan.budget.BuildConfig
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.TransactionFilter
+import app.mizan.budget.ui.screens.AccountPage
 import app.mizan.budget.ui.screens.AccountScreen
 import app.mizan.budget.ui.screens.AccountViewModel
 import app.mizan.budget.ui.screens.AccountsScreen
@@ -73,6 +74,7 @@ import app.mizan.budget.ui.screens.BlueprintsScreen
 import app.mizan.budget.ui.screens.BucketsViewModel
 import app.mizan.budget.ui.screens.BudgetsScreen
 import app.mizan.budget.ui.screens.BusinessScreen
+import app.mizan.budget.ui.screens.CardsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
 import app.mizan.budget.ui.screens.CategoriesScreen
 import app.mizan.budget.ui.screens.ChangelogDialog
@@ -90,9 +92,11 @@ import app.mizan.budget.ui.screens.ImportScreen
 import app.mizan.budget.ui.screens.ImportViewModel
 import app.mizan.budget.ui.screens.InsightsScreen
 import app.mizan.budget.ui.screens.IntegrityScreen
+import app.mizan.budget.ui.screens.InvestmentsScreen
 import app.mizan.budget.ui.screens.IousScreen
 import app.mizan.budget.ui.screens.LicensesScreen
 import app.mizan.budget.ui.screens.OnboardingScreen
+import app.mizan.budget.ui.screens.OutlookScreen
 import app.mizan.budget.ui.screens.PlanViewModel
 import app.mizan.budget.ui.screens.PlannedScreen
 import app.mizan.budget.ui.screens.QuickAddHost
@@ -100,6 +104,7 @@ import app.mizan.budget.ui.screens.QuickAddViewModel
 import app.mizan.budget.ui.screens.RatesScreen
 import app.mizan.budget.ui.screens.ReceiptsScreen
 import app.mizan.budget.ui.screens.RecurringScreen
+import app.mizan.budget.ui.screens.ReportsScreen
 import app.mizan.budget.ui.screens.ReviewScreen
 import app.mizan.budget.ui.screens.RulesScreen
 import app.mizan.budget.ui.screens.SavingsScreen
@@ -109,6 +114,8 @@ import app.mizan.budget.ui.screens.SetupScreen
 import app.mizan.budget.ui.screens.ShoppingListScreen
 import app.mizan.budget.ui.screens.ShoppingListsScreen
 import app.mizan.budget.ui.screens.ShoppingViewModel
+import app.mizan.budget.ui.screens.SplitGroupScreen
+import app.mizan.budget.ui.screens.SplitGroupsScreen
 import app.mizan.budget.ui.screens.TagsScreen
 import app.mizan.budget.ui.screens.TemplatesScreen
 import app.mizan.budget.ui.screens.ToolsHubScreen
@@ -117,6 +124,7 @@ import app.mizan.budget.ui.screens.TransactionScreen
 import app.mizan.budget.ui.screens.TransactionsScreen
 import app.mizan.budget.ui.screens.TransactionsViewModel
 import app.mizan.budget.ui.screens.TrashScreen
+import app.mizan.budget.ui.screens.WealthViewModel
 import app.mizan.budget.ui.screens.WhatIfScreen
 import app.mizan.budget.ui.screens.YearScreen
 import app.mizan.core.domain.Copilot
@@ -273,6 +281,13 @@ private fun Graph(
         composable("insights") { InsightsScreen(s, padding, go) }
         composable("tx/{id}") { e -> Shared(this) { TransactionScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, ledger, quick, back) } }
         composable("accounts") { AccountsScreen(s, plan, back, go) }
+        composable("accountpage/{id}") { e -> AccountPage(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, plan, koinViewModel<WealthViewModel>(), back, go) }
+        composable("assets") { InvestmentsScreen(s, koinViewModel<WealthViewModel>(), back) }
+        composable("outlook") { OutlookScreen(s, back, go) }
+        composable("reports") { ReportsScreen(s, back, go) }
+        composable("groups") { SplitGroupsScreen(s, koinViewModel<WealthViewModel>(), back, go) }
+        composable("group/{id}") { e -> SplitGroupScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<WealthViewModel>(), back, go) }
+        composable("cards") { CardsScreen(koinViewModel<WealthViewModel>(), back) }
         composable("categories") { CategoriesScreen(s, plan, back) }
         composable("goals") { GoalsScreen(s, plan, back) }
         composable("debts") { DebtsScreen(s, plan, back) }
