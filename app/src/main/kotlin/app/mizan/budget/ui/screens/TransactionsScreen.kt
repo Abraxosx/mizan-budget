@@ -284,6 +284,7 @@ private fun ActiveFilters(f: TransactionFilter, s: FinanceState, vm: Transaction
         f.period?.takeIf { wholeMonth(it) == null }?.let { p -> chip("${x.date(p.start)} – ${x.date(p.end)}") { it.copy(period = null) } }
         f.accountId?.let { id -> chip(s.account(id)?.name.orEmpty()) { it.copy(accountId = null) } }
         f.categoryId?.let { id -> chip(x.t(s.category(id)?.name.orEmpty())) { it.copy(categoryId = null) } }
+        if (f.categoryIds.isNotEmpty()) chip(f.categoryIds.mapNotNull { s.category(it)?.name?.let(x::t) }.let { l -> l.take(2).joinToString() + if (l.size > 2) " +" + x.digits("${l.size - 2}") else "" }) { it.copy(categoryIds = emptySet()) }
         f.payee?.let { p -> chip(p) { it.copy(payee = null) } }
         f.type?.let { v -> chip(x.t(x.typeName(v))) { it.copy(type = null) } }
         f.status?.let { v -> chip(x.t(if (v == TxStatus.PENDING) "Pending" else "Cleared")) { it.copy(status = null) } }
@@ -416,7 +417,7 @@ private fun FilterSheet(f: TransactionFilter, s: FinanceState, vm: TransactionsV
         ChoiceChips(listOf(null, TxScope.PERSONAL, TxScope.BUSINESS), f.scope, { v -> x.t(if (v == null) "Personal and business" else scopeName(v)) }) { v -> vm.setFilter { it.copy(scope = v) } }
         ChoiceChips(listOf(null, TxStatus.CLEARED, TxStatus.PENDING), f.status, { v -> x.t(when (v) { null -> "Any status"; TxStatus.CLEARED -> "Cleared"; TxStatus.PENDING -> "Pending" }) }) { v -> vm.setFilter { it.copy(status = v) } }
         Picker(t("Account"), s.accounts, s.account(f.accountId), { it.name }, none = t("All accounts")) { v -> vm.setFilter { it.copy(accountId = v?.id) } }
-        Picker(t("Category"), QuickAddViewModel.grouped(s.categories), s.category(f.categoryId), { s.fullName(it, x) }, none = t("All categories")) { v -> vm.setFilter { it.copy(categoryId = v?.id) } }
+        Picker(t("Category"), QuickAddViewModel.grouped(s.categories), s.category(f.categoryId), { s.fullName(it, x) }, none = t("All categories")) { v -> vm.setFilter { it.copy(categoryId = v?.id, categoryIds = emptySet()) } }
         if (s.tags.isNotEmpty()) Picker(t("Tag"), s.tags, s.tags.firstOrNull { it.id == f.tagId }, { it.name }, none = t("Any tag")) { v -> vm.setFilter { it.copy(tagId = v?.id) } }
         DateBox(t("From"), f.period?.start, clearable = true) { d -> vm.setFilter { it.copy(period = d?.let { a -> Period(a, maxOf(a, it.period?.end ?: s.today)) }) } }
         DateBox(t("To"), f.period?.end, clearable = true) { d -> vm.setFilter { it.copy(period = d?.let { b -> Period(minOf(b, it.period?.start ?: s.analytics.earliest ?: b), b) }) } }
@@ -506,7 +507,7 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
         if (x.splits.isNotEmpty()) item {
             SectionCard(Modifier.widthIn(max = 720.dp)) {
                 CardTitle(t("Split"))
-                x.splits.forEach { p -> app.mizan.budget.ui.ListRow(if (p.excluded) t("Paid for others") else f.t(s.category(p.categoryId)?.name ?: "Uncategorized"), subtitle = p.note, trailing = { MoneyText(p.amount, currency = x.currency) }) }
+                x.splits.forEach { p -> app.mizan.budget.ui.ListRow(if (p.excluded) t("Paid for others") else f.t(s.category(p.categoryId)?.name ?: "Uncategorized"), subtitle = listOfNotNull(if (p.excluded) s.category(p.categoryId)?.let { f.t(it.name) } else null, p.note.ifBlank { null }, s.tags.firstOrNull { it.id == p.tagId }?.let { "#" + it.name }).joinToString(" · ").ifEmpty { null }, trailing = { MoneyText(p.amount, currency = x.currency) }) }
             }
         }
         if (receipts.isNotEmpty()) item {

@@ -92,8 +92,8 @@ interface LedgerDao {
     @Transaction
     @Query(
         """SELECT * FROM transactions WHERE deletedAt IS NULL
-        AND (:text = '' OR payee LIKE '%' || :text || '%' OR note LIKE '%' || :text || '%'
-             OR EXISTS (SELECT 1 FROM splits s WHERE s.transactionId = transactions.id AND s.note LIKE '%' || :text || '%'))
+        AND (:text = '' OR payee LIKE '%' || :text || '%' ESCAPE '\' OR note LIKE '%' || :text || '%' ESCAPE '\'
+             OR EXISTS (SELECT 1 FROM splits s WHERE s.transactionId = transactions.id AND s.note LIKE '%' || :text || '%' ESCAPE '\'))
         AND (:accountId IS NULL OR accountId = :accountId)
         AND (:type IS NULL OR type = :type)
         AND (:status IS NULL OR status = :status)
@@ -110,13 +110,17 @@ interface LedgerDao {
              OR categoryId IN (SELECT id FROM categories WHERE id = :categoryId OR parentId = :categoryId)
              OR EXISTS (SELECT 1 FROM splits s WHERE s.transactionId = transactions.id
                         AND s.categoryId IN (SELECT id FROM categories WHERE id = :categoryId OR parentId = :categoryId)))
+        AND (:several = 0
+             OR categoryId IN (SELECT id FROM categories WHERE id IN (:anyOf) OR parentId IN (:anyOf))
+             OR EXISTS (SELECT 1 FROM splits s WHERE s.transactionId = transactions.id
+                        AND s.categoryId IN (SELECT id FROM categories WHERE id IN (:anyOf) OR parentId IN (:anyOf))))
         ORDER BY date DESC, utcMillis DESC, id DESC""",
     )
     fun page(
         text: String, accountId: Long?, type: TxType?, status: TxStatus?, from: CalendarDate?, to: CalendarDate?, payee: String?,
         taxOnly: Boolean, scope: TxScope?, billsOnly: Boolean, tagId: Long?, uncategorized: Boolean, categoryId: Long?,
         /** 0 is Sunday, as in SQLite. */
-        weekday: Int?, hours: Int?, offset: Long, bucket: Bucket?,
+        weekday: Int?, hours: Int?, offset: Long, bucket: Bucket?, several: Boolean, anyOf: List<Long>,
     ): PagingSource<Int, TransactionWithParts>
 
     @Insert suspend fun insertTransaction(t: TransactionEntity): Long

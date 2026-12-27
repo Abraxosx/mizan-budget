@@ -137,7 +137,7 @@ private class Report(s: FinanceState, val period: Period, kind: RangeKind, val s
     val findings: List<Finding> = if (scope != null) emptyList() else AnomalyDetector.scan(a, s.transactions, s.context.period, s.context.cycle, s.today, s.context.recurring)
     val worth: ImmutableList<Long> = s.worthHistory().toImmutableList()
     // Budgets cover everything, so one side alone is compared with its own income.
-    val planned: Long = if (scope != null) income else s.context.budgets.filter { it.budget.categoryIds.isEmpty() }.maxOfOrNull { it.status.available } ?: s.context.budgets.sumOf { it.status.available }.takeIf { it > 0 } ?: income
+    val planned: Long = if (scope != null) income else app.mizan.core.domain.BudgetPlanner.apart(s.context.budgets, s.categories).sumOf { it.status.available }.takeIf { it > 0 } ?: income
 }
 
 @Composable

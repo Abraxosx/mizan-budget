@@ -36,8 +36,11 @@ import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.AnomalyDetector
 import app.mizan.core.domain.Nudges
 import app.mizan.core.domain.PlannedStatus
+import app.mizan.core.domain.ScheduleBuilder
+import app.mizan.core.domain.TxType
 import app.mizan.core.math.AlertLevel
 import app.mizan.core.math.BudgetLevel
+import app.mizan.core.math.Period
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.Calendar
@@ -181,7 +184,9 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
         val over = state.context.budgets.count { it.status.level == BudgetLevel.OVER }
         val waiting = planning.suggestions().first().size
         val found = AnomalyDetector.scan(state.analytics, state.transactions, state.context.period, state.context.cycle, state.today, state.context.recurring).count { it.severity >= 2 }
+        val bills = ScheduleBuilder.upcoming(state.context.recurring.filter { it.type == TxType.EXPENSE }, Period(state.today, state.today.plusDays(6)), state.context.toBase).size
         val lines = listOfNotNull(
+            if (bills > 0) f.t("Bills in the next 7 days: %1", f.digits("$bills")) else null,
             if (over > 0) f.t("Budgets over their limit: %1", f.digits("$over")) else f.t("All budgets are within their limits."),
             if (waiting > 0) f.t("Alerts to review: %1", f.digits("$waiting")) else null,
             if (found > 0) f.t("Things worth a look: %1", f.digits("$found")) else null,
@@ -202,7 +207,7 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
             resolver.openOutputStream(file)?.use { Exporter(state, f).write(ExportFormat.PDF, finished, it) } ?: throw IOException("no stream")
         }.isSuccess
         if (saved) settings.update { it.copy(lastReportPeriod = finished.start.epochDay.toLong()) }
-        else Notices(applicationContext).reminder(5, f.t("The report could not be saved"), f.t("Choose the report folder again in Security and privacy."), "home")
+        else Notices(applicationContext).reminder(5, f.t("The report could not be saved"), f.t("Choose the report folder again under Export."), "export")
     }
 
     private companion object {

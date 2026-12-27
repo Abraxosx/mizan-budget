@@ -47,6 +47,8 @@ data class TransactionFilter(
     val text: String = "",
     val accountId: Long? = null,
     val categoryId: Long? = null,
+    /** Any of these, as a budget over several categories needs it. */
+    val categoryIds: Set<Long> = emptySet(),
     val type: TxType? = null,
     val status: TxStatus? = null,
     val period: Period? = null,
@@ -64,7 +66,7 @@ data class TransactionFilter(
 ) {
     val activeCount: Int
         get() = listOf(accountId, categoryId, type, status, period, payee, tagId, weekday, hours, bucket, scope).count { it != null } +
-            listOf(taxOnly, billsOnly, uncategorized).count { it }
+            listOf(taxOnly, billsOnly, uncategorized, categoryIds.isNotEmpty()).count { it }
 }
 
 /** What Quick Add stores next to an entry. [shares] null means "leave the IOUs alone". */
@@ -98,8 +100,9 @@ class RoomLedgerRepository(
         dao.transactions(period?.start ?: MIN_DATE, period?.end ?: MAX_DATE).map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.IO)
 
     fun page(f: TransactionFilter): PagingSource<Int, TransactionWithParts> = dao.page(
-        f.text.trim(), f.accountId, f.type, f.status, f.period?.start, f.period?.end, f.payee, f.taxOnly, f.scope, f.billsOnly, f.tagId, f.uncategorized, f.categoryId,
-        f.weekday?.let { (it.ordinal + 1) % 7 }, f.hours, Clock.offset(), f.bucket,
+        // Percent signs and underscores are ordinary letters for a person who searches.
+        f.text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"), f.accountId, f.type, f.status, f.period?.start, f.period?.end, f.payee, f.taxOnly, f.scope, f.billsOnly, f.tagId, f.uncategorized, f.categoryId,
+        f.weekday?.let { (it.ordinal + 1) % 7 }, f.hours, Clock.offset(), f.bucket, f.categoryIds.isNotEmpty(), f.categoryIds.toList(),
     )
 
     override suspend fun saveAccount(a: Account): Long {

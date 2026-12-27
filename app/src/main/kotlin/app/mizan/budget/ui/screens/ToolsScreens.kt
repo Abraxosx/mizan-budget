@@ -468,7 +468,7 @@ fun SecurityScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBac
                 SwitchRow(t("Block screenshots"), c.secureScreen, t("Also hides what Mizan shows in the list of recent apps")) { v -> app.update { it.copy(secureScreen = v) } }
                 SwitchRow(t("Hide balances"), c.hideBalances) { v -> app.update { it.copy(hideBalances = v) } }
                 if (BuildConfig.HAS_FIREBASE) SwitchRow(t("Send crash reports"), c.crashReports, t("Sends only the type of error and where in the app it happened. Never amounts, names or notes.")) { v -> CrashReports.setEnabled(v); app.update { it.copy(crashReports = v) } }
-                Hint(t("Your data is encrypted with a key kept in this phone's secure hardware. Mizan has no server and no ads."))
+                Hint(t("Your data is encrypted with a key kept in this phone's secure hardware. There are no ads, and copies in your account or on Google Drive are encrypted before they leave the phone."))
             } }
             item { SectionCard { CardTitle(t("Delete all data")); Hint(t("Deletes all entries, photos, safety copies, settings and encryption keys from this phone. Backup files, exported files and Google Drive backups are kept.")); TextButton({ wiping = true }) { Text(t("Delete everything"), color = MaterialTheme.colorScheme.error) } } }
         }

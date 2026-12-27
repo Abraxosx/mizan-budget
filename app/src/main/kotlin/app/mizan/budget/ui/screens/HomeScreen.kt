@@ -263,7 +263,15 @@ private fun AccountsCard(s: FinanceState, go: (String) -> Unit) {
     SectionCard {
         CardTitle(t("Accounts"), action = t("See all"), onAction = { go("accounts") })
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).clickable(onClickLabel = t("Show the math")) { math = true }) { Hint(t("Net worth")); BigMoney(s.context.netWorth, style = MaterialTheme.typography.headlineMedium) }
+            Column(Modifier.weight(1f).clickable(onClickLabel = t("Show the math")) { math = true }) {
+                Hint(t("Net worth"))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BigMoney(s.context.netWorth, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineMedium)
+                    // Against the end of last month.
+                    val change = remember(s) { s.worthHistory(2).let { l -> if (l.size > 1) MoneyMath.deltaBps(l.last(), l[l.size - 2]) else null } }
+                    app.mizan.budget.ui.DeltaChip(change, goodWhenUp = true)
+                }
+            }
             InfoButton({ math = true }, t("Show the math"))
         }
         VSpace(10.dp)
@@ -291,8 +299,8 @@ private fun AccountsCard(s: FinanceState, go: (String) -> Unit) {
 private fun PaceCard(s: FinanceState, go: (String) -> Unit) {
     val p = s.context.period
     val actual = remember(s.analytics, p, s.today) { StatsMath.cumulative(s.analytics.perDay(p), p, s.today).toImmutableList() }
-    val target = s.context.budgets.filter { it.budget.categoryIds.isEmpty() }.maxOfOrNull { it.status.available }
-        ?: s.context.budgets.sumOf { it.status.available }.takeIf { it > 0 } ?: maxOf(0L, s.context.safe.input.income - s.context.safe.input.goalContributions - s.context.safe.input.sinkingFunds)
+    val target = app.mizan.core.domain.BudgetPlanner.apart(s.context.budgets, s.categories).sumOf { it.status.available }.takeIf { it > 0 }
+        ?: maxOf(0L, s.context.safe.input.income - s.context.safe.input.goalContributions - s.context.safe.input.sinkingFunds)
     if (actual.lastOrNull() ?: 0L == 0L) return
     // Against the same number of days of the period before.
     val delta = remember(s.analytics, p, s.today) { s.context.cycle.previous(p).let { b -> MoneyMath.deltaBps(actual.last(), s.analytics.spend(Period(b.start, minOf(b.end, b.start.plusDays(actual.size - 1))))) } }

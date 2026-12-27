@@ -257,6 +257,28 @@ class CopilotTest {
         assertEquals(found.map { it.key }, Nudges.find(c, listOf(app.mizan.core.math.BucketBalance(1, 100, 0, 0, 90)), listOf(hike)).map { it.key })
     }
 
+    @Test fun budgetsThatOverlapAreCountedOnce() {
+        val tree = listOf(Category(1, null, "Vehicle", CategoryKind.EXPENSE), Category(2, 1, "Fuel", CategoryKind.EXPENSE), Category(3, null, "Food", CategoryKind.EXPENSE))
+        fun view(id: Long, limit: Long, vararg ids: Long) = BudgetPlanner.view(Budget(id, "b$id", ids.toList(), limit, startDate = december.start), Analytics(emptyList(), tree, emptyList()), BudgetCycle.Monthly(1), december, december.start)
+        val vehicle = view(1, 500, 1); val fuel = view(2, 200, 2); val food = view(3, 300, 3); val all = view(4, 2_000)
+        assertEquals(setOf(1L, 3L), BudgetPlanner.apart(listOf(fuel, vehicle, food), tree).map { it.budget.id }.toSet())
+        assertEquals(listOf(4L), BudgetPlanner.apart(listOf(fuel, vehicle, food, all), tree).map { it.budget.id })
+        // Two parts of one category do not overlap, and neither does a part on its own.
+        assertEquals(setOf(2L, 3L), BudgetPlanner.apart(listOf(fuel, food), tree).map { it.budget.id }.toSet())
+        assertEquals(emptyList(), BudgetPlanner.apart(emptyList(), tree))
+    }
+
+    @Test fun aBillIsAnnouncedTheDayBefore() {
+        fun bill(id: Long, day: String, type: TxType = TxType.EXPENSE, on: Boolean = true) = RecurringItem(id, "Rent $id", type, 5_000, 1, recurrence = Recurrence(Frequency.MONTHLY, 1, CalendarDate.parse(day)), nextDate = CalendarDate.parse(day), active = on)
+        val base = context(*sample)
+        val day = base.today
+        val c = base.copy(recurring = listOf(bill(1, day.plusDays(1).toString()), bill(2, day.toString()), bill(3, day.plusDays(2).toString()), bill(4, day.plusDays(1).toString(), TxType.INCOME), bill(5, day.plusDays(1).toString(), on = false)))
+        val due = Nudges.find(c, emptyList(), emptyList()).filter { it.key.startsWith("due:") }
+        assertEquals(listOf("%1 is due tomorrow.", "%1 is due today."), due.map { it.body.key })
+        assertEquals(listOf("due:1:${day.plusDays(1)}", "due:2:$day"), due.map { it.key })
+        assertTrue(due.all { it.destination == "recurring" } && due.none { n -> n.body.args.any { it is Arg.Money } })
+    }
+
     @Test fun intentsInThreeLanguages() {
         assertEquals(Copilot.Intent.SAFE, copilot.classify("How much can I spend today?"))
         assertEquals(Copilot.Intent.AFFORD, copilot.classify("Can I buy a phone for 300,000?"))

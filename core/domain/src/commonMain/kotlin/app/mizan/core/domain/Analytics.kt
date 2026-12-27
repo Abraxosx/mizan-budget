@@ -260,6 +260,22 @@ class Analytics(
 object BudgetPlanner {
     data class BudgetView(val budget: Budget, val status: BudgetStatus)
 
+    /**
+     * The budgets that can be added up without counting money twice. One for all spending already contains the rest,
+     * and one for a category contains those for its parts.
+     */
+    fun apart(views: List<BudgetView>, categories: List<Category>): List<BudgetView> {
+        views.filter { it.budget.categoryIds.isEmpty() }.maxByOrNull { it.status.available }?.let { return listOf(it) }
+        val parent = categories.associate { it.id to it.parentId }
+        val out = ArrayList<BudgetView>()
+        // The one that covers most comes first, so the smaller ones inside it are the ones left out.
+        for (v in views.sortedByDescending { v -> v.budget.categoryIds.count { parent[it] == null } }) {
+            val taken = out.flatMapTo(HashSet()) { it.budget.categoryIds }
+            if (v.budget.categoryIds.none { it in taken || parent[it] in taken }) out += v
+        }
+        return out
+    }
+
     fun view(budget: Budget, analytics: Analytics, cycle: BudgetCycle, period: Period, today: CalendarDate, adjustment: Long = 0): BudgetView {
         val history = ArrayList<Pair<Long, Long>>()
         // Without rollover nothing is carried over, so the past does not matter.

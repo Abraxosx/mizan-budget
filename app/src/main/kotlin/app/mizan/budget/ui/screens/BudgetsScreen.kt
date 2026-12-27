@@ -52,6 +52,7 @@ import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.core.data.TrashKind
 import app.mizan.core.domain.Budget
+import app.mizan.core.domain.BudgetPlanner
 import app.mizan.core.domain.CategoryKind
 import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.MoneyMath
@@ -87,8 +88,10 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                 return@ScreenList
             }
             item(key = "total", contentType = "total") {
-                val limit = views.sumOf { it.status.available }
-                val spent = views.sumOf { it.status.spent }
+                // An overall budget and one for a category describe the same money, so it is counted once.
+                val apart = BudgetPlanner.apart(views, s.categories)
+                val limit = apart.sumOf { it.status.available }
+                val spent = apart.sumOf { it.status.spent }
                 HeroCard(alarm = limit < spent) {
                     HeroText(t("Left in all budgets"), style = MaterialTheme.typography.titleMedium)
                     BigMoney(limit - spent, color = LocalContentColor.current)
@@ -96,7 +99,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                     MoneyMath.ratioBps(spent, limit)?.let { BudgetBar(it, null, if (spent > limit) BudgetLevel.OVER else if (it >= 7_500) BudgetLevel.WARNING else BudgetLevel.OK, height = 10.dp) }
                     VSpace(6.dp)
                     HeroText(t("%1 spent of %2 · %3 to %4", f.money(spent), f.money(limit), f.date(s.context.period.start), f.date(s.context.period.end)))
-                    val free = ZeroBased.unassigned(s.context.safe.input.income, views.filter { it.budget.categoryIds.isNotEmpty() }.map { it.budget.limit } + s.context.safe.input.goalContributions + s.context.safe.input.sinkingFunds)
+                    val free = ZeroBased.unassigned(s.context.safe.input.income, BudgetPlanner.apart(views.filter { it.budget.categoryIds.isNotEmpty() }, s.categories).map { it.budget.limit } + s.context.safe.input.goalContributions + s.context.safe.input.sinkingFunds)
                     if (s.context.safe.input.income > 0) { VSpace(4.dp); HeroText(if (free >= 0) t("Income not assigned yet: %1", f.money(free)) else t("Assigned above your income: %1", f.money(-free))) }
                 }
             }
@@ -121,8 +124,8 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                         if (st.level != BudgetLevel.OVER && st.projectedSpend > st.available && st.paceBps > 1_500) Text(t("At this pace you will spend %1", f.money(st.projectedSpend)), style = MaterialTheme.typography.bodySmall, color = moneyColors.warning)
                         TextButton({
                             val p = s.context.period
-                            val only = v.budget.categoryIds.singleOrNull()
-                            go("transactions?from=${p.start}&to=${p.end}" + if (only != null) "&category=$only" else "")
+                            val ids = v.budget.categoryIds
+                            go("transactions?from=${p.start}&to=${p.end}" + when (ids.size) { 0 -> "&type=EXPENSE"; 1 -> "&category=${ids[0]}"; else -> "&categories=" + ids.joinToString(",") })
                         }) { Text(t("See entries")) }
                     }
                 }

@@ -90,6 +90,11 @@ object Nudges {
                 else -> Unit
             }
         }
+        for (r in c.recurring) {
+            if (!r.active || r.type != TxType.EXPENSE) continue
+            val days = c.today.daysUntil(r.nextDate)
+            if (days in 0..1) out += Nudge("due:${r.id}:${r.nextDate}", Msg("A bill is due"), Msg(if (days == 0) "%1 is due today." else "%1 is due tomorrow.", Arg.Text(r.name)), "recurring")
+        }
         return out
     }
 }

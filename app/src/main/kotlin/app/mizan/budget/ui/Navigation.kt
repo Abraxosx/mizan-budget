@@ -159,7 +159,7 @@ object MizanNavigation {
         val to = q("to")?.let(CalendarDate::parseOrNull)
         val category = q("category")?.toLongOrNull()
         return TransactionFilter(
-            accountId = q("account")?.toLongOrNull(), categoryId = category?.takeIf { it > 0 }, uncategorized = category == 0L, payee = q("payee"),
+            accountId = q("account")?.toLongOrNull(), categoryId = category?.takeIf { it > 0 }, uncategorized = category == 0L, categoryIds = q("categories")?.split(',')?.mapNotNull { it.toLongOrNull() }?.toSet().orEmpty(), payee = q("payee"),
             period = if (from != null && to != null && from <= to) Period(from, to) else null, taxOnly = q("tax") == "1", scope = TxScope.entries.firstOrNull { it.name == q("scope") } ?: if (q("business") == "1") TxScope.BUSINESS else null, billsOnly = q("bills") == "1",
             type = TxType.entries.firstOrNull { it.name == q("type") }, status = TxStatus.entries.firstOrNull { it.name == q("status") }, tagId = q("tag")?.toLongOrNull(), text = q("text").orEmpty(),
             weekday = Weekday.entries.firstOrNull { it.name == q("weekday") }, hours = q("hours")?.toIntOrNull()?.takeIf { it in 0..7 }, bucket = Bucket.entries.firstOrNull { it.name == q("bucket") },
@@ -169,7 +169,7 @@ object MizanNavigation {
     /** The reverse of [filterFrom], used to keep a filter for the pinned bar. */
     fun routeFor(f: TransactionFilter): String {
         val parts = listOf(
-            "account" to f.accountId, "category" to (if (f.uncategorized) 0L else f.categoryId), "payee" to f.payee, "from" to f.period?.start, "to" to f.period?.end, "type" to f.type?.name, "status" to f.status?.name,
+            "account" to f.accountId, "category" to (if (f.uncategorized) 0L else f.categoryId), "categories" to f.categoryIds.sorted().joinToString(",").ifEmpty { null }, "payee" to f.payee, "from" to f.period?.start, "to" to f.period?.end, "type" to f.type?.name, "status" to f.status?.name,
             "tag" to f.tagId, "text" to f.text.ifBlank { null }, "tax" to (if (f.taxOnly) 1 else null), "scope" to f.scope?.name, "bills" to (if (f.billsOnly) 1 else null), "weekday" to f.weekday?.name, "hours" to f.hours, "bucket" to f.bucket?.name,
         )
         return "transactions?" + parts.filter { it.second != null }.joinToString("&") { (k, v) -> "$k=" + android.net.Uri.encode("$v") }

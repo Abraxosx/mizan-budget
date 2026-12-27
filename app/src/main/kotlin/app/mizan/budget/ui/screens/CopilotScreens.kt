@@ -271,12 +271,13 @@ fun BlueprintsScreen(s: FinanceState, app: AppViewModel, copilot: Copilot, plan:
             item { Hint(t("Proven ways to budget, filled in with your own numbers. Nothing changes until you tap a button.")) }
             item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { CardTitle("50/30/20"); AnswerCard(remember(s) { copilot.budgetPlan(c) }, null, f, plan, go) } }
             item {
-                val assigned = c.budgets.filter { it.budget.categoryIds.isNotEmpty() }.map { it.budget.limit } + listOf(c.safe.input.goalContributions, c.safe.input.sinkingFunds)
+                val limits = app.mizan.core.domain.BudgetPlanner.apart(c.budgets.filter { it.budget.categoryIds.isNotEmpty() }, s.categories).map { it.budget.limit }
+                val assigned = limits + listOf(c.safe.input.goalContributions, c.safe.input.sinkingFunds)
                 val free = ZeroBased.unassigned(c.safe.input.income, assigned)
                 SectionCard {
                     CardTitle(t("Zero-based budget")); Hint(t("Plan where all of your income goes, until nothing is left unassigned.")); VSpace(8.dp)
                     Text(t("Unassigned"), style = MaterialTheme.typography.labelLarge); BigMoney(free, style = MaterialTheme.typography.headlineMedium, color = if (free == 0L) moneyColors.income else if (free < 0) moneyColors.expense else moneyColors.warning)
-                    ListRow(t("Income this period"), trailing = { Text(f.money(c.safe.input.income)) }); ListRow(t("Budgets"), trailing = { Text(f.money(c.budgets.filter { it.budget.categoryIds.isNotEmpty() }.sumOf { it.budget.limit })) }); ListRow(t("Goals and sinking funds"), trailing = { Text(f.money(c.safe.input.goalContributions + c.safe.input.sinkingFunds)) })
+                    ListRow(t("Income this period"), trailing = { Text(f.money(c.safe.input.income)) }); ListRow(t("Budgets"), trailing = { Text(f.money(limits.sum())) }); ListRow(t("Goals and sinking funds"), trailing = { Text(f.money(c.safe.input.goalContributions + c.safe.input.sinkingFunds)) })
                     Button({ go("budgets") }) { Text(t("Assign to budgets")) }
                 }
             }
