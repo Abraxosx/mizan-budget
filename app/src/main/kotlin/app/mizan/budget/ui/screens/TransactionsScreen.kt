@@ -361,9 +361,10 @@ fun transferName(x: Transaction, s: FinanceState): String = s.route(x).let { r -
 @Composable
 fun TransactionLine(x: Transaction, s: FinanceState, f: Formatter, modifier: Modifier = Modifier, merged: Boolean = false, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, selected: Boolean = false) {
     val category = s.category(x.categoryId)
-    val title = x.payee.ifBlank { x.note }.ifBlank { category?.let { f.t(it.name) } ?: f.t(if (x.type == TxType.TRANSFER) transferName(x, s) else f.typeName(x.type)) }
+    // What a transfer did comes first; what was written about it stands below.
+    val title = if (x.type == TxType.TRANSFER) f.t(transferName(x, s)) else x.payee.ifBlank { x.note }.ifBlank { category?.let { f.t(it.name) } ?: f.t(f.typeName(x.type)) }
     val detail = buildList {
-        if (x.type == TxType.TRANSFER) s.route(x)?.let { (from, to) -> add((from?.name ?: "?") + (if (f.strings.rtl) " ← " else " → ") + (to?.name ?: "?")) }
+        if (x.type == TxType.TRANSFER) s.route(x)?.let { (from, to) -> add((from?.name ?: "?") + (if (f.strings.rtl) " ← " else " → ") + (to?.name ?: "?")); x.payee.ifBlank { x.note }.takeIf { it.isNotBlank() }?.let(::add) }
         else if (x.type == TxType.ADJUSTMENT) add(f.t("Balance adjustment"))
         else add(if (x.splits.size > 1) f.t("Split in %1", f.digits("${x.splits.size}")) else category?.let { c -> if (title == f.t(c.name)) s.category(c.parentId)?.let { f.t(it.name) } else f.t(c.name) } ?: if (category == null) f.t("Uncategorized") else "")
         if (x.type != TxType.TRANSFER) s.account(x.accountId)?.let { add(it.name) }

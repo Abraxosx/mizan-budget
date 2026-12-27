@@ -97,7 +97,7 @@ val AccentChoices = listOf(0xFF0F766E, 0xFF2F6F4E, 0xFF2B6CB0, 0xFF4F5BA6, 0xFF7
 
 internal fun scheme(accent: Color, dark: Boolean, oled: Boolean): ColorScheme {
     val primary = if (dark) lerp(accent, Color.White, 0.48f) else accent
-    val onPrimary = if (primary.luminance() > 0.42f) Color(0xFF0C1513) else Color.White
+    val onPrimary = if (primary.luminance() > 0.18f) Color(0xFF0C1513) else Color.White
     if (dark) {
         val background = if (oled) Color.Black else Color(0xFF121212)
         val low = if (oled) Color(0xFF0B0B0C) else Color(0xFF1A1B1B)

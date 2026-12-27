@@ -1,8 +1,11 @@
 package app.mizan.budget.ui
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -19,6 +22,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalHapticFeedback
 
 /** The list after [from] was dragged onto the place of [to]. */
@@ -50,6 +54,9 @@ class ReorderState(val list: LazyListState) {
 
     /** How far the item in hand is drawn from its own place. */
     val shift: Float get() = item(dragged)?.let { top - it.offset } ?: 0f
+
+    /** A finger is on a handle. The item around it then leaves the gesture alone. */
+    internal var handled = false
 
     internal fun pick(key: Any): Boolean {
         top = (item(key) ?: return false).offset.toFloat()
@@ -117,12 +124,13 @@ fun rememberReorderState(list: LazyListState, canMove: (Any) -> Boolean, onMove:
 fun Modifier.reorderItem(state: ReorderState, key: Any): Modifier {
     val haptics = LocalHapticFeedback.current
     return pointerInput(state, key) {
+        var mine = false
         detectDragGesturesAfterLongPress(
-            onDragStart = { if (state.pick(key)) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
-            onDragEnd = { state.drop() },
-            onDragCancel = { state.drop() },
+            onDragStart = { mine = !state.handled && state.pick(key); if (mine) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+            onDragEnd = { if (mine) state.drop() },
+            onDragCancel = { if (mine) state.drop() },
         ) { change, amount ->
-            if (state.dragged == key) { change.consume(); state.top += amount.y; state.settle() }
+            if (mine && state.dragged == key) { change.consume(); state.top += amount.y; state.settle() }
         }
     }
 }
@@ -132,9 +140,19 @@ fun Modifier.reorderItem(state: ReorderState, key: Any): Modifier {
 fun Modifier.reorderHandle(state: ReorderState, key: Any): Modifier {
     val haptics = LocalHapticFeedback.current
     return pointerInput(state, key) {
-        detectVerticalDragGestures(
-            onDragStart = { if (state.pick(key)) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
-            onDragEnd = { state.drop() }, onDragCancel = { state.drop() },
-        ) { change, amount -> if (state.dragged == key) { change.consume(); state.top += amount; state.settle() } }
+        awaitEachGesture {
+            val finger = awaitFirstDown(requireUnconsumed = false)
+            state.handled = true
+            try {
+                val first = awaitVerticalTouchSlopOrCancellation(finger.id) { change, over ->
+                    change.consume()
+                    if (state.pick(key)) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); state.top += over }
+                } ?: return@awaitEachGesture
+                verticalDrag(first.id) { change -> if (state.dragged == key) { val by = change.positionChange().y; change.consume(); state.top += by; state.settle() } }
+            } finally {
+                state.handled = false
+                state.drop()
+            }
+        }
     }
 }

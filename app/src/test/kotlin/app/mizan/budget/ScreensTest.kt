@@ -239,6 +239,8 @@ class ScreensTest {
         show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {} }
         sees("Safe to spend")
         fun through(name: String) = homeWidgets.map { it.card }.sortedBy { c -> runBlocking { settings.now().homeCards }.indexOf(c) }.forEachIndexed { i, card ->
+            // Notices are not on the page while there is nothing to say.
+            if (card == HomeCard.ALERTS || card == HomeCard.CASH || card == HomeCard.TEMPLATES) return@forEachIndexed
             rule.onNodeWithTag("home_cards").performScrollToKey(card.name)
             rule.waitForIdle()
             if (i % 4 == 0) rule.saveScreenshot("${name}_${i / 4}")
@@ -275,9 +277,10 @@ class ScreensTest {
         until { shown().indexOf(HomeCard.PILLS) == 1 }
         reach("size_PILLS"); rule.onNodeWithTag("size_PILLS").performClick()
         until { HomeCard.PILLS in now().compactCards }
-        // The handle moves a row at once, without holding it first.
+        // The handle moves a row, with a finger that rests on it first just as well.
         reach("widget_SAFE")
         rule.onNodeWithTag("widget_SAFE").performTouchInput { down(Offset(28.dp.toPx(), 32.dp.toPx())) }
+        rule.mainClock.advanceTimeBy(900)
         repeat(10) { rule.onNodeWithTag("edit_list").performTouchInput { moveBy(Offset(0f, 16.dp.toPx())) }; rule.waitForIdle() }
         rule.onNodeWithTag("edit_list").performTouchInput { up() }
         until { shown().indexOf(HomeCard.SAFE) > 0 }
@@ -503,7 +506,7 @@ class ScreensTest {
         show { s -> TransactionsScreen(s, transactions, quick, PaddingValues(), wide = false, onBack = null) {} }
         sees("Today")
         sees("Corner Cafe")
-        sees("Transfer out", substring = true)
+        sees("Put in savings")
         inBothThemes("transactions")
         rule.onNodeWithTag("toggle_calendar").performClick()
         waitFor(hasContentDescription("Next month"))
@@ -1041,7 +1044,7 @@ class ScreensTest {
         var opened = ""
         show { _ -> ToolsHubScreen(PaddingValues()) { opened = it } }
         sees("Used most")
-        scrollTo("Automatic rules")
+        scrollTo("Rules")
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("tools_search"))
         inBothThemes("tools")
         rule.onNodeWithTag("tools_search").performTextInput("pin")
