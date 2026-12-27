@@ -240,6 +240,16 @@ class CopilotTest {
         tx("2026-12-01", 1_000_000, 4), tx("2026-12-10", -200_000, 1, "Shop"), tx("2026-12-12", -100_000, 2, "Grill"),
     )
 
+    @Test fun alertsNameNoAmountAndKeepTheirKey() {
+        val c = context(*sample, budgets = listOf(Budget(1, "Food", listOf(1), 210_000, startDate = december.start), Budget(2, "Fun", listOf(2), 50_000, startDate = december.start), Budget(3, "Rest", listOf(5), 9_000, startDate = december.start)))
+        val hike = Finding(Finding.Kind.PRICE_HIKE, Msg("x", Arg.Text("Netflix"), Arg.Money(5)), listOf(7), 2)
+        val found = Nudges.find(c, listOf(app.mizan.core.math.BucketBalance(1, 100, 0, 0, 80)), listOf(hike, Finding(Finding.Kind.SPIKE, Msg("y", Arg.Text("z")), listOf(8))))
+        assertEquals(listOf("budget:2:over:2026-12-01", "budget:1:near:2026-12-01", "bucket:1:near:2026-12-01", "PRICE_HIKE:7").toSet(), found.map { it.key }.toSet())
+        assertTrue(found.none { n -> (n.title.args + n.body.args).any { it is Arg.Money } })
+        assertEquals("tx/7", found.last().destination)
+        assertEquals(found.map { it.key }, Nudges.find(c, listOf(app.mizan.core.math.BucketBalance(1, 100, 0, 0, 90)), listOf(hike)).map { it.key })
+    }
+
     @Test fun intentsInThreeLanguages() {
         assertEquals(Copilot.Intent.SAFE, copilot.classify("How much can I spend today?"))
         assertEquals(Copilot.Intent.AFFORD, copilot.classify("Can I buy a phone for 300,000?"))

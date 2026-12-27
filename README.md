@@ -8,6 +8,9 @@ An offline-first personal budgeting app for Android 8 and newer. Free, with no a
 - **Budgets:** periods that follow your payday, rollover, sinking funds, goals, debts (snowball and avalanche), bills, and comparisons with 50/30/20, zero-based and pay-yourself-first.
 - **Shopping lists:** for the bazaar or the supermarket, with prices checked against the money that is left, and one tap to turn them into an expense.
 - **Buckets:** divide money across categories and subcategories. Every expense shows which bucket it comes out of, and a short one can be covered from another.
+- **Everyday in Iraq:** type 25 and get 25,000, the market price of 100 dollars next to the international rate, a generator bill from amperes and price, and what things cost last time at the bazaar.
+- **Checks:** a weekly cash count, alerts when a budget runs low or a price goes up, and a year in review with a picture that shows no amounts.
+- **Languages:** English and Arabic, with the layout from right to left.
 - **Savings:** the total, what was saved each month, and where that leads in 1 and 5 years, with a what-if slider.
 - **Family budget:** a separate, end-to-end encrypted space with roles, contributions, shared budgets and goals. Personal data never enters it unless its owner shares it.
 - **Getting data in:** Quick Add, one typed or spoken sentence, receipt scan, CSV/OFX/QIF import, text shared from other apps, and optional reading of bank notifications or SMS on the phone.

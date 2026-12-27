@@ -102,7 +102,10 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
     }
 
     /** Arabic-script symbols only suit right-to-left text; elsewhere the code is clearer (IQD). */
-    private fun symbol(c: app.mizan.core.math.Currency): String = if (!strings.rtl && c.symbol.any(::arabic)) c.code else c.symbol
+    private fun symbol(c: app.mizan.core.math.Currency): String = if (!c.symbol.any(::arabic)) c.symbol else if (strings.rtl) whole(c.symbol) else c.code
+
+    /** Android breaks a line after the dot in "د.ع", which cut amounts off. Its own direction marks and joiners keep the word in one piece. */
+    private fun whole(word: String): String = RLI + word.replace(".", "\u2060.\u2060") + PDI
     private fun arabic(c: Char) = c in '\u0600'..'\u06FF'
 
     /** The currency symbol is smaller and lighter than the digits. */
@@ -134,7 +137,7 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
     }
 
     /** "1.5M" in English, "1.5 مليون" in Arabic. */
-    private fun short(unit: String): String = t(unit).let { if (it.length > 1) "\u00A0$it" else it }
+    private fun short(unit: String): String = t(unit).let { if (it.length > 1) "\u00A0" + whole(it) else it }
 
     /** The phone knows the names of currencies in its languages. English keeps the built-in names. */
     fun currencyName(c: app.mizan.core.math.Currency): String =
@@ -190,6 +193,7 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
 
     companion object {
         private const val LRI = "\u2066"
+        private const val RLI = "\u2067"
         private const val PDI = "\u2069"
         val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
         val Preview = Formatter(Strings.English, AppSettings())

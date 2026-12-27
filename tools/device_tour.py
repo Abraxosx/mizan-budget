@@ -368,6 +368,81 @@ def setting(row):
     tap(row, scroll=4, wait=3)
 
 
+def expect(text, problem):
+    if find(text, exact=False) is None:
+        problems.append(problem)
+        print("on screen:", [n.get("text") for n in nodes() if n.get("text")][:30])
+
+
+def everyday():
+    """What was added in 1.1: dollar price, generator, cash check and the year."""
+    home()
+    tap("Today's rate", scroll=3, wait=2)
+    fill("100 dollars cost", "150000", in_sheet=True)
+    tap("#form_save", scroll=1)
+    time.sleep(1.5)
+    shot("dollar_rate")
+    expect("150,000", "the dollar price is not on Home")
+
+    setting("Bills and subscriptions")
+    tap("Generator bill")
+    fill("Amperes", "5", in_sheet=True)
+    fill("Price of 1 ampere", "12000", in_sheet=True)
+    expect("60,000", "five amperes at 12,000 are not 60,000")
+    shot("generator_form")
+    tap("#form_save", scroll=3)
+    time.sleep(1.5)
+    shot("generator_bill")
+    expect("60,000", "the generator bill was not saved")
+
+    setting("Cash check")
+    fill("Counted", "1400000")
+    hide_keyboard()
+    shot("cash_check")
+    expect("is missing", "the gap is not shown")
+    tap("#cash_done", scroll=1)
+    time.sleep(1.5)
+    home()
+    expect("1,400,000", "the counted cash is not the balance")
+
+    setting("Year in review")
+    shot("year_review")
+    swipe_up(2)
+    shot("year_review_lower")
+
+
+def arabic():
+    """The same app from right to left."""
+    setting("Appearance and formats")
+    tap("العربية")
+    time.sleep(2)
+    shot("ar_appearance")
+    home()
+    time.sleep(1)
+    shot("ar_home")
+    expect("المتاح للصرف", "Home is not in Arabic")
+    if any("..." in (n.get("text") or "") or "…" in (n.get("text") or "") for n in nodes()):
+        problems.append("a text is cut off in Arabic")
+    swipe_up()
+    shot("ar_home_lower")
+    for tab in ("transactions", "budgets", "insights"):
+        tap(f"#tab_{tab}")
+        time.sleep(1)
+        shot(f"ar_{tab}")
+    swipe_up(2)
+    shot("ar_insights_lower")
+    tap("#add")
+    for k in ("2", "5"):
+        tap(f"#key_{k}")
+    shot("ar_quick_add")
+    tap("#thousands")
+    expect("25,000", "25 did not become 25,000")
+    back()
+    home()
+    tap("#open_settings")
+    shot("ar_settings")
+
+
 def modules():
     """Shopping lists, buckets, savings and the family space."""
     add("1500000", "Salary", income=True)
@@ -428,6 +503,8 @@ def modules():
     swipe_up(2)
     shot("savings_projection")
 
+    everyday()
+
     setting("Family budget")
     shot("family_welcome")
     tap("#family_demo", scroll=2)
@@ -445,6 +522,7 @@ def modules():
     tap("#family_members")
     shot("family_members")
     back()
+    arabic()
 
 
 prepare()

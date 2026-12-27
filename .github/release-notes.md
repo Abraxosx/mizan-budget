@@ -1,3 +1,5 @@
+New in 1.1: Arabic, the market price of 100 dollars, a generator bill, price memory for the bazaar, a weekly cash check, a year in review, and two more widgets.
+
 Offline personal budgeting for Android 8 and newer. Free, no ads, no account, no limits.
 
 **Which file?** Most phones need `arm64-v8a`. If you are not sure, take `universal`.

@@ -68,6 +68,7 @@ Mizan connects only over HTTPS with TLS 1.3. The features below need Android 10 
 | Feature | Starts when | Connects to | What is sent |
 | --- | --- | --- | --- |
 | Exchange rates | You tap "Update now" or turn on the daily download | `open.er-api.com` ([ExchangeRate-API](https://www.exchangerate-api.com)) | A request for the public list of US dollar rates. Nothing about you or your money. |
+| New versions | You turn on "Tell me about new versions" or tap "Check now" | `api.github.com` ([GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)) | A request for the number of the newest release. Nothing about you, your phone or your money. |
 | Language model | You tap "Download on Wi-Fi" | [Hugging Face](https://huggingface.co/privacy), or another address that you type | A request for the model file. The model then runs on your phone. Your questions stay on the phone. |
 | Google Drive backup | You connect Google Drive | Google | The backup file, already encrypted with your password, and its name, which contains the date. |
 | Family sync | The family owner connects a Supabase project | That project | Encrypted packets. See "Family space". |

@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -81,6 +82,20 @@ private val parts = listOf("bars", "money", "chips", "switch", "amount", "month"
 class UiTest {
     @get:Rule
     val rule = createComposeRule()
+
+    @Test
+    fun arabicAmountsStayOnOneLine() {
+        val lines = HashMap<String, Int>()
+        rule.setContent {
+            val f = Formatter(Strings("ar", mapOf("K" to "ألف", "M" to "مليون")), AppSettings(language = "ar"))
+            MizanTheme(f.settings, f) {
+                val m = rememberTextMeasurer()
+                for (text in listOf(f.money(-3_500), f.money(1_250_000, signed = true), f.money(12_345, "KWD"), f.compact(400_000), f.compact(1_500_000), f.money(-9_900, "USD"))) lines[text] = m.measure(text, MaterialTheme.typography.titleSmall).lineCount
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(emptyMap(), lines.filterValues { it != 1 })
+    }
 
     @Test
     fun labelsKeepTheirDistance() {
