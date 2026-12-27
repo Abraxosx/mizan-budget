@@ -55,7 +55,7 @@ class Exporter(private val state: FinanceState, private val f: Formatter) {
         if (t.splits.isEmpty()) return listOf(row(state.category(t.categoryId)?.name?.let(f::t).orEmpty(), t.amount, t.baseAmount, t.note))
         val sign = if (t.amount < 0) -1 else 1
         val base = MoneyMath.splitByWeights(t.baseAmount, t.splits.map { it.amount })
-        return t.splits.mapIndexed { i, s -> row(if (s.excluded) "Shared" else state.category(s.categoryId)?.name?.let(f::t).orEmpty(), sign * s.amount, base[i], s.note.ifBlank { t.note }) }
+        return t.splits.mapIndexed { i, s -> row(if (s.excluded) f.t("Paid for others") else state.category(s.categoryId)?.name?.let(f::t).orEmpty(), sign * s.amount, base[i], s.note.ifBlank { t.note }) }
     }
 
     private fun xlsx(rows: List<Transaction>, period: Period, out: OutputStream) {
@@ -63,7 +63,7 @@ class Exporter(private val state: FinanceState, private val f: Formatter) {
         val numeric = setOf(5, 7)
         val entries = listOf(head.map { XlsxCell.Text(it) }) + rows.flatMap(::cells).map { r -> r.mapIndexed { i, v -> if (i in numeric) XlsxCell.Number(v) else XlsxCell.Text(v) } }
         val base = state.settings.baseCurrency
-        val categories = listOf(text("Category", "Spent ($base)")) + state.analytics.byCategory(period).map { listOf(XlsxCell.Text(it.name), XlsxCell.Number(plain(it.total, base))) }
+        val categories = listOf(text("Category", "Spent ($base)")) + state.analytics.byCategory(period).map { listOf(XlsxCell.Text(f.t(it.name)), XlsxCell.Number(plain(it.total, base))) }
         val accounts = listOf(text("Account", "Currency", "Balance")) + state.balances.map { listOf(XlsxCell.Text(it.account.name), XlsxCell.Text(it.account.currency), XlsxCell.Number(plain(it.current, it.account.currency))) }
         ZipOutputStream(out).use { zip ->
             for ((name, xml) in Xlsx.parts(listOf(XlsxSheet("Transactions", entries), XlsxSheet("Categories", categories), XlsxSheet("Accounts", accounts)))) {

@@ -75,6 +75,7 @@ import app.mizan.budget.ui.t
 import app.mizan.core.data.FxRepository
 import app.mizan.core.domain.ActionProposal
 import app.mizan.core.domain.AnswerChart
+import app.mizan.core.domain.BudgetPlanner
 import app.mizan.core.domain.ChartPoint
 import app.mizan.core.domain.Copilot
 import app.mizan.core.domain.CopilotAnswer
@@ -271,7 +272,7 @@ fun BlueprintsScreen(s: FinanceState, app: AppViewModel, copilot: Copilot, plan:
             item { Hint(t("Proven ways to budget, filled in with your own numbers. Nothing changes until you tap a button.")) }
             item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { CardTitle("50/30/20"); AnswerCard(remember(s) { copilot.budgetPlan(c) }, null, f, plan, go) } }
             item {
-                val limits = app.mizan.core.domain.BudgetPlanner.apart(c.budgets.filter { it.budget.categoryIds.isNotEmpty() }, s.categories).map { it.budget.limit }
+                val limits = BudgetPlanner.apart(c.budgets.filter { it.budget.categoryIds.isNotEmpty() }, s.categories).map { it.budget.limit }
                 val assigned = limits + listOf(c.safe.input.goalContributions, c.safe.input.sinkingFunds)
                 val free = ZeroBased.unassigned(c.safe.input.income, assigned)
                 SectionCard {
