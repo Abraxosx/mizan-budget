@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CurrencyBitcoin
 import androidx.compose.material.icons.rounded.DirectionsCar
@@ -86,7 +86,7 @@ import app.mizan.core.parsing.AmountParser
 import kotlinx.collections.immutable.toImmutableList
 
 private fun kindName(k: AssetKind) = when (k) { AssetKind.CRYPTO -> "Crypto"; AssetKind.GOLD -> "Gold"; AssetKind.SILVER -> "Silver"; AssetKind.STOCK -> "Shares and funds"; AssetKind.PROPERTY -> "Property"; AssetKind.VEHICLE -> "Vehicle"; AssetKind.OTHER -> "Something else" }
-private fun kindIcon(k: AssetKind) = when (k) { AssetKind.CRYPTO -> Icons.Rounded.CurrencyBitcoin; AssetKind.GOLD -> Icons.Rounded.Diamond; AssetKind.SILVER -> Icons.Rounded.Paid; AssetKind.STOCK -> Icons.AutoMirrored.Rounded.TrendingUp; AssetKind.PROPERTY -> Icons.Rounded.Home; AssetKind.VEHICLE -> Icons.Rounded.DirectionsCar; AssetKind.OTHER -> Icons.Rounded.Inventory2 }
+private fun kindIcon(k: AssetKind) = when (k) { AssetKind.CRYPTO -> Icons.Rounded.CurrencyBitcoin; AssetKind.GOLD -> Icons.Rounded.Diamond; AssetKind.SILVER -> Icons.Rounded.Paid; AssetKind.STOCK -> Icons.Rounded.TrendingUp; AssetKind.PROPERTY -> Icons.Rounded.Home; AssetKind.VEHICLE -> Icons.Rounded.DirectionsCar; AssetKind.OTHER -> Icons.Rounded.Inventory2 }
 private fun kindColor(k: AssetKind): Long = when (k) { AssetKind.CRYPTO -> 0xFFC4683C; AssetKind.GOLD -> 0xFFB0892F; AssetKind.SILVER -> 0xFF5F6F79; AssetKind.STOCK -> 0xFF2B6CB0; AssetKind.PROPERTY -> 0xFF0F766E; AssetKind.VEHICLE -> 0xFF7A6BC4; AssetKind.OTHER -> 0xFF577590 }
 
 /** "0.05", never "0.05000000". */
@@ -115,7 +115,7 @@ fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, onBack: () -> Unit) 
         ScreenList(inner) {
             if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (views.isEmpty()) {
-                item(key = "none") { EmptyState(Icons.AutoMirrored.Rounded.TrendingUp, t("Nothing here yet"), t("Add coins, gold, shares, a home or a car. Prices of coins, gold and shares update by themselves, for free."), action = t("Add"), onAction = { adding = true }) }
+                item(key = "none") { EmptyState(Icons.Rounded.TrendingUp, t("Nothing here yet"), t("Add coins, gold, shares, a home or a car. Prices of coins, gold and shares update by themselves, for free."), action = t("Add"), onAction = { adding = true }) }
                 item(key = "link") { SectionCard { app.mizan.budget.ui.NavRow(t("Link a wallet or an exchange"), Icons.Rounded.Link, t("Mizan reads the balance and never moves money")) { linking = true } } }
                 return@ScreenList
             }

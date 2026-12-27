@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Apps
@@ -107,7 +107,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
     ),
     "What you own" to listOf(
         Place("Accounts", "accounts", Icons.Rounded.AccountBalance, 0xFF3F7CAC, "wallet bank card balance net worth محفظة رصيد"),
-        Place("Investments", "assets", Icons.AutoMirrored.Rounded.TrendingUp, 0xFFC4683C, "crypto bitcoin gold stocks shares portfolio assets binance ذهب أسهم عملات استثمار"),
+        Place("Investments", "assets", Icons.Rounded.TrendingUp, 0xFFC4683C, "crypto bitcoin gold stocks shares portfolio assets binance ذهب أسهم عملات استثمار"),
         Place("Exchange rates", "rates", Icons.Rounded.CurrencyExchange, 0xFF0F766E, "dollar street market telegram دولار صرف"),
         Place("Cash check", "cash", Icons.Rounded.Payments, 0xFF2F8F5B, "count wallet"),
     ),

@@ -111,6 +111,7 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
             HomeCard.RATE -> wantsDollarRate(s)
             HomeCard.RECENT -> s.transactions.isNotEmpty() || !wantsStart(s)
             HomeCard.GOALS -> s.context.goals.isNotEmpty()
+            HomeCard.UPCOMING -> s.context.recurring.any { it.active }
             HomeCard.STREAK -> s.settings.streaks && s.analytics.earliest != null
             HomeCard.PACE, HomeCard.CATEGORIES -> s.analytics.spend(s.context.period) != 0L
             else -> true
