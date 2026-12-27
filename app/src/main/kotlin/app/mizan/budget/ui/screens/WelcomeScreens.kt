@@ -99,7 +99,7 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(t("Know what you can spend"), style = MaterialTheme.typography.headlineLarge)
-                    Text(t("No ads, no limits. Your entries stay encrypted on this phone, and an account is optional."), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(t("No ads, no limits. Your entries stay encrypted on this phone, and an account is optional. Only exchange rates are downloaded, and nothing about you is sent."), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (Strings.LANGUAGES.size > 1) ChoiceChips(Strings.LANGUAGES, Strings.LANGUAGES.first { it.first == f.strings.language }, { it.second }) { (code, _) -> app.update { it.copy(language = code) } }
                     // Someone who moves to a new phone should not have to read any further.
                     if (settings.accountEmail.isEmpty()) FilledTonalButton(onAccount, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("onboarding_account")) { Icon(Icons.Rounded.AccountCircle, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(t("Log in or create an account")) }

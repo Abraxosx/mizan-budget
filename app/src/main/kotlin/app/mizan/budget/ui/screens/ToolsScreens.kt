@@ -370,7 +370,7 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
 fun ChangelogDialog(onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
     onDismiss, title = { Text(t("What is new")) }, confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
     text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(
-        "An optional account: log in with Google, your phone number or your email, and your data comes back on any phone.", "The starting setup can be changed at any time in Settings.",
+        "An optional account: log in with Google, your phone number or your email, and your data comes back on any phone.", "The starting setup can be changed at any time in Settings.", "Live exchange rates are on from the start.",
         "Arabic, with the whole layout from right to left.", "Type 25 and get 25,000 with one tap.", "The live market price of 100 dollars for your city, next to the international rate.", "Many ready subcategories, such as fuel, leasing and parking under Vehicle.", "A new look, with every tool on one page.", "A bill for your generator: amperes times price.",
         "Shopping lists remember what you paid last time.", "Year in review, with a picture you can share.", "A weekly cash check that finds the gap.", "Home screen widgets for budgets and coming bills.", "Alerts when a budget runs low or a price goes up.",
     ).forEach { Text("•  " + t(it)) } } },

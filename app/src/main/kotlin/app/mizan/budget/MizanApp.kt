@@ -61,6 +61,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.android.ext.koin.androidContext
@@ -138,6 +139,18 @@ class MizanApp : Application() {
         }
     }
 
+    /** Prices are live from the start, for new and for older installations. A rate the person typed stays in use. */
+    private suspend fun livePrices(settings: SettingsStore, fx: FxRepository) {
+        val s = settings.settings.first { it.onboarded }
+        if (!s.liveChosen) {
+            val local = s.baseCurrency == s.streetCurrency
+            val own = !s.streetOn && fx.quotes().first().any { it.manual && it.base == "USD" && it.quote == s.streetCurrency }
+            settings.update { it.copy(liveChosen = true, fxAuto = true, streetOn = it.streetOn || local, streetUsed = it.streetUsed || local && !own) }
+            Schedule.onlineNow(this)
+        }
+        Schedule.street(this, settings.now().streetOn)
+    }
+
     override fun onCreate() {
         super.onCreate()
         val koin = startKoin {
@@ -169,6 +182,7 @@ class MizanApp : Application() {
             gate.open()
             if (!gate.isReady()) return@launch
             launch { copyAfterChanges(koin.get(), koin.get()) }
+            launch { livePrices(koin.get(), koin.get()) }
             launch { koin.get<RoomShoppingRepository>().items().debounce(1_000).collect { ShoppingWidget.refresh(this@MizanApp) } }
             koin.get<FinanceStore>().state.filterNotNull()
                 .distinctUntilChangedBy { listOf(it.context.safe.total, it.context.safe.leftToday, it.settings, it.context.budgets, it.buckets, it.context.recurring) }

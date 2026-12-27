@@ -348,7 +348,7 @@ Count your wallet and type what is there. Mizan shows the gap and corrects the b
 ## dollar | The market price of 100 dollars
 tags: dollar price, dollar rate, 100 dollars, market rate, official rate, today's rate, street price, live rate, telegram, channel, city
 open: rates | Exchange rates
-On Home, in the card Price of 100 dollars, tap Turn on live prices. Mizan then reads the price from a public Telegram channel, with its time and city, and compares it with the international rate. Below, choose what your money is counted at: Market price, International rate or My own rate. For another city, tap City and channel and enter the link of a channel that posts its price. To type a price yourself, tap Today's rate.
+On Home, the card Price of 100 dollars shows the live price. Mizan reads it from a public Telegram channel, with its time and city, and compares it with the international rate. Tap the card to choose what your money is counted at: Market price, International rate or My own rate. For another city, tap City and channel and enter the link of a channel that posts its price. To type a price yourself, tap Today's rate.
 
 ## thousands | Type amounts faster
 tags: thousand, thousands, zeros, type faster, 25 thousand

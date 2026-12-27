@@ -11,7 +11,7 @@ This privacy policy covers the Android app **Mizan** (package `app.mizan.budget`
 - Your budget data stays on your phone, in an encrypted database.
 - An account is optional. It keeps copies that are encrypted on your phone with your password, so neither the developer nor the server can read your entries.
 - There are no ads. The developer does not use any analytics service.
-- Every online feature is optional and off until you use it.
+- Only exchange rates are downloaded from the start, and you can turn that off. Nothing about you is sent with it. Every other online feature is off until you use it.
 - Two Google libraries inside the app send technical usage numbers to Google when you use them. They never send your photos, text or amounts. See "Technical numbers sent to Google".
 
 ## What Mizan stores on your phone
@@ -68,9 +68,9 @@ Mizan connects only over HTTPS with TLS 1.3. The features below need Android 10 
 
 | Feature | Starts when | Connects to | What is sent |
 | --- | --- | --- | --- |
-| Exchange rates | You tap "Update now" or turn on the daily download | `open.er-api.com` ([ExchangeRate-API](https://www.exchangerate-api.com)) | A request for the public list of US dollar rates. Nothing about you or your money. |
+| Exchange rates | Once a day, unless you turn off "Download rates once a day" | `open.er-api.com` ([ExchangeRate-API](https://www.exchangerate-api.com)) | A request for the public list of US dollar rates. Nothing about you or your money. |
 | Account | You log in or create an account | The Supabase project of whoever published the app, or your own. With Google login also Google, with a phone number also [Telegram](https://telegram.org/privacy) | Your email address or phone number, a value made from your password, and encrypted copies of your data. Not the password, and nothing readable about your money. While you are logged in, a new copy is sent after changes; you can turn that off. "Delete account" on the same page removes the account and all copies at once. |
-| Market price of the dollar | You turn on live prices | `t.me` ([Telegram](https://telegram.org/privacy)), the public web page of the channel you chose | A request for that page, without any account. Nothing about you or your money. While it is on, this happens when the app is open and once an hour. |
+| Market price of the dollar | On from the start if your main currency is the dinar. The switch is under Exchange rates | `t.me` ([Telegram](https://telegram.org/privacy)), the public web page of the channel you chose | A request for that page, without any account. Nothing about you or your money. While it is on, this happens when the app is open and once an hour. |
 | New versions | You turn on "Tell me about new versions" or tap "Check now" | `api.github.com` ([GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)) | A request for the number of the newest release. Nothing about you, your phone or your money. |
 | Language model | You tap "Download on Wi-Fi" | [Hugging Face](https://huggingface.co/privacy), or another address that you type | A request for the model file. The model then runs on your phone. Your questions stay on the phone. |
 | Google Drive backup | You connect Google Drive | Google | The backup file, already encrypted with your password, and its name, which contains the date. |

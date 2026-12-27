@@ -115,6 +115,8 @@ data class AppSettings(
     val generatorItem: Long = 0,
     /** The market price of the dollar, read from a public channel of money changers. The city is only a label. */
     val streetOn: Boolean = false,
+    /** Live prices were switched on once, by themselves. After that the switches belong to the person. */
+    val liveChosen: Boolean = false,
     /** The starting setup in use, the name of a [app.mizan.core.domain.StarterTemplate]. */
     val template: String = "",
     /** The optional account. Ready means its password is known on this phone, a problem means logging in again. */
@@ -205,6 +207,7 @@ class SettingsStore(private val context: Context) {
             p[GEN_PRICE] = s.generatorPrice
             p[GEN_ITEM] = s.generatorItem
             p[STREET_ON] = s.streetOn
+            p[LIVE_CHOSEN] = s.liveChosen
             p[START_HIDDEN] = s.startHidden
             p[K_TEMPLATE] = s.template
             p[K_ACCOUNT_EMAIL] = s.accountEmail
@@ -347,6 +350,7 @@ class SettingsStore(private val context: Context) {
             generatorPrice = p[GEN_PRICE] ?: d.generatorPrice,
             generatorItem = p[GEN_ITEM] ?: d.generatorItem,
             streetOn = p[STREET_ON] ?: d.streetOn,
+            liveChosen = p[LIVE_CHOSEN] ?: d.liveChosen,
             startHidden = p[START_HIDDEN] ?: d.startHidden,
             template = p[K_TEMPLATE] ?: d.template,
             accountEmail = p[K_ACCOUNT_EMAIL] ?: d.accountEmail,
@@ -435,6 +439,7 @@ class SettingsStore(private val context: Context) {
         val LAST_FX = long("last_fx")
         val UPDATE_CHECK = boolean("update_check")
         val STREET_ON = boolean("street_on")
+        val LIVE_CHOSEN = boolean("live_chosen")
         val START_HIDDEN = boolean("start_hidden")
         val K_TEMPLATE = string("template")
         val K_ACCOUNT_EMAIL = string("account_email")

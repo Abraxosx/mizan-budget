@@ -273,7 +273,6 @@ def screens():
     time.sleep(2)
     shot("account_link")
     back()
-    tap("#open_settings")
     if tap("Starting setup", scroll=3, wait=4):
         tap("#start_zero_based")
         swipe_up()
