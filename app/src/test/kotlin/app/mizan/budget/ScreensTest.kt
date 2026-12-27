@@ -108,6 +108,7 @@ import app.mizan.core.domain.EntryDraft
 import app.mizan.core.domain.EntryTemplate
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
+import app.mizan.core.domain.MonthCost
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.ReportTable
 import app.mizan.core.domain.ShoppingItem
@@ -565,7 +566,7 @@ class ScreensTest {
         waitFor(hasTestTag("month_cost"))
         inBothThemes("month_cost")
         val c = app.ui.value!!.finance!!.context
-        val m = app.mizan.core.domain.MonthCost.of(c)
+        val m = MonthCost.of(c)
         assertEquals(m.total, m.bills + m.everyday + m.goals + m.debts)
         sees(app.ui.value!!.formatter.money(m.bills))
     }
