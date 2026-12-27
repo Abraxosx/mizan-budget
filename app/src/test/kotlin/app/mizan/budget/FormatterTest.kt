@@ -134,4 +134,21 @@ class FormatterTest {
         assertEquals("21 days left", f.t("%1 days left", "21"))
         assertEquals("1 visit · $5", f.t("%1 visits · %2", "1", "$5"))
     }
+
+    @Test
+    fun typedAmountsAreGroupedAndTheCursorStaysInPlace() {
+        val g = app.mizan.budget.ui.Grouping(",")
+        fun shown(x: String) = g.filter(androidx.compose.ui.text.AnnotatedString(x))
+        for ((typed, seen) in mapOf("" to "", "999" to "999", "1500" to "1,500", "1500000" to "1,500,000", "1234567.25" to "1,234,567.25", "12000+500" to "12000+500", "-5000" to "-5000", "1,500" to "1,500")) {
+            val x = shown(typed)
+            assertEquals(seen, x.text.text)
+            var last = 0
+            for (i in 0..typed.length) {
+                val at = x.offsetMapping.originalToTransformed(i)
+                kotlin.test.assertTrue(at in last..seen.length, "$typed at $i"); last = at
+                assertEquals(i, x.offsetMapping.transformedToOriginal(at), "$typed at $i")
+            }
+            assertEquals(seen.length, last)
+        }
+    }
 }

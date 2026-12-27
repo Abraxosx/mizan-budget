@@ -102,7 +102,8 @@ fun DivideScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Chip(t("Apply 50/30/20"), modifier = Modifier.testTag("divide_502030")) {
                                 if (total > 0) {
-                                    fun weight(c: Category) = maxOf(amounts[c.id] ?: 0L, usual[c.id] ?: 0L)
+                                    // A category is never given less than what its parts already have.
+                                    fun weight(c: Category) = maxOf(amounts[c.id] ?: 0L, usual[c.id] ?: 0L, MoneyMath.sum(amounts.filterKeys { parents[it] == c.id }.values))
                                     val mains = categories.filter { it.parentId == null }
                                     val parts = Bucket.entries.flatMap { b ->
                                         val group = mains.filter { it.bucket == b }

@@ -234,6 +234,7 @@ private fun CategoryCard(
     val view = limits[c.id]
     val spending = c.kind == CategoryKind.EXPENSE
     val saving = c.id == s.savingsCategory?.id
+    var typing by remember { mutableStateOf(false) }
     SectionCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Edit category")) { onEdit(c) }.testTag("category_${c.name}").heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -241,11 +242,12 @@ private fun CategoryCard(
                 HSpace(10.dp)
                 Column {
                     Text(f.t(c.name) + if (c.archived) " · " + t("Archived") else "", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Hint(listOfNotNull(if (spending) t(groupName(c.bucket)) else null, if (inside.isEmpty()) null else t("%1 subcategories", f.digits("${inside.size}"))).joinToString(" · ").ifEmpty { f.money(used[c.id] ?: 0) })
+                    Hint(if (spending) t(groupName(c.bucket)) else if (inside.isEmpty()) f.money(used[c.id] ?: 0) else t("%1 subcategories", f.digits("${inside.size}")))
                 }
             }
-            if (spending) InlineLimit(view?.budget?.limit, c.name, running && !c.archived) { onLimit(c.id, it) } else if (inside.isNotEmpty()) Text(f.money(used[c.id] ?: 0), style = MaterialTheme.typography.titleSmall)
-            IconButton(onOpen, Modifier.testTag("open_${c.name}")) { Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, t("Subcategories of %1", f.t(c.name))) }
+            if (spending) InlineLimit(view?.budget?.limit, c.name, running && !c.archived, { typing = it }) { onLimit(c.id, it) } else if (inside.isNotEmpty()) Text(f.money(used[c.id] ?: 0), style = MaterialTheme.typography.titleSmall)
+            // The field needs the room while somebody types.
+            if (!typing) IconButton(onOpen, Modifier.testTag("open_${c.name}")) { Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, t("Subcategories of %1", f.t(c.name))) }
         }
         if (view != null) {
             val st = view.status

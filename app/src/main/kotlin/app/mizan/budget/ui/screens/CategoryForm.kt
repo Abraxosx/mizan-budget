@@ -61,6 +61,7 @@ import app.mizan.budget.ui.Picker
 import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.rememberGrouping
 import app.mizan.budget.ui.t
 import app.mizan.core.data.TrashKind
 import app.mizan.core.domain.Category
@@ -167,9 +168,10 @@ fun groupName(b: Bucket) = when (b) { Bucket.NEEDS -> "Need"; Bucket.WANTS -> "W
 
 /** The monthly limit of a category, changed right where it stands: tap the number, type, done. */
 @Composable
-fun InlineLimit(limit: Long?, tag: String, enabled: Boolean, onSave: (Long) -> Unit) {
+fun InlineLimit(limit: Long?, tag: String, enabled: Boolean, onEditing: (Boolean) -> Unit = {}, onSave: (Long) -> Unit) {
     val f = fmt
     var editing by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(editing) { onEditing(editing) }
     if (!editing) {
         val shape = MaterialTheme.shapes.small
         Row(
@@ -194,6 +196,7 @@ fun InlineLimit(limit: Long?, tag: String, enabled: Boolean, onSave: (Long) -> U
             OutlinedTextField(
                 text, { text = it }, Modifier.width(140.dp).focusRequester(focus).onFocusChanged { x -> if (x.isFocused) held = true else if (held) finish(value ?: limit ?: 0L) }.testTag("limit_field"),
                 singleLine = true, isError = value == null, shape = MaterialTheme.shapes.medium, textStyle = MaterialTheme.typography.titleSmall.copy(textAlign = TextAlign.End),
+                visualTransformation = rememberGrouping(),
                 placeholder = { Text(t("No limit"), style = MaterialTheme.typography.bodySmall) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { finish(value) }),
             )

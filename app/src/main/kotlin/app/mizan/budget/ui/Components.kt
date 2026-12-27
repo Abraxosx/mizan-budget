@@ -117,9 +117,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -409,10 +413,29 @@ fun AmountBox(value: Long?, onChange: (Long?) -> Unit, label: String, currency: 
     OutlinedTextField(
         text, { new -> text = new; onChange(if (Calculator.isExpression(new)) Calculator.evaluate(new, decimals) else AmountParser.parse(new, decimals)) },
         modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, shape = MaterialTheme.shapes.medium,
-        suffix = { Text(currency, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        suffix = { Text(currency, color = MaterialTheme.colorScheme.onSurfaceVariant) }, visualTransformation = rememberGrouping(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )
 }
+
+/** Shows 1500000 as 1,500,000 while it is typed. The text itself stays as it was, and a sum such as 12+5 is left alone. */
+class Grouping(private val separator: String) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val raw = text.text
+        val whole = raw.takeWhile { it.isDigit() }.length
+        if (whole < 4 || separator.length != 1 || raw.drop(whole).let { it.isNotEmpty() && !(it[0] in ".٫" && it.drop(1).all(Char::isDigit)) }) return TransformedText(text, OffsetMapping.Identity)
+        /** Separators in front of the character at [i]. */
+        fun before(i: Int) = (whole - 1) / 3 - (whole - minOf(i, whole)).let { if (it == 0) 0 else (it - 1) / 3 }
+        val out = buildString { raw.forEachIndexed { i, ch -> if (i in 1 until whole && (whole - i) % 3 == 0) append(separator); append(ch) } }
+        return TransformedText(AnnotatedString(out), object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int = offset + if (offset == 0) 0 else before(offset)
+            override fun transformedToOriginal(offset: Int): Int = (0..raw.length).last { originalToTransformed(it) <= offset }
+        })
+    }
+}
+
+@Composable
+fun rememberGrouping(): VisualTransformation { val mark = fmt.settings.thousandSeparator; return remember(mark) { Grouping(mark) } }
 
 @Composable
 fun <T> Picker(label: String, options: List<T>, selected: T?, text: @Composable (T) -> String, modifier: Modifier = Modifier, none: String? = null, onSelect: (T?) -> Unit) {

@@ -1071,7 +1071,7 @@ class ScreensTest {
         waitFor(hasTestTag("limit_field"))
         rule.onNodeWithTag("limit_field").performTextReplacement("40")
         rule.onNodeWithTag("limit_thousands").performClick()
-        rule.waitUntil(WAIT) { rule.waitForIdle(); limits()["Health"] == 40_000L }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); limits()["Health"] == 40_000L && app.ui.value!!.finance!!.context.budgets.any { it.budget.limit == 40_000L } }
         roll("limit_Health")
         rule.onNodeWithTag("limit_Health").performClick()
         waitFor(hasTestTag("limit_field"))

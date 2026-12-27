@@ -185,7 +185,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
                 if (ui.expression.all(Char::isDigit)) amount?.let { SmallNotes.thousands(it, currency) }?.let { v ->
                     Chip(f.money(v, currency, reveal = true), selected = true, icon = Icons.Rounded.Bolt, modifier = Modifier.testTag("thousands")) { vm.set { it.copy(expression = it.expression + "000") } }
                 }
-                listOf("÷2", "÷3", "÷4", "+5%", "+10%", "+15%").forEach { c -> Chip(f.digits(c)) { vm.adjust(c) } }
+                if (ui.type == TxType.EXPENSE) listOf("÷2", "÷3", "÷4", "+5%", "+10%", "+15%").forEach { c -> Chip(f.digits(c)) { vm.adjust(c) } }
             }
 
             val accounts = s.activeAccounts.sortedByDescending { it.pinned }
@@ -254,7 +254,8 @@ private fun SavingsPlace(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
     val sources = accounts.filter { !it.savings && it.id != ui.toAccountId }.ifEmpty { accounts.filter { it.id != ui.toAccountId } }
     if (sources.size > 1) Picker(t("Taken from"), sources, s.account(ui.accountId), { it.name }) { a -> vm.account(a?.id, s) }
     else sources.firstOrNull()?.let { Hint(t("Taken from: %1", it.name)) }
-    if (home != null && home.savings && home.currency != currency) androidx.compose.runtime.key(ui.accountId, home.id, ui.expression) { AmountBox(ui.toAmount, { v -> vm.set { it.copy(toAmount = v) } }, t("Amount received, if you know it"), home.currency) }
+    // With a known rate the app does the sum itself.
+    if (home != null && home.savings && home.currency != currency && listOf(home.currency, currency).any { it in s.missingRates }) androidx.compose.runtime.key(ui.accountId, home.id, ui.expression) { AmountBox(ui.toAmount, { v -> vm.set { it.copy(toAmount = v) } }, t("Amount received, if you know it"), home.currency) }
     if (naming) NewGoal(s, vm) { naming = false }
 }
 
