@@ -113,7 +113,10 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
     val inside = remember(s.categories) { s.categories.filter { it.parentId != null && !it.archived }.groupBy { it.parentId } }
     val used = remember(s.analytics, period, kind) {
         val income = kind == CategoryKind.INCOME
-        s.analytics.byCategory(period, income = income).associate { it.categoryId to it.total } + if (income) emptyMap() else s.analytics.bySubcategory(period).flatMap { (main, l) -> l.filter { it.categoryId != main }.map { it.categoryId to it.total } }
+        val out = HashMap<Long?, Long>()
+        s.analytics.byCategory(period, income = income).forEach { out[it.categoryId] = it.total }
+        if (!income) s.analytics.bySubcategory(period).forEach { (main, l) -> l.forEach { if (it.categoryId != main) out[it.categoryId] = it.total } }
+        out as Map<Long?, Long>
     }
     var opened by rememberSaveable { mutableStateOf(single.keys.mapNotNull { s.category(it)?.parentId }.distinct()) }
 

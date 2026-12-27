@@ -9,6 +9,7 @@ import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountBalance
 import app.mizan.core.domain.Analytics
 import app.mizan.core.domain.AssetSum
+import app.mizan.core.domain.Budget
 import app.mizan.core.domain.BudgetPlanner
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.Debt

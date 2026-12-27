@@ -136,10 +136,11 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
         saveGoal(Goal(name = name.trim(), kind = GoalKind.SAVINGS, target = target, accountId = (open.firstOrNull { it.currency == currency } ?: open.firstOrNull())?.id ?: openSavings(newAccount, currency)))
     }
 
-    override suspend fun moveBudgetToGoal(budgetId: Long, goalId: Long, amount: Long, periodStart: CalendarDate) = db.withTransaction {
+    override suspend fun moveBudgetToGoal(budgetId: Long, goalId: Long, amount: Long, periodStart: CalendarDate): Unit = db.withTransaction {
         dao.insertAdjustment(BudgetAdjustmentEntity(budgetId = budgetId, periodStart = periodStart, amount = -amount))
         dao.addToGoal(goalId, amount)
         dao.insertContribution(GoalContributionEntity(goalId = goalId, amount = amount, date = periodStart))
+        Unit
     }
 
     override fun goals(): Flow<List<Goal>> = dao.goals().each { it.toDomain() }
@@ -149,9 +150,10 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
         return dao.upsertGoal(g.toEntity()).let { if (g.id != 0L) g.id else it }
     }
 
-    override suspend fun contribute(goalId: Long, amount: Long, date: CalendarDate) = db.withTransaction {
+    override suspend fun contribute(goalId: Long, amount: Long, date: CalendarDate): Unit = db.withTransaction {
         dao.addToGoal(goalId, amount)
         dao.insertContribution(GoalContributionEntity(goalId = goalId, amount = amount, date = date))
+        Unit
     }
 
     override fun debts(): Flow<List<Debt>> = dao.debts().each { it.toDomain() }
