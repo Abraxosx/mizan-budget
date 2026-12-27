@@ -58,9 +58,10 @@ class SmokeTest {
         assertTrue(device.wait(Until.gone(By.res("quick_save")), WAIT), "The savings form stayed open")
         assertNotNull(find(By.res("pill_savings").hasDescendant(By.textContains("70,000"))))
         assertNotNull(find(By.res("pill_remaining").hasDescendant(By.textContains("418,000"))))
-        for (tab in listOf("budgets", "insights", "home")) {
+        // Each page is known by something that only it shows.
+        for ((tab, sign) in listOf("budgets" to "open_divide", "insights" to "view_overview", "home" to "act_expense")) {
             // A message sliding in or out can swallow a tap, as it can for a person, who then taps again.
-            val opened = (1..3).any { press(By.res("tab_$tab")); device.wait(Until.hasObject(By.res("tab_$tab").selected(true)), WAIT / 3) }
+            val opened = (1..3).any { press(By.res("tab_$tab")); device.wait(Until.hasObject(By.res(sign)), WAIT / 3) }
             assertTrue(opened, "$tab did not open. ${onScreen()}")
         }
         device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 1f)
