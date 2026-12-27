@@ -358,8 +358,17 @@ def data():
     time.sleep(4)
     shot("export_done")
     shell(f"pm clear {PKG}")
-    shell(f"am start -W -n {PKG}/.MainActivity")
-    time.sleep(3)
+    time.sleep(2)
+    # Not -W: on a busy emulator it can wait for a window that has long been drawn.
+    print(shell(f"am start -n {PKG}/.MainActivity"))
+    for _ in range(40):
+        if find("#onboarding_start") is not None:
+            break
+        time.sleep(1)
+    else:
+        print("on screen:", [n.get("text") for n in nodes() if n.get("text")][:20])
+        print(adb("logcat", "-d", "-t", "400")[-20000:])
+        problems.append("the app did not start again after it was wiped")
     shot("onboarding")
     tap("I have a backup", scroll=4, wait=3)
     tap("Choose backup file")
