@@ -302,7 +302,7 @@ private fun WeekAndHours(r: Report, s: FinanceState, f: Formatter, open: (String
         CardTitle(t("Time of day")); VSpace(8.dp); StackedBars(hours, height = 90.dp) { i, _ -> open("&hours=$i") }
         // 21:00 to 03:00, the hours in which small orders add up unnoticed.
         val late = r.hours[7] + r.hours[0]
-        if (r.spend > 0 && late > 0) { VSpace(4.dp); Hint(t("%1 of your spending is between 21:00 and 03:00.", f.percent(MoneyMath.ratioBps(late, r.spend)))) }
+        if (r.spend > 0 && late > 0) { VSpace(4.dp); Hint(t("%1 of your spending is between 21:00 and 03:00.", f.percent(MoneyMath.ratioBps(late, r.spend) ?: 0))) }
     }
 }
 
