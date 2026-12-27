@@ -326,6 +326,10 @@ private fun Graph(
         composable("tags") { TagsScreen(s, plan, back) }
         composable("rates") { RatesScreen(s, app, tools, plan, back) }
     } }
+    // The library's own handler throws when a second back press arrives while the first page is still leaving. This one
+    // was added later, so it is asked first, and it lets such a press pass without doing anything.
+    val top by nav.currentBackStackEntryAsState()
+    androidx.activity.compose.BackHandler(top != null && nav.previousBackStackEntry != null) { back() }
 }
 
 @Composable
