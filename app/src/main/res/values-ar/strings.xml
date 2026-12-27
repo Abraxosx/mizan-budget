@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ميزان</string>
+    <string name="share_label">إضافة إلى ميزان</string>
+    <string name="listener_label">تنبيهات المصرف في ميزان</string>
+    <string name="tile_label">إضافة مصروف</string>
+    <string name="widget_label">المتاح للصرف</string>
+    <string name="widget_description">المتاح للصرف مع إضافة سريعة بضغطة واحدة</string>
+    <string name="shopping_widget_label">قائمة التسوق</string>
+    <string name="shopping_widget_description">قائمة تسوقك. اضغط للتأشير على ما اشتريته.</string>
+    <string name="budgets_widget_label">الميزانيات</string>
+    <string name="budgets_widget_description">المتبقي في ميزانياتك</string>
+    <string name="bills_widget_label">فواتير قادمة</string>
+    <string name="bills_widget_description">فواتيرك في الأيام الثلاثين القادمة</string>
+    <string name="channel_alerts">التنبيهات</string>
+    <string name="channel_digest">الملخص والتذكيرات</string>
+    <string name="shortcut_expense">إضافة مصروف</string>
+    <string name="shortcut_income">إضافة دخل</string>
+    <string name="shortcut_scan">مسح وصل</string>
+    <string name="shortcut_voice">إضافة بالصوت</string>
+</resources>

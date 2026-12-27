@@ -22,6 +22,8 @@ import app.mizan.budget.data.Clock
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.SuggestionEntity
+import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.Strings
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.parsing.BankAlertParser
@@ -77,7 +79,7 @@ class BankNotificationListener : NotificationListenerService() {
             val s = settings.now()
             if (!s.alertsEnabled || app !in s.alertApps || !intake.offer(text.take(MAX_TEXT), at)) return@launch
             // During quiet hours the inbox on Home fills silently and the summary mentions it.
-            if (!QuietHours.isQuiet(s, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) Notices(this@BankNotificationListener).reviewAlerts()
+            if (!QuietHours.isQuiet(s, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) Notices(this@BankNotificationListener).reviewAlerts(Formatter(Strings.load(applicationContext, s.language), s))
         }
     }
 
@@ -124,11 +126,11 @@ class Notices(private val context: Context) {
 
     fun createChannels() {
         val m = context.getSystemService(NotificationManager::class.java)
-        m.createNotificationChannel(NotificationChannel(ALERTS, "Alerts", NotificationManager.IMPORTANCE_DEFAULT))
-        m.createNotificationChannel(NotificationChannel(DIGEST, "Summary and reminders", NotificationManager.IMPORTANCE_LOW))
+        m.createNotificationChannel(NotificationChannel(ALERTS, context.getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_DEFAULT))
+        m.createNotificationChannel(NotificationChannel(DIGEST, context.getString(R.string.channel_digest), NotificationManager.IMPORTANCE_LOW))
     }
 
-    fun reviewAlerts() = post(1, ALERTS, "New bank alerts to review", "Open Mizan to confirm them.", "review")
+    fun reviewAlerts(f: Formatter) = post(1, ALERTS, f.t("New bank alerts to review"), f.t("Open Mizan to confirm them."), "review")
     fun nudge(id: Int, title: String, body: String, route: String) = post(id, ALERTS, title, body, route)
     fun digest(title: String, body: String) = post(2, DIGEST, title, body, "home")
     fun reminder(id: Int, title: String, body: String, route: String) = post(id, DIGEST, title, body, route)

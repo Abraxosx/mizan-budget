@@ -98,7 +98,7 @@ fun YearScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
                     CardTitle(t("Month by month"))
                     VSpace(10.dp)
                     val color = MaterialTheme.colorScheme.primary
-                    StackedBars(r.months.map { m -> BarColumn(f.monthName(m.month.start.month).take(3), listOf(BarSegment(null, m.spend, color)), f.month(m.month.start) + " " + f.money(m.spend)) }.toImmutableList()) { i, _ -> r.months[i].month.let { go("transactions?type=EXPENSE&from=${it.start}&to=${it.end}") } }
+                    StackedBars(r.months.map { m -> BarColumn(f.monthShort(m.month.start.month), listOf(BarSegment(null, m.spend, color)), f.month(m.month.start) + " " + f.money(m.spend)) }.toImmutableList()) { i, _ -> r.months[i].month.let { go("transactions?type=EXPENSE&from=${it.start}&to=${it.end}") } }
                     r.cheapestMonth?.let { ListRow(t("Cheapest month"), trailing = { Text(f.monthName(it.month.start.month)) }) }
                     r.dearestMonth?.let { ListRow(t("Most expensive month"), trailing = { Text(f.monthName(it.month.start.month)) }) }
                 }

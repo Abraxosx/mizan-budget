@@ -20,6 +20,7 @@ import app.mizan.core.math.SavingsMath
 import app.mizan.core.math.SavingsMonth
 import app.mizan.core.math.TimeRanges
 import app.mizan.core.math.Weekday
+import kotlin.concurrent.Volatile
 
 /** A change the user can accept with one tap. Nothing happens before that tap. */
 sealed interface ActionProposal {
@@ -84,7 +85,12 @@ data class FinanceContext(
  * Deterministic assistant. It recognises the question, asks the math engine and returns sentences
  * whose figures all come from the ledger. The optional language model only rewords the result.
  */
-class Copilot(private val knowledge: KnowledgeBase) {
+class Copilot(knowledge: KnowledgeBase) {
+    /** The help in the language of the app. It is exchanged as a whole when the language changes. */
+    @Volatile
+    var knowledge: KnowledgeBase = knowledge
+        set(value) { field = value; vocabulary = words(value) }
+
 
     enum class Intent {
         ENTRY, ADVICE, CHECKUP, AFFORD, HELP, SAFE, NET_WORTH, MOVE, GOALS, DUE, SUBSCRIPTIONS, MERCHANTS, BUDGET_PLAN, DEBT, RUNWAY, FORECAST, IOU, BIGGEST, COMPARE,
@@ -140,7 +146,10 @@ class Copilot(private val knowledge: KnowledgeBase) {
         listOf("restaurant", "restaurants", "lunch", "dinner") to listOf("Dining"),
     )
 
-    private val vocabulary: Set<String> = knowledge.vocabulary + words.flatMap { (_, w) -> w.flatMap { it.split(' ') } } + aliases.flatMap { it.first } +
+    @Volatile
+    private var vocabulary: Set<String> = words(knowledge)
+
+    private fun words(book: KnowledgeBase): Set<String> = book.vocabulary + words.flatMap { (_, w) -> w.flatMap { it.split(' ') } } + aliases.flatMap { it.first } +
         listOf("today", "yesterday", "week", "month", "year", "last", "what", "much", "many", "where", "when", "which", "should", "would", "there", "their", "about") + MONTHS
 
     fun classify(question: String, categories: List<Category> = emptyList(), payees: Collection<String> = emptyList()): Intent {
@@ -563,8 +572,11 @@ class Copilot(private val knowledge: KnowledgeBase) {
         private val COMMON = setOf("the", "money", "today", "month", "week", "year", "spend", "spent", "much", "how", "and", "for", "shop", "last", "this")
 
         /** Latin words must begin at a word start, and end at one too when [whole]. Arabic and Kurdish take prefixes, so they match anywhere. */
-        fun hits(q: String, w: String, whole: Boolean = false): Boolean {
-            if (w.isEmpty()) return false
+        fun hits(question: String, word: String, whole: Boolean = false): Boolean {
+            if (word.isEmpty()) return false
+            val arabic = word[0] > '\u0600'
+            val q = if (arabic) KnowledgeBase.fold(question) else question
+            val w = if (arabic) KnowledgeBase.fold(word) else word
             var i = q.indexOf(w)
             while (i >= 0) {
                 if (w[0] !in 'a'..'z' && w[0] !in '0'..'9' || q.getOrNull(i - 1)?.isLetterOrDigit() != true && (!whole || q.getOrNull(i + w.length)?.isLetterOrDigit() != true)) return true

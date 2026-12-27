@@ -320,7 +320,7 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
                         CardTitle(t("Last 6 months"))
                         val months = (5 downTo 0).map { TimeRanges.monthOf(CalendarDate(month).plusMonths(-it)) }
                         val color = MaterialTheme.colorScheme.primary
-                        StackedBars(months.map { p -> val spent = FamilyReport(x.state, p).expenses; BarColumn(f.monthName(p.start.month).take(3), listOf(BarSegment(p.start.epochDay, spent, color)), f.t("%1: %2", f.month(p.start), f.money(spent, currency))) }.toImmutableList(), onTap = { i, _ -> month = months[i].start.epochDay })
+                        StackedBars(months.map { p -> val spent = FamilyReport(x.state, p).expenses; BarColumn(f.monthShort(p.start.month), listOf(BarSegment(p.start.epochDay, spent, color)), f.t("%1: %2", f.month(p.start), f.money(spent, currency))) }.toImmutableList(), onTap = { i, _ -> month = months[i].start.epochDay })
                     }
                 }
             }

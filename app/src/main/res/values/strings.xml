@@ -13,6 +13,8 @@
     <string name="budgets_widget_description">What is left in your budgets</string>
     <string name="bills_widget_label">Coming bills</string>
     <string name="bills_widget_description">Your bills in the next 30 days</string>
+    <string name="channel_alerts">Alerts</string>
+    <string name="channel_digest">Summary and reminders</string>
     <string name="shortcut_expense">Add expense</string>
     <string name="shortcut_income">Add income</string>
     <string name="shortcut_scan">Scan receipt</string>

@@ -101,7 +101,7 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
                     val good = moneyColors.income
                     val bad = moneyColors.expense
                     // Bars show the size, colour and the list below show the direction.
-                    StackedBars(shown.map { m -> BarColumn(f.monthName(m.start.month).take(3), listOf(BarSegment(m.start.epochDay, MoneyMath.abs(m.saved), if (m.saved >= 0) good else bad)), f.t("%1: %2", f.month(m.start), f.money(m.saved, signed = true))) }.toImmutableList(), onTap = { i, _ -> TimeRanges.monthOf(shown[i].start).let { go("transactions?from=${it.start}&to=${it.end}") } })
+                    StackedBars(shown.map { m -> BarColumn(f.monthShort(m.start.month), listOf(BarSegment(m.start.epochDay, MoneyMath.abs(m.saved), if (m.saved >= 0) good else bad)), f.t("%1: %2", f.month(m.start), f.money(m.saved, signed = true))) }.toImmutableList(), onTap = { i, _ -> TimeRanges.monthOf(shown[i].start).let { go("transactions?from=${it.start}&to=${it.end}") } })
                     VSpace(8.dp)
                     months.indices.reversed().take(minOf(12, used)).forEach { i ->
                         val m = months[i]

@@ -581,7 +581,7 @@ fun BusinessScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
                 SectionCard {
                     CardTitle(t("Mileage"), action = t("Add"), onAction = { trip = MileageTrip(date = s.today, meters = 0, purpose = "", ratePerKm = trips.firstOrNull()?.ratePerKm ?: 0) })
                     if (trips.isEmpty()) Hint(t("No trips yet."))
-                    Growing(trips, 30) { x -> ListRow(x.purpose.ifBlank { t("Trip") }, onClick = { trip = x }, subtitle = f.date(x.date) + " · " + f.digits(AmountParser.toPlain(x.meters, 3).trimEnd('0').trimEnd('.')) + " km", trailing = { MoneyText(x.value) }) }
+                    Growing(trips, 30) { x -> ListRow(x.purpose.ifBlank { t("Trip") }, onClick = { trip = x }, subtitle = f.date(x.date) + " · " + f.digits(AmountParser.toPlain(x.meters, 3).trimEnd('0').trimEnd('.')) + " " + f.t("km"), trailing = { MoneyText(x.value) }) }
                 }
             }
         }

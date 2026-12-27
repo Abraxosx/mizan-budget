@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -33,6 +35,7 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
+import app.mizan.budget.data.FxRateEntity
 import app.mizan.budget.data.HomeCard
 import app.mizan.budget.data.MizanDatabase
 import app.mizan.budget.data.RoomBucketRepository
@@ -44,6 +47,7 @@ import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.ThemeMode
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.MizanTheme
+import app.mizan.budget.ui.screens.AlertsScreen
 import app.mizan.budget.ui.screens.BudgetsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
 import app.mizan.budget.ui.screens.DollarCard
@@ -361,7 +365,7 @@ class ScreensTest {
 
     @Test
     fun theDollarCardComparesBothRates() {
-        runBlocking { db.fx().upsert(listOf(app.mizan.budget.data.FxRateEntity("USD", "IQD", Clock.today(), false, 1_200 * Fx.SCALE))) }
+        runBlocking { db.fx().upsert(listOf(FxRateEntity("USD", "IQD", Clock.today(), false, 1_200 * Fx.SCALE))) }
         show { s -> DollarCard(s, plan) }
         // The street rate of the test household is 1 310.
         waitFor(hasContentDescription("131,000", substring = true))
@@ -430,6 +434,40 @@ class ScreensTest {
         rule.saveScreenshot("budget_ideas_light")
         rule.onNodeWithTag("accept_ideas").performScrollTo().performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { application.koin.get<RoomPlanningRepository>().budgets().first() }.size == 3 }
+    }
+
+    @Test
+    fun everyMainScreenWorksInArabic() {
+        runBlocking { settings.update { it.copy(language = "ar") } }
+        var page by mutableStateOf("home")
+        show { s ->
+            when (page) {
+                "home" -> HomeScreen(s, app, plan, quick, PaddingValues()) {}
+                "insights" -> InsightsScreen(s, PaddingValues()) {}
+                "transactions" -> TransactionsScreen(s, transactions, quick, PaddingValues(), wide = false, onBack = null) {}
+                "budgets" -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues()) {}
+                "savings" -> SavingsScreen(s, {}) {}
+                "settings" -> SettingsScreen(s, tools, {}) {}
+                "year" -> YearScreen(s, {}) {}
+                "alerts" -> AlertsScreen(s, app, tools, {}) {}
+                "bills" -> RecurringScreen(s, plan) {}
+                "onboarding" -> OnboardingScreen(s.settings, app) {}
+            }
+        }
+        val titles = mapOf("home" to "المتاح للصرف", "insights" to "التحليلات", "transactions" to "القيود", "budgets" to "الميزانيات", "savings" to "الادخار", "settings" to "الإعدادات", "year" to "السنة في لمحة", "alerts" to "تنبيهات المصرف", "bills" to "الفواتير والاشتراكات", "onboarding" to "اعرف كم تستطيع أن تصرف")
+        for ((name, title) in titles) {
+            page = name
+            sees(title)
+            rule.waitForIdle()
+            rule.saveScreenshot("ar_$name")
+        }
+        page = "insights"
+        sees("التحليلات")
+        scrollTo("أين ذهب المال")
+        rule.saveScreenshot("ar_insights_flow")
+        val s = app.ui.value!!
+        assertEquals(true, s.formatter.strings.rtl)
+        YearPicture.draw(YearReview.of(Clock.today().year, s.finance!!.analytics, s.finance!!.transactions, Clock.today()), s.formatter).let { b -> java.io.File("build/screenshots/ar_year_picture.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
     }
 
     @Test

@@ -287,7 +287,7 @@ private fun Months(r: Report, f: Formatter, open: (Period, Long?) -> Unit) {
     val known = r.categories.associateBy { it.categoryId }
     val palette = order.mapIndexed { i, id -> id to chartColor(known[id]?.color ?: 0, i) }.toMap()
     val columns = remember(r, palette) {
-        r.months.map { m -> BarColumn(f.monthName(m.month.start.month).take(3), order.mapNotNull { id -> m.byCategory[id]?.takeIf { it > 0 }?.let { BarSegment(id, it, palette.getValue(id)) } }, f.month(m.month.start) + " " + f.money(m.spend)) }.toImmutableList()
+        r.months.map { m -> BarColumn(f.monthShort(m.month.start.month), order.mapNotNull { id -> m.byCategory[id]?.takeIf { it > 0 }?.let { BarSegment(id, it, palette.getValue(id)) } }, f.month(m.month.start) + " " + f.money(m.spend)) }.toImmutableList()
     }
     SectionCard {
         CardTitle(t("Month by month"), delta = r.monthDelta)

@@ -45,7 +45,7 @@ class Strings(val language: String, private val table: Map<String, String>) {
         private val COUNTED = Regex("%([1-9]) (days|weeks|months|years|hours|seconds|visits|entries|budgets|accounts|debts)\\b")
         private val ONE = setOf("1", "١")
         /** To add a language: put `i18n/<code>.json` in assets and list it here. */
-        val LANGUAGES = listOf("en" to "English")
+        val LANGUAGES = listOf("en" to "English", "ar" to "العربية")
         val English = Strings("en", emptyMap())
 
         fun resolve(setting: String): String = setting.ifEmpty {
@@ -126,12 +126,19 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
         val sign = if (minor < 0) "−" else ""
         fun tenth(x: Long, d: Long): String = MoneyMath.mulDiv(x, 10, d).let { if (it % 10 == 0L || it >= 1000) "${it / 10}" else "${it / 10}${s.decimalSeparator}${it % 10}" }
         return digits(LRI + sign + when {
-            v >= 1_000_000_000 -> tenth(v, 1_000_000_000) + "B"
-            v >= 1_000_000 -> tenth(v, 1_000_000) + "M"
-            v >= 10_000 -> tenth(v, 1_000) + "K"
+            v >= 1_000_000_000 -> tenth(v, 1_000_000_000) + short("B")
+            v >= 1_000_000 -> tenth(v, 1_000_000) + short("M")
+            v >= 10_000 -> tenth(v, 1_000) + short("K")
             else -> "$v"
         } + PDI)
     }
+
+    /** "1.5M" in English, "1.5 مليون" in Arabic. */
+    private fun short(unit: String): String = t(unit).let { if (it.length > 1) "\u00A0$it" else it }
+
+    /** The phone knows the names of currencies in its languages. English keeps the built-in names. */
+    fun currencyName(c: app.mizan.core.math.Currency): String =
+        if (strings.language == "en") c.name else runCatching { java.util.Currency.getInstance(c.code).getDisplayName(Locale.forLanguageTag(strings.language)) }.getOrNull()?.takeIf { it != c.code } ?: c.name
 
     fun percent(bps: Long, signed: Boolean = false): String {
         val tenths = MoneyMath.mulDiv(MoneyMath.abs(bps), 1, 10)
@@ -152,6 +159,8 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
         )
     }
 
+    /** For the narrow labels under bars. Arabic month names cannot be cut to three letters, so the number stands for them. */
+    fun monthShort(month: Int): String = if (strings.language == "en") MONTHS[month - 1].take(3) else digits("$month")
     fun monthName(month: Int): String = t(MONTHS[month - 1])
     fun month(d: CalendarDate): String = "${monthName(d.month)} ${digits(d.year.toString())}"
     fun dayHeading(d: CalendarDate, today: CalendarDate): String = when (d) {

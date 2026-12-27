@@ -370,21 +370,22 @@ fun <T> Picker(label: String, options: List<T>, selected: T?, text: @Composable 
 /** All currencies in use, with a search field, because 150 rows are too many to scroll through. */
 @Composable
 fun CurrencyPicker(label: String, selected: Currency?, modifier: Modifier = Modifier, without: String? = null, onSelect: (Currency) -> Unit) {
+    val f = fmt
     var open by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     Box(modifier.fillMaxWidth()) {
-        OutlinedTextField(selected?.let { "${it.code} · ${it.name}" }.orEmpty(), {}, Modifier.fillMaxWidth(), readOnly = true, label = { Text(label) }, singleLine = true, shape = MaterialTheme.shapes.medium, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) })
+        OutlinedTextField(selected?.let { "${it.code} · ${f.currencyName(it)}" }.orEmpty(), {}, Modifier.fillMaxWidth(), readOnly = true, label = { Text(label) }, singleLine = true, shape = MaterialTheme.shapes.medium, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) })
         // A read-only field swallows taps, so this layer takes them.
         Box(Modifier.matchParentSize().clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClickLabel = label) { search = ""; open = true })
     }
     if (open) {
-        val shown = remember(search, without) { Currencies.all.filter { it.code != without && (it.code.contains(search.trim(), true) || it.name.contains(search.trim(), true)) } }
+        val shown = remember(search, without) { Currencies.all.filter { it.code != without && (it.code.contains(search.trim(), true) || it.name.contains(search.trim(), true) || f.currencyName(it).contains(search.trim(), true)) } }
         AlertDialog(
             { open = false }, title = { Text(label) }, confirmButton = {}, dismissButton = { TextButton({ open = false }) { Text(t("Cancel")) } },
             text = {
                 Column {
                     TextBox(search, { search = it }, t("Search"))
-                    LazyColumn(Modifier.heightIn(max = 380.dp)) { items(shown.size, key = { shown[it].code }) { i -> ListRow(shown[i].name, subtitle = shown[i].code, onClick = { open = false; onSelect(shown[i]) }) } }
+                    LazyColumn(Modifier.heightIn(max = 380.dp)) { items(shown.size, key = { shown[it].code }) { i -> ListRow(f.currencyName(shown[i]), subtitle = shown[i].code, onClick = { open = false; onSelect(shown[i]) }) } }
                 }
             },
         )

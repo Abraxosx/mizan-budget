@@ -116,7 +116,7 @@ Save something you buy often from More options, Save as template. Pinned templat
 
 ## surfaces | Widget, quick tile and automation
 tags: widget, tile, shortcut, tasker, nfc, quick settings, automation
-Add the Mizan widget from your home screen, and the Add expense tile from the quick settings editor. Long-press the app icon for shortcuts. Tasker or an NFC tag can open a filled-in form with a link such as mizan://add?amount=5000&payee=Coffee. You always confirm before it is saved.
+Add the Mizan widgets from your home screen: Safe to spend, budgets, coming bills and the shopping list. Add the tile called Add expense from the quick settings editor. Long-press the app icon for shortcuts. Tasker or an NFC tag can open a filled-in form with a link such as mizan://add?amount=5000&payee=Coffee. You always confirm before it is saved.
 
 ## privacy | Privacy and the app lock
 tags: privacy, pin, fingerprint, lock, encryption, data, hide, is it safe, safe to use, secure, security, hacked, private, who can see, steal, sell my data, tracking
@@ -187,7 +187,7 @@ Open Settings, Appearance and formats. Choose System, Light, Dark or OLED black,
 ## language | Language
 tags: change language, language, arabic, kurdish, english, translate, translation
 open: appearance | Appearance and formats
-Mizan is available in English for now. You can still type names, notes and amounts in Arabic or Kurdish, including ٠١٢٣ digits. To show amounts in those digits too, open Settings, Appearance and formats, and turn on Eastern Arabic digits.
+Mizan speaks English and Arabic. Open Settings, Appearance and formats, Language. You can type names, notes and amounts in any language, including ٠١٢٣ digits. To show amounts in those digits too, turn on Eastern Arabic digits on the same page.
 
 ## hide | Hide amounts on the screen
 tags: cant see my balance, can't see, hide balance, hide balances, hide amounts, show balances, dots, eye, stars, screenshot, screenshots
@@ -226,7 +226,7 @@ No. Mizan never asks for a bank login and cannot see your account. There are thr
 
 ## free | Price, internet and accounts
 tags: free, price, cost of app, premium, subscription fee, ads, offline, without internet, wifi, sign up, login, register
-Mizan is free. There are no ads, no paid version, no limits and no sign-up. It works without internet. A connection is only used if you turn on exchange rate downloads or Google Drive backup, or download the optional language model.
+Mizan is free. There are no ads, no paid version, no limits and no sign-up. It works without internet. A connection is only used if you turn on exchange rate downloads, the check for new versions, Google Drive backup or family sync, or download the optional language model.
 
 ## import-problems | Import problems
 tags: import not working, import error, import failed, csv error, file error, wrong date, wrong amount, wrong column, plus minus, excel file, xlsx, cannot read
@@ -241,7 +241,7 @@ Open Settings, Bank alerts and check that Read bank notifications is on. If the 
 ## reminders | Reminders and summaries
 tags: reminder, reminders, stop notifications, too many notifications, daily summary, weekly summary, quiet, digest, turn off
 open: alerts | Bank alerts
-Open Settings, Bank alerts and find Reminders. Quiet mode stops single messages. Choose No summary, Daily or Weekly, and the hour. The backup reminder has its own switch. If you get nothing at all, allow notifications for Mizan in the phone's settings. The phone may deliver a reminder a few hours late to save battery.
+Open Settings, Bank alerts and find Reminders. Quiet hours hold messages back at night. Alerts about budgets and prices tell you once when a budget runs low or a price goes up; turn them off to get only the summary. Choose No summary, Daily or Weekly, and the hour. The backup reminder has its own switch. If you get nothing at all, allow notifications for Mizan in the phone's settings. The phone may deliver a reminder a few hours late to save battery.
 
 ## capture-problems | Scanning or voice does not work
 tags: scan not working, receipt not read, camera not working, voice not working, microphone not working, wrong scan, blurry
@@ -288,7 +288,7 @@ In Quick Add, More options, mark an entry as Business or freelance, or as Tax-de
 ## insights | Charts and statistics
 tags: chart, charts, graph, graphs, statistics, report, heatmap, insights, trend, no spend days, streak
 open: insights | Insights
-Open Insights and choose a range at the top, such as a week, month or year. If you mark entries as business, a switch there shows personal or business money alone. You see where the money went, your busiest days, top merchants, needs and wants, and net worth. Tap a part of a chart to see its entries. If a chart is empty, that range has no entries. Transfers between your own accounts are left out. No-spend days are counted here and on Home.
+Open Insights and choose a range at the top, such as a week, month or year. If you mark entries as business, a switch there shows personal or business money alone. You see where the money went, your busiest days, top merchants, needs and wants, and net worth. Tap a part of a chart to see its entries. If a chart is empty, that range has no entries. The small figures next to the titles compare with the period before. Transfers between your own accounts are left out. No-spend days are counted here and on Home.
 
 ## main-currency | Change the main currency
 tags: change currency, main currency, base currency, default currency
@@ -308,7 +308,7 @@ Lifestyle creep means your regular spending rises when your income rises. Mizan 
 ## shopping-lists | Shopping lists for the bazaar
 tags: shopping, list, bazaar, groceries, supermarket, buy, items, checklist, estimated, finish shopping, share list, tomatoes, add to list
 open: lists | Shopping lists
-Create a list and type what you need, such as "2 kg tomatoes, bread". Things you bought before keep their unit, price and category. The card on top adds up the prices and compares them with what is left in the bucket or budget of that category. Tick things off while you shop. "Finish shopping" saves what you paid as one expense, or as one entry per item, and keeps the rest of the list. You can also say or share a sentence like "Add milk to the bazaar list".
+Create a list and type what you need, such as "2 kg tomatoes, bread". Things you bought before keep their unit, price and category, and you see how much dearer or cheaper they are than last time. The card on top adds up the prices and compares them with what is left in the bucket or budget of that category. Tick things off while you shop. "Finish shopping" saves what you paid as one expense, or as one entry per item, and keeps the rest of the list. You can also say or share a sentence like "Add milk to the bazaar list".
 
 ## buckets | Divide your money into buckets
 tags: bucket, buckets, envelope, divide, allocate, allocation, subcategory, move money, cover, reallocate, left in category, deduct, deducted, assign money
@@ -318,7 +318,7 @@ Open Budgets and choose Buckets. "Divide money" gives each category or subcatego
 ## savings-tracker | Savings total and projections
 tags: savings, saved, projection, forecast savings, one year, five years, will i save, how much will i save, savings total, savings history, what if, compound, interest, profit rate
 open: savings | Savings
-The total adds your savings accounts and the money set aside in goals. A goal whose money lies in a savings account is counted once. Below it you see each month, and what your average leads to in 1 and 5 years. Move the slider to test saving more or less. A yearly rate can be added as an estimate. These are simple calculations, not promises.
+The total adds your savings accounts and the money set aside in goals. A goal whose money lies in a savings account is counted once. Below it you see each month, and what your average leads to in 1 and 5 years. The projection appears after your first complete month, with a range between your weakest and your best month. Move the slider to test saving more or less. A yearly rate can be added as an estimate. These are simple calculations, not promises.
 
 ## family | Family budget and privacy
 tags: family, household, share, shared, partner, wife, husband, couple, private, spouse, parents, who sees, what can they see, share with family
@@ -339,3 +339,32 @@ There are two free ways. "Send update" makes an encrypted file that you share th
 tags: contribution, contribute, contributed, fair, split costs, percent, 50/50, by income, pot, pool, who paid, shared goal, vacation
 open: family | Family budget
 "Contribute" records money for the shared pot or for a goal. A family expense "paid with own money" counts as a contribution too. The card "Who contributed" shows amounts and percentages for the month. The owner can agree on equal parts or on shares by income. Then you see who is ahead and who still has something to go.
+
+## cash-check | Weekly cash check
+tags: cash check, count cash, wallet, missing cash, cash gap, count money, weekly check
+open: cash | Cash check
+Count your wallet and type what is there. Mizan shows the gap and corrects the balance. Missing money can count as spending that was not written down, or as a plain correction. For a reminder once a week, turn on Weekly cash check in Settings, Bank alerts, Reminders.
+
+## dollar | The market price of 100 dollars
+tags: dollar price, dollar rate, 100 dollars, market rate, official rate, today's rate, street price
+open: home | Home
+The card Price of 100 dollars on Home shows the rate in use. Tap Today's rate and type what 100 dollars cost at the market. If downloaded rates are there too, you see the international rate, the difference in percent, and your net worth at both.
+
+## thousands | Type amounts faster
+tags: thousand, thousands, zeros, type faster, 25 thousand
+When you type a small figure in dinars, such as 25, a button with 25,000 appears above the keypad. One tap completes the amount. 250, 500 and 750 are left alone, because they are real amounts.
+
+## generator | Generator bill
+tags: generator, ampere, amperes, amps, price per ampere, electricity subscription
+open: recurring | Bills and subscriptions
+Open Bills and subscriptions and tap Generator bill. Enter your amperes and this month's price of one. Mizan works out the amount and keeps it as a monthly bill. When the price changes, tap the same bill and type only the new price.
+
+## updates | Get a new version
+tags: update app, new version, newest version, upgrade, github, release
+open: settings | Settings
+In Settings, turn on Tell me about new versions. Mizan then asks GitHub once a day for the number of the newest release and sends nothing about you. When there is one, a card at the top of Settings opens the download page. Install it over the old version and your data stays.
+
+## year | Year in review
+tags: year in review, my year, yearly summary, end of year, share picture, last year
+open: year | Year in review
+It shows the year's income, spending and what you kept, the largest category, the most expensive day and your days without spending. The arrows change the year. Share picture makes an image with percentages, days and category names only: no amounts and no shops.

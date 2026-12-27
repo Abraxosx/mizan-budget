@@ -24,8 +24,8 @@ import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.StartupGate
 import app.mizan.budget.platform.AlertIntake
 import app.mizan.budget.platform.CrashReports
-import app.mizan.budget.platform.Notices
 import app.mizan.budget.platform.MoneyWidgets
+import app.mizan.budget.platform.Notices
 import app.mizan.budget.platform.Schedule
 import app.mizan.budget.platform.ShoppingWidget
 import app.mizan.budget.platform.SmsScanner
@@ -33,6 +33,7 @@ import app.mizan.budget.security.DatabaseKey
 import app.mizan.budget.security.PinHasher
 import app.mizan.budget.ui.AppLock
 import app.mizan.budget.ui.AppViewModel
+import app.mizan.budget.ui.Strings
 import app.mizan.budget.ui.screens.BucketsViewModel
 import app.mizan.budget.ui.screens.CopilotViewModel
 import app.mizan.budget.ui.screens.FamilyViewModel
@@ -54,8 +55,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
@@ -93,7 +96,7 @@ val appModule: Module = module {
     single { VoiceInput(get()) }
     single { PinHasher() }
     single { AppLock(get(), get(), get(), get()) }
-    single { Copilot(knowledge(get())) }
+    single { Copilot(knowledge(get(), Strings.resolve(""))) }
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get()) }
@@ -113,8 +116,7 @@ private suspend fun finishCurrencyChange(settings: SettingsStore, ledger: RoomLe
     settings.update { it.copy(baseCurrency = if (finished) pending else it.baseCurrency, pendingBase = "") }
 }
 
-private fun knowledge(context: Context): KnowledgeBase {
-    val language = app.mizan.budget.ui.Strings.resolve("")
+private fun knowledge(context: Context, language: String): KnowledgeBase {
     fun text(name: String) = runCatching { context.assets.open("kb/$name.md").use { it.readBytes().decodeToString() } }.getOrNull()
     return KnowledgeBase.parse(text(language) ?: text("en").orEmpty())
 }
@@ -136,6 +138,13 @@ class MizanApp : Application() {
             override fun onStart(owner: LifecycleOwner) = lock.onForeground()
             override fun onStop(owner: LifecycleOwner) = lock.onBackground()
         })
+        // The assistant answers in the language of the app.
+        scope.launch {
+            var current = Strings.resolve("")
+            koin.get<SettingsStore>().settings.map { Strings.resolve(it.language) }.distinctUntilChanged().collect { language ->
+                if (language != current) { current = language; koin.get<Copilot>().knowledge = knowledge(this@MizanApp, language) }
+            }
+        }
         // The widget follows the ledger without the app being on screen.
         scope.launch {
             val gate = koin.get<StartupGate>()

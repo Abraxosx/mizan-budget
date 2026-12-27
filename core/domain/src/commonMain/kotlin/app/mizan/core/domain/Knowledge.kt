@@ -30,7 +30,7 @@ class KnowledgeBase(val articles: List<Article>) {
             val phrases = articles[i].tags.count { ' ' in it && Copilot.hits(q, it.lowercase()) }
             val direct = terms.count { it in headings[i] }
             if (phrases == 0 && direct == 0) null
-            else i to score(terms, docs[i]) + 1.5 * direct + 4.0 * phrases + if (articles[i].tags.any { it.equals(q, true) }) 3.0 else 0.0
+            else i to score(terms, docs[i]) + 1.5 * direct + 4.0 * phrases + if (articles[i].tags.any { fold(it).equals(fold(q), true) }) 3.0 else 0.0
         }.sortedByDescending { it.second }
         val best = scored.firstOrNull()?.second ?: return emptyList()
         return scored.filter { it.second >= best * 0.6 }.take(limit).map { articles[it.first] }
@@ -55,14 +55,29 @@ class KnowledgeBase(val articles: List<Article>) {
             "من", "في", "على", "هل", "كيف", "ما", "هذا", "لە", "بۆ", "چۆن", "چی", "ئەم", "بە", "و",
         )
 
-        fun tokenize(s: String): List<String> = s.lowercase().split(Regex("""[^\p{L}\p{N}/%]+""")).filter { it.length > 1 && it !in stop }.map(::stem)
+        /** People leave out hamzas and vowel signs when they type, so "اضافة" has to find "إضافة". Other scripts pass unchanged. */
+        fun fold(s: String): String = buildString(s.length) {
+            for (c in s) when (c) {
+                'أ', 'إ', 'آ', 'ٱ' -> append('ا')
+                'ى' -> append('ي')
+                'ة' -> append('ه')
+                'ؤ' -> append('و')
+                'ئ' -> append('ي')
+                in '\u064B'..'\u0652', '\u0640' -> Unit
+                else -> append(c)
+            }
+        }
+
+        fun tokenize(s: String): List<String> = fold(s.lowercase()).split(Regex("""[^\p{L}\p{N}/%]+""")).filter { it.length > 1 && it !in stop }.map(::stem)
 
         private fun stem(w: String): String = when {
             w.length > 5 && w.endsWith("ing") -> w.dropLast(3)
             w.length > 4 && w.endsWith("ies") -> w.dropLast(3) + "y"
             w.length > 4 && w.endsWith("es") -> w.dropLast(2)
             w.length > 3 && w.endsWith("s") && !w.endsWith("ss") -> w.dropLast(1)
-            w.length > 4 && w.startsWith("ال") -> w.drop(2)
+            // The article and "for the", "in the", "and the" in front of it.
+            w.length > 5 && (w.startsWith("بال") || w.startsWith("وال")) -> w.drop(3)
+            w.length > 4 && (w.startsWith("ال") || w.startsWith("لل")) -> w.drop(2)
             else -> w
         }
 

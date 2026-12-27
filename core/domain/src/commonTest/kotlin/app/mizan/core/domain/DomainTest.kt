@@ -410,6 +410,13 @@ class EverydayTest {
         assertEquals(0, empty.entries); assertNull(empty.topCategory); assertEquals(0, empty.longestStreak)
     }
 
+    @Test fun arabicIsFoundWithoutItsSmallMarks() {
+        assertEquals("اضافه فاتوره", KnowledgeBase.fold("إضافة فاتُورة"))
+        assertTrue(Copilot.hits("كيف اضيف فاتورة", "أضيف"))
+        assertEquals(KnowledgeBase.tokenize("الإعدادات"), KnowledgeBase.tokenize("اعدادات"))
+        assertEquals("add bill", KnowledgeBase.fold("add bill"))
+    }
+
     @Test fun runwayIsComparedWithTheStartOfThePeriod() {
         val t = listOf(tx("2026-12-02", -100, 1), tx("2026-12-03", 500, 4), tx("2026-11-30", -7, 1), tx("2026-12-04", -50, 1, account = 2))
         assertEquals(600L, RunwayView.liquidAt(1_000, t, setOf(1L), december.start, today))
