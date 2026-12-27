@@ -2,6 +2,10 @@
 
 An offline-first personal budgeting app for Android 8 and newer. Free, with no ads or limits, and an account only if you want one. It answers one question first: **how much can I safely spend today?**
 
+## Finding your way
+
+Five tabs: Home, Transactions, Budgets, Insights and Tools. Tools opens every feature and searches the settings too. Home is made of 26 widgets that you add, move, shrink or remove under Edit Home. How the layout was decided is in [UX_AUDIT.md](UX_AUDIT.md), and what went wrong on the way in [ITERATION_LOG.md](ITERATION_LOG.md).
+
 ## What it does
 
 - **Ledger:** accounts in any currency, transfers, splits, shared bills, pending entries, receipts, tags, trash, audit log and an integrity check.
