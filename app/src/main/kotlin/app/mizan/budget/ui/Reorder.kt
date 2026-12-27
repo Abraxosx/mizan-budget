@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -96,11 +97,13 @@ class ReorderState(val list: LazyListState) {
 fun rememberReorderState(list: LazyListState, canMove: (Any) -> Boolean, onMove: (Any, Any) -> Unit, onDrop: () -> Unit): ReorderState {
     val state = remember(list) { ReorderState(list) }
     SideEffect { state.canMove = canMove; state.onMove = onMove; state.onDrop = onDrop }
-    LaunchedEffect(state.dragged) {
-        while (state.dragged != null) {
+    // Frames are only asked for while the item is held against an edge.
+    val atEdge by remember(state) { derivedStateOf { state.dragged != null && state.edge() != 0f } }
+    LaunchedEffect(atEdge) {
+        while (atEdge) {
             withFrameNanos { }
-            val by = state.edge()
-            if (by != 0f) { state.list.scrollBy(by); state.settle() }
+            state.list.scrollBy(state.edge())
+            state.settle()
         }
     }
     return state
