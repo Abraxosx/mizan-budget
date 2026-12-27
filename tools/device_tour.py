@@ -708,6 +708,9 @@ def arabic():
         time.sleep(1)
         shot(f"ar_{tab}")
         if tab == "budgets":
+            if find("#mode_limits") is not None:
+                tap("#mode_limits")
+                time.sleep(1)
             tap("#open_divide")
             time.sleep(1.5)
             shot("ar_divide")
