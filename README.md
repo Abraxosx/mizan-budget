@@ -5,7 +5,7 @@ An offline-first personal budgeting app for Android 8 and newer. Free, with no a
 ## What it does
 
 - **Ledger:** accounts in any currency, transfers, splits, shared bills, pending entries, receipts, tags, trash, audit log and an integrity check.
-- **Categories:** 29 ready ones with about 190 subcategories, such as fuel, leasing, parking and insurance under Vehicle. Pick what fits, rename it, or add your own.
+- **Categories:** 29 ready ones with over 200 subcategories, such as fuel, leasing, parking and insurance under Vehicle. Pick what fits, rename it, or add your own.
 - **Budgets:** periods that follow your payday, rollover, sinking funds, goals, debts (snowball and avalanche), bills, and comparisons with 50/30/20, zero-based and pay-yourself-first.
 - **Shopping lists:** for the bazaar or the supermarket, with prices checked against the money that is left, and one tap to turn them into an expense.
 - **Buckets:** divide money across categories and subcategories. Every expense shows which bucket it comes out of, and a short one can be covered from another.

@@ -2,7 +2,7 @@ Now in Arabic as well.
 
 - Type 25 and get 25,000 with one tap
 - Live market price of 100 dollars, by city
-- About 190 ready subcategories
+- Over 200 ready subcategories
 - Generator bill: amperes times price
 - Shopping lists remember the last price
 - Weekly cash check

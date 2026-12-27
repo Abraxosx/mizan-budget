@@ -46,6 +46,7 @@ import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.RoomShoppingRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.ThemeMode
+import app.mizan.budget.platform.StreetRateCheck
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.MizanTheme
 import app.mizan.budget.ui.screens.AlertsScreen
@@ -71,6 +72,7 @@ import app.mizan.budget.ui.screens.TransactionsScreen
 import app.mizan.budget.ui.screens.TransactionsViewModel
 import app.mizan.budget.ui.screens.YearPicture
 import app.mizan.budget.ui.screens.YearScreen
+import app.mizan.core.data.FxRepository
 import app.mizan.core.data.TrashKind
 import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountType
@@ -392,13 +394,13 @@ class ScreensTest {
         fun page(vararg posts: Pair<Long, String>) = posts.joinToString("") { (at, text) ->
             """<div data-post="PMCgroup/$at"><div class="tgme_widget_message_text js-message_text" dir="auto">$text</div><time datetime="${java.time.Instant.ofEpochMilli(at).truncatedTo(java.time.temporal.ChronoUnit.SECONDS)}" class="time">x</time></div>"""
         }
-        val fx = application.koin.get<app.mizan.core.data.FxRepository>()
-        fun read(html: String?) = runBlocking { app.mizan.budget.platform.StreetRateCheck.run(settings, fx) { html } }
+        val fx = application.koin.get<FxRepository>()
+        fun read(html: String?) = runBlocking { StreetRateCheck.run(settings, fx) { html } }
         runBlocking {
             db.fx().upsert(listOf(FxRateEntity("USD", "IQD", Clock.today(), false, 1_310 * Fx.SCALE)))
             settings.update { it.copy(streetOn = true, streetUsed = true) }
         }
-        assertEquals(app.mizan.budget.platform.StreetRateCheck.Result.UPDATED, read(page(now - 30 * 3_600_000L to "100&#036;=168,400", now to "100&#036;=168,600<br/>100€=106&#036;/107&#036;")))
+        assertEquals(StreetRateCheck.Result.UPDATED, read(page(now - 30 * 3_600_000L to "100&#036;=168,400", now to "100&#036;=168,600<br/>100€=106&#036;/107&#036;")))
         show { s -> DollarCard(s, plan) }
         waitFor(hasContentDescription("168,600", substring = true))
         sees("Market in Sulaymaniyah", substring = true)
@@ -407,8 +409,8 @@ class ScreensTest {
         inBothThemes("dollar_live")
         assertEquals(1_686 * Fx.SCALE, runBlocking { fx.rate("USD", "IQD") })
         // Without a connection, or with a page that says nothing, the last price stays.
-        assertEquals(app.mizan.budget.platform.StreetRateCheck.Result.OFFLINE, read(null))
-        assertEquals(app.mizan.budget.platform.StreetRateCheck.Result.NO_PRICE, read("<html></html>"))
+        assertEquals(StreetRateCheck.Result.OFFLINE, read(null))
+        assertEquals(StreetRateCheck.Result.NO_PRICE, read("<html></html>"))
         assertEquals(1_686 * Fx.SCALE, runBlocking { settings.now().street })
         // One tap counts the money at the international rate, while the market price stays on the card.
         rule.onNodeWithTag("use_international").performClick()
