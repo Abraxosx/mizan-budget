@@ -116,7 +116,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                     VSpace(10.dp)
                     MoneyMath.ratioBps(spent, limit)?.let { BudgetBar(it, null, if (spent > limit) BudgetLevel.OVER else if (it >= 7_500) BudgetLevel.WARNING else BudgetLevel.OK, height = 10.dp) }
                     VSpace(6.dp)
-                    HeroText(t("%1 spent of %2 · %3 to %4", f.money(spent), f.money(limit), f.date(period.start), f.date(period.end)))
+                    HeroText(t("%1 spent of %2", f.money(spent), f.money(limit)))
                     val free = ZeroBased.unassigned(s.context.safe.input.income, BudgetPlanner.apart(views.filter { it.budget.categoryIds.isNotEmpty() }, s.categories).map { it.budget.limit } + s.context.safe.input.goalContributions + s.context.safe.input.sinkingFunds)
                     if (running && s.context.safe.input.income > 0) { VSpace(4.dp); HeroText(if (free >= 0) t("Income not assigned yet: %1", f.money(free)) else t("Assigned above your income: %1", f.money(-free))) }
                 }

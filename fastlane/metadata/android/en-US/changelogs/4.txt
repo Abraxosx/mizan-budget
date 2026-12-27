@@ -1,0 +1,5 @@
+- Swipe on Budgets to see earlier periods
+- A reminder the day before a bill is due
+- Budgets that contain each other are counted once in the total
+- Money moved from a budget into a goal no longer comes back with the rollover
+- Copies with many receipt photos need far less memory
