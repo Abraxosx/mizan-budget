@@ -127,13 +127,14 @@ Find it under Monitor and improve, Policy and programs, **App content**.
 | --- | --- | --- |
 | Does your app collect or share any of the required user data types? | **Yes** | Google's ML Kit (receipt scan) and MediaPipe (language model) send technical numbers to Google. |
 | Is all of the user data collected by your app encrypted in transit? | **Yes** | HTTPS only |
-| Which account creation methods do you support? | **My app does not allow users to create an account** | |
-| Do you provide a way for users to request that their data is deleted? | **No** | "Delete everything" clears the phone. But the only data that counts here is at Google, and you cannot delete it for a user. |
+| Which account creation methods do you support? | **Username and password**, and **OAuth** | The optional account. Without an account server in the build (docs/ACCOUNT_SETUP.md), choose "does not allow users to create an account". |
+| Do you provide a way for users to request that their data is deleted? | **Yes** | Settings, Account, Delete account removes the account and its copies at once. Google also asks for a [web address](https://support.google.com/googleplay/android-developer/answer/13327111) where people can ask for this without the app; a page with your contact email is enough. |
 
 Data types to tick:
 
 | Data type | Collected | Shared | Ephemeral | Required or optional | Purpose |
 | --- | --- | --- | --- | --- | --- |
+| Personal info: **Email address** | Yes | No | No | Optional | Account management, app functionality |
 | App info and performance: **Diagnostics** | Yes | No | No | Required (there is no switch) | Analytics |
 | **Device or other IDs** (an identifier for the installation) | Yes | No | No | Required (there is no switch) | Analytics |
 
@@ -147,7 +148,8 @@ Data types to leave empty, and why:
 | Messages: SMS | Read only on the phone. Payment details stay there. |
 | Photos | Read only on the phone. Leaves it only inside the encrypted backup. |
 | Audio | The phone's speech service listens, after the user taps the microphone. Mizan gets only text. If you want to be extra careful, declare "Voice or sound recordings": collected, ephemeral, optional, app functionality. |
-| Personal info, location, contacts, calendar, web history | The app does not read them. |
+| Copies in the account | End-to-end encrypted, so only the user can read them. |
+| Location, contacts, calendar, web history | The app does not read them. |
 
 The exchange rate and model servers see an IP address, as every server does. Mizan does not use it for anything.
 

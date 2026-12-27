@@ -9,6 +9,7 @@ import app.mizan.budget.data.Clock
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.platform.SecureHttp
 import app.mizan.budget.security.KeystoreCipher
+import app.mizan.budget.security.Sealer
 import app.mizan.core.data.LedgerException
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -31,16 +32,9 @@ class AccountRepository(
     private val settings: SettingsStore,
     private val backup: BackupManager,
     private val http: AccountHttp = AccountHttp.SECURE,
-    private val cipher: Cipher = Keystore,
+    private val cipher: Sealer = KeystoreCipher(KeystoreCipher.FILES),
     private val iterations: Int = app.mizan.budget.security.PasswordHash.BACKUP_ITERATIONS,
 ) {
-    interface Cipher { fun seal(b: ByteArray): ByteArray; fun open(b: ByteArray): ByteArray }
-    private object Keystore : Cipher {
-        private val c = KeystoreCipher(KeystoreCipher.FILES)
-        override fun seal(b: ByteArray) = c.encrypt(b)
-        override fun open(b: ByteArray) = c.decrypt(b)
-    }
-
     /** What this phone remembers, sealed with a key that never leaves it. An empty [data] means the backup password is still missing. */
     private data class Saved(val service: String, val user: String, val email: String, val access: String, val refresh: String, val expires: Long, val secret: String, val data: String)
 
@@ -51,12 +45,12 @@ class AccountRepository(
     /** The link the browser came back with after a Google login. */
     val arrived = MutableStateFlow<Uri?>(null)
 
-    private fun load(): Saved? = runCatching { if (!file.exists()) null else JSONObject(String(cipher.open(file.readBytes()))).run { Saved(getString("service"), getString("user"), getString("email"), getString("access"), getString("refresh"), getLong("expires"), getString("secret"), getString("data")) } }.getOrNull()
+    private fun load(): Saved? = runCatching { if (!file.exists()) null else JSONObject(String(cipher.decrypt(file.readBytes()))).run { Saved(getString("service"), getString("user"), getString("email"), getString("access"), getString("refresh"), getLong("expires"), getString("secret"), getString("data")) } }.getOrNull()
 
     private fun save(s: Saved): Saved = s.also {
         val o = JSONObject().put("service", s.service).put("user", s.user).put("email", s.email).put("access", s.access).put("refresh", s.refresh).put("expires", s.expires).put("secret", s.secret).put("data", s.data)
         val next = File(file.path + ".new")
-        next.writeBytes(cipher.seal(o.toString().toByteArray()))
+        next.writeBytes(cipher.encrypt(o.toString().toByteArray()))
         if (!next.renameTo(file)) { file.writeBytes(next.readBytes()); next.delete() }
     }
 
@@ -84,14 +78,14 @@ class AccountRepository(
         val s = service(address)
         if (!s.hasGoogle()) throw LedgerException("Google login is not turned on for this account server yet.")
         val verifier = AccountKeys.verifier()
-        waiting.writeBytes(cipher.seal(JSONObject().put("service", address).put("verifier", verifier).toString().toByteArray()))
+        waiting.writeBytes(cipher.encrypt(JSONObject().put("service", address).put("verifier", verifier).toString().toByteArray()))
         s.googlePage(AccountKeys.challenge(verifier))
     }
 
     /** Google proves who somebody is but gives no password to encrypt with, so that one is asked for separately. */
     suspend fun finishGoogle(link: Uri) = one.withLock { withContext(Dispatchers.IO) {
         val code = link.getQueryParameter("code")
-        val started = runCatching { JSONObject(String(cipher.open(waiting.readBytes()))) }.getOrNull()
+        val started = runCatching { JSONObject(String(cipher.decrypt(waiting.readBytes()))) }.getOrNull()
         waiting.delete()
         if (code.isNullOrEmpty() || started == null) throw LedgerException("The Google login was not finished. Try again.")
         val address = started.getString("service")

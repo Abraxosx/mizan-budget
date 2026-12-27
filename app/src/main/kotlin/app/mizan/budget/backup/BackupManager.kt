@@ -14,6 +14,7 @@ import app.mizan.budget.data.ReceiptVault
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.security.KeystoreCipher
 import app.mizan.budget.security.PasswordHash
+import app.mizan.budget.security.Sealer
 import com.google.crypto.tink.subtle.AesGcmHkdfStreaming
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -141,9 +142,9 @@ class BackupManager(
     private val db: MizanDatabase,
     private val vault: ReceiptVault,
     private val settings: SettingsStore,
+    private val secrets: Sealer = KeystoreCipher(KeystoreCipher.FILES),
 ) {
     private val snapshots = File(context.filesDir, "snapshots")
-    private val secrets = KeystoreCipher(KeystoreCipher.FILES)
     private val savedPassword = File(context.noBackupFilesDir, "backup.key")
 
     suspend fun export(out: OutputStream, password: String, withReceipts: Boolean = true) = withContext(Dispatchers.IO) {

@@ -22,15 +22,18 @@ import javax.crypto.spec.PBEKeySpec
 /** The phone no longer has the key that protects stored data, for example after moving it to another phone. */
 class KeyLostException : IOException("The Keystore key is gone")
 
+/** Seals small secrets. The Keystore exists only on a phone, so tests bring their own. */
+interface Sealer { fun encrypt(plain: ByteArray): ByteArray; fun decrypt(sealed: ByteArray): ByteArray }
+
 /** AES-256-GCM with a key that never leaves the Android Keystore. */
-class KeystoreCipher(private val alias: String) {
-    fun encrypt(plain: ByteArray): ByteArray {
+class KeystoreCipher(private val alias: String) : Sealer {
+    override fun encrypt(plain: ByteArray): ByteArray {
         val c = Cipher.getInstance(TRANSFORMATION)
         c.init(Cipher.ENCRYPT_MODE, existing() ?: create())
         return byteArrayOf(c.iv.size.toByte()) + c.iv + c.doFinal(plain)
     }
 
-    fun decrypt(sealed: ByteArray): ByteArray {
+    override fun decrypt(sealed: ByteArray): ByteArray {
         val ivLength = sealed[0].toInt()
         val c = Cipher.getInstance(TRANSFORMATION)
         c.init(Cipher.DECRYPT_MODE, existing() ?: throw KeyLostException(), GCMParameterSpec(128, sealed, 1, ivLength))

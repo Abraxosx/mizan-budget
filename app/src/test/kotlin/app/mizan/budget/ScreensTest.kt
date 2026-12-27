@@ -352,8 +352,7 @@ class ScreensTest {
     fun theAccountPageLeadsFromLoginToCopies() {
         runBlocking { settings.update { it.copy(accountServer = "https://fake.example|public-key-of-the-project") } }
         val server = FakeAccountServer()
-        val plain = object : AccountRepository.Cipher { override fun seal(b: ByteArray) = b; override fun open(b: ByteArray) = b }
-        val account = AccountViewModel(testContext(), AccountRepository(testContext(), settings, application.koin.get(), server, plain, 1_000), settings, db, application.koin.get())
+        val account = AccountViewModel(testContext(), AccountRepository(testContext(), settings, application.koin.get(), server, NoSeal, 1_000), settings, db, application.koin.get())
         show { s -> AccountScreen(s.settings, account) {} }
         sees("Continue with Google")
         rule.saveScreenshot("account_login_light")

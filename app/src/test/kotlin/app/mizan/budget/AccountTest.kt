@@ -15,6 +15,7 @@ import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.platform.SecureHttp
+import app.mizan.budget.security.Sealer
 import app.mizan.core.data.LedgerException
 import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountType
@@ -67,10 +68,8 @@ class AccountTest {
         listOf("account.key", "account.login").forEach { File(context.noBackupFilesDir, it).delete() }
         settings.clear()
         settings.update { it.copy(accountServer = address, onboarded = true) }
-        account = AccountRepository(context, settings, BackupManager(context, db, ReceiptVault(context), settings), http, Open, 1_000)
+        account = AccountRepository(context, settings, BackupManager(context, db, ReceiptVault(context), settings, NoSeal), http, NoSeal, 1_000)
     }
-
-    private object Open : AccountRepository.Cipher { override fun seal(b: ByteArray) = b; override fun open(b: ByteArray) = b }
 
     private fun ledger() = RoomLedgerRepository(db, RoomFxRepository(db) { Clock.today() }, flowOf("IQD")) { Clock.now() }
     private suspend fun wallet(name: String) = ledger().saveAccount(Account(name = name, type = AccountType.CASH, currency = "IQD"))
@@ -256,6 +255,9 @@ class AccountTest {
         inputStream.use { it.readBytes() }
     }
 }
+
+/** The Android Keystore does not exist in these tests. */
+object NoSeal : Sealer { override fun encrypt(plain: ByteArray) = plain; override fun decrypt(sealed: ByteArray) = sealed }
 
 /** Answers like Supabase does, as far as the app uses it. */
 class FakeAccountServer : AccountHttp {
