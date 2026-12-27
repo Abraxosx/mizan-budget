@@ -92,7 +92,7 @@ class FormatterTest {
     @Test
     fun compactAmountsUseLetters() {
         val f = formatter()
-        assertEquals("9999", f.compact(9_999).visible())
+        assertEquals("9,999", f.compact(9_999).visible())
         assertEquals("12.5K", f.compact(12_500).visible())
         assertEquals("−2M", f.compact(-2_000_000).visible())
         assertEquals("3.4B", f.compact(3_400_000_000).visible())

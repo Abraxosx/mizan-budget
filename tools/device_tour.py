@@ -261,7 +261,7 @@ def screens():
         shell("input swipe 540 800 540 1900 150")
     tap("#open_settings")
     shot("settings")
-    for row in ("Categories", "Automatic rules", "Exchange rates", "Bank alerts", "Assistant"):
+    for row in ("Categories", "Automatic rules", "Exchange rates", "Bank alerts", "Assistant", "Appearance and formats", "Security and privacy"):
         if tap(row, scroll=3, wait=4):
             shot("screen_" + re.sub(r"\W+", "_", row).lower())
             back()
@@ -269,7 +269,7 @@ def screens():
     shot("settings_end")
     labels = [n.get("text") for n in nodes() if n.get("text")]
     print("settings end:", labels)
-    for row in ("Import", "Export", "Backup and restore", "Check the ledger", "Trash", "Appearance and formats", "Security and privacy"):
+    for row in ("Import", "Export", "Backup and restore", "Check the ledger", "Trash"):
         if tap(row, scroll=1, wait=4):
             shot("screen_" + re.sub(r"\W+", "_", row).lower())
             back()
@@ -508,9 +508,10 @@ def modules():
     shell("input text '2%skg%srice,bread'")
     tap("#add_item_button")
     time.sleep(1)
-    shell("input keyevent 111")
+    hide_keyboard()
+    time.sleep(1.5)  # the rows move down while the keyboard leaves
     tap("Rice")
-    time.sleep(1.5)  # the sheet has to stand still before a field is tapped
+    time.sleep(1.5)
     fill("Price of one (kg)", "1500", in_sheet=True)
     shot("item_form")
     tap("#form_save", scroll=2)

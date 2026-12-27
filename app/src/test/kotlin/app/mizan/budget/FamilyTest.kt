@@ -148,13 +148,13 @@ class FamilyTest {
         val mum = Phone(); val dad = Phone()
         mum.family.create("Home", "Mum", "IQD"); dad.join(mum, "Dad", FamilyRole.ADULT)
         val account = mum.ledger.saveAccount(Account(name = "SecretSalaryAccount", type = AccountType.BANK, currency = "IQD", openingBalance = 987_654_321))
-        mum.ledger.save(EntryDraft(type = TxType.EXPENSE, accountId = account, amount = 4_242, date = Clock.today(), utcMillis = 5, payee = "SecretShop", note = "SecretNote"))
+        mum.ledger.save(EntryDraft(type = TxType.EXPENSE, accountId = account, amount = 424_242_424, date = Clock.today(), utcMillis = 5, payee = "SecretShop", note = "SecretNote"))
         val before = mum.file().size
         // Ordinary entries add nothing at all to what the family gets.
         assertEquals(before, mum.file().size)
-        mum.family.add(FamilyOp.ENTRY, FamilyPrivacy.share(4_242, FamilyKind.EXPENSE, Clock.today(), "Food", "Groceries", null, mum.space().myId, true))
+        mum.family.add(FamilyOp.ENTRY, FamilyPrivacy.share(424_242_424, FamilyKind.EXPENSE, Clock.today(), "Food", "Groceries", null, mum.space().myId, true))
         val sent = GZIPInputStream(mum.file().inputStream()).bufferedReader().readText()
-        for (word in listOf("Secret", "987654321", "4242", "Food", "Groceries", "Mum")) assertFalse(word in sent, word)
+        for (word in listOf("Secret", "987654321", "424242424", "Food", "Groceries", "Mum")) assertFalse(word in sent, word)
         dad.receive(mum)
         val readable = dad.db.modules().eventsNow(dad.space().id).joinToString("\n") { it.body }
         for (word in listOf("Secret", "987654321")) assertFalse(word in readable, word)
