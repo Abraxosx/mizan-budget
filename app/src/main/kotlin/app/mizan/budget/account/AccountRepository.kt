@@ -13,7 +13,6 @@ import app.mizan.budget.security.Sealer
 import app.mizan.core.data.LedgerException
 import app.mizan.core.parsing.Numerals
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -146,12 +145,9 @@ class AccountRepository(
         settings.update { it.copy(lastAccountBackupAt = at, accountProblem = false) }
     } }
 
-    /** Photos are left out when the copy would not fit. Entries always come first. */
-    private suspend fun pack(key: String): ByteArray {
-        val whole = ByteArrayOutputStream().also { backup.export(it, key) }
-        if (whole.size() <= LARGEST) return whole.toByteArray()
-        return ByteArrayOutputStream().also { backup.export(it, key, withReceipts = false) }.toByteArray()
-    }
+    /** The free account has little room, so only the newest photos go along. Entries always come first. */
+    private suspend fun pack(key: String): ByteArray =
+        backup.packed(key, PHOTOS) { if (it.length() <= LARGEST) it.readBytes() else null } ?: backup.packed(key, 0) { it.readBytes() }
 
     suspend fun restore(copy: AccountCopy): Int = one.withLock { withContext(Dispatchers.IO) {
         val a = saved()
@@ -221,7 +217,8 @@ class AccountRepository(
         const val SHORTEST = 8
         const val CHANGED = "The password of this account was changed on another phone. Log in again."
         private const val KEEP = 3
-        private const val LARGEST = 45_000_000
+        private const val LARGEST = 45_000_000L
+        private const val PHOTOS = 30_000_000L
         private val EMAIL = Regex("[^@\\s]{1,64}@[^@\\s]+\\.[^@\\s]{2,}")
 
         /** "0770…" is taken for an Iraqi number; every other country needs its code. */

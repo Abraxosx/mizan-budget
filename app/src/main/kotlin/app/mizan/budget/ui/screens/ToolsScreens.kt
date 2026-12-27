@@ -137,7 +137,6 @@ import app.mizan.core.math.Weekday
 import app.mizan.core.parsing.AmountParser
 import app.mizan.core.parsing.DateOrder
 import app.mizan.core.parsing.Numerals
-import java.io.ByteArrayInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -237,7 +236,10 @@ class ToolsViewModel(
     fun disconnectDrive() = work { backup.rememberPassword(null); settings.update { it.copy(driveBackup = false) } }
     fun loadDrive(consent: (IntentSenderRequest) -> Unit) = busyWork { withDrive(consent) { remote.value = drive.list() } }
     fun restoreDrive(b: EncryptedBlobStore.Blob, password: String, consent: (IntentSenderRequest) -> Unit) = busyWork {
-        withDrive(consent) { backup.restore(ByteArrayInputStream(drive.download(b.id)), password); settings.update { it.copy(onboarded = true, seenVersion = BuildConfig.VERSION_CODE) }; matchBaseCurrency(db, settings); Messages.show("Backup restored") }
+        withDrive(consent) { 
+            val file = java.io.File(context.cacheDir, BackupManager.DOWNLOAD)
+            try { drive.download(b.id, file); withContext(Dispatchers.IO) { file.inputStream().buffered() }.use { backup.restore(it, password) } } finally { file.delete() }
+            settings.update { it.copy(onboarded = true, seenVersion = BuildConfig.VERSION_CODE) }; matchBaseCurrency(db, settings); Messages.show("Backup restored") }
     }
 
     fun check() = busyWork { report.value = ledger.checkIntegrity() }

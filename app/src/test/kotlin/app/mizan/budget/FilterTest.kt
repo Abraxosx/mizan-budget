@@ -59,6 +59,8 @@ class FilterTest {
         return assertIs<PagingSource.LoadResult.Page<Int, app.mizan.budget.data.TransactionWithParts>>(page).data.map { it.toDomain() }
     }
 
+    private fun ask(f: TransactionFilter, right: (Transaction) -> Boolean) = f to right
+
     @Test
     fun everyFilterFindsExactlyTheRightEntries() = runBlocking<Unit> {
         val accounts = listOf("Cash", "Bank").map { ledger.saveAccount(Account(name = it, type = AccountType.CASH, currency = "IQD")) }
@@ -90,32 +92,32 @@ class FilterTest {
         val offset = Clock.offset()
         val november = Period(first, CalendarDate.of(2026, 11, 30))
 
-        val questions: List<Pair<TransactionFilter, (Transaction) -> Boolean>> = listOf(
-            TransactionFilter() to { true },
-            TransactionFilter(accountId = accounts[0]) to { it.accountId == accounts[0] },
-            TransactionFilter(categoryId = vehicle) to { it.under(setOf(vehicle, fuel)) },
-            TransactionFilter(categoryId = fuel) to { it.under(setOf(fuel)) },
-            TransactionFilter(categoryIds = setOf(vehicle, salary)) to { it.under(setOf(vehicle, fuel, salary)) },
-            TransactionFilter(categoryIds = setOf(fuel, food), period = november) to { it.under(setOf(fuel, food)) && it.date in november },
-            TransactionFilter(type = TxType.EXPENSE) to { it.type == TxType.EXPENSE },
-            TransactionFilter(type = TxType.TRANSFER) to { it.type == TxType.TRANSFER },
-            TransactionFilter(status = TxStatus.PENDING) to { it.status == TxStatus.PENDING },
-            TransactionFilter(period = november) to { it.date in november },
-            TransactionFilter(payee = "Baker") to { it.payee == "Baker" },
-            TransactionFilter(tagId = tag) to { tag in it.tagIds },
-            TransactionFilter(taxOnly = true) to { it.taxDeductible },
-            TransactionFilter(scope = TxScope.BUSINESS) to { it.scope == TxScope.BUSINESS },
-            TransactionFilter(billsOnly = true) to { it.recurringId != null },
-            TransactionFilter(uncategorized = true) to { it.categoryId == null && it.type != TxType.TRANSFER },
-            TransactionFilter(bucket = Bucket.WANTS) to { x -> x.type == TxType.EXPENSE && (listOf(x.categoryId) + x.splits.map { it.categoryId }).any { it != null && buckets[it] == Bucket.WANTS } },
-            TransactionFilter(text = "sara") to { it.note.contains("sara", true) },
-            TransactionFilter(text = "tyres") to { x -> x.splits.any { it.note == "tyres" } },
+        val questions = listOf(
+            ask(TransactionFilter()) { true },
+            ask(TransactionFilter(accountId = accounts[0])) { it.accountId == accounts[0] },
+            ask(TransactionFilter(categoryId = vehicle)) { it.under(setOf(vehicle, fuel)) },
+            ask(TransactionFilter(categoryId = fuel)) { it.under(setOf(fuel)) },
+            ask(TransactionFilter(categoryIds = setOf(vehicle, salary))) { it.under(setOf(vehicle, fuel, salary)) },
+            ask(TransactionFilter(categoryIds = setOf(fuel, food), period = november)) { it.under(setOf(fuel, food)) && it.date in november },
+            ask(TransactionFilter(type = TxType.EXPENSE)) { it.type == TxType.EXPENSE },
+            ask(TransactionFilter(type = TxType.TRANSFER)) { it.type == TxType.TRANSFER },
+            ask(TransactionFilter(status = TxStatus.PENDING)) { it.status == TxStatus.PENDING },
+            ask(TransactionFilter(period = november)) { it.date in november },
+            ask(TransactionFilter(payee = "Baker")) { it.payee == "Baker" },
+            ask(TransactionFilter(tagId = tag)) { tag in it.tagIds },
+            ask(TransactionFilter(taxOnly = true)) { it.taxDeductible },
+            ask(TransactionFilter(scope = TxScope.BUSINESS)) { it.scope == TxScope.BUSINESS },
+            ask(TransactionFilter(billsOnly = true)) { it.recurringId != null },
+            ask(TransactionFilter(uncategorized = true)) { it.categoryId == null && it.type != TxType.TRANSFER },
+            ask(TransactionFilter(bucket = Bucket.WANTS)) { x -> x.type == TxType.EXPENSE && (listOf(x.categoryId) + x.splits.map { it.categoryId }).any { it != null && buckets[it] == Bucket.WANTS } },
+            ask(TransactionFilter(text = "sara")) { it.note.contains("sara", true) },
+            ask(TransactionFilter(text = "tyres")) { x -> x.splits.any { it.note == "tyres" } },
             // These two characters mean something else to a database.
-            TransactionFilter(text = "%") to { "%" in it.payee },
-            TransactionFilter(text = "e_o") to { it.payee.contains("e_o", true) },
-            TransactionFilter(text = "\\") to { false },
-        ) + Weekday.entries.map { d -> TransactionFilter(weekday = d) to { x: Transaction -> x.date.weekday == d } } +
-            (0..7).map { h -> TransactionFilter(hours = h) to { x: Transaction -> Math.floorMod((x.utcMillis + offset) / 10_800_000L, 8) == h } }
+            ask(TransactionFilter(text = "%")) { "%" in it.payee },
+            ask(TransactionFilter(text = "e_o")) { it.payee.contains("e_o", true) },
+            ask(TransactionFilter(text = "\\")) { false },
+        ) + Weekday.entries.map { d -> ask(TransactionFilter(weekday = d)) { x -> x.date.weekday == d } } +
+            (0..7).map { h -> ask(TransactionFilter(hours = h)) { x -> Math.floorMod((x.utcMillis + offset) / 10_800_000L, 8) == h } }
 
         for ((filter, right) in questions) {
             val wanted = all.filter(right)

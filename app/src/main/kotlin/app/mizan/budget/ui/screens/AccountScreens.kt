@@ -297,6 +297,7 @@ private fun Copies(vm: AccountViewModel, busy: Boolean) {
     SectionCard {
         CardTitle(t("Copies in your account"))
         Hint(t("Copies are never mixed. Loading one replaces what is on this phone, after a safety copy."))
+        Hint(t("Receipt photos are included as far as they fit, the newest first. A backup file or Google Drive keeps all of them."))
         val l = list
         when {
             l == null -> Hint(t("Loading"), Modifier.padding(top = 8.dp))

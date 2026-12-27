@@ -41,7 +41,6 @@ import app.mizan.core.domain.TxType
 import app.mizan.core.math.AlertLevel
 import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.Period
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -249,8 +248,7 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val password = backup.rememberedPassword()
         if (s.driveBackup && password != null && now - s.lastDriveBackupAt > NEARLY_A_DAY) {
             try {
-                val bytes = ByteArrayOutputStream().also { backup.export(it, password) }.toByteArray()
-                drive.upload("mizan-${Clock.today()}.bak", bytes)
+                backup.packed(password) { drive.upload("mizan-${Clock.today()}.bak", it) }
                 settings.update { it.copy(lastDriveBackupAt = Clock.now()) }
             } catch (e: DriveBlobStore.NeedsConsent) {
                 // Only the person can approve this again, so retrying is pointless.

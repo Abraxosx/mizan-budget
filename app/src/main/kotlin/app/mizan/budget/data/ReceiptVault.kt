@@ -10,18 +10,20 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.exifinterface.media.ExifInterface
 import app.mizan.budget.security.KeystoreCipher
+import app.mizan.budget.security.Sealer
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
 
 /** Receipt photos: shrunk, compressed and encrypted with a Keystore key. */
-class ReceiptVault(private val context: Context) {
+class ReceiptVault(private val context: Context, private val cipher: Sealer = KeystoreCipher(KeystoreCipher.FILES)) {
     private val directory = File(context.filesDir, "receipts")
-    private val cipher = KeystoreCipher(KeystoreCipher.FILES)
     private val safeName = Regex("[A-Za-z0-9-]{1,64}\\.jpg")
 
     fun names(): List<String> = directory.list().orEmpty().filter(safeName::matches)
+    fun newestFirst(): List<String> = names().sortedByDescending { file(it).lastModified() }
+    fun size(name: String): Long = file(name).length()
     fun read(name: String): ByteArray = cipher.decrypt(file(name).readBytes())
     fun delete(name: String) { file(name).delete() }
     /** Deletes photos nothing refers to any more and returns how many there were. */

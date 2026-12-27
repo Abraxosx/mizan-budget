@@ -91,6 +91,34 @@ class BackupTest {
     }
 
     @Test
+    fun theNewestPhotosGoFirstAndADamagedOneDoesNotStopABackup() = runBlocking {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        val folder = java.io.File(context.filesDir, "receipts")
+        folder.deleteRecursively()
+        val vault = app.mizan.budget.data.ReceiptVault(context, object : app.mizan.budget.security.Sealer {
+            override fun encrypt(plain: ByteArray) = plain
+            override fun decrypt(sealed: ByteArray) = if (sealed.first() == 9.toByte()) throw IOException("damaged") else sealed
+        })
+        val db = inMemoryDatabase()
+        val settings = SettingsStore(context)
+        val backup = app.mizan.budget.backup.BackupManager(context, db, vault, settings, NoSeal)
+        for (i in 1..5) { vault.restore("photo-$i.jpg", ByteArray(1_000) { if (i == 4) 9 else i.toByte() }); java.io.File(folder, "photo-$i.jpg").setLastModified(i * 1_000_000L) }
+
+        suspend fun restored(photoBytes: Long): List<String> = backup.packed("password", photoBytes) { file ->
+            folder.deleteRecursively()
+            file.inputStream().use { backup.restore(it, "password") }
+            vault.names().sorted()
+        }
+        assertEquals(listOf("photo-1.jpg", "photo-2.jpg", "photo-3.jpg", "photo-5.jpg"), restored(Long.MAX_VALUE))
+        for (i in 1..5) java.io.File(folder, "photo-$i.jpg").setLastModified(i * 1_000_000L)
+        assertEquals(listOf("photo-3.jpg", "photo-5.jpg"), restored(2_500))
+        assertEquals(emptyList(), restored(0))
+        assertEquals(emptyList(), context.cacheDir.listFiles().orEmpty().filter { it.name.startsWith("upload-") })
+        db.close()
+        settings.clear()
+    }
+
+    @Test
     fun theRightPasswordOpensABackup() {
         val file = encrypt(secret, "correct horse")
         assertContentEquals(secret, decrypt(file, "correct horse"))

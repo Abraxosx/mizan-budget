@@ -147,15 +147,28 @@ class BackupManager(
     private val snapshots = File(context.filesDir, "snapshots")
     private val savedPassword = File(context.noBackupFilesDir, "backup.key")
 
-    suspend fun export(out: OutputStream, password: String, withReceipts: Boolean = true) = withContext(Dispatchers.IO) {
+    /** [photoBytes] limits the receipt photos; the newest come first. */
+    suspend fun export(out: OutputStream, password: String, photoBytes: Long = Long.MAX_VALUE) = withContext(Dispatchers.IO) {
         val preferences = settings.portable()
-        BackupCrypto.encrypt(out, password.toCharArray()).use { writeZip(it, preferences, withReceipts) }
+        BackupCrypto.encrypt(out, password.toCharArray()).use { writeZip(it, preferences, photoBytes) }
+    }
+
+    /** An encrypted backup in a file of its own while [use] runs. Hundreds of photos would not fit into memory. */
+    suspend fun <T> packed(password: String, photoBytes: Long = Long.MAX_VALUE, use: suspend (File) -> T): T = withContext(Dispatchers.IO) {
+        val file = File.createTempFile(UPLOAD, ".tmp", context.cacheDir)
+        try {
+            file.outputStream().use { export(it, password, photoBytes) }
+            use(file)
+        } finally {
+            file.delete()
+        }
     }
 
     /** Copies that were being unpacked when the app was stopped hold readable data, so they go first. */
     fun removeLeftovers() {
         File(context.cacheDir, "capture").deleteRecursively()
-        for (name in listOf(RESTORE, ROLLBACK, EXPORT, "shared.pdf")) File(context.cacheDir, name).delete()
+        context.cacheDir.listFiles { f -> f.name.startsWith(UPLOAD) && System.currentTimeMillis() - f.lastModified() > 86_400_000L }?.forEach { it.delete() }
+        for (name in listOf(RESTORE, ROLLBACK, EXPORT, DOWNLOAD, "shared.pdf")) File(context.cacheDir, name).delete()
     }
 
     /** Decrypts and checks the whole file before touching the ledger, and keeps a way back. */
@@ -188,7 +201,7 @@ class BackupManager(
         return rows
     }
 
-    private fun writeZip(out: OutputStream, preferences: String, withReceipts: Boolean) {
+    private fun writeZip(out: OutputStream, preferences: String, photoBytes: Long) {
         val raw = db.openHelper.writableDatabase
         ZipOutputStream(out.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry("schema"))
@@ -210,9 +223,14 @@ class BackupManager(
             } finally {
                 raw.endTransaction()
             }
-            if (withReceipts) for (name in vault.names()) {
+            var room = photoBytes
+            for (name in if (photoBytes > 0) vault.newestFirst() else emptyList()) {
+                room -= vault.size(name)
+                if (room < 0) break
+                // One damaged photo must not stand in the way of every backup.
+                val photo = runCatching { vault.read(name) }.getOrNull() ?: continue
                 zip.putNextEntry(ZipEntry("receipts/$name"))
-                zip.write(vault.read(name))
+                zip.write(photo)
                 zip.closeEntry()
             }
         }
@@ -263,7 +281,7 @@ class BackupManager(
             val sealed = secrets.encrypt(password.toByteArray())
             DataOutputStream(out).apply { writeInt(sealed.size); write(sealed); flush() }
             // The password is random, so stretching it would only cost time.
-            BackupCrypto.encrypt(out, password.toCharArray(), iterations = 1_000).use { writeZip(it, preferences, withReceipts = false) }
+            BackupCrypto.encrypt(out, password.toCharArray(), iterations = 1_000).use { writeZip(it, preferences, photoBytes = 0) }
         }
         listSnapshots().drop(KEEP).forEach { it.file.delete() }
         Snapshot(file, reason, at)
@@ -301,6 +319,8 @@ class BackupManager(
 
     companion object {
         const val EXPORT = "export.tmp"
+        const val DOWNLOAD = "download.tmp"
+        private const val UPLOAD = "upload-"
         private const val KEEP = 5
         private const val RESTORE = "restore.tmp"
         private const val ROLLBACK = "rollback.tmp"

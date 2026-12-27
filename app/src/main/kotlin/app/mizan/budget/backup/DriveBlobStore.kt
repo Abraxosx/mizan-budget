@@ -7,6 +7,8 @@ import app.mizan.core.data.EncryptedBlobStore
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
+import java.io.File
+import java.io.OutputStream
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -37,13 +39,16 @@ class DriveBlobStore(private val context: Context) : EncryptedBlobStore {
         }
     }
 
-    override suspend fun upload(name: String, bytes: ByteArray): Unit = withContext(Dispatchers.IO) {
+    override suspend fun upload(name: String, bytes: ByteArray) = send(name) { it.write(bytes) }
+    suspend fun upload(name: String, file: File) = send(name) { out -> file.inputStream().use { it.copyTo(out) } }
+
+    private suspend fun send(name: String, content: (OutputStream) -> Unit): Unit = withContext(Dispatchers.IO) {
         val auth = headers()
         val boundary = "mizan-${UUID.randomUUID()}"
         val meta = JSONObject().put("name", name).put("parents", org.json.JSONArray().put("appDataFolder"))
         SecureHttp.request("POST", "$UPLOAD/files?uploadType=multipart&fields=id", auth + ("Content-Type" to "multipart/related; boundary=$boundary"), body = { out ->
             out.write("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n--$boundary\r\nContent-Type: application/octet-stream\r\n\r\n".toByteArray())
-            out.write(bytes)
+            content(out)
             out.write("\r\n--$boundary--".toByteArray())
         }) { it.readBytes() }
         // Keep the newest few; old backups would slowly eat the user's quota.
@@ -51,6 +56,8 @@ class DriveBlobStore(private val context: Context) : EncryptedBlobStore {
     }
 
     override suspend fun download(id: String): ByteArray = withContext(Dispatchers.IO) { SecureHttp.get("$API/files/$id?alt=media", headers()) { it.readBytes() } }
+
+    suspend fun download(id: String, target: File): Unit = withContext(Dispatchers.IO) { SecureHttp.get("$API/files/$id?alt=media", headers()) { input -> target.outputStream().use { input.copyTo(it) } } }
 
     override suspend fun delete(id: String): Unit = withContext(Dispatchers.IO) { SecureHttp.request("DELETE", "$API/files/$id", headers()) { } }
 
