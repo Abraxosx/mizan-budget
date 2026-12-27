@@ -1,8 +1,10 @@
 package app.mizan.core.parsing
 
 import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Fx
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -318,5 +320,46 @@ class SentenceEdgeCasesTest {
     @Test fun formulasAreNeutralisedAfterSemicolonsToo() {
         val csv = Csv.write(listOf(listOf("shop;=1+1", "=SUM(A1)", "-1500")))
         assertTrue("shop;'=1+1" in csv && "'=SUM(A1)" in csv && "'-1500" !in csv, csv)
+    }
+}
+
+class StreetRateTest {
+    private fun post(id: Int, time: String, text: String) = """<div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="PMCgroup/$id"><div class="tgme_widget_message_text js-message_text" dir="auto">$text</div><a class="tgme_widget_message_date" href="https://t.me/PMCgroup/$id"><time datetime="$time" class="time">12:13</time></a></div>"""
+    private val official = 1_310 * Fx.SCALE
+    private val page = listOf(
+        post(1, "2026-12-26T13:05:00+00:00", "<b>100&#036;=168,400</b><br/>\uD83D\uDD12\uD83D\uDD12\uD83D\uDD12"),
+        post(2, "2026-12-27T06:53:00+00:00", "Good morning<br/>بەیانیت باش"),
+        post(3, "2026-12-27T09:38:00+00:00", "100$=168,500<br/>100€=106$/107$<br/>100£=125.5$/126.5$<br/>1000 k swede =87$<br/>1000 k narwej =87$<br/>Gold lira dubai =785$<br/>07701234567"),
+        post(4, "2026-12-27T12:13:00+00:00", "100$=168,600"),
+    ).joinToString("")
+
+    @Test fun theNewestPriceOfTheChannelIsRead() {
+        val r = StreetChannel.read(page, official)!!
+        assertEquals(1_686 * Fx.SCALE, r.perDollar)
+        assertEquals(1_684 * Fx.SCALE, r.dayBefore)
+        assertEquals(CalendarDate.of(2026, 12, 27).epochDay * 86_400_000L + (12 * 60 + 13) * 60_000L, r.postedAt)
+        assertFalse(r.closed)
+        assertEquals(mapOf("EUR" to 1_065_000_000L, "GBP" to 1_260_000_000L, "SEK" to 87_000_000L, "NOK" to 87_000_000L), r.others)
+        assertTrue(StreetChannel.read(page + post(5, "2026-12-27T12:50:00+00:00", "100$=168,600 \uD83D\uDD12\uD83D\uDD12"), official)!!.closed)
+    }
+
+    @Test fun otherWaysToWriteItMeanTheSame() {
+        for (text in listOf("100$ = 168.600", "١٠٠ دولار = ١٦٨٬٦٠٠", "100 USD: 168600", "100$=168.6", "1$ = 1,686", "100$=168,500/168,700", "سعر 100 دولار = 168.600 دينار"))
+            assertEquals(1_686 * Fx.SCALE, StreetChannel.read(post(1, "2026-12-27T12:00:00Z", text), official)?.perDollar, text)
+    }
+
+    @Test fun nonsenseIsNotTakenOver() {
+        for (text in listOf("100$=1,686,000,000", "100$=5", "Gold =168,600", "Call 0770 168 600", "100€=168$", "100$ = soon", ""))
+            assertNull(StreetChannel.read(post(1, "2026-12-27T12:00:00Z", text), official), text)
+        // One wrong digit between right prices.
+        assertNull(StreetChannel.read(page + post(5, "2026-12-27T12:20:00+00:00", "100$=198,600"), official))
+        assertNull(StreetChannel.read("<html><body>Log in</body></html>", official))
+        assertNull(StreetChannel.read("", null))
+    }
+
+    @Test fun aChannelIsKnownByAnyOfItsLinks() {
+        for (x in listOf("t.me/PMCgroup", "https://t.me/s/PMCgroup", "https://t.me/PMCgroup/43976", "@PMCgroup", " PMCgroup ", "http://www.t.me/PMCgroup?before=1")) assertEquals("PMCgroup", StreetChannel.name(x), x)
+        for (x in listOf("", "https://example.com/PMCgroup", "t.me/+AbCdEf", "a b", "https://t.me.evil.com/x")) assertNull(StreetChannel.name(x), x)
+        assertEquals("https://t.me/s/PMCgroup", StreetChannel.url("PMCgroup"))
     }
 }

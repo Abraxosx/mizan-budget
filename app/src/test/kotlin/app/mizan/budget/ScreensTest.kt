@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -86,7 +87,6 @@ import app.mizan.core.domain.ShoppingList
 import app.mizan.core.domain.ShoppingUnit
 import app.mizan.core.domain.Starter
 import app.mizan.core.domain.StarterTemplate
-import app.mizan.core.domain.TrashKind
 import app.mizan.core.domain.TxScope
 import app.mizan.core.domain.TxSplit
 import app.mizan.core.domain.TxStatus
