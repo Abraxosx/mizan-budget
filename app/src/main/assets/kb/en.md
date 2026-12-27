@@ -123,8 +123,8 @@ tags: privacy, pin, fingerprint, lock, encryption, data, hide, is it safe, safe 
 The database is encrypted with a key held in the phone's secure hardware. There are no ads, and an account is optional. Its copies are encrypted with your password, so the server cannot read them. Settings, Security and privacy, offers a PIN, fingerprint unlock, blocked screenshots and a button that erases everything. A forgotten PIN cannot be recovered, so keep an encrypted backup.
 
 ## assistant | What the assistant can do
-tags: assistant, ai, model, download, llm, offline
-The built-in assistant answers from your own entries with exact arithmetic. A language model is optional: it only rewords answers, runs on the phone, and its text is thrown away if it contains a number the engine did not compute. Nothing here is financial advice.
+tags: assistant, ai, model, download, llm, offline, chart in chat, draw a graph, smart questions
+The built-in assistant answers from your own entries with exact arithmetic, and draws charts. Try: show dining month by month, show my cash flow, report of all categories, what if I cut dining by 30%, when did I last buy fuel, how is my portfolio. Short follow-ups such as "and last month?" keep the subject. A language model is optional: it only rewords answers, runs on the phone, and its text is thrown away if it contains a number the engine did not compute. Nothing here is financial advice.
 
 ## trash | Bring something back
 tags: trash, deleted, restore, recover
@@ -132,7 +132,7 @@ Deleted entries, accounts, budgets, goals and categories stay in Settings, Trash
 
 ## networth | How net worth is counted
 tags: net worth, wealth, assets, liabilities, mortgage
-Net worth is what you own minus what you owe: every account that is set to count, converted to your main currency. Debts listed only under All tools, Debts are not included. Enter loans and mortgages as accounts with a negative balance. Update the value of property or investments with Adjust balance.
+Net worth is what you own minus what you owe: every account that is set to count, converted to your main currency. Debts listed only under All tools, Debts are not included. Enter loans and mortgages as accounts with a negative balance. Coins, gold and shares follow their prices by themselves. For a home or a car, change its worth under Investments.
 
 ## add-entry | Add an expense or income
 tags: add expense, add income, record, log entry, enter spending, new entry, my salary, add my salary, wage, log again, calculator
@@ -152,7 +152,7 @@ Open Transactions. Swipe the month at the top, or tap its arrows, to step throug
 ## accounts | Add or change an account
 tags: add account, bank account, wallet, cash, savings account, credit card, opening balance, archive account, delete account, card
 open: accounts | Accounts
-Open Settings, Accounts and tap +. Enter a name, the type, the currency and the balance it has today. For a credit card or loan, enter what you owe as a negative number. The currency cannot change once the account has entries. Tap Archive to hide an old account and keep its history. Delete is inside Edit.
+Open All tools, Accounts and tap +. Choose the kind first, such as cash, card, savings, crypto or loan, then give it any name, a currency and what is in it today. For a loan, enter what you owe. The currency cannot change once the account has entries. Tap an account to see its curve and entries. Archive at the end of its page hides an old account and keeps its history. Delete is inside Edit, the pencil at the top.
 
 ## categories | Add or change categories
 tags: category, categories, subcategory, needs or wants, rename, icon, uncategorized
@@ -217,7 +217,7 @@ Check the internet connection, then open Settings, Backup and restore and connec
 ## sync | Use Mizan on two phones
 tags: sync, synchronize, two phones, second phone, family, wife, husband, partner, share account, tablet, computer, iphone
 open: backup | Backup and restore
-Mizan keeps one person's data on one phone. It does not sync between phones and has no iPhone or web version. To move everything, save a backup on the first phone and restore it on the other. Restoring replaces what is there; it does not merge. To track money shared with someone, use Shared bills and IOUs.
+Mizan keeps one person's data on one phone. There is no iPhone or web version. To go on with another phone, log in to the same account there and load the copy, or restore a backup file. Restoring replaces what is there; it does not merge. To track money shared with someone, use the family budget or Group costs.
 
 ## connect-bank | Can Mizan connect to my bank?
 tags: connect bank, link bank, bank sync, bank login, automatic bank, online banking, card payments
@@ -226,7 +226,7 @@ No. Mizan never asks for a bank login and cannot see your account. There are thr
 
 ## free | Price, internet and accounts
 tags: free, price, cost of app, premium, subscription fee, ads, offline, without internet, wifi, sign up, login, register
-Mizan is free. There are no ads, no paid version, no limits and no sign-up. It works without internet. A connection is only used if you turn on exchange rate downloads, the check for new versions, Google Drive backup or family sync, or download the optional language model.
+Mizan is free. There are no ads, no paid version, and no limits. An account is optional. It works without internet. A connection is used for exchange rates, which you can turn off, for prices of coins, gold and shares if you added some, and only if you use them for the account, the check for new versions, Google Drive backup or family sync, or download the optional language model.
 
 ## import-problems | Import problems
 tags: import not working, import error, import failed, csv error, file error, wrong date, wrong amount, wrong column, plus minus, excel file, xlsx, cannot read
@@ -288,7 +288,7 @@ In Quick Add, More options, mark an entry as Business or freelance, or as Tax-de
 ## insights | Charts and statistics
 tags: chart, charts, graph, graphs, statistics, report, heatmap, insights, trend, no spend days, streak
 open: insights | Insights
-Open Insights and choose a range at the top, such as a week, month or year. If you mark entries as business, a switch there shows personal or business money alone. You see where the money went, your busiest days, top merchants, needs and wants, and net worth. Tap a part of a chart to see its entries. If a chart is empty, that range has no entries. The small figures next to the titles compare with the period before. Transfers between your own accounts are left out. No-spend days are counted here and on Home.
+Insights has four parts: Overview, Cash flow, Habits and Trends. Choose a range at the top, such as a week, month or year. The table at the top right opens Reports, with every category and month. If you mark entries as business, a switch there shows personal or business money alone. You see where the money went, your busiest days, top merchants, needs and wants, and net worth. Tap a part of a chart to see its entries. If a chart is empty, that range has no entries. The small figures next to the titles compare with the period before. Transfers between your own accounts are left out. No-spend days are counted here and on Home.
 
 ## main-currency | Change the main currency
 tags: change currency, main currency, base currency, default currency
@@ -372,7 +372,7 @@ It shows the year's income, spending and what you kept, the largest category, th
 ## tools | Where is everything
 tags: menu, tools, all tools, where is, find a feature, shortcuts, hub
 open: tools | All tools
-Home has a row of shortcuts. All tools at its end shows every feature in four groups, with a search that also finds settings. How the app looks, locks and saves is under Settings, the gear at the top right. Budgets has its own shortcuts to bills, goals, savings and debts, and Insights is divided into Overview, Habits and Trends.
+Home has a row of shortcuts. All tools at its end shows every feature in five groups, with a search that also finds settings. How the app looks, locks and saves is under Settings, the gear at the top right. Budgets has its own shortcuts to bills, goals, savings and debts, and Insights is divided into Overview, Cash flow, Habits and Trends.
 
 ## account | Account and login
 tags: account, login, log in, sign in, sign up, register, google, phone number, code, telegram, sms, email, password, other phone, new phone, sync, log out, delete account
@@ -383,3 +383,33 @@ An account is optional. Open Settings, Account, then log in with Google or your 
 tags: starting setup, start with, template, minimal, 50/30/20, zero-based, freelancer, start blank, change later
 open: setup | Starting setup
 Open Settings, Starting setup and tap another choice, such as Minimal or Zero-based. You see how many categories it adds and hides. Only ready-made categories you never used are hidden. Entries, budgets and your own categories stay, and Undo takes it all back.
+
+## investments | Coins, gold, shares and other things you own
+tags: crypto, bitcoin, gold, silver, stocks, shares, portfolio, investment, assets, property, car, price, mithqal, karat, link wallet, binance, bybit, okx, wallet address, api key, tron, usdt
+open: assets | Investments
+Open All tools, Investments and tap +. Coins, gold, silver and shares get their price from free public lists. Gold can be entered in grams or mithqal with its karat. A home or a car has the worth you type. Buy more and Sell move money between your accounts, so nothing counts twice. To link a wallet, paste its public address. To link Binance, Bybit or OKX, create a key there that may only read. Never enter a secret phrase or a private key anywhere. Mizan cannot move your coins and gives no advice on what to buy.
+
+## outlook | Outlook: the months ahead
+tags: forecast, projection, future balance, cash flow, outlook, run out of money, predict, age of money
+open: outlook | Outlook
+Outlook adds your planned bills and income on their days and your usual daily spending, up to a year ahead. The dot marks the lowest point. If no salary is planned, your average income is assumed on every payday. You can try another amount a day. Age of money, under Insights, Cash flow, says how many days pass between receiving money and spending it.
+
+## reports | Reports of all categories
+tags: report, table, all categories, monthly report, compare months, share report, spreadsheet
+open: reports | Reports
+Reports shows every category you used against every month, with averages and totals. Tap a name with a plus to see its parts, or a figure to see its entries. The arrow at the top shares the table as a file for a spreadsheet.
+
+## group-costs | Split costs with friends
+tags: split, share costs, trip, roommates, flat, settle up, who owes, splitwise, friends, travel
+open: groups | Group costs
+Open All tools, Group costs and create a group with everybody's name. Add who paid what, shared evenly, by shares or by exact amounts. Mizan works out who pays whom with as few payments as possible. Tap Paid when somebody has settled. Your own part can be added to your entries. The others need no app: share the summary as text.
+
+## shop-cards | Shop cards
+tags: loyalty card, barcode, membership, club card, store card, till
+open: cards | Shop cards
+Open All tools, Shop cards and tap +. Scan the barcode with the camera, choose a photo, or type the number. At the till, tap the card: the screen turns bright and shows the code.
+
+## loan-calculator | Loan calculator
+tags: loan, calculator, installment, monthly payment, mortgage, interest
+open: debts | Debts
+At the end of Debts, enter the amount, the yearly rate and the months. You see the monthly payment and what the loan costs in all. Fees of the lender are not included.

@@ -96,7 +96,7 @@ fun OutlookScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
                     val past = remember(s) { OutlookPlanner.past(s.context, 4).dropLast(1) }
                     FlowChart(flowColumns(past + o.months.take(9), f))
                     FlowLegend()
-                    o.months.take(12).forEach { m -> ListRow(f.month(m.month.start), subtitle = t("%1 in, %2 out", f.money(m.income), f.money(m.spend)), trailing = { Column(horizontalAlignment = Alignment.End) { Text(f.money(m.net, signed = true), style = MaterialTheme.typography.titleSmall, color = if (m.net < 0) moneyColors.expense else moneyColors.income); Hint(f.money(m.balance ?: 0)) } }) }
+                    o.months.take(12).forEachIndexed { i, m -> ListRow(if (i == 0 && m.month.start.day > 1) t("Rest of %1", f.month(m.month.start)) else f.month(m.month.start), subtitle = t("%1 in, %2 out", f.money(m.income), f.money(m.spend)), trailing = { Column(horizontalAlignment = Alignment.End) { Text(f.money(m.net, signed = true), style = MaterialTheme.typography.titleSmall, color = if (m.net < 0) moneyColors.expense else moneyColors.income); Hint(f.money(m.balance ?: 0)) } }) }
                 }
             }
             item(key = "basis") {

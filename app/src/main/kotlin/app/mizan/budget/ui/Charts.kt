@@ -126,11 +126,11 @@ fun PaceChart(actual: ImmutableList<Long>, days: Int, target: Long, modifier: Mo
 }
 
 @Composable
-private fun AxisLabels(start: String, end: String) {
+private fun AxisLabels(start: String, end: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         val style = MaterialTheme.typography.labelSmall
-        Text(start, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(end, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(start, style = style, color = color)
+        Text(end, style = style, color = color)
     }
 }
 
@@ -165,7 +165,7 @@ fun TrendChart(values: ImmutableList<Long>, startLabel: String, endLabel: String
                 if (mark != null && mark in values.indices) { val c = if (values[mark] < 0) colors.expense else colors.warning; drawCircle(c.copy(alpha = 0.25f), 9.dp.toPx(), Offset(x(mark), y(values[mark]))); drawCircle(c, 4.5.dp.toPx(), Offset(x(mark), y(values[mark]))) }
             }
         }
-        AxisLabels(startLabel, endLabel)
+        AxisLabels(startLabel, endLabel, color?.copy(alpha = 0.8f) ?: MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

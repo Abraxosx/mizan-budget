@@ -1,3 +1,8 @@
 - Optional account: log in with Google, your phone number or your email
 - Encrypted copies of your data, loaded on any phone after logging in
 - The starting setup can be changed later in Settings
+- Coins, gold and shares with live prices; link wallets and exchanges
+- Outlook, cash flow, trends and reports of every category
+- The assistant draws charts and answers what-if questions
+- Group costs, shop cards and a loan calculator
+- Calmer Home and tools

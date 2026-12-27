@@ -9,6 +9,10 @@ An offline-first personal budgeting app for Android 8 and newer. Free, with no a
 - **Budgets:** periods that follow your payday, rollover, sinking funds, goals, debts (snowball and avalanche), bills, and comparisons with 50/30/20, zero-based and pay-yourself-first.
 - **Shopping lists:** for the bazaar or the supermarket, with prices checked against the money that is left, and one tap to turn them into an expense.
 - **Buckets:** divide money across categories and subcategories. Every expense shows which bucket it comes out of, and a short one can be covered from another.
+- **Investments:** coins, gold (gram or mithqal, by karat), silver and shares with free live prices, homes and cars, gains, and read-only links to ten kinds of wallets and three exchanges.
+- **Outlook and reports:** the balance and cash flow for up to a year ahead, every category against every month, trends with an estimate, age of money and a loan calculator.
+- **Group costs:** trips and shared flats with even, weighted or exact shares, and the fewest payments that settle them.
+- **Shop cards:** barcodes of loyalty cards, scanned or typed.
 - **Everyday in Iraq:** type 25 and get 25,000, the live market price of 100 dollars from a public channel of your city next to the international rate, a generator bill from amperes and price, and what things cost last time at the bazaar.
 - **Checks:** a weekly cash count, alerts when a budget runs low or a price goes up, and a year in review with a picture that shows no amounts.
 - **Languages:** English and Arabic, with the layout from right to left.
@@ -17,7 +21,7 @@ An offline-first personal budgeting app for Android 8 and newer. Free, with no a
 - **Getting data in:** Quick Add, one typed or spoken sentence, receipt scan, CSV/OFX/QIF import, text shared from other apps, and optional reading of bank notifications or SMS on the phone.
 - **Account (optional):** log in with Google, a phone number or an email address. The phone encrypts a copy of everything before it is uploaded, and another phone gets it back after logging in.
 - **Getting data out:** Excel, CSV, PDF and an encrypted backup file. Google Drive is optional.
-- **Assistant:** works offline from exact calculations and a built-in help library. A language model can be downloaded, but it only rewords answers.
+- **Assistant:** draws charts, answers what-if questions and follow-ups, works offline from exact calculations and a built-in help library. A language model can be downloaded, but it only rewords answers.
 
 There is no live bank connection, on purpose.
 

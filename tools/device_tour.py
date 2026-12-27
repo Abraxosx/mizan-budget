@@ -494,6 +494,79 @@ def everyday():
     shot("year_review_lower")
 
 
+def wealth():
+    """What was added in 1.2: accounts, live prices, linked wallets, outlook, reports, groups and cards."""
+    setting("Accounts")
+    shot("accounts")
+    tap("#add_account")
+    tap("#type_loan", scroll=1)
+    fill("#account_opening", "250000", in_sheet=True)
+    tap("#form_save", scroll=1)
+    time.sleep(2)
+    expect("Loans", "the loan has no group")
+    shot("accounts_loan")
+
+    # Real prices over the network of the test machine.
+    setting("Investments")
+    tap("#add_asset")
+    fill("#coin_search", "btc", in_sheet=True)
+    fill("#asset_quantity", "0.01", in_sheet=True)
+    tap("#form_save", scroll=1)
+    for _ in range(25):
+        if find("#assets_total") is not None and find("no price yet") is None and find("%", exact=False) is not None:
+            break
+        time.sleep(1)
+    expect("0.01 BTC", "the coin was not added")
+    expect("%", "the coin has no live price")
+    tap("#add_asset")
+    tap("#kind_gold")
+    fill("#asset_quantity", "10", in_sheet=True)
+    tap("#form_save", scroll=2)
+    time.sleep(6)
+    expect("21 karat", "the gold was not added")
+    tap("Link a wallet or an exchange", scroll=2)
+    fill("#wallet_address", "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8", in_sheet=True)
+    shot("link_wallet")
+    tap("#form_save", scroll=1)
+    for _ in range(25):
+        if find("linked", exact=False) is not None:
+            break
+        time.sleep(1)
+    expect("TRX", "the wallet was not linked")
+    shot("investments")
+
+    setting("Outlook")
+    time.sleep(1)
+    shot("outlook")
+    setting("Reports")
+    time.sleep(1)
+    shot("reports")
+    setting("Group costs")
+    tap("#add_group")
+    fill("#group_name", "Trip", in_sheet=True)
+    fill("#group_person", "Sara", in_sheet=True)
+    tap("#form_save", scroll=1)
+    time.sleep(1.5)
+    tap("#add_cost")
+    fill("#cost_title", "Hotel", in_sheet=True)
+    fill("#cost_amount", "90000", in_sheet=True)
+    tap("#form_save", scroll=2)
+    time.sleep(1.5)
+    expect("45,000", "half of the hotel is not owed")
+    shot("group")
+    setting("Shop cards")
+    tap("#add_card")
+    fill("#card_name", "Carrefour", in_sheet=True)
+    fill("#card_number", "4006381333931", in_sheet=True)
+    tap("#form_save", scroll=1)
+    time.sleep(1.5)
+    tap("Carrefour")
+    time.sleep(1)
+    shot("shop_card")
+    back()
+    home()
+
+
 def arabic():
     """The same app from right to left."""
     setting("Appearance and formats")
@@ -589,6 +662,7 @@ def modules():
     shot("savings_projection")
 
     everyday()
+    wealth()
 
     setting("Family budget")
     shot("family_welcome")

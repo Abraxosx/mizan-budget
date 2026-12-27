@@ -81,7 +81,7 @@ object CardCode {
     /** Null when the text does not suit the format, for example letters in an EAN code. */
     fun draw(code: String, format: String, width: Int = 900): Bitmap? = runCatching {
         val h = if (square(format)) width else width / 3
-        val m = MultiFormatWriter().encode(code, BarcodeFormat.valueOf(format), width, h, mapOf(EncodeHintType.MARGIN to 2))
+        val m = MultiFormatWriter().encode(code, BarcodeFormat.valueOf(format), width, h, mapOf(EncodeHintType.MARGIN to if (square(format) || format == "PDF_417") 2 else 12))
         Bitmap.createBitmap(IntArray(m.width * m.height) { i -> if (m[i % m.width, i / m.width]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }, m.width, m.height, Bitmap.Config.ARGB_8888)
     }.getOrNull()
 

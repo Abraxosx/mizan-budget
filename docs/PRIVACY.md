@@ -19,6 +19,7 @@ This privacy policy covers the Android app **Mizan** (package `app.mizan.budget`
 | What | Where | Protection |
 | --- | --- | --- |
 | Accounts, entries, notes, tags, budgets, goals, debts, bills, shared bills and the names you type for them, business trips, invoices, rules, exchange rates, edit history | Database file | Encrypted with SQLCipher (AES-256). The key is itself encrypted by a key in the Android Keystore. |
+| Coins, gold, shares and their daily worth, group costs with the names you type, shop cards | The same database | The same |
 | Shopping lists, category buckets and the family space, with its keys | The same database | The same |
 | Suggestions from bank alerts that wait for your review | The same database | The same |
 | Receipt photos | The app's private folder | Each photo is made smaller, then encrypted (AES-256) with a Keystore key |
@@ -26,6 +27,7 @@ This privacy policy covers the Android app **Mizan** (package `app.mizan.budget`
 | Settings, such as theme, main currency, impulse limit, saved filters and the folder you chose for reports | The app's private folder | Not encrypted by Mizan. Other apps cannot read this folder. A saved filter can contain a shop name. |
 | Your PIN, if you set one | Settings | Only a salted, slow hash that is tied to this phone. The PIN itself is never stored. |
 | Your account login and the key of its copies, if you log in | A file outside Android's own backups | Encrypted with a Keystore key |
+| Keys of exchanges, if you link one | A file outside Android's own backups | Encrypted with a Keystore key. Never part of a backup. |
 | Your Drive backup password, if you connect Drive | A file outside Android's own backups | Encrypted with a Keystore key |
 
 If you scan a receipt with the camera, the last photo stays as an unencrypted temporary file in the app's private cache. The next photo replaces it. While you restore a backup, an unencrypted temporary copy exists in the same cache. It is deleted when the restore ends.
@@ -71,6 +73,9 @@ Mizan connects only over HTTPS with TLS 1.3. The features below need Android 10 
 | Exchange rates | Once a day, unless you turn off "Download rates once a day" | `open.er-api.com` ([ExchangeRate-API](https://www.exchangerate-api.com)) | A request for the public list of US dollar rates. Nothing about you or your money. |
 | Account | You log in or create an account | The Supabase project of whoever published the app, or your own. With Google login also Google, with a phone number also [Telegram](https://telegram.org/privacy) | Your email address or phone number, a value made from your password, and encrypted copies of your data. Not the password, and nothing readable about your money. While you are logged in, a new copy is sent after changes; you can turn that off. "Delete account" on the same page removes the account and all copies at once. |
 | Market price of the dollar | On from the start if your main currency is the dinar. The switch is under Exchange rates | `t.me` ([Telegram](https://telegram.org/privacy)), the public web page of the channel you chose | A request for that page, without any account. Nothing about you or your money. While it is on, this happens when the app is open and once an hour. |
+| Prices of coins, gold and shares | You added some, and then when you open that page and once a day | `api.coingecko.com`, `api.coinbase.com`, `api.gold-api.com`, and for shares `query1.finance.yahoo.com` | Always the same list of coins, so nobody learns which ones you own. For shares, their symbols. Never how many. |
+| Linked wallet | You paste a public address | A public explorer of that network: `mempool.space`, `litecoinspace.org`, `api.blockcypher.com`, `publicnode.com`, `api.trongrid.io`, `toncenter.com` or `s1.ripple.com` | That address. Everybody can look up a public address, but the explorer can connect it with your IP address. |
+| Linked exchange | You enter a key that may only read | Binance, Bybit or OKX | The key, signed with its secret. The secret itself is never sent. |
 | New versions | You turn on "Tell me about new versions" or tap "Check now" | `api.github.com` ([GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)) | A request for the number of the newest release. Nothing about you, your phone or your money. |
 | Language model | You tap "Download on Wi-Fi" | [Hugging Face](https://huggingface.co/privacy), or another address that you type | A request for the model file. The model then runs on your phone. Your questions stay on the phone. |
 | Google Drive backup | You connect Google Drive | Google | The backup file, already encrypted with your password, and its name, which contains the date. |

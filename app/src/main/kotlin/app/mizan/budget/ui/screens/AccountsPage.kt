@@ -169,8 +169,8 @@ fun AccountPage(id: Long, s: FinanceState, plan: PlanViewModel, wealth: WealthVi
                     TrendChart(curve, f.date(s.today.plusDays(1 - days)), t("Now"))
                     val inside = entries.filter { it.date in month }
                     VSpace(8.dp)
-                    ListRow(t("In this month"), trailing = { Text(f.money(inside.filter { it.amount > 0 }.sumOf { it.amount }, a.currency, signed = true), style = MaterialTheme.typography.titleSmall, color = moneyColors.income) })
-                    ListRow(t("Out this month"), trailing = { Text(f.money(inside.filter { it.amount < 0 }.sumOf { it.amount }, a.currency, signed = true), style = MaterialTheme.typography.titleSmall) })
+                    ListRow(t("Money in this month"), trailing = { Text(f.money(inside.filter { it.amount > 0 }.sumOf { it.amount }, a.currency, signed = true), style = MaterialTheme.typography.titleSmall, color = moneyColors.income) })
+                    ListRow(t("Money out this month"), trailing = { Text(f.money(inside.filter { it.amount < 0 }.sumOf { it.amount }, a.currency, signed = true), style = MaterialTheme.typography.titleSmall) })
                 }
             }
             if (invests) item(key = "holdings") { HoldingsCard(s, a, wealth) }

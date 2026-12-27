@@ -55,6 +55,13 @@ The family is a list of small signed events (`FamilyEvent`). `FamilyReducer` rep
 - Transport: encrypted files, or a free Supabase project with `docs/supabase.sql`. Its row rules repeat the roles. `tools/family-rules` runs them in a real Postgres.
 - The tables `family_*` are worked out from `family_events` and can be rebuilt.
 
+## Investments
+
+- A holding belongs to an account and never writes to the ledger. `Wealth.value` turns quantities and prices into what each account is worth; `FinanceStore` adds that to the balance.
+- `booked` is the part of the account's own entries that paid for a holding. It is subtracted, so a purchase from the bank does not count twice.
+- `asset_days` keeps one figure a day for every account. Curves and the net worth history use it for the past.
+- `AssetPrices.kt` holds all outside services behind the interface `Web`, so tests answer in their place. Prices are parsed as decimals into whole numbers.
+
 ## Account
 
 - Optional, in `account/`. `AccountKeys` stretches the password once and derives two unrelated values: one logs in, the other encrypts the copies and never leaves the phone.
