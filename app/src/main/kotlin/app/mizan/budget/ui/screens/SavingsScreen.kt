@@ -28,6 +28,8 @@ import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.DeltaChip
+import app.mizan.budget.ui.HeroCard
+import app.mizan.budget.ui.HeroText
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.ListRow
 import app.mizan.budget.ui.Screen
@@ -82,9 +84,13 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
     Screen(t("Savings"), onBack) { inner ->
         ScreenList(inner) {
             item(key = "total") {
+                HeroCard {
+                    HeroText(t("Saved in total"), style = MaterialTheme.typography.titleMedium)
+                    BigMoney(total, Modifier.testTag("savings_total"), color = androidx.compose.material3.LocalContentColor.current)
+                }
+            }
+            item(key = "places") {
                 SectionCard {
-                    Text(t("Saved in total"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    BigMoney(total, Modifier.testTag("savings_total"))
                     s.balances.filter { it.account.savings && !it.account.archived }.forEach { b -> ListRow(b.account.name, subtitle = t("Account"), trailing = { Text(f.money(b.base), style = MaterialTheme.typography.titleSmall) }) }
                     SavingsAnalytics.countedGoals(s.context.goals, s.accounts).filter { it.saved != 0L }.forEach { g -> ListRow(g.name, subtitle = t("Goal"), trailing = { Text(f.money(g.saved), style = MaterialTheme.typography.titleSmall) }) }
                     if (!marked) Hint(t("Mark an account as savings, or start a goal, and it is counted here."))

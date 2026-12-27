@@ -508,7 +508,7 @@ class ScreensTest {
             rule.saveScreenshot("ar_$name")
         }
         page = "insights"
-        sees("التحليلات")
+        sees("نظرة عامة")
         scrollTo("أين ذهب المال")
         rule.saveScreenshot("ar_insights_flow")
         val s = app.ui.value!!
