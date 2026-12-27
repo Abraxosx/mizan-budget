@@ -103,9 +103,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -149,7 +151,64 @@ fun CardTitle(text: String, modifier: Modifier = Modifier, action: String? = nul
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
         DeltaChip(delta, goodWhenUp)
-        if (action != null) TextButton(onAction, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action) }
+        // The button keeps its full touch height but takes no more room than the title, so all cards start at the same line.
+        if (action != null) TextButton(onAction, Modifier.layout { m, c -> val p = m.measure(c); val cut = 12.dp.roundToPx(); layout(p.width, maxOf(p.height - 2 * cut, 0)) { p.placeRelative(0, -cut) } }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action) }
+    }
+}
+
+/** Names a group of cards. */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier) = Text(text, modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** An icon on a soft square of its own color. */
+@Composable
+fun IconTile(icon: ImageVector, color: Long, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    val tint = Color(color).let { c -> if (moneyColors.dark) androidx.compose.ui.graphics.lerp(c, Color.White, 0.45f) else c }
+    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(tint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(size * 0.54f), tint = tint) }
+}
+
+/** The one card of a page that carries its most important figure. Bars and text inside take their colors from it. */
+@Composable
+fun HeroCard(modifier: Modifier = Modifier, alarm: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val money = moneyColors
+    val base = if (alarm) c.error else c.primary
+    val from = if (money.dark) androidx.compose.ui.graphics.lerp(c.surfaceContainerHigh, base, 0.16f) else base
+    val to = if (money.dark) androidx.compose.ui.graphics.lerp(c.surfaceContainerHigh, base, 0.36f) else androidx.compose.ui.graphics.lerp(base, Color.Black, 0.26f)
+    val ink = if (money.dark) c.onSurface else if (alarm) c.onError else c.onPrimary
+    val light = ink.luminance() > 0.5f
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides ink,
+        LocalMoneyColors provides money.copy(income = ink, warning = if (light) Color(0xFFFFD58A) else money.warning, expense = if (light) Color(0xFFFFB9AC) else money.expense, track = ink.copy(alpha = 0.24f)),
+    ) {
+        Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(from, to))).padding(LocalDensityMode.current.cardPadding + 2.dp), content = content)
+    }
+}
+
+/** Second-rank text on a [HeroCard]. */
+@Composable
+fun HeroText(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium) = Text(text, modifier, style = style, color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.86f))
+
+@Composable
+fun HeroButton(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val ink = androidx.compose.material3.LocalContentColor.current
+    Button(onClick, modifier.heightIn(min = 44.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = ink.copy(alpha = 0.16f), contentColor = ink), contentPadding = PaddingValues(horizontal = 14.dp)) {
+        Icon(icon, null, Modifier.padding(end = 8.dp).size(18.dp)); Text(label, maxLines = 1)
+    }
+}
+
+/** Two or three views of one page. */
+@Composable
+fun <T> Segments(options: List<T>, selected: T, label: @Composable (T) -> String, tag: (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+    Row(modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        options.forEach { o ->
+            val on = o == selected
+            Box(
+                Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(if (on) MaterialTheme.colorScheme.surfaceContainerLowest.let { if (moneyColors.dark) MaterialTheme.colorScheme.surfaceContainerHighest else it } else Color.Transparent)
+                    .selectable(on, role = Role.Tab) { onSelect(o) }.testTag(tag(o)).heightIn(min = 48.dp).padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(label(o), style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
     }
 }
 
@@ -225,8 +284,8 @@ fun BudgetBar(usedBps: Long, paceBps: Long?, level: BudgetLevel, modifier: Modif
 @Composable
 fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
     Column(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(14.dp))
+        Box(Modifier.size(76.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+        Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 340.dp))
@@ -281,9 +340,9 @@ fun ListRow(
 }
 
 @Composable
-fun NavRow(title: String, icon: ImageVector, subtitle: String? = null, onClick: () -> Unit) = ListRow(
+fun NavRow(title: String, icon: ImageVector, subtitle: String? = null, color: Long = 0xFF0F766E, onClick: () -> Unit) = ListRow(
     title, subtitle = subtitle, onClick = onClick,
-    leading = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
+    leading = { IconTile(icon, color, size = 38.dp) },
     trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
 )
 

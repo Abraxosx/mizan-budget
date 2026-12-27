@@ -27,12 +27,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DocumentScanner
@@ -47,8 +49,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,16 +74,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,11 +96,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mizan.budget.data.FamilyRepository
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.ui.AmountBox
+import app.mizan.budget.ui.CategoryDot
+import app.mizan.budget.ui.CategoryIcons
 import app.mizan.budget.ui.Chip
 import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.ConfirmDialog
 import app.mizan.budget.ui.DateDialog
 import app.mizan.budget.ui.Hint
+import app.mizan.budget.ui.IconTile
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.Picker
 import app.mizan.budget.ui.SheetMessages
@@ -187,12 +193,9 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             // Above the long list of categories, where it is seen before saving.
             vm.deduction(ui, s)?.let { DeductionCard(it, ui.coverFrom, s) { id -> vm.set { it.copy(coverFrom = id) } } }
 
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // "25" in dinars is nearly always 25 000.
-                if (ui.expression.isNotEmpty() && ui.expression.all(Char::isDigit)) amount?.let { SmallNotes.thousands(it, currency) }?.let { v ->
-                    Chip(f.money(v, currency, reveal = true), selected = true, icon = Icons.Rounded.Bolt, modifier = Modifier.testTag("thousands")) { vm.set { it.copy(expression = it.expression + "000") } }
-                }
-                listOf("+5%", "+10%", "+15%", "÷2", "÷3", "÷4").forEach { c -> Chip(f.digits(c)) { vm.adjust(c) } }
+            // "25" in dinars is nearly always 25 000.
+            if (ui.expression.isNotEmpty() && ui.expression.all(Char::isDigit)) amount?.let { SmallNotes.thousands(it, currency) }?.let { v ->
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Chip(f.money(v, currency, reveal = true), selected = true, icon = Icons.Rounded.Bolt, modifier = Modifier.testTag("thousands")) { vm.set { it.copy(expression = it.expression + "000") } } }
             }
 
             val accounts = s.activeAccounts.sortedByDescending { it.pinned }
@@ -264,6 +267,9 @@ private fun grouped(e: String, eastern: Boolean, thousands: String, decimal: Str
     return if (eastern) app.mizan.core.parsing.Numerals.toEastern(body) else body
 }
 
+/** How many categories stand in front before "All" is tapped. */
+private const val FRONT = 10
+
 /**
  * First the categories, most used first. Once one with subcategories is chosen, those take the place of the list, so
  * nothing has to be scrolled. Every bucket shows what is left in it, so it is clear where the money comes from.
@@ -274,46 +280,85 @@ fun CategoryPicker(s: FinanceState, type: TxType, selected: Long?, onPick: (Long
     val all = remember(s.categories, type) { QuickAddViewModel.categoriesFor(s.activeCategories, type) }
     val used = remember(s.transactions, s.categories) { QuickAddViewModel.usage(s) }
     val parent = s.category(selected)?.let { it.parentId ?: it.id }
+    var listing by rememberSaveable(type) { mutableStateOf(false) }
     var everything by rememberSaveable(type) { mutableStateOf(false) }
     var searching by rememberSaveable(type) { mutableStateOf(false) }
     var word by rememberSaveable(type) { mutableStateOf("") }
     val children = remember(all, parent, used) { all.filter { it.parentId != null && it.parentId == parent }.sortedByDescending { used[it.id] ?: 0 } }
-    fun pick(id: Long) { everything = false; searching = false; word = ""; onPick(id) }
+    fun pick(id: Long) { listing = false; everything = false; searching = false; word = ""; onPick(id) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (searching) {
             TextBox(word, { word = it }, t("Search a category"), Modifier.testTag("category_search"))
-            val found = remember(word, all) { word.trim().let { w -> if (w.isEmpty()) emptyList() else all.filter { KnowledgeBase.fold(f.t(it.name).lowercase()).contains(KnowledgeBase.fold(w.lowercase())) || it.name.contains(w, true) }.take(24) } }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                found.forEach { c -> BucketChip(c, s, c.id == selected, app.mizan.budget.ui.CategoryIcons.of(c.icon), c.parentId?.let(s::category)?.let { f.t(it.name) }) { pick(c.id) } }
-                Chip(t("Close search"), icon = Icons.Rounded.Close) { searching = false; word = "" }
+            val wanted = KnowledgeBase.fold(word.trim().lowercase())
+            val found = remember(wanted, all) { if (wanted.isEmpty()) emptyList() else all.filter { KnowledgeBase.fold(f.t(it.name).lowercase()).contains(wanted) || it.name.lowercase().contains(wanted) }.take(16) }
+            Tiles(found.map { c -> tile { m -> CategoryTile(c, s, c.id == selected, m, c.parentId?.let(s::category)?.let { f.t(it.name) }) { pick(c.id) } } } + tile { m -> PlainTile(t("Close search"), Icons.Rounded.Close, m) { searching = false; word = "" } })
+        } else if (children.isNotEmpty() && !listing) {
+            val top = s.category(parent) ?: return@Column
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(f.t(top.name), selected == top.id, CategoryIcons.of(top.icon)) { pick(top.id) }
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                TextButton({ listing = true }, Modifier.testTag("other_category")) { Icon(Icons.Rounded.SwapHoriz, null, Modifier.padding(end = 6.dp).size(18.dp)); Text(t("Other category")) }
             }
-        } else if (children.isNotEmpty() && !everything) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            s.category(parent)?.let { c -> BucketChip(c, s, true, app.mizan.budget.ui.CategoryIcons.of(c.icon)) { pick(c.id) } }
-            Chip(t("Other category"), icon = Icons.Rounded.SwapHoriz, modifier = Modifier.testTag("other_category")) { everything = true }
-            children.forEach { c -> BucketChip(c, s, c.id == selected, app.mizan.budget.ui.CategoryIcons.of(c.icon)) { pick(c.id) } }
-        } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            all.filter { it.parentId == null }.sortedWith(compareByDescending<Category> { it.pinned }.thenByDescending { used[it.id] ?: 0 }).forEach { c -> BucketChip(c, s, c.id == parent, app.mizan.budget.ui.CategoryIcons.of(c.icon)) { pick(c.id) } }
-            Chip(t("Search"), icon = Icons.Rounded.Search, modifier = Modifier.testTag("find_category")) { searching = true }
+            Tiles(children.map { c -> tile { m -> CategoryTile(c, s, c.id == selected, m) { pick(c.id) } } })
+        } else {
+            val tops = all.filter { it.parentId == null }.sortedWith(compareByDescending<Category> { it.pinned }.thenByDescending { used[it.id] ?: 0 })
+            val few = tops.size <= FRONT + 1 || everything
+            // The chosen one never hides behind "All".
+            val shown = if (few) tops else tops.take(FRONT).let { l -> if (parent == null || l.any { it.id == parent }) l else l.dropLast(1) + tops.first { it.id == parent } }
+            Tiles(
+                shown.map { c -> tile { m -> CategoryTile(c, s, c.id == parent, m) { pick(c.id) } } } +
+                    listOfNotNull(if (few) null else tile { m -> PlainTile(t("All"), Icons.Rounded.Apps, m.testTag("all_categories")) { everything = true } }, tile { m -> PlainTile(t("Search"), Icons.Rounded.Search, m.testTag("find_category")) { searching = true } }),
+            )
+        }
+    }
+}
+
+private typealias Tile = @Composable (Modifier) -> Unit
+
+private fun tile(content: Tile): Tile = content
+
+/** Four across. Icons in their own color are found faster than words. */
+@Composable
+private fun Tiles(tiles: List<Tile>) {
+    val across = 4
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        tiles.chunked(across).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { tile -> tile(Modifier.weight(1f)) }
+                repeat(across - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+            }
         }
     }
 }
 
 @Composable
-private fun BucketChip(c: Category, s: FinanceState, selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector?, above: String? = null, onClick: () -> Unit) {
+private fun CategoryTile(c: Category, s: FinanceState, selected: Boolean, modifier: Modifier, above: String? = null, onClick: () -> Unit) {
     val f = fmt
     val own = s.buckets[c.id]
-    val color = when (own?.level) { BucketLevel.EXHAUSTED -> moneyColors.expense; BucketLevel.NEAR -> moneyColors.warning; else -> MaterialTheme.colorScheme.onSurfaceVariant }
+    val name = if (above == null) f.t(c.name) else above + " · " + f.t(c.name)
     val spoken = own?.let { f.t("%1, %2 left", f.t(c.name), f.money(it.remaining)) }
-    FilterChip(
-        selected, onClick, {
-            Column(Modifier.padding(vertical = if (own != null) 6.dp else 0.dp)) {
-                Text(if (above == null) f.t(c.name) else above + " · " + f.t(c.name))
-                if (own != null) Text(f.money(own.remaining), style = MaterialTheme.typography.labelSmall, color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else color)
-            }
-        }, Modifier.heightIn(min = 40.dp).then(if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken }),
-        leadingIcon = icon?.let { { Icon(it, null, Modifier.size(18.dp)) } }, shape = MaterialTheme.shapes.small,
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer, selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer, selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer),
-    )
+    Column(
+        modifier.clip(MaterialTheme.shapes.small).background(if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .toggleable(selected, role = Role.Checkbox) { onClick() }.then(if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken }).heightIn(min = 76.dp).padding(horizontal = 2.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CategoryDot(c.icon, c.color, size = 42.dp)
+        androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
+        Text(name, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = if (above == null) 2 else 3, overflow = TextOverflow.Ellipsis, color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+        if (own != null) Text(
+            f.compact(own.remaining), style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            color = when (own.level) { BucketLevel.EXHAUSTED -> moneyColors.expense; BucketLevel.NEAR -> moneyColors.warning; else -> MaterialTheme.colorScheme.onSurfaceVariant },
+        )
+    }
+}
+
+@Composable
+private fun PlainTile(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 2.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        IconTile(icon, 0xFF5F6F79, size = 42.dp)
+        androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /** Names the bucket this expense is taken from and offers to cover what it cannot pay. */
@@ -353,6 +398,9 @@ private fun MoreOptions(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
     var naming by remember { mutableStateOf(false) }
     var templateName by rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("+5%", "+10%", "+15%", "÷2", "÷3", "÷4").forEach { c -> Chip(f.digits(c)) { vm.adjust(c) } }
+        }
         TextBox(ui.note, { v -> vm.set { it.copy(note = v) } }, t("Note"), singleLine = false)
         SwitchRow(t("Pending"), ui.pending, t("The money has not moved yet, such as an expected refund or an uncashed check")) { v -> vm.set { it.copy(pending = v) } }
 

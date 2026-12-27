@@ -108,6 +108,7 @@ import app.mizan.budget.ui.screens.ShoppingListsScreen
 import app.mizan.budget.ui.screens.ShoppingViewModel
 import app.mizan.budget.ui.screens.TagsScreen
 import app.mizan.budget.ui.screens.TemplatesScreen
+import app.mizan.budget.ui.screens.ToolsHubScreen
 import app.mizan.budget.ui.screens.ToolsViewModel
 import app.mizan.budget.ui.screens.TransactionScreen
 import app.mizan.budget.ui.screens.TransactionsScreen
@@ -284,6 +285,7 @@ private fun Graph(
         composable("export") { ExportScreen(s, app, tools, back) }
         composable("backup") { BackupScreen(s, tools, back) }
         composable("integrity") { IntegrityScreen(tools, back) }
+        composable("tools") { ToolsHubScreen(back, go) }
         composable("settings") { SettingsScreen(s, tools, back, go) }
         composable("appearance") { AppearanceScreen(s, app, tools, back) }
         composable("security") { SecurityScreen(s, app, tools, back) }

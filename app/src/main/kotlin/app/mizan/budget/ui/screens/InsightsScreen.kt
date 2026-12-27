@@ -60,6 +60,7 @@ import app.mizan.budget.ui.SankeyChart
 import app.mizan.budget.ui.Screen
 import app.mizan.budget.ui.ScreenList
 import app.mizan.budget.ui.SectionCard
+import app.mizan.budget.ui.Segments
 import app.mizan.budget.ui.StackedBars
 import app.mizan.budget.ui.TrendChart
 import app.mizan.budget.ui.VSpace
@@ -150,6 +151,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
     var scope by rememberSaveable { mutableStateOf<TxScope?>(null) }
     val mixed = remember(s.transactions) { s.transactions.any { it.scope == TxScope.BUSINESS } }
     var draft by rememberSaveable { mutableStateOf<Long?>(null) }
+    var view by rememberSaveable { mutableStateOf(InsightView.OVERVIEW) }
     val base = TimeRanges.resolve(kind, s.today, s.context.cycle, s.settings.firstWeekday, s.analytics.earliest)
     val period = if (start != null && end != null) Period(CalendarDate(start!!), CalendarDate(end!!)) else base
     fun show(p: Period) { start = p.start.epochDay; end = p.end.epochDay }
@@ -172,7 +174,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
                 }
             }
             val r = report ?: return@ScreenList
-            if (r.findings.any { it.severity > 0 }) item(key = "findings", contentType = "findings") {
+            if (view == InsightView.OVERVIEW && r.findings.any { it.severity > 0 }) item(key = "findings", contentType = "findings") {
                 SectionCard {
                     CardTitle(t("Worth a look"))
                     r.findings.filter { it.severity > 0 }.take(5).forEach { x -> ListRow(f.message(x.message), onClick = x.transactionIds.lastOrNull()?.let { id -> { go("tx/$id") } }) }
@@ -182,10 +184,14 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
                 item { EmptyState(Icons.Rounded.Insights, t("Nothing in this range"), t("Choose another range, or add some entries first.")) }
                 return@ScreenList
             }
-            item(key = "kpi", contentType = "kpi") { Totals(r, f) { entries(it) } }
-            item(key = "ring", contentType = "ring") { CategoriesRing(r, f) { id -> entries("&category=${id ?: 0}") } }
-            if (r.pace.isNotEmpty()) item(key = "pace", contentType = "pace") { SectionCard { CardTitle(t("Spending pace"), delta = r.spendDelta); Hint(t("Your spending so far, compared with an even pace")); VSpace(8.dp); PaceChart(r.pace, period.days, r.planned) { day -> period.start.plusDays(day).let { d -> go("transactions?type=EXPENSE&from=$d&to=$d" + (scope?.let { "&scope=${it.name}" } ?: "")) } } } }
-            if (r.sankey.total > 0) item(key = "sankey", contentType = "sankey") {
+            item(key = "view", contentType = "view") { Segments(InsightView.entries.toList(), view, { f.t(when (it) { InsightView.OVERVIEW -> "Overview"; InsightView.HABITS -> "Habits"; InsightView.TRENDS -> "Trends" }) }, { "view_" + it.name.lowercase() }) { view = it } }
+            val overview = view == InsightView.OVERVIEW
+            val habits = view == InsightView.HABITS
+            val trends = view == InsightView.TRENDS
+            if (overview) item(key = "kpi", contentType = "kpi") { Totals(r, f) { entries(it) } }
+            if (overview) item(key = "ring", contentType = "ring") { CategoriesRing(r, f) { id -> entries("&category=${id ?: 0}") } }
+            if (habits && r.pace.isNotEmpty()) item(key = "pace", contentType = "pace") { SectionCard { CardTitle(t("Spending pace"), delta = r.spendDelta); Hint(t("Your spending so far, compared with an even pace")); VSpace(8.dp); PaceChart(r.pace, period.days, r.planned) { day -> period.start.plusDays(day).let { d -> go("transactions?type=EXPENSE&from=$d&to=$d" + (scope?.let { "&scope=${it.name}" } ?: "")) } } } }
+            if (overview && r.sankey.total > 0) item(key = "sankey", contentType = "sankey") {
                 SectionCard { CardTitle(t("Where the money went"), delta = r.spendDelta); VSpace(10.dp); SankeyChart(r.sankey) { x ->
                     when {
                         x.categoryId != null -> entries("&type=EXPENSE&category=${x.categoryId}")
@@ -195,21 +201,21 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
                     }
                 } }
             }
-            if (r.income > 0) item(key = "needs", contentType = "needs") { NeedsRing(r, f) { b -> entries("&bucket=${b.name}") } }
-            item(key = "months", contentType = "months") { Months(r, f) { p, id -> go("transactions?from=${p.start}&to=${p.end}" + (id?.let { "&category=$it" } ?: "") + (scope?.let { "&scope=${it.name}" } ?: "")) } }
-            item(key = "heat", contentType = "heat") {
+            if (overview && r.income > 0) item(key = "needs", contentType = "needs") { NeedsRing(r, f) { b -> entries("&bucket=${b.name}") } }
+            if (trends) item(key = "months", contentType = "months") { Months(r, f) { p, id -> go("transactions?from=${p.start}&to=${p.end}" + (id?.let { "&category=$it" } ?: "") + (scope?.let { "&scope=${it.name}" } ?: "")) } }
+            if (habits) item(key = "heat", contentType = "heat") {
                 val month = TimeRanges.monthOf(minOf(period.end, s.today))
                 SectionCard {
                     CardTitle(t("Spending heatmap"), delta = r.monthDelta.takeIf { month.start == TimeRanges.monthOf(s.today).start && r.scope == null }); Hint(f.month(month.start) + " · " + t("No-spend days in this range: %1", f.digits("${r.quietDays}"))); VSpace(8.dp)
                     MonthGrid(month, s.settings.firstWeekday, s.today, r.days(month)) { d -> go("transactions?from=$d&to=$d" + (scope?.let { "&scope=${it.name}" } ?: "")) }
                 }
             }
-            item(key = "week", contentType = "bars") { WeekAndHours(r, s, f) { entries("&type=EXPENSE$it") } }
+            if (habits) item(key = "week", contentType = "bars") { WeekAndHours(r, s, f) { entries("&type=EXPENSE$it") } }
             // These describe the whole of your money, not one side of it.
-            if (scope == null) item(key = "year", contentType = "link") { SectionCard(onClick = { go("year") }) { CardTitle(t("Your year in review")); Hint(t("The year in a few figures, with a picture you can share. It shows no amounts.")) } }
-            if (scope == null) item(key = "savings", contentType = "link") { SectionCard(onClick = { go("savings") }) { CardTitle(t("Savings and projections")); Hint(t("What you saved each month, and where that leads in 1 and 5 years")) } }
-            if (scope == null) item(key = "gauge", contentType = "gauge") { SavingsAndRunway(r, s, f) }
-            if (r.merchants.isNotEmpty()) item(key = "merchants", contentType = "merchants") {
+            if (trends && scope == null) item(key = "year", contentType = "link") { SectionCard(onClick = { go("year") }) { CardTitle(t("Your year in review")); Hint(t("The year in a few figures, with a picture you can share. It shows no amounts.")) } }
+            if (trends && scope == null) item(key = "savings", contentType = "link") { SectionCard(onClick = { go("savings") }) { CardTitle(t("Savings and projections")); Hint(t("What you saved each month, and where that leads in 1 and 5 years")) } }
+            if (trends && scope == null) item(key = "gauge", contentType = "gauge") { SavingsAndRunway(r, s, f) }
+            if (habits && r.merchants.isNotEmpty()) item(key = "merchants", contentType = "merchants") {
                 SectionCard {
                     CardTitle(t("Top merchants"), delta = r.spendDelta)
                     val max = r.merchants.first().total
@@ -221,7 +227,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
                     Hint(t("On a typical day you spend %1. The average is %2. A few expensive days can push the average up.", f.money(r.medianDay), f.money(r.averageDay)))
                 }
             }
-            if (scope == null && r.worth.size > 1) item(key = "worth", contentType = "worth") {
+            if (trends && scope == null && r.worth.size > 1) item(key = "worth", contentType = "worth") {
                 SectionCard { CardTitle(t("Net worth today")); BigMoney(s.context.netWorth, style = MaterialTheme.typography.headlineMedium); DeltaChip(MoneyMath.deltaBps(r.worth.last(), r.worth[r.worth.size - 2]), goodWhenUp = true, Modifier.padding(top = 4.dp)); Hint(t("Compared with the end of last month")); VSpace(8.dp); TrendChart(r.worth, f.month(s.today.withDayClamped(1).plusMonths(1 - r.worth.size)), f.month(s.today)) }
             }
         }
@@ -229,6 +235,9 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
     if (picking == 1) DateDialog(period.start, { if (draft == null) picking = 0 }) { d -> draft = d.epochDay; picking = 2 }
     if (picking == 2) DateDialog(period.end, { picking = 0; draft = null }) { d -> val a = CalendarDate(draft ?: d.epochDay); show(Period(minOf(a, d), maxOf(a, d))); kind = RangeKind.CUSTOM }
 }
+
+/** What happened, how the days look, and where it is going. */
+private enum class InsightView { OVERVIEW, HABITS, TRENDS }
 
 private fun rangeName(k: RangeKind) = when (k) { RangeKind.WEEK -> "Week"; RangeKind.CYCLE -> "Budget period"; RangeKind.MONTH -> "Month"; RangeKind.QUARTER -> "Quarter"; RangeKind.YEAR -> "Year"; RangeKind.ALL -> "All time"; RangeKind.CUSTOM -> "Custom" }
 

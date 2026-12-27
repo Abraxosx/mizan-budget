@@ -1,12 +1,14 @@
 package app.mizan.budget.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +40,7 @@ import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.Formatter
 import app.mizan.budget.ui.Hint
+import app.mizan.budget.ui.IconTile
 import app.mizan.budget.ui.ListRow
 import app.mizan.budget.ui.Picker
 import app.mizan.budget.ui.Screen
@@ -89,6 +92,36 @@ fun streetWhen(c: AppSettings): String {
     val day = CalendarDate.fromUtcMillis(c.streetAt, offset)
     val time = (if (day == Clock.today()) t("today at %1", f.time(c.streetAt, offset)) else f.date(day) + " " + f.time(c.streetAt, offset)) + if (c.streetClosed) " · " + t("market closed") else ""
     return if (c.streetCity.isBlank()) t("Market price, %1", time) else t("Market in %1, %2", f.t(c.streetCity), time)
+}
+
+/** Home shows only the price and how far it is from the international one. Everything else is one tap away. */
+@Composable
+fun DollarGlance(s: FinanceState, plan: PlanViewModel, go: (String) -> Unit) {
+    val f = fmt
+    val c = s.settings
+    val base = c.baseCurrency
+    val rates = remember(s.quotes, base) { DollarRates(s.quotes, base) }
+    val official = rates.downloaded?.let(rates::hundred)
+    val street = c.street.takeIf { c.streetOn && it > 0 && c.streetCurrency == base }
+    fun hundred(nanos: Long) = Fx.convert(100_00, Currencies.of(DOLLAR), Currencies.of(base), nanos)
+    val shown = street?.let(::hundred) ?: rates.own?.let(rates::hundred) ?: official
+    SectionCard(onClick = { go("rates") }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconTile(Icons.Rounded.CurrencyExchange, 0xFF0F766E)
+            Column(Modifier.weight(1f)) {
+                Text(t("Price of 100 dollars"), style = MaterialTheme.typography.titleSmall)
+                Hint(when { street != null -> streetWhen(c); shown == null -> t("Tap to enter it, or turn on live prices."); rates.own != null -> t("Your market rate from %1", f.date(rates.own.date)); else -> t("International rate from %1", f.date(rates.downloaded!!.date)) })
+            }
+            if (shown != null) Column(horizontalAlignment = Alignment.End) {
+                Text(f.money(shown, reveal = true), Modifier.testTag("dollar_rate"), style = MaterialTheme.typography.titleMedium)
+                if (official != null && official != shown) MoneyMath.deltaBps(shown, official)?.let { Hint(t("%1 to international", f.percent(it, signed = true))) }
+            }
+        }
+        if (!c.streetOn && c.streetCurrency == base) {
+            VSpace(10.dp)
+            OutlinedButton({ plan.liveRates(true) }, Modifier.testTag("live_rates")) { Text(t("Turn on live prices")) }
+        }
+    }
 }
 
 @Composable

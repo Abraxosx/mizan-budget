@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Backup
@@ -115,6 +116,7 @@ import app.mizan.budget.ui.Picker
 import app.mizan.budget.ui.Screen
 import app.mizan.budget.ui.ScreenList
 import app.mizan.budget.ui.SectionCard
+import app.mizan.budget.ui.SectionLabel
 import app.mizan.budget.ui.Strings
 import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
@@ -306,6 +308,23 @@ class ToolsViewModel(
     }.flowOn(Dispatchers.IO).keep(emptyList())
 }
 
+/** What is set right now, so many questions are answered without opening the page. */
+@Composable
+private fun settingNow(route: String, s: FinanceState): String? {
+    val f = fmt
+    val c = s.settings
+    return when (route) {
+        "appearance" -> (Strings.LANGUAGES.firstOrNull { it.first == f.strings.language }?.second.orEmpty()) + " · " + c.baseCurrency + " · " + f.t(when (c.theme) { ThemeMode.SYSTEM -> "System"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"; ThemeMode.OLED -> "OLED black" })
+        "security" -> f.t(if (c.locked) "Locked with a PIN" else "No lock")
+        "backup" -> maxOf(c.lastBackupAt, c.lastDriveBackupAt).let { at -> if (at == 0L) f.t("No backup yet") else f.t("Last backup %1", f.date(app.mizan.core.math.CalendarDate.fromUtcMillis(at, Clock.offset(at)))) }
+        "alerts" -> f.t("Bank notifications, SMS and reminders")
+        "rates" -> if (c.streetOn) f.t("Live prices are on") else null
+        "categories" -> s.activeCategories.count { it.parentId == null }.let { f.t("%1 categories", f.digits("$it")) }
+        "accounts" -> f.t("%1 accounts", f.digits("${s.activeAccounts.size}"))
+        else -> null
+    }
+}
+
 @androidx.compose.runtime.Immutable
 data class AppChoice(val id: String, val name: String, val likely: Boolean)
 
@@ -321,43 +340,15 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
                     Hint(t("Tap to download it from GitHub. Your data stays on the phone when you install it."))
                 }
             }
-            item { SectionCard {
-                CardTitle(t("Your money"))
-                NavRow(t("Accounts"), Icons.Rounded.AccountBalance) { go("accounts") }
-                NavRow(t("Categories"), Icons.Rounded.Category) { go("categories") }
-                NavRow(t("Tags"), Icons.Rounded.Sell) { go("tags") }
-                NavRow(t("Bills and subscriptions"), Icons.Rounded.EventRepeat) { go("recurring") }
-                NavRow(t("Goals and sinking funds"), Icons.Rounded.Flag) { go("goals") }
-                NavRow(t("Debts"), Icons.Rounded.MoneyOff) { go("debts") }
-                NavRow(t("Shopping lists"), Icons.Rounded.ShoppingBasket) { go("lists") }
-                NavRow(t("Savings"), Icons.Rounded.Savings) { go("savings") }
-                NavRow(t("Year in review"), Icons.Rounded.AutoAwesome) { go("year") }
-                NavRow(t("Cash check"), Icons.Rounded.Payments) { go("cash") }
-                NavRow(t("Family budget"), Icons.Rounded.Groups) { go("family") }
-                NavRow(t("Shared bills and IOUs"), Icons.Rounded.Group) { go("ious") }
-                NavRow(t("Cooling-off list"), Icons.Rounded.HourglassTop) { go("planned") }
-                NavRow(t("Business and tax"), Icons.Rounded.Storefront) { go("business") }
-                NavRow(t("Receipts and warranties"), Icons.Rounded.ReceiptLong) { go("receipts") }
-            } }
-            item { SectionCard {
-                CardTitle(t("Automation"))
-                NavRow(t("Bank alerts"), Icons.Rounded.NotificationsActive, t("Bank notifications, SMS and reminders")) { go("alerts") }
-                NavRow(t("Automatic rules"), Icons.Rounded.AutoFixHigh) { go("rules") }
-                NavRow(t("Templates"), Icons.Rounded.Bolt) { go("templates") }
-                NavRow(t("Exchange rates"), Icons.Rounded.CurrencyExchange) { go("rates") }
-                NavRow(t("Assistant"), Icons.Rounded.Psychology) { go("assistant") }
-            } }
-            item { SectionCard {
-                CardTitle(t("App"))
-                NavRow(t("Appearance and formats"), Icons.Rounded.Palette) { go("appearance") }
-                NavRow(t("Security and privacy"), Icons.Rounded.Lock) { go("security") }
-                NavRow(t("Backup and restore"), Icons.Rounded.Backup) { go("backup") }
-                NavRow(t("Import"), Icons.Rounded.FileDownload) { go("import") }
-                NavRow(t("Export"), Icons.Rounded.FileUpload) { go("export") }
-                NavRow(t("Check the ledger"), Icons.Rounded.Verified) { go("integrity") }
-                NavRow(t("Trash"), Icons.Rounded.Delete) { go("trash") }
-                NavRow(t("Help"), Icons.AutoMirrored.Rounded.HelpOutline) { go("copilot") }
-            } }
+            item(key = "tools") { SectionCard { NavRow(t("All tools"), Icons.Rounded.Apps, t("Bills, goals, shopping, family and everything else")) { go("tools") } } }
+            settingPlaces.forEach { (title, places) ->
+                item(key = title) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionLabel(t(title))
+                        SectionCard { places.forEach { p -> NavRow(t(p.name), p.icon, settingNow(p.route, s), p.color) { go(p.route) } } }
+                    }
+                }
+            }
             item { SectionCard {
                 SwitchRow(t("Tell me about new versions"), s.settings.updateCheck, t("Asks GitHub once a day. Nothing about you or your money is sent.")) { v -> vm.setUpdateCheck(v) }
                 TextButton({ vm.checkUpdate() }) { Text(t("Check now")) }
@@ -635,6 +626,7 @@ fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, plan: Pl
                 TextButton({ vm.refreshRates() }) { Text(t("Update now")) }
                 TextButton({ runCatching { links.openUri(RoomFxRepository.ATTRIBUTION) } }) { Text("Rates By Exchange Rate API") }
             } }
+            if (wantsDollarRate(s)) item(key = "dollar") { DollarCard(s, plan) }
             item(key = "street") { StreetCard(s, plan) }
             items(used.size, key = { used[it] }) { i ->
                 val code = used[i]

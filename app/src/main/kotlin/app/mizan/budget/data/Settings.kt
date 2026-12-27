@@ -23,7 +23,16 @@ import org.json.JSONObject
 enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
 enum class Digest { OFF, DAILY, WEEKLY }
 
-enum class HomeCard { SAFE, ALERTS, CASH, TEMPLATES, ACCOUNTS, RATE, PACE, BUDGETS, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT, PLANS }
+enum class HomeCard {
+    SAFE, SHORTCUTS, ALERTS, CASH, TEMPLATES, ACCOUNTS, RATE, BUDGETS, PACE, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT;
+
+    companion object {
+        /** A saved order knows nothing of cards that came later. Each of those goes behind the card it follows by default. */
+        fun complete(saved: List<HomeCard>): List<HomeCard> = entries.fold(saved.distinct()) { l, card ->
+            if (card in l) l else l.toMutableList().apply { add(entries.take(card.ordinal).lastOrNull { it in l }?.let { l.indexOf(it) + 1 } ?: 0, card) }
+        }
+    }
+}
 
 /** A filter kept for the pinned bar on Home, stored as the route that opens it. */
 @Immutable
@@ -106,6 +115,8 @@ data class AppSettings(
     val generatorItem: Long = 0,
     /** The market price of the dollar, read from a public channel of money changers. The city is only a label. */
     val streetOn: Boolean = false,
+    /** The first steps on Home were put away. */
+    val startHidden: Boolean = false,
     val streetChannel: String = STREET_CHANNEL,
     val streetCity: String = STREET_CITY,
     val streetCurrency: String = "IQD",
@@ -184,6 +195,7 @@ class SettingsStore(private val context: Context) {
             p[GEN_PRICE] = s.generatorPrice
             p[GEN_ITEM] = s.generatorItem
             p[STREET_ON] = s.streetOn
+            p[START_HIDDEN] = s.startHidden
             p[STREET_CHANNEL] = s.streetChannel
             p[STREET_CITY] = s.streetCity
             p[STREET_CURRENCY] = s.streetCurrency
@@ -248,11 +260,16 @@ class SettingsStore(private val context: Context) {
     suspend fun restorePortable(json: String) {
         val o = runCatching { JSONObject(json) }.getOrNull() ?: return
         context.dataStore.edit { p ->
-            for (name in o.keys()) if (name !in LOCAL_ONLY) when (val v = o.get(name)) {
-                is Boolean -> p[booleanPreferencesKey(name)] = v
-                is String -> p[stringPreferencesKey(name)] = v
-                is JSONArray -> p[stringSetPreferencesKey(name)] = List(v.length()) { v.getString(it) }.toSet()
-                is Number -> if (name in LONGS) p[longPreferencesKey(name)] = v.toLong() else p[intPreferencesKey(name)] = v.toInt()
+            for (name in o.keys()) if (name !in LOCAL_ONLY) {
+                val v = o.get(name)
+                // A value of another kind than the app expects would stop it at every start.
+                when (KINDS[name]) {
+                    "boolean" -> if (v is Boolean) p[booleanPreferencesKey(name)] = v
+                    "string" -> if (v is String) p[stringPreferencesKey(name)] = v
+                    "set" -> if (v is JSONArray) p[stringSetPreferencesKey(name)] = List(v.length()) { v.getString(it) }.toSet()
+                    "long" -> if (v is Number) p[longPreferencesKey(name)] = v.toLong()
+                    "int" -> if (v is Number) p[intPreferencesKey(name)] = v.toInt()
+                }
             }
         }
     }
@@ -280,7 +297,7 @@ class SettingsStore(private val context: Context) {
             dateOrder = p[DATE_ORDER].toEnum(d.dateOrder),
             firstWeekday = p[WEEKDAY].toEnum(d.firstWeekday),
             // Cards added in an update appear at the end of a customised order.
-            homeCards = order + HomeCard.entries.filter { it !in order },
+            homeCards = HomeCard.complete(order),
             hiddenCards = p[HIDDEN_CARDS]?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet() ?: d.hiddenCards,
             savedFilters = p[FILTERS].orEmpty().split('\n').filter { '\t' in it }.map { SavedFilter(it.substringBefore('\t'), it.substringAfter('\t')) },
             pinHash = p[PIN] ?: d.pinHash,
@@ -305,6 +322,7 @@ class SettingsStore(private val context: Context) {
             generatorPrice = p[GEN_PRICE] ?: d.generatorPrice,
             generatorItem = p[GEN_ITEM] ?: d.generatorItem,
             streetOn = p[STREET_ON] ?: d.streetOn,
+            startHidden = p[START_HIDDEN] ?: d.startHidden,
             streetChannel = p[STREET_CHANNEL] ?: d.streetChannel,
             streetCity = p[STREET_CITY] ?: d.streetCity,
             streetCurrency = p[STREET_CURRENCY] ?: d.streetCurrency,
@@ -346,91 +364,99 @@ class SettingsStore(private val context: Context) {
     private inline fun <reified T : Enum<T>> String?.toEnum(default: T): T = enumValues<T>().firstOrNull { it.name == this } ?: default
 
     private companion object {
-        val ONBOARDED = booleanPreferencesKey("onboarded")
-        val BASE = stringPreferencesKey("base")
-        val CYCLE = stringPreferencesKey("cycle")
-        val LANGUAGE = stringPreferencesKey("language")
-        val THEME = stringPreferencesKey("theme")
-        val DYNAMIC = booleanPreferencesKey("dynamic")
-        val ACCENT = intPreferencesKey("accent")
-        val COMPACT = booleanPreferencesKey("compact")
-        val HIDE = booleanPreferencesKey("hide")
-        val EASTERN = booleanPreferencesKey("eastern")
-        val NO_DECIMALS = booleanPreferencesKey("no_decimals")
-        val THOUSANDS = stringPreferencesKey("thousands")
-        val DECIMAL = stringPreferencesKey("decimal")
-        val SYMBOL_AFTER = booleanPreferencesKey("symbol_after")
-        val DATE_ORDER = stringPreferencesKey("date_order")
-        val WEEKDAY = stringPreferencesKey("weekday")
-        val CARDS = stringPreferencesKey("cards")
-        val HIDDEN_CARDS = stringPreferencesKey("hidden_cards")
-        val PIN = stringPreferencesKey("pin")
-        val QUIET_START = intPreferencesKey("quiet_start")
-        val QUIET_END = intPreferencesKey("quiet_end")
-        val ALERT_APPS = stringSetPreferencesKey("alert_apps")
-        val PENDING_BASE = stringPreferencesKey("pending_base")
-        val LAST_REPORT = longPreferencesKey("last_report")
-        val LAST_REMINDER = longPreferencesKey("last_reminder")
-        val NOTIFIED = stringSetPreferencesKey("notified_planned")
-        val VOICE_OK = booleanPreferencesKey("voice_notice")
-        val LAST_FX = longPreferencesKey("last_fx")
-        val UPDATE_CHECK = booleanPreferencesKey("update_check")
-        val STREET_ON = booleanPreferencesKey("street_on")
-        val STREET_CHANNEL = stringPreferencesKey("street_channel")
-        val STREET_CITY = stringPreferencesKey("street_city")
-        val STREET_CURRENCY = stringPreferencesKey("street_currency")
-        val STREET_USED = booleanPreferencesKey("street_used")
-        val STREET = longPreferencesKey("street")
-        val STREET_AT = longPreferencesKey("street_at")
-        val STREET_BEFORE = longPreferencesKey("street_before")
-        val STREET_CLOSED = booleanPreferencesKey("street_closed")
-        val STREET_OTHERS = stringPreferencesKey("street_others")
-        val LAST_STREET = longPreferencesKey("last_street")
-        val LATEST = stringPreferencesKey("latest_version")
-        val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
-        val NUDGES = booleanPreferencesKey("nudges")
-        val NOTIFIED_NUDGES = stringSetPreferencesKey("notified_nudges")
-        val CASH_CHECK = booleanPreferencesKey("cash_check")
-        val LAST_CASH = longPreferencesKey("last_cash")
-        val LAST_CASH_NOTICE = longPreferencesKey("last_cash_notice")
-        val GEN_AMPS = longPreferencesKey("generator_amps")
-        val GEN_PRICE = longPreferencesKey("generator_price")
-        val GEN_ITEM = longPreferencesKey("generator_item")
-        val FILTERS = stringPreferencesKey("saved_filters")
-        val BIOMETRIC = booleanPreferencesKey("biometric")
-        val TIMEOUT = intPreferencesKey("timeout")
-        val SECURE = booleanPreferencesKey("secure")
-        val ALERTS = booleanPreferencesKey("alerts")
-        val QUIET = booleanPreferencesKey("quiet")
-        val DIGEST = stringPreferencesKey("digest")
-        val DIGEST_HOUR = intPreferencesKey("digest_hour")
-        val FX_AUTO = booleanPreferencesKey("fx_auto")
-        val DRIVE = booleanPreferencesKey("drive")
-        val REPORT = booleanPreferencesKey("report")
-        val REPORT_FOLDER = stringPreferencesKey("report_folder")
-        val REMINDER = booleanPreferencesKey("reminder")
-        val LAST_BACKUP = longPreferencesKey("last_backup")
-        val LAST_DRIVE = longPreferencesKey("last_drive")
-        val COOLING = longPreferencesKey("cooling")
-        val COOLING_HOURS = intPreferencesKey("cooling_hours")
-        val RUNWAY = intPreferencesKey("runway")
-        val SAVINGS = longPreferencesKey("savings")
-        val STREAKS = booleanPreferencesKey("streaks")
-        val SEEN = intPreferencesKey("seen")
-        val LLM = booleanPreferencesKey("llm")
-        val LLM_URL = stringPreferencesKey("llm_url")
-        val CRASH = booleanPreferencesKey("crash")
-        val SMS = longPreferencesKey("sms")
-        val LAST_DIGEST = longPreferencesKey("last_digest")
-        val FAILURES = intPreferencesKey("failures")
-        val FAILURE_BOOT = intPreferencesKey("failure_boot")
-        val LONGS = setOf("last_report", "last_reminder", "last_fx", "last_backup", "last_drive", "cooling", "savings", "sms", "last_digest", "last_failure", "last_update_check", "last_cash", "last_cash_notice", "generator_amps", "generator_price", "generator_item")
+        /** Every key with its kind. A backup file only knows "a number", so the kind has to come from here. */
+        val KINDS = HashMap<String, String>()
+        private fun boolean(n: String) = booleanPreferencesKey(n).also { KINDS[n] = "boolean" }
+        private fun string(n: String) = stringPreferencesKey(n).also { KINDS[n] = "string" }
+        private fun int(n: String) = intPreferencesKey(n).also { KINDS[n] = "int" }
+        private fun long(n: String) = longPreferencesKey(n).also { KINDS[n] = "long" }
+        private fun stringSet(n: String) = stringSetPreferencesKey(n).also { KINDS[n] = "set" }
+
+        val ONBOARDED = boolean("onboarded")
+        val BASE = string("base")
+        val CYCLE = string("cycle")
+        val LANGUAGE = string("language")
+        val THEME = string("theme")
+        val DYNAMIC = boolean("dynamic")
+        val ACCENT = int("accent")
+        val COMPACT = boolean("compact")
+        val HIDE = boolean("hide")
+        val EASTERN = boolean("eastern")
+        val NO_DECIMALS = boolean("no_decimals")
+        val THOUSANDS = string("thousands")
+        val DECIMAL = string("decimal")
+        val SYMBOL_AFTER = boolean("symbol_after")
+        val DATE_ORDER = string("date_order")
+        val WEEKDAY = string("weekday")
+        val CARDS = string("cards")
+        val HIDDEN_CARDS = string("hidden_cards")
+        val PIN = string("pin")
+        val QUIET_START = int("quiet_start")
+        val QUIET_END = int("quiet_end")
+        val ALERT_APPS = stringSet("alert_apps")
+        val PENDING_BASE = string("pending_base")
+        val LAST_REPORT = long("last_report")
+        val LAST_REMINDER = long("last_reminder")
+        val NOTIFIED = stringSet("notified_planned")
+        val VOICE_OK = boolean("voice_notice")
+        val LAST_FX = long("last_fx")
+        val UPDATE_CHECK = boolean("update_check")
+        val STREET_ON = boolean("street_on")
+        val START_HIDDEN = boolean("start_hidden")
+        val STREET_CHANNEL = string("street_channel")
+        val STREET_CITY = string("street_city")
+        val STREET_CURRENCY = string("street_currency")
+        val STREET_USED = boolean("street_used")
+        val STREET = long("street")
+        val STREET_AT = long("street_at")
+        val STREET_BEFORE = long("street_before")
+        val STREET_CLOSED = boolean("street_closed")
+        val STREET_OTHERS = string("street_others")
+        val LAST_STREET = long("last_street")
+        val LATEST = string("latest_version")
+        val LAST_UPDATE_CHECK = long("last_update_check")
+        val NUDGES = boolean("nudges")
+        val NOTIFIED_NUDGES = stringSet("notified_nudges")
+        val CASH_CHECK = boolean("cash_check")
+        val LAST_CASH = long("last_cash")
+        val LAST_CASH_NOTICE = long("last_cash_notice")
+        val GEN_AMPS = long("generator_amps")
+        val GEN_PRICE = long("generator_price")
+        val GEN_ITEM = long("generator_item")
+        val FILTERS = string("saved_filters")
+        val BIOMETRIC = boolean("biometric")
+        val TIMEOUT = int("timeout")
+        val SECURE = boolean("secure")
+        val ALERTS = boolean("alerts")
+        val QUIET = boolean("quiet")
+        val DIGEST = string("digest")
+        val DIGEST_HOUR = int("digest_hour")
+        val FX_AUTO = boolean("fx_auto")
+        val DRIVE = boolean("drive")
+        val REPORT = boolean("report")
+        val REPORT_FOLDER = string("report_folder")
+        val REMINDER = boolean("reminder")
+        val LAST_BACKUP = long("last_backup")
+        val LAST_DRIVE = long("last_drive")
+        val COOLING = long("cooling")
+        val COOLING_HOURS = int("cooling_hours")
+        val RUNWAY = int("runway")
+        val SAVINGS = long("savings")
+        val STREAKS = boolean("streaks")
+        val SEEN = int("seen")
+        val LLM = boolean("llm")
+        val LLM_URL = string("llm_url")
+        val CRASH = boolean("crash")
+        val SMS = long("sms")
+        val LAST_DIGEST = long("last_digest")
+        val FAILURES = int("failures")
+        val FAILURE_BOOT = int("failure_boot")
         val LOCAL_ONLY = setOf(
             "onboarded", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
             "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "sms", "last_digest",
             "failures", "failure_boot", "last_failure", "pending_base", "last_report", "last_reminder", "notified_planned", "voice_notice",
-            "last_fx", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
+            "last_fx", "last_street", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
         )
-        val LAST_FAILURE = longPreferencesKey("last_failure")
+        val LAST_FAILURE = long("last_failure")
     }
 }

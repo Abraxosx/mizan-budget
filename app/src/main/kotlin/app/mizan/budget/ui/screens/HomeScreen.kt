@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -28,11 +29,13 @@ import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingBasket
+import androidx.compose.material.icons.rounded.ShoppingCartCheckout
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -66,6 +69,9 @@ import app.mizan.budget.ui.Chip
 import app.mizan.budget.ui.DeltaChip
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
+import app.mizan.budget.ui.HeroButton
+import app.mizan.budget.ui.HeroCard
+import app.mizan.budget.ui.HeroText
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.InfoButton
 import app.mizan.budget.ui.ListRow
@@ -108,6 +114,7 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
             HomeCard.BUDGETS -> s.context.budgets.isNotEmpty()
             HomeCard.CASH -> cashCheckDue(s)
             HomeCard.RATE -> wantsDollarRate(s)
+            HomeCard.RECENT -> s.transactions.isNotEmpty() || !wantsStart(s)
             HomeCard.GOALS -> s.context.goals.isNotEmpty()
             HomeCard.STREAK -> s.settings.streaks && s.analytics.earliest != null
             HomeCard.PACE, HomeCard.CATEGORIES -> s.analytics.spend(s.context.period) != 0L
@@ -129,7 +136,7 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
             IconButton({ app.update { it.copy(hideBalances = !it.hideBalances) } }, Modifier.testTag("hide_balances")) {
                 Icon(if (s.settings.hideBalances) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (s.settings.hideBalances) t("Show balances") else t("Hide balances"))
             }
-            IconButton({ arranging = true }) { Icon(Icons.Rounded.Tune, t("Arrange cards")) }
+            IconButton({ go("copilot") }) { Icon(Icons.Rounded.AutoAwesome, t("Ask")) }
             IconButton({ go("settings") }, Modifier.testTag("open_settings")) { Icon(Icons.Rounded.Settings, t("Settings")) }
         },
     ) { inner ->
@@ -139,6 +146,7 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
                     Text(t("Add a rate for %1 so its balance counts in your totals.", s.missingRates.joinToString()), color = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
+            if (wantsStart(s)) item(key = "start", contentType = "start") { StartCard(s, app, { quick.openNew() }, go) }
             order.forEach { card ->
                 item(key = card.name, contentType = card.name) {
                     val held = reorder.dragged == card.name
@@ -150,6 +158,7 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
                     Box(Modifier.reorderItem(reorder, card.name).then(place)) { HomeCardContent(card, s, app, plan, quick, go) }
                 }
             }
+            item(key = "arrange", contentType = "arrange") { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextButton({ arranging = true }) { Icon(Icons.Rounded.Tune, null, Modifier.padding(end = 8.dp).size(18.dp)); Text(t("Arrange cards")) } } }
         }
     }
     if (arranging) ArrangeCards(s, app) { arranging = false }
@@ -160,12 +169,13 @@ private fun HomeCardContent(card: HomeCard, s: FinanceState, app: AppViewModel, 
     Box {
         when (card) {
             HomeCard.SAFE -> SafeCard(s, go)
+            HomeCard.SHORTCUTS -> Shortcuts(homeShortcuts, all = true, go)
             HomeCard.ALERTS -> AlertsCard(plan, go)
             HomeCard.TEMPLATES -> PinnedBar(s, plan, quick, go)
             HomeCard.ACCOUNTS -> AccountsCard(s, go)
             HomeCard.PACE -> PaceCard(s, go)
             HomeCard.CASH -> CashCard(go)
-            HomeCard.RATE -> DollarCard(s, plan)
+            HomeCard.RATE -> DollarGlance(s, plan, go)
             HomeCard.BUDGETS -> BudgetsCard(s, go)
             HomeCard.UPCOMING -> UpcomingCard(s, go)
             HomeCard.CATEGORIES -> CategoriesCard(s, go)
@@ -173,7 +183,6 @@ private fun HomeCardContent(card: HomeCard, s: FinanceState, app: AppViewModel, 
             HomeCard.NARRATIVE -> NarrativeCard(s, go)
             HomeCard.STREAK -> if (s.settings.streaks) StreakCard(s)
             HomeCard.RECENT -> RecentCard(s, go)
-            HomeCard.PLANS -> PlansCard(s, go)
         }
     }
 }
@@ -184,28 +193,28 @@ private fun SafeCard(s: FinanceState, go: (String) -> Unit) {
     val safe = s.context.safe
     var math by rememberSaveable { mutableStateOf(false) }
     val negative = safe.total < 0
-    SectionCard {
+    HeroCard(alarm = negative) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(t("Safe to spend"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            InfoButton({ math = true }, t("Show the math"))
+            HeroText(t("Safe to spend"), Modifier.weight(1f), MaterialTheme.typography.titleMedium)
+            IconButton({ math = true }, Modifier.size(32.dp)) { Icon(Icons.Rounded.Info, t("Show the math"), Modifier.size(20.dp)) }
         }
-        BigMoney(safe.total, Modifier.fillMaxWidth().clickable(onClickLabel = t("Show the math")) { math = true }.testTag("safe_total"), style = MaterialTheme.typography.displayLarge, color = if (negative) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
-        VSpace(6.dp)
-        Text(
+        BigMoney(safe.total, Modifier.fillMaxWidth().clickable(onClickLabel = t("Show the math")) { math = true }.testTag("safe_total"), style = MaterialTheme.typography.displayLarge, color = LocalContentColor.current)
+        VSpace(4.dp)
+        HeroText(
             if (negative) t("Over by this amount for the period ending %1", f.date(s.context.period.end)) else t("%1 a day until %2", f.money(safe.dailyAllowance), f.date(s.context.period.end)),
-            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
         )
-        if (!negative) {
+        if (!negative && safe.dailyAllowance > 0) {
             VSpace(14.dp)
             val used = MoneyMath.ratioBps(safe.input.spentToday, safe.dailyAllowance) ?: 0L
             BudgetBar(used, null, if (safe.leftToday < 0) BudgetLevel.OVER else if (used >= 7_500) BudgetLevel.WARNING else BudgetLevel.OK, height = 10.dp)
             VSpace(4.dp)
-            Hint(if (safe.leftToday >= 0) t("Left today: %1", f.money(safe.leftToday)) else t("Over today by %1", f.money(-safe.leftToday)))
+            HeroText(if (safe.leftToday >= 0) t("Left today: %1", f.money(safe.leftToday)) else t("Over today by %1", f.money(-safe.leftToday)))
         }
-        VSpace(6.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton({ go("copilot") }) { Icon(Icons.Rounded.AutoAwesome, null, Modifier.padding(end = 6.dp).size(18.dp)); Text(t("Ask")) }
-            TextButton({ go("whatif") }) { Text(t("Can I buy it?")) }
+        VSpace(14.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HeroButton(t("Can I buy it?"), Icons.Rounded.ShoppingCartCheckout) { go("whatif") }
+            HeroButton(t("Ask"), Icons.Rounded.AutoAwesome) { go("copilot") }
         }
     }
     if (math) MathDialog(
@@ -394,7 +403,7 @@ private fun ArrangeCards(s: FinanceState, app: AppViewModel, onDismiss: () -> Un
     val f = fmt
     val names = mapOf(
         HomeCard.SAFE to "Safe to spend", HomeCard.ALERTS to "Bank alerts", HomeCard.CASH to "Cash check", HomeCard.RATE to "Dollar rate", HomeCard.TEMPLATES to "Pinned favorites", HomeCard.ACCOUNTS to "Accounts", HomeCard.PACE to "Spending pace", HomeCard.BUDGETS to "Budgets",
-        HomeCard.UPCOMING to "Coming up", HomeCard.CATEGORIES to "Top categories", HomeCard.GOALS to "Goals", HomeCard.NARRATIVE to "Last period in three lines", HomeCard.STREAK to "No-spend days", HomeCard.RECENT to "Recent", HomeCard.PLANS to "Lists, savings and family",
+        HomeCard.UPCOMING to "Coming up", HomeCard.CATEGORIES to "Top categories", HomeCard.GOALS to "Goals", HomeCard.NARRATIVE to "Last period in three lines", HomeCard.STREAK to "No-spend days", HomeCard.RECENT to "Recent", HomeCard.SHORTCUTS to "Shortcuts",
     )
     val order by rememberUpdatedState(s.settings.homeCards)
     fun move(card: HomeCard, by: Int) {
@@ -423,16 +432,5 @@ private fun ArrangeCards(s: FinanceState, app: AppViewModel, onDismiss: () -> Un
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PlansCard(s: FinanceState, go: (String) -> Unit) {
-    val f = fmt
-    val saved = remember(s) { app.mizan.core.domain.SavingsAnalytics.total(s.balances, s.context.goals) }
-    SectionCard {
-        app.mizan.budget.ui.NavRow(t("Shopping lists"), Icons.Rounded.ShoppingBasket) { go("lists") }
-        app.mizan.budget.ui.NavRow(t("Savings"), Icons.Rounded.Savings, if (saved != 0L) f.money(saved) else null) { go("savings") }
-        app.mizan.budget.ui.NavRow(t("Family budget"), Icons.Rounded.Groups) { go("family") }
     }
 }

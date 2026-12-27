@@ -13,10 +13,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,10 +38,13 @@ import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.HSpace
+import app.mizan.budget.ui.HeroCard
+import app.mizan.budget.ui.HeroText
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.Screen
 import app.mizan.budget.ui.ScreenList
 import app.mizan.budget.ui.SectionCard
+import app.mizan.budget.ui.Segments
 import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
@@ -73,10 +74,9 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
     ) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp) {
             item(key = "mode", contentType = "mode") {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf(false to t("Limits"), true to t("Buckets")).forEachIndexed { i, (v, label) -> SegmentedButton(v == divided, { divided = v }, SegmentedButtonDefaults.itemShape(i, 2), Modifier.heightIn(min = 48.dp).testTag(if (v) "mode_buckets" else "mode_limits")) { Text(label) } }
-                }
+                Segments(listOf(false, true), divided, { if (it) t("Buckets") else t("Limits") }, { if (it) "mode_buckets" else "mode_limits" }) { divided = it }
             }
+            item(key = "shortcuts", contentType = "shortcuts") { Shortcuts(planShortcuts, all = false, go) }
             if (divided) { bucketItems(s, vm, f, go); return@ScreenList }
             if (views.isEmpty()) {
                 item {
@@ -89,12 +89,15 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
             item(key = "total", contentType = "total") {
                 val limit = views.sumOf { it.status.available }
                 val spent = views.sumOf { it.status.spent }
-                SectionCard {
-                    Text(t("Left in all budgets"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    BigMoney(limit - spent, color = if (limit < spent) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
-                    Hint(t("%1 spent of %2 · %3 to %4", f.money(spent), f.money(limit), f.date(s.context.period.start), f.date(s.context.period.end)))
+                HeroCard(alarm = limit < spent) {
+                    HeroText(t("Left in all budgets"), style = MaterialTheme.typography.titleMedium)
+                    BigMoney(limit - spent, color = LocalContentColor.current)
+                    VSpace(10.dp)
+                    MoneyMath.ratioBps(spent, limit)?.let { BudgetBar(it, null, if (spent > limit) BudgetLevel.OVER else if (it >= 7_500) BudgetLevel.WARNING else BudgetLevel.OK, height = 10.dp) }
+                    VSpace(6.dp)
+                    HeroText(t("%1 spent of %2 · %3 to %4", f.money(spent), f.money(limit), f.date(s.context.period.start), f.date(s.context.period.end)))
                     val free = ZeroBased.unassigned(s.context.safe.input.income, views.filter { it.budget.categoryIds.isNotEmpty() }.map { it.budget.limit } + s.context.safe.input.goalContributions + s.context.safe.input.sinkingFunds)
-                    if (s.context.safe.input.income > 0) { VSpace(6.dp); Hint(if (free >= 0) t("Income not assigned yet: %1", f.money(free)) else t("Assigned above your income: %1", f.money(-free))) }
+                    if (s.context.safe.input.income > 0) { VSpace(4.dp); HeroText(if (free >= 0) t("Income not assigned yet: %1", f.money(free)) else t("Assigned above your income: %1", f.money(-free))) }
                 }
             }
             views.forEach { v ->
@@ -124,7 +127,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                     }
                 }
             }
-            item { SectionCard(onClick = { go("goals") }) { CardTitle(t("Goals and sinking funds")); Hint(t("Put money aside for plans and yearly bills")) } }
+            item { SectionCard(onClick = { go("blueprints") }) { CardTitle(t("Blueprints")); Hint(t("50/30/20, zero-based, pay yourself first and more")) } }
         }
     }
     editing?.let { b -> BudgetForm(b, s, plan) { editing = null } }

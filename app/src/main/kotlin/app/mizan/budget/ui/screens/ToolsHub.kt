@@ -1,0 +1,249 @@
+package app.mizan.budget.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CurrencyExchange
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoneyOff
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ShoppingBasket
+import androidx.compose.material.icons.rounded.ShoppingCartCheckout
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.mizan.budget.data.FinanceState
+import app.mizan.budget.ui.AppViewModel
+import app.mizan.budget.ui.BudgetBar
+import app.mizan.budget.ui.CardTitle
+import app.mizan.budget.ui.EmptyState
+import app.mizan.budget.ui.IconTile
+import app.mizan.budget.ui.ListRow
+import app.mizan.budget.ui.NavRow
+import app.mizan.budget.ui.Screen
+import app.mizan.budget.ui.ScreenList
+import app.mizan.budget.ui.SectionCard
+import app.mizan.budget.ui.SectionLabel
+import app.mizan.budget.ui.TextBox
+import app.mizan.budget.ui.VSpace
+import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.moneyColors
+import app.mizan.budget.ui.t
+import app.mizan.core.domain.KnowledgeBase
+import app.mizan.core.math.BudgetLevel
+
+/** One place of the app. [words] are other names somebody may search for. */
+class Place(val name: String, val route: String, val icon: ImageVector, val color: Long, val words: String = "")
+
+/** Everything that is done with money. How the app itself behaves is under [settingPlaces]. */
+val toolGroups: List<Pair<String, List<Place>>> = listOf(
+    "Plan ahead" to listOf(
+        Place("Bills and subscriptions", "recurring", Icons.Rounded.EventRepeat, 0xFF2B6CB0, "rent salary income فاتورة راتب إيجار"),
+        Place("Goals and sinking funds", "goals", Icons.Rounded.Flag, 0xFF0F766E, "هدف"),
+        Place("Savings", "savings", Icons.Rounded.Savings, 0xFF2F8F5B, "projection future"),
+        Place("Debts", "debts", Icons.Rounded.MoneyOff, 0xFFB5483A, "loan installment قرض قسط"),
+        Place("Blueprints", "blueprints", Icons.Rounded.Dashboard, 0xFF7A6BC4, "zero-based 50/30/20"),
+        Place("Can I buy it?", "whatif", Icons.Rounded.ShoppingCartCheckout, 0xFFB0892F, "what if afford"),
+        Place("Cooling-off list", "planned", Icons.Rounded.HourglassTop, 0xFF5F6F79, "wish impulse"),
+    ),
+    "Every day" to listOf(
+        Place("Accounts", "accounts", Icons.Rounded.AccountBalance, 0xFF3F7CAC, "wallet bank balance محفظة رصيد"),
+        Place("Shopping lists", "lists", Icons.Rounded.ShoppingBasket, 0xFFC4683C, "bazaar market بازار"),
+        Place("Exchange rates", "rates", Icons.Rounded.CurrencyExchange, 0xFF0F766E, "dollar street market telegram دولار صرف"),
+        Place("Cash check", "cash", Icons.Rounded.Payments, 0xFF2F8F5B, "count wallet"),
+        Place("Receipts and warranties", "receipts", Icons.Rounded.ReceiptLong, 0xFF7B5E57, "invoice photo"),
+        Place("Templates", "templates", Icons.Rounded.Bolt, 0xFFB0892F, "repeat quick"),
+    ),
+    "With others" to listOf(
+        Place("Family budget", "family", Icons.Rounded.Groups, 0xFFAD5389, "household kids عائلة"),
+        Place("Shared bills and IOUs", "ious", Icons.Rounded.Group, 0xFF577590, "friends owe split"),
+        Place("Business and tax", "business", Icons.Rounded.Storefront, 0xFF546E7A, "invoice mileage freelance"),
+    ),
+    "Look back and ask" to listOf(
+        Place("Year in review", "year", Icons.Rounded.WorkspacePremium, 0xFF7A6BC4, "summary"),
+        Place("Ask Mizan", "copilot", Icons.Rounded.AutoAwesome, 0xFF0F766E, "help question assistant مساعدة"),
+    ),
+)
+
+val settingPlaces: List<Pair<String, List<Place>>> = listOf(
+    "How you sort your money" to listOf(
+        Place("Categories", "categories", Icons.Rounded.Category, 0xFF0F766E, "subcategory"),
+        Place("Tags", "tags", Icons.Rounded.Sell, 0xFFAD5389),
+        Place("Automatic rules", "rules", Icons.Rounded.AutoFixHigh, 0xFF7A6BC4),
+        Place("Accounts", "accounts", Icons.Rounded.AccountBalance, 0xFF3F7CAC),
+        Place("Templates", "templates", Icons.Rounded.Bolt, 0xFFB0892F),
+        Place("Exchange rates", "rates", Icons.Rounded.CurrencyExchange, 0xFF2F8F5B),
+    ),
+    "Alerts and assistant" to listOf(
+        Place("Bank alerts", "alerts", Icons.Rounded.NotificationsActive, 0xFFC4683C, "notification reminder sms quiet"),
+        Place("Assistant", "assistant", Icons.Rounded.Psychology, 0xFF7A6BC4, "ai model"),
+    ),
+    "App" to listOf(
+        Place("Appearance and formats", "appearance", Icons.Rounded.Palette, 0xFFAD5389, "language arabic theme dark currency لغة عربي"),
+        Place("Security and privacy", "security", Icons.Rounded.Lock, 0xFF2B6CB0, "pin fingerprint lock رمز"),
+    ),
+    "Your data" to listOf(
+        Place("Backup and restore", "backup", Icons.Rounded.Backup, 0xFF0F766E, "drive"),
+        Place("Import", "import", Icons.Rounded.FileDownload, 0xFF3F7CAC, "csv excel ofx bank"),
+        Place("Export", "export", Icons.Rounded.FileUpload, 0xFF3F7CAC, "csv excel pdf"),
+        Place("Check the ledger", "integrity", Icons.Rounded.Verified, 0xFF2F8F5B, "repair"),
+        Place("Trash", "trash", Icons.Rounded.Delete, 0xFF5F6F79, "deleted undo"),
+    ),
+    "Help" to listOf(Place("Help", "copilot", Icons.AutoMirrored.Rounded.HelpOutline, 0xFF577590)),
+)
+
+/** All of the app on one page, with a search that also knows the settings. */
+@Composable
+fun ToolsHubScreen(onBack: () -> Unit, go: (String) -> Unit) {
+    val f = fmt
+    var word by rememberSaveable { mutableStateOf("") }
+    val wanted = KnowledgeBase.fold(word.trim().lowercase())
+    Screen(t("All tools"), onBack) { inner ->
+        ScreenList(inner) {
+            item(key = "search") { TextBox(word, { word = it }, t("Search tools and settings"), Modifier.testTag("tools_search")) }
+            if (wanted.isEmpty()) {
+                toolGroups.forEach { (title, places) ->
+                    item(key = title) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { SectionLabel(t(title)); PlaceGrid(places, go) } }
+                }
+                item(key = "settings") { SectionCard { NavRow(t("Settings"), Icons.Rounded.Settings, t("Categories, language, security, backup")) { go("settings") } } }
+                return@ScreenList
+            }
+            val found = (toolGroups + settingPlaces).flatMap { it.second }.distinctBy { it.route + it.name }.filter { p -> KnowledgeBase.fold((f.t(p.name) + " " + p.name + " " + p.words).lowercase()).contains(wanted) }.distinctBy { it.route }
+            if (found.isEmpty()) item(key = "none") { EmptyState(Icons.Rounded.Apps, t("Nothing found"), t("Try another word, or ask Mizan."), action = t("Ask"), onAction = { go("copilot") }) }
+            else item(key = "found") { SectionCard { found.forEach { p -> NavRow(t(p.name), p.icon, color = p.color) { go(p.route) } } } }
+        }
+    }
+}
+
+/** Three across, so every tool of a group is seen at once. */
+@Composable
+private fun PlaceGrid(places: List<Place>, go: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        places.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { p ->
+                    Surface({ go(p.route) }, Modifier.weight(1f).testTag("tool_${p.route}"), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Column(Modifier.heightIn(min = 108.dp).padding(horizontal = 6.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconTile(p.icon, p.color)
+                            VSpace(8.dp)
+                            Text(t(p.name), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** A row of the places used most, for Home and the budgets page. */
+@Composable
+fun Shortcuts(places: List<Place>, all: Boolean, go: (String) -> Unit) {
+    SectionCard {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            places.forEach { p -> Shortcut(p.icon, p.color, t(short(p)), Modifier.testTag("go_${p.route}")) { go(p.route) } }
+            if (all) Shortcut(Icons.Rounded.Apps, 0xFF5F6F79, t("All tools"), Modifier.testTag("open_tools")) { go("tools") }
+        }
+    }
+}
+
+private fun short(p: Place) = when (p.route) { "recurring" -> "Bills"; "goals" -> "Goals"; "lists" -> "Shopping"; "family" -> "Family"; else -> p.name }
+
+@Composable
+private fun RowScope.Shortcut(icon: ImageVector, color: Long, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        IconTile(icon, color, size = 44.dp)
+        VSpace(6.dp)
+        Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun places(vararg routes: String): List<Place> = toolGroups.flatMap { it.second }.let { all -> routes.map { r -> all.first { it.route == r } } }
+val homeShortcuts: List<Place> = places("recurring", "goals", "lists", "family")
+val planShortcuts: List<Place> = places("recurring", "goals", "savings", "debts")
+
+/** Shown until the first steps are done or it is put away. */
+fun wantsStart(s: FinanceState): Boolean = !s.settings.startHidden && startSteps(s).any { !it.done }
+
+private class Step(val title: String, val hint: String, val route: String, val done: Boolean)
+
+private fun startSteps(s: FinanceState): List<Step> = listOf(
+    Step("Add your first entry", "Tap + and type what you spent", "add", s.transactions.isNotEmpty()),
+    Step("Add your salary and bills", "Safe to spend then knows what is still coming", "recurring", s.context.recurring.isNotEmpty()),
+    Step("Set a budget", "A limit for one category is enough to begin", "budgets", s.context.budgets.isNotEmpty() || s.buckets.isNotEmpty()),
+    Step("Make a backup", "So nothing is lost with the phone", "backup", s.settings.lastBackupAt > 0 || s.settings.lastDriveBackupAt > 0),
+)
+
+@Composable
+fun StartCard(s: FinanceState, app: AppViewModel, onAdd: () -> Unit, go: (String) -> Unit) {
+    val f = fmt
+    val steps = remember(s) { startSteps(s) }
+    val done = steps.count { it.done }
+    SectionCard {
+        CardTitle(t("Get started"), action = t("Hide"), onAction = { app.update { it.copy(startHidden = true) } })
+        BudgetBar(done * 10_000L / steps.size, null, BudgetLevel.OK, height = 8.dp)
+        VSpace(4.dp)
+        steps.forEach { x ->
+            ListRow(
+                t(x.title), subtitle = if (x.done) null else t(x.hint), onClick = if (x.done) null else ({ if (x.route == "add") onAdd() else go(x.route) }),
+                leading = { Icon(if (x.done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, if (x.done) f.t("Done") else null, Modifier.size(24.dp), tint = if (x.done) moneyColors.income else MaterialTheme.colorScheme.outline) },
+                trailing = if (x.done) null else ({ Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }),
+                titleColor = if (x.done) MaterialTheme.colorScheme.onSurfaceVariant else androidx.compose.ui.graphics.Color.Unspecified,
+            )
+        }
+    }
+}

@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
@@ -209,6 +213,7 @@ fun TransactionsScreen(s: FinanceState, vm: TransactionsViewModel, quick: QuickA
                 )
                 if (!calendar && selection.isEmpty()) MonthBar(filter, s, vm)
                 ActiveFilters(filter, s, vm)
+                if (!calendar && selection.isEmpty()) PeriodSums(filter, s)
                 if (calendar) CalendarView(s, body.calculateBottomPadding()) { id -> if (wide) open = id else go("tx/$id") }
                 else LedgerList(s, vm, selection, body.calculateBottomPadding(), onOpen = { id -> if (wide) open = id else go("tx/$id") }, onEdit = { quick.openExisting(it, asNew = false) }, onClone = { quick.openExisting(it, asNew = true) })
             }
@@ -245,6 +250,30 @@ private fun MonthBar(f: TransactionFilter, s: FinanceState, vm: TransactionsView
     }
 }
 
+/** True while the list shows everything of a time span, so sums of the span describe exactly what is on the page. */
+private fun unfiltered(f: TransactionFilter) = f.text.isBlank() && (f.activeCount == 0 || (f.activeCount == 1 && f.period != null))
+
+@Composable
+private fun PeriodSums(f: TransactionFilter, s: FinanceState) {
+    if (!unfiltered(f)) return
+    val x = fmt
+    val first = s.analytics.earliest ?: return
+    val span = f.period ?: Period(first, maxOf(s.today, first))
+    val (income, spend) = remember(s.analytics, span) { s.analytics.income(span) to s.analytics.spend(span) }
+    if (income == 0L && spend == 0L) return
+    Row(
+        Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 4.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 14.dp, vertical = 10.dp).testTag("sums"),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        listOf(Triple("Income", income, moneyColors.income), Triple("Spent", spend, MaterialTheme.colorScheme.onSurface), Triple("Difference", income - spend, if (income < spend) moneyColors.expense else MaterialTheme.colorScheme.onSurface)).forEach { (label, value, color) ->
+            Column(Modifier.weight(1f)) {
+                Hint(x.t(label))
+                androidx.compose.foundation.text.BasicText(x.money(value, signed = label == "Difference"), style = MaterialTheme.typography.titleSmall.copy(color = color), maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, 14.sp, 0.5.sp))
+            }
+        }
+    }
+}
+
 @Composable
 private fun ActiveFilters(f: TransactionFilter, s: FinanceState, vm: TransactionsViewModel) {
     // A whole month is already named in the bar above.
@@ -277,6 +306,9 @@ private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Se
     val far by remember { derivedStateOf { list.firstVisibleItemIndex > 12 } }
     val f = fmt
     val selecting = selection.isNotEmpty()
+    val shownFilter by vm.filter.collectAsStateWithLifecycle()
+    val whole = unfiltered(shownFilter)
+    val perDay = remember(s.analytics) { s.analytics.earliest?.let { s.analytics.perDay(Period(it, maxOf(it, s.today))) }.orEmpty() }
     if (rows.itemCount == 0 && rows.loadState.refresh is androidx.paging.LoadState.NotLoading) {
         EmptyState(Icons.AutoMirrored.Rounded.List, t("No entries here"), if (s.transactions.isEmpty()) t("Tap + to add your first expense. It stays on this phone unless you make a backup.") else t("No entry matches these filters."))
         return
@@ -289,12 +321,19 @@ private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Se
                 contentType = rows.itemContentType { r -> if (r is LedgerRow.Heading) "heading" else "entry" },
             ) { i ->
                 when (val r = rows[i]) {
-                    is LedgerRow.Heading -> Text(f.dayHeading(r.date, s.today), Modifier.padding(top = 18.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    is LedgerRow.Heading -> Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(f.dayHeading(r.date, s.today), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (whole) perDay[r.date]?.takeIf { it > 0 }?.let { Text(f.money(-it), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
                     is LedgerRow.Entry -> {
                         val x = r.transaction
-                        SwipeRow(Icons.Rounded.Edit, Icons.Rounded.Delete, { onEdit(x.id) }, { vm.delete(setOf(x.id)) }, enabled = !selecting, farIcon = Icons.Rounded.ContentCopy, onFar = { onClone(x.id) }) {
+                        // The entries of one day form one card.
+                        val top = i == 0 || rows.peek(i - 1) !is LedgerRow.Entry
+                        val end = i == rows.itemCount - 1 || rows.peek(i + 1) is LedgerRow.Heading
+                        val card = RoundedCornerShape(if (top) 20.dp else 0.dp, if (top) 20.dp else 0.dp, if (end) 20.dp else 0.dp, if (end) 20.dp else 0.dp)
+                        SwipeRow(Icons.Rounded.Edit, Icons.Rounded.Delete, { onEdit(x.id) }, { vm.delete(setOf(x.id)) }, enabled = !selecting, farIcon = Icons.Rounded.ContentCopy, onFar = { onClone(x.id) }, modifier = Modifier.clip(card)) {
                             TransactionLine(
-                                x, s, f, Modifier.background(if (x.id in selection) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background),
+                                x, s, f, Modifier.background(if (x.id in selection) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 10.dp),
                                 onClick = { if (selecting) vm.toggle(x.id) else onOpen(x.id) }, onLongClick = { vm.toggle(x.id) }, selected = x.id in selection,
                             )
                         }
@@ -314,10 +353,10 @@ fun TransactionLine(x: Transaction, s: FinanceState, f: Formatter, modifier: Mod
     val detail = buildList {
         if (x.type == TxType.TRANSFER) add(f.t(if (x.amount < 0) "Transfer out" else "Transfer in"))
         else if (x.type == TxType.ADJUSTMENT) add(f.t("Balance adjustment"))
-        else add(if (x.splits.size > 1) f.t("Split in %1", f.digits("${x.splits.size}")) else category?.let { f.t(it.name) } ?: f.t("Uncategorized"))
+        else add(if (x.splits.size > 1) f.t("Split in %1", f.digits("${x.splits.size}")) else category?.let { c -> if (title == f.t(c.name)) s.category(c.parentId)?.let { f.t(it.name) } else f.t(c.name) } ?: if (category == null) f.t("Uncategorized") else "")
         s.account(x.accountId)?.let { add(it.name) }
         if (x.status == TxStatus.PENDING) add(f.t("Pending"))
-    }.joinToString(" · ")
+    }.filter { it.isNotEmpty() }.joinToString(" · ")
     Row(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).combinedClickable(onLongClick = onLongClick, onLongClickLabel = if (onLongClick != null) f.t("Select") else null, onClick = onClick)
             .heightIn(min = LocalDensityMode.current.rowHeight).padding(vertical = 6.dp, horizontal = 4.dp).semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = selected },
@@ -435,14 +474,18 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
     val other = x.transferGroup?.let { g -> s.transactions.firstOrNull { it.transferGroup == g && it.id != x.id } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         item {
-            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
-                if (x.type != TxType.TRANSFER) s.category(x.categoryId).let { c -> CategoryDot(c?.icon, c?.color ?: 0, Modifier.shared("entry-${x.id}"), size = 56.dp); app.mizan.budget.ui.VSpace(10.dp) }
+            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (x.type != TxType.TRANSFER) s.category(x.categoryId).let { c -> CategoryDot(c?.icon, c?.color ?: 0, Modifier.shared("entry-${x.id}"), size = 64.dp); app.mizan.budget.ui.VSpace(10.dp) }
                 val context = androidx.compose.ui.platform.LocalContext.current
                 app.mizan.budget.ui.BigMoney(x.amount, Modifier.clickable(onClickLabel = t("Copy amount")) { copyAmount(context, x) }, currency = x.currency, color = if (x.type == TxType.INCOME) moneyColors.income else MaterialTheme.colorScheme.onSurface)
                 Text(x.payee.ifBlank { f.t(s.category(x.categoryId)?.name ?: f.typeName(x.type)) }, style = MaterialTheme.typography.titleLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (x.type != TxType.ADJUSTMENT) { TextButton(onEdit) { Text(t("Edit")) }; TextButton(onClone) { Text(t("Add again")) } }
-                    TextButton(onDelete) { Text(t("Delete"), color = MaterialTheme.colorScheme.error) }
+                app.mizan.budget.ui.VSpace(14.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (x.type != TxType.ADJUSTMENT) {
+                        FilledTonalButton(onEdit, contentPadding = PaddingValues(horizontal = 16.dp)) { Icon(Icons.Rounded.Edit, null, Modifier.padding(end = 6.dp).size(18.dp)); Text(t("Edit")) }
+                        FilledTonalButton(onClone, contentPadding = PaddingValues(horizontal = 16.dp)) { Icon(Icons.Rounded.ContentCopy, null, Modifier.padding(end = 6.dp).size(18.dp)); Text(t("Add again")) }
+                    }
+                    FilledTonalButton(onDelete, contentPadding = PaddingValues(horizontal = 16.dp), colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)) { Icon(Icons.Rounded.Delete, null, Modifier.padding(end = 6.dp).size(18.dp)); Text(t("Delete")) }
                 }
             }
         }
@@ -451,7 +494,7 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
                 Fact(t("Date"), f.dayHeading(x.date, s.today))
                 Fact(t("Account"), s.account(x.accountId)?.name.orEmpty())
                 if (other != null) Fact(if (x.amount < 0) t("To") else t("From"), s.account(other.accountId)?.name.orEmpty() + " (" + f.money(other.amount, other.currency, signed = true) + ")")
-                if (x.type != TxType.TRANSFER && x.type != TxType.ADJUSTMENT) Fact(t("Category"), f.t(s.category(x.categoryId)?.name ?: "Uncategorized"))
+                if (x.type != TxType.TRANSFER && x.type != TxType.ADJUSTMENT) Fact(t("Category"), s.category(x.categoryId)?.let { s.fullName(it, f) } ?: t("Uncategorized"))
                 if (x.currency != x.baseCurrency) Fact(t("Rate used"), t("1 %1 = %2 %3", x.currency, f.digits(app.mizan.core.math.Fx.formatRate(x.fxRateNanos)), x.baseCurrency) + "\n" + f.money(x.baseAmount, x.baseCurrency))
                 if (x.tagIds.isNotEmpty()) Fact(t("Tags"), x.tagIds.mapNotNull { id -> s.tags.firstOrNull { it.id == id }?.name }.joinToString())
                 if (x.note.isNotBlank()) Fact(t("Note"), x.note)

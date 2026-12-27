@@ -9,6 +9,7 @@ import app.mizan.budget.data.MizanDatabase
 import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.SuggestionEntity
 import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountType
@@ -67,6 +68,25 @@ class BackupTest {
 
     private fun decrypt(file: ByteArray, password: String): ByteArray =
         BackupCrypto.decrypt(ByteArrayInputStream(file), password.toCharArray()).use { it.readBytes() }
+
+    @Test
+    fun settingsSurviveABackupWithTheirKinds() = runBlocking {
+        val store = SettingsStore(androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>())
+        store.clear()
+        // Small whole numbers look the same in the file, whether the app keeps them as a short or a long number.
+        store.update { it.copy(streetOn = true, streetUsed = true, street = 1_686_000_000_000, streetAt = 5, streetBefore = 0, generatorAmps = 5_000, generatorPrice = 12, runwayMonths = 9, quietStart = 21, homeCards = it.homeCards.reversed(), hideBalances = true) }
+        val before = store.now()
+        val file = store.portable()
+        store.clear()
+        store.restorePortable(file)
+        val after = store.now()
+        assertEquals(before.copy(onboarded = after.onboarded), after)
+        // A damaged value is skipped instead of stopping the app at every start.
+        store.restorePortable("""{"street": "many", "hide": 3, "runway": 7, "unknown": 1}""")
+        assertEquals(1_686_000_000_000, store.now().street)
+        assertEquals(7, store.now().runwayMonths)
+        store.clear()
+    }
 
     @Test
     fun theRightPasswordOpensABackup() {

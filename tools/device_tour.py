@@ -176,22 +176,25 @@ def screens():
         add(amount, category)
     add("1500000", "Salary", income=True)
     shot("home")
+    tap("Hide")
+    time.sleep(1)
+    shot("home_plain")
     # A card is held and dragged below the next one, and stays there.
-    safe, accounts = find("Safe to spend"), find("Accounts")
+    safe, accounts = find("Safe to spend"), find("All tools")
     if safe is not None and accounts is not None:
         y, target = box(safe)[1] + 20, box(safe)[1] + 450
         shell(f"input draganddrop 300 {y} 300 {target} 1500")
         time.sleep(1.5)
         shot("home_dragged")
-        a, b = find("Safe to spend"), find("Accounts")
+        a, b = find("Safe to spend"), find("All tools")
         if a is not None and b is not None and box(a)[1] < box(b)[1]:
             problems.append("the card did not move")
         # And back up again, over the card that took its place.
-        a, b = find("Safe to spend"), find("Accounts")
+        a, b = find("Safe to spend"), find("All tools")
         if a is not None and b is not None:
             shell(f"input draganddrop 300 {box(a)[1] + 20} 300 {max(box(b)[1] - 150, 320)} 1500")
             time.sleep(1.5)
-            a, b = find("Safe to spend"), find("Accounts")
+            a, b = find("Safe to spend"), find("All tools")
             if a is None or (b is not None and box(a)[1] > box(b)[1]):
                 problems.append("the card did not move back up")
         else:
@@ -207,6 +210,12 @@ def screens():
         shot(f"tab_{tab}")
     swipe_up(2)
     shot("insights_lower")
+    for _ in range(3):
+        shell("input swipe 540 800 540 1900 150")
+    for view in ("habits", "trends"):
+        tap(f"#view_{view}")
+        time.sleep(1)
+        shot(f"insights_{view}")
     tap("#tab_transactions")
     bar = find("#month_bar")
     if bar is None:
@@ -236,12 +245,21 @@ def screens():
     shell(f"am start -n {PKG}/.MainActivity")
     time.sleep(1)
 
+    tap("#open_tools", scroll=1)
+    time.sleep(1)
+    shot("tools")
+    for row in ("Bills and subscriptions", "Goals and sinking funds", "Debts", "Cooling-off list", "Accounts", "Shared bills and IOUs", "Business and tax", "Receipts and warranties"):
+        if tap(row, scroll=2, wait=4):
+            shot("screen_" + re.sub(r"\W+", "_", row).lower())
+            back()
+    swipe_up(2)
+    shot("tools_end")
+    back()
+    for _ in range(3):
+        shell("input swipe 540 800 540 1900 150")
     tap("#open_settings")
     shot("settings")
-    for row in (
-        "Accounts", "Categories", "Bills and subscriptions", "Goals and sinking funds", "Debts", "Shared bills and IOUs", "Cooling-off list", "Business and tax", "Receipts and warranties",
-        "Bank alerts", "Automatic rules", "Templates", "Exchange rates", "Assistant",
-    ):
+    for row in ("Categories", "Automatic rules", "Templates", "Exchange rates", "Bank alerts", "Assistant"):
         if tap(row, scroll=3, wait=4):
             shot("screen_" + re.sub(r"\W+", "_", row).lower())
             back()
@@ -367,11 +385,15 @@ def home():
     tap("#tab_home")
 
 
+TOOLS = ("Bills and subscriptions", "Goals and sinking funds", "Debts", "Shopping lists", "Savings", "Year in review", "Cash check", "Family budget", "Shared bills and IOUs", "Cooling-off list", "Business and tax", "Receipts and warranties")
+
+
 def setting(row):
     home()
     for _ in range(3):
         shell("input swipe 540 800 540 1900 150")
-    tap("#open_settings")
+    tap("#open_tools" if row in TOOLS else "#open_settings", scroll=1 if row in TOOLS else 0, wait=3)
+    time.sleep(0.6)
     tap(row, scroll=4, wait=3)
 
 
@@ -383,12 +405,13 @@ def expect(text, problem):
 
 def everyday():
     """What was added in 1.1: dollar price, generator, cash check and the year."""
-    home()
-    tap("Today's rate", scroll=4, wait=2)
+    setting("Exchange rates")
+    tap("Today's rate", scroll=1, wait=3)
     fill("100 dollars cost", "150000", in_sheet=True)
     tap("#form_save", scroll=1)
     time.sleep(1.5)
     shot("dollar_rate")
+    home()
     expect("150,000", "the dollar price is not on Home")
 
     # The real channel, over the network of the test machine.
@@ -399,7 +422,7 @@ def everyday():
             break
         time.sleep(1)
     expect("Market in Sulaymaniyah", "the market price did not arrive")
-    expect("The market is", "the international rate did not arrive")
+    expect("to international", "the international rate did not arrive")
     shot("dollar_live")
     setting("Exchange rates")
     expect("USD", "no dollar on the rates screen")

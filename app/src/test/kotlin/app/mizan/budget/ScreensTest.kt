@@ -67,6 +67,7 @@ import app.mizan.budget.ui.screens.SavingsScreen
 import app.mizan.budget.ui.screens.SettingsScreen
 import app.mizan.budget.ui.screens.ShoppingListScreen
 import app.mizan.budget.ui.screens.ShoppingViewModel
+import app.mizan.budget.ui.screens.ToolsHubScreen
 import app.mizan.budget.ui.screens.ToolsViewModel
 import app.mizan.budget.ui.screens.TransactionsScreen
 import app.mizan.budget.ui.screens.TransactionsViewModel
@@ -226,7 +227,7 @@ class ScreensTest {
         sees("Groceries")
         sees(" over", substring = true)
         inBothThemes("budgets")
-        scrollTo("Goals and sinking funds")
+        scrollTo("Blueprints")
     }
 
     @Test
@@ -316,13 +317,16 @@ class ScreensTest {
         sees("Worth a look")
         sees("Income")
         inBothThemes("insights")
-        for (title in listOf("Categories", "Spending pace")) scrollTo(title)
+        scrollTo("Categories")
         scrollTo("Where the money went")
         rule.saveScreenshot("insights_sankey_dark")
-        for (title in listOf("Needs, wants, savings", "Month by month")) scrollTo(title)
+        scrollTo("Needs, wants, savings")
+        view("habits")
         scrollTo("Spending heatmap")
         rule.saveScreenshot("insights_heatmap_dark")
-        for (title in listOf("Day of the week", "Savings rate", "Top merchants", "Net worth today")) scrollTo(title)
+        for (title in listOf("Spending pace", "Day of the week", "Top merchants")) scrollTo(title)
+        view("trends")
+        for (title in listOf("Month by month", "Savings rate", "Net worth today")) scrollTo(title)
         rule.saveScreenshot("insights_end_dark")
     }
 
@@ -548,8 +552,8 @@ class ScreensTest {
     @Test
     fun settings() {
         show { s -> SettingsScreen(s, tools, {}) {} }
-        sees("Your money")
-        sees("Bills and subscriptions")
+        sees("All tools")
+        sees("How you sort your money")
         inBothThemes("settings")
         scrollTo("Security and privacy")
     }
@@ -568,11 +572,35 @@ class ScreensTest {
         rule.runOnIdle { assertEquals("Parking", picked()) }
         // The way back shows every category again, and the search finds one by its own name.
         rule.onNodeWithTag("other_category").performScrollTo().performClick()
+        rule.saveScreenshot("quick_add_all")
         rule.onNodeWithTag("find_category").performScrollTo().performClick()
         rule.onNodeWithTag("category_search").performScrollTo().performTextInput("dent")
         waitFor(hasText("Health · Dentist") and box)
         rule.onNode(hasText("Health · Dentist") and box).performScrollTo().performClick()
         rule.runOnIdle { assertEquals("Dentist", picked()) }
+    }
+
+    @Test
+    fun everyToolIsFoundOnOnePage() {
+        var opened = ""
+        show { _ -> ToolsHubScreen({}) { opened = it } }
+        sees("Plan ahead")
+        inBothThemes("tools")
+        rule.onNodeWithTag("tools_search").performTextInput("pin")
+        waitFor(hasText("Security and privacy"))
+        rule.onNodeWithText("Security and privacy").performClick()
+        rule.runOnIdle { assertEquals("security", opened) }
+    }
+
+    @Test
+    fun aNewPersonSeesTheFirstSteps() {
+        runBlocking { db.clearAllTables() }
+        show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {} }
+        sees("Get started")
+        sees("Add your salary and bills")
+        inBothThemes("home_new")
+        rule.onNodeWithText("Hide").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { settings.now().startHidden } }
     }
 
     @Test
@@ -626,6 +654,13 @@ class ScreensTest {
         rule.waitUntil(WAIT) { rule.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty() }
 
     private fun sees(text: String, substring: Boolean = false) = waitFor(hasText(text, substring = substring))
+
+    /** Insights has three views. */
+    private fun view(name: String) {
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("view_$name"))
+        rule.onNodeWithTag("view_$name").performClick()
+        rule.waitForIdle()
+    }
 
     private fun scrollTo(text: String) {
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
