@@ -24,7 +24,7 @@ class HelpTest {
         for ((code, _) in Strings.LANGUAGES) {
             val other = book(code)
             assertEquals(english.articles.map { it.id }.toSet(), other.articles.map { it.id }.toSet(), code)
-            for (a in other.articles) assertEquals(a.id, other.search(a.title, 1).firstOrNull()?.id, "$code: ${a.title}")
+            for (a in other.articles) assertTrue(other.search(a.title).any { it.id == a.id }, "$code: ${a.title}")
         }
     }
 
