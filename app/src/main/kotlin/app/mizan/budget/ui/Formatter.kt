@@ -97,7 +97,7 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
         return when {
             // One isolate from right to left, not two nested ones, which Android puts in the wrong order inside a sentence.
             // The mark before the sign keeps the minus on the left of the digits.
-            symbol.any(::arabic) -> "$RLI$LRM$sign$body\u00A0$symbol$PDI"
+            symbol.any(::arabic) -> "$RLI$LRM$sign$body$LRM\u00A0$symbol$PDI"
             s.symbolAfter -> "$LRI$sign$body\u00A0$symbol$PDI"
             symbol.last().isLetter() -> "$LRI$sign$symbol\u00A0$body$PDI"
             else -> "$LRI$sign$symbol$body$PDI"
@@ -131,7 +131,7 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
         val v = MoneyMath.abs(minor) / unit
         val sign = if (minor < 0) "−" else ""
         fun tenth(x: Long, d: Long): String = MoneyMath.mulDiv(x, 10, d).let { if (it % 10 == 0L || it >= 1000) "${it / 10}" else "${it / 10}${s.decimalSeparator}${it % 10}" }
-        return digits((if (strings.rtl) RLI + LRM else LRI) + sign + when {
+        return digits(LRI + sign + when {
             v >= 1_000_000_000 -> tenth(v, 1_000_000_000) + short("B")
             v >= 1_000_000 -> tenth(v, 1_000_000) + short("M")
             v >= 10_000 -> tenth(v, 1_000) + short("K")
@@ -140,7 +140,7 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
     }
 
     /** "1.5M" in English, "1.5 مليون" in Arabic. */
-    private fun short(unit: String): String = t(unit).let { if (it.length > 1) "\u00A0" + whole(it) else it }
+    private fun short(unit: String): String = t(unit).let { if (it.length > 1) "\u00A0" + RLI + whole(it) + PDI else it }
 
     /** The phone knows the names of currencies in its languages. English keeps the built-in names. */
     fun currencyName(c: app.mizan.core.math.Currency): String =
