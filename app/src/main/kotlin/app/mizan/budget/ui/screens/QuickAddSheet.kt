@@ -221,7 +221,11 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
         val ready = amount != null && ui.accountId != null && !ui.saving && (ui.splits.isEmpty() || (vm.remaining(ui, currency) == 0L && ui.splits.all { it.amount > 0 })) && (ui.savings || ui.type != TxType.TRANSFER || ui.toAccountId != null)
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (ui.editId == 0L) OutlinedButton({ vm.save(andNew = true) }, Modifier.heightIn(min = 52.dp), enabled = ready) { Text(t("Save and add more")) }
-            Button({ if (vm.isImpulse(ui, s)) impulse = true else vm.save(onDone = onDone) }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("quick_save"), enabled = ready) { Text(t("Save")) }
+            val haptics = LocalHapticFeedback.current
+            Button({ haptics.performHapticFeedback(HapticFeedbackType.Confirm); if (vm.isImpulse(ui, s)) impulse = true else vm.save(onDone = onDone) }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("quick_save"), enabled = ready) {
+                // A gray button that keeps quiet leaves people guessing.
+                Text(when { ready || ui.saving -> t("Save"); amount == null -> t("Type an amount"); ui.accountId == null -> t("Choose an account"); ui.type == TxType.TRANSFER && !ui.savings && ui.toAccountId == null -> t("Choose where it goes"); else -> t("Save") }, maxLines = 1)
+            }
         }
     }
     if (impulse) androidx.compose.material3.AlertDialog(
@@ -263,7 +267,7 @@ private fun SavingsPlace(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
 private fun NewGoal(s: FinanceState, vm: QuickAddViewModel, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var target by rememberSaveable { mutableStateOf<Long?>(null) }
-    FormSheet(t("New goal"), onDismiss, t("Save"), name.isNotBlank() && (target ?: 0) > 0, { vm.newGoal(name, target ?: 0, onDismiss) }) {
+    FormSheet(t("New goal"), onDismiss, t("Save"), name.isNotBlank() && (target ?: 0) > 0, { vm.newGoal(name, target ?: 0, onDismiss) }, missing = t(if (name.isBlank()) "Type a name first" else "Type an amount")) {
         TextBox(name, { name = it }, t("What are you saving for?"), Modifier.testTag("goal_name"))
         AmountBox(target, { target = it }, t("How much do you need?"), s.settings.baseCurrency, Modifier.testTag("goal_target"))
         Hint(t("You can change the goal later, and add a date or a monthly amount."))

@@ -44,7 +44,7 @@ Saving for a bill, also called a sinking fund, spreads a big, irregular cost ove
 
 ## debts | Snowball or avalanche
 tags: debt, loan, snowball, avalanche, payoff, interest, credit, get out of debt, pay off, credit card debt, add debt, add loan, murabaha, profit rate
-Both plans pay every minimum and put the extra money on one debt. Snowball takes the smallest debt first, so you often finish one sooner. Avalanche takes the highest rate first and costs the least interest in this calculation. When a debt is paid off, its payment moves to the next one. For a loan with a fixed profit or a flat rate, such as murabaha, enter the full amount still to pay and a rate of 0; ask the lender whether paying early reduces it. The result is an estimate: it uses the yearly rate divided by 12 and leaves out fees and new purchases. All tools, Debts, shows both with your numbers.
+Both plans pay every minimum and put the extra money on one debt. Snowball takes the smallest debt first, so you often finish one sooner. Avalanche takes the highest rate first and costs the least interest in this calculation. When a debt is paid off, its payment moves to the next one. For a loan with a fixed profit or a flat rate, such as murabaha, enter the full amount still to pay and a rate of 0; ask the lender whether paying early reduces it. The result is an estimate: it uses the yearly rate divided by 12 and leaves out fees and new purchases. Tools, Debts, shows both with your numbers.
 
 ## cooling | The wait-first list
 tags: impulse, cooling off, 24 hours, 72 hours, want, wait
@@ -72,11 +72,11 @@ Before every import, bulk change, restore and currency change, Mizan saves a saf
 
 ## transfers | Move money between accounts
 tags: transfer, move, atm, withdraw, credit card payment, transfer counted, counted as expense, counted twice, own accounts, between accounts, cash withdrawal, pay credit card
-Tap + and choose Transfer. A transfer changes two balances but is never income or spending, so taking cash from an ATM or paying a credit card does not distort your charts. If the accounts use different currencies, enter the amount that arrived.
+Tap + and choose Transfer. A transfer changes two balances but is never income or spending, so taking cash from an ATM or paying a credit card does not distort your charts. In Transactions it is one row that says from where to where, and both halves only when you look at a single account. If the accounts use different currencies, enter the amount that arrived.
 
 ## reconcile | My balance does not match
 tags: reconcile, adjust, wrong balance, difference, cash, mismatch, balance is wrong, balance wrong, wrong total, does not match, does not add up
-Open Settings, Accounts, Adjust balance, and type what you really have. Mizan adds an adjustment for the difference that does not count as spending. To make sure nothing inside the app is broken, run Check the ledger in Settings.
+Open Tools, Accounts, tap the account, then Adjust balance, and type what you really have. Mizan adds an adjustment for the difference that does not count as spending. To make sure nothing inside the app is broken, run Check the ledger in Settings.
 
 ## pending | Pending and cleared
 tags: pending, cleared, projected, cheque
@@ -132,12 +132,12 @@ Deleted entries, accounts, budgets, goals and categories stay in Settings, Trash
 
 ## networth | How net worth is counted
 tags: net worth, wealth, assets, liabilities, mortgage
-Net worth is what you own minus what you owe: every account that is set to count, converted to your main currency. Debts listed only under All tools, Debts are not included. Enter loans and mortgages as accounts with a negative balance. Coins, gold and shares follow their prices by themselves. For a home or a car, change its worth under Investments.
+Net worth is what you own minus what you owe: every account that is set to count, converted to your main currency. Debts listed only under Tools, Debts are not included. Enter loans and mortgages as accounts with a negative balance. Coins, gold and shares follow their prices by themselves. For a home or a car, change its worth under Investments.
 
 ## add-entry | Add an expense or income
 tags: add expense, add income, record, log entry, enter spending, new entry, my salary, add my salary, wage, log again, calculator
 open: home | Home
-Tap + at the bottom. Choose Expense, Income, Savings or Transfer, type the amount, pick the account and category, then tap Save. When a category has subcategories, they appear as soon as you tap it, and Search finds any of them by name. You can type a sum such as 12000+3500. For another day, tap Yesterday or Other date. More options has notes, tags, pending, sharing and splitting. To repeat an old entry, open it and tap Log again. For a salary that comes regularly, add it once under Bills and subscriptions.
+Tap the + button at the bottom of Home, Transactions, Budgets or Insights. Choose Expense, Income, Savings or Transfer, type the amount, pick the account and category, then tap Save. When a category has subcategories, they appear as soon as you tap it, and Search finds any of them by name. You can type a sum such as 12000+3500. For another day, tap Yesterday or Other date. More options has notes, tags, pending, sharing and splitting. To repeat an old entry, open it and tap Log again. For a salary that comes regularly, add it once under Bills and subscriptions.
 
 ## edit-entry | Change, delete or undo an entry
 tags: edit entry, delete entry, delete transaction, remove, change entry, fix mistake, wrong amount, wrong category, undo, bulk
@@ -152,7 +152,7 @@ Open Transactions. Swipe the month at the top, or tap its arrows, to step throug
 ## accounts | Add or change an account
 tags: add account, bank account, wallet, cash, savings account, credit card, opening balance, archive account, delete account, card
 open: accounts | Accounts
-Open All tools, Accounts and tap +. Choose the kind first, such as cash, card, savings, crypto or loan, then give it any name, a currency and what is in it today. For a loan, enter what you owe. The currency cannot change once the account has entries. Tap an account to see its curve and entries. Archive at the end of its page hides an old account and keeps its history. Delete is inside Edit, the pencil at the top.
+Open Tools, Accounts, Add account. Choose the kind first, such as cash, card, savings, crypto or loan, then give it any name, a currency and what is in it today. For a loan, enter what you owe. The currency cannot change once the account has entries. Tap an account to see its curve and entries. Archive at the end of its page hides an old account and keeps its history. Delete is inside Edit, the pencil at the top.
 
 ## categories | Add or change categories
 tags: category, categories, subcategory, needs or wants, rename, icon, uncategorized
@@ -162,7 +162,7 @@ Tap Categories on Home, then Add category. Name, monthly limit, kind of spending
 ## bills | Bills, subscriptions and regular income
 tags: bill, add bill, subscription, recurring, rent, salary, repeat, due date, cancel subscription, regular income, pay bill
 open: recurring | Bills and subscriptions
-Open All tools, Bills and subscriptions, Add bill. Choose expense or income, the amount, how often it repeats and the next date. Turn on Add it automatically, or leave it off to confirm each time. Bills are taken from Safe to spend before they are due. Mizan only keeps track: it cannot pay a bill or cancel a subscription for you. To stop tracking one, open it and turn Active off.
+Open Tools, Bills and subscriptions, Add bill. Choose expense or income, the amount, how often it repeats and the next date. Turn on Add it automatically, or leave it off to confirm each time. Bills are taken from Safe to spend before they are due. Mizan only keeps track: it cannot pay a bill or cancel a subscription for you. To stop tracking one, open it and turn Active off.
 
 ## goals | Savings goals
 tags: goal, savings goal, add goal, save for, target, car, house, wedding, trip, add money
@@ -177,7 +177,7 @@ Start with what repeats: open Bills and subscriptions and ask yourself which one
 ## settings | Where to find settings
 tags: settings, menu, options, find settings, version, what is new, changelog, update
 open: settings | Settings
-Open Home and tap the gear at the top right. Accounts, categories, bills, goals and debts come first. Bank alerts, automatic rules, templates, exchange rates and the assistant are under Automation. Appearance, security, backup, import, export and trash are at the end. The version number at the very bottom shows what is new.
+Tap Tools, the last tab at the bottom, and then the gear at the top. Or type what you need into the search on Tools, such as PIN or language; it finds settings as well. In Settings, accounts, categories, bills, goals and debts come first. Bank alerts, automatic rules, templates, exchange rates and the assistant are under Automation. Appearance, security, backup, import, export and trash are at the end. The version number at the very bottom shows what is new.
 
 ## look | Colors, digits and date format
 tags: theme, dark mode, night mode, light, black, color, colour, accent, digits, decimals, date format, currency symbol, first day of week, compact, appearance, text size, bigger text, font
@@ -194,10 +194,10 @@ tags: cant see my balance, can't see, hide balance, hide balances, hide amounts,
 open: security | Security and privacy
 Tap the eye at the top of Home. Every amount turns into dots until you tap it again. If your amounts show as dots and you did not want that, tap the eye once. To stop screenshots and hide Mizan in the list of recent apps, open Settings, Security and privacy, and turn on Block screenshots.
 
-## home-cards | Arrange the Home screen
-tags: home screen, arrange cards, reorder, move card, remove card, customize, customise, dashboard
-open: home | Home
-On Home, press and hold a card and drag it to its new place. To see all cards, scroll to the end of Home and tap Arrange cards. Press and hold a card's handle and drag it, or use the arrows, to change the order, and switch off the cards you do not need. Compact layout in Settings, Appearance and formats fits more on the screen.
+## home-cards | Change the Home page
+tags: home screen, arrange cards, reorder, move card, remove card, customize, customise, dashboard, edit home, widgets, add widget, resize, compact, reset home, layout
+open: customize | Edit Home
+Tap the grid icon at the top of Home, or Edit Home at its end. There you add widgets such as your shopping list, savings, goals, debts, the family budget or the speed dial, and take away what you do not need. Hold a row and drag it to its place, or tap it for buttons that move it up and down and make it compact. Reset to default brings the first layout back, and Undo takes that back. On Home itself you can also hold a card and drag it.
 
 ## forgot-pin | I forgot my PIN
 tags: forgot pin, forgotten pin, pin, change pin, locked out, unlock, reset pin, fingerprint
@@ -283,7 +283,7 @@ It means this period's bills, savings and spending are more than its income. Oft
 ## business | Business, tax, mileage and invoices
 tags: business, freelance, tax, taxes, deductible, mileage, km, trip, invoice, client
 open: business | Business and tax
-In Quick Add, More options, mark an entry as Business or freelance, or as Tax-deductible. All tools, Business and tax, adds these up for the year. The same page keeps a list of trips with a rate per km, and invoices with due and paid dates. To list the entries, use the Transactions filter. These are totals of what you marked, not tax advice.
+In Quick Add, More options, mark an entry as Business or freelance, or as Tax-deductible. Tools, Business and tax, adds these up for the year. The same page keeps a list of trips with a rate per km, and invoices with due and paid dates. To list the entries, use the Transactions filter. These are totals of what you marked, not tax advice.
 
 ## insights | Charts and statistics
 tags: chart, charts, graph, graphs, statistics, report, heatmap, insights, trend, no spend days, streak
@@ -371,8 +371,8 @@ It shows the year's income, spending and what you kept, the largest category, th
 
 ## tools | Where is everything
 tags: menu, tools, all tools, where is, find a feature, shortcuts, hub
-open: tools | All tools
-Home has a row of shortcuts. All tools at its end shows every feature in five groups, with a search that also finds settings. How the app looks, locks and saves is under Settings, the gear at the top right. Budgets has its own shortcuts to bills, goals, savings and debts, and Insights is divided into Overview, Cash flow, Habits and Trends.
+open: tools | Tools
+Tools is the last tab at the bottom. It shows every part of Mizan, the ones used most first, with a search on top that also finds settings. How the app looks, locks and saves is under Settings, the gear at the top of Tools. Budgets has its own shortcuts to bills, goals, savings and debts, and Insights is divided into Overview, Cash flow, Habits and Trends.
 
 ## account | Account and login
 tags: account, login, log in, sign in, sign up, register, google, phone number, code, telegram, sms, email, password, other phone, new phone, sync, log out, delete account
@@ -387,7 +387,7 @@ Open Settings, Starting setup and tap another choice, such as Minimal or Divide 
 ## investments | Coins, gold, shares and other things you own
 tags: crypto, bitcoin, gold, silver, stocks, shares, portfolio, investment, assets, property, car, price, mithqal, karat, link wallet, binance, bybit, okx, wallet address, api key, tron, usdt
 open: assets | Investments
-Open All tools, Investments and tap +. Coins, gold, silver and shares get their price from free public lists. Gold can be entered in grams or mithqal with its karat. A home or a car has the worth you type. Buy more and Sell move money between your accounts, so nothing counts twice. To link a wallet, paste its public address. To link Binance, Bybit or OKX, create a key there that may only read. Never enter a secret phrase or a private key anywhere. Mizan cannot move your coins and gives no advice on what to buy.
+Open Tools, Investments and tap Add. Coins, gold, silver and shares get their price from free public lists. Gold can be entered in grams or mithqal with its karat. A home or a car has the worth you type. Buy more and Sell move money between your accounts, so nothing counts twice. To link a wallet, paste its public address. To link Binance, Bybit or OKX, create a key there that may only read. Never enter a secret phrase or a private key anywhere. Mizan cannot move your coins and gives no advice on what to buy.
 
 ## outlook | Outlook: the months ahead
 tags: forecast, projection, future balance, cash flow, outlook, run out of money, predict, age of money
@@ -402,12 +402,12 @@ Reports shows every category you used against every month, with averages and tot
 ## group-costs | Split costs with friends
 tags: split, share costs, trip, roommates, flat, settle up, who owes, splitwise, friends, travel
 open: groups | Group costs
-Open All tools, Group costs and create a group with everybody's name. Add who paid what, shared evenly, by shares, by percent or by exact amounts. Tap Paid in another currency and Mizan converts it at today's rate. Mizan works out who pays whom with as few payments as possible, and shows who paid and who used how much. Under Ask for your money, a friendly text is ready for whoever still owes you. Tap Paid when somebody has settled. A cost that comes back, such as the internet bill of a flat, is added again with one tap. Your own part can be added to your entries. The others need no app: share the summary as text.
+Open Tools, Group costs and create a group with everybody's name. Add who paid what, shared evenly, by shares, by percent or by exact amounts. Tap Paid in another currency and Mizan converts it at today's rate. Mizan works out who pays whom with as few payments as possible, and shows who paid and who used how much. Under Ask for your money, a friendly text is ready for whoever still owes you. Tap Paid when somebody has settled. A cost that comes back, such as the internet bill of a flat, is added again with one tap. Your own part can be added to your entries. The others need no app: share the summary as text.
 
 ## shop-cards | Shop cards
 tags: loyalty card, barcode, membership, club card, store card, till
 open: cards | Shop cards
-Open All tools, Shop cards and tap +. Scan the barcode with the camera, choose a photo, or type the number. At the till, tap the card: the screen turns bright and shows the code.
+Open Tools, Shop cards, Add a card. Scan the barcode with the camera, choose a photo, or type the number. At the till, tap the card: the screen turns bright and shows the code.
 
 ## loan-calculator | Loan calculator
 tags: loan, calculator, installment, monthly payment, mortgage, interest
@@ -417,7 +417,7 @@ At the end of Debts, enter the amount, the yearly rate and the months. You see t
 ## month-cost | What a month costs
 tags: cost of living, cost to be me, monthly cost, how much does a month cost, month ahead, one month ahead, cushion
 open: monthcost | What a month costs
-Open All tools, What a month costs. It adds up your bills as monthly amounts, your everyday spending, what you put aside for goals and the minimum payments of your debts, and compares that with your income. Below you see how much of next month your money at hand already covers. At 100 percent you live on last month's income and no longer wait for payday.
+Open Tools, What a month costs. It adds up your bills as monthly amounts, your everyday spending, what you put aside for goals and the minimum payments of your debts, and compares that with your income. Below you see how much of next month your money at hand already covers. At 100 percent you live on last month's income and no longer wait for payday.
 
 ## inflation | What inflation does
 tags: inflation, prices rise, purchasing power, value of money, dinar loses value

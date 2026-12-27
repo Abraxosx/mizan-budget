@@ -107,6 +107,7 @@ import app.mizan.budget.ui.CurrencyPicker
 import app.mizan.budget.ui.DateBox
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.HueSlider
 import app.mizan.budget.ui.ListRow
@@ -336,7 +337,7 @@ data class AppChoice(val id: String, val name: String, val likely: Boolean)
 fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: (String) -> Unit) {
     var changelog by rememberSaveable { mutableStateOf(false) }
     val links = LocalUriHandler.current
-    Screen(t("Settings"), onBack) { inner ->
+    Screen(t("Settings"), onBack, help = HelpPage.SETTINGS) { inner ->
         ScreenList(inner) {
             if (Versions.isNewer(s.settings.latestVersion, BuildConfig.VERSION_NAME)) item(key = "update") {
                 SectionCard(onClick = { runCatching { links.openUri(UpdateCheck.PAGE) } }, color = MaterialTheme.colorScheme.primaryContainer) {
@@ -348,7 +349,6 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
                 val c = s.settings
                 NavRow(if (c.accountEmail.isEmpty()) t("Log in or create an account") else c.accountEmail, Icons.Rounded.AccountCircle, when { c.accountEmail.isEmpty() -> t("Your data on every phone"); c.accountProblem || !c.accountReady -> t("Your account needs you"); else -> t("Encrypted copies are saved to your account") }, 0xFF2B6CB0) { go("account") }
             } }
-            item(key = "tools") { SectionCard { NavRow(t("All tools"), Icons.Rounded.Apps, t("Bills, goals, shopping, family and everything else")) { go("tools") } } }
             settingPlaces.forEach { (title, places) ->
                 item(key = title) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -372,6 +372,7 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
 fun ChangelogDialog(onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
     onDismiss, title = { Text(t("What is new")) }, confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
     text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(
+        "Tools is a tab of its own, with a search on top.", "Make Home yours: add, move, shrink and remove widgets, and go back to the default with one tap.", "One tap on the speed dial saves what you buy often.", "A form that was closed by accident comes back with Undo.",
         "Four buttons on Home: add an expense, add your salary, move money to savings, open your categories.", "Categories and monthly limits on one page. Tap a number to change it.", "Divide your whole income in one go.", "Tap the question mark on any page for help.",
         "Ask for any chart in words, and keep it under Insights.", "What a month costs you, and how far the next one is paid for.", "Categories drop down with their subcategories.", "Group costs by percent, in other currencies, and with a reminder for whoever still owes you.", "Swipe on Budgets to see earlier periods.", "A reminder the day before a bill is due.",
         "An optional account: log in with Google, your phone number or your email, and your data comes back on any phone.", "Coins, gold and shares with live prices, and wallets and exchanges that can be linked.", "Outlook: your balance and cash flow for the months ahead.", "Reports with every category and month, and trends with an estimate.", "The assistant draws charts, answers what-if questions and understands follow-ups.", "Group costs for trips and shared flats, with who pays whom.", "Shop cards, a loan calculator and a page for every account.", "The starting setup can be changed at any time in Settings.", "Live exchange rates are on from the start.",
@@ -386,14 +387,16 @@ fun AppearanceScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onB
     val c = s.settings
     var newBase by rememberSaveable { mutableStateOf<String?>(null) }
     fun set(change: (AppSettings) -> AppSettings) = app.update(change)
-    Screen(t("Appearance and formats"), onBack) { inner ->
+    Screen(t("Appearance and formats"), onBack, help = HelpPage.SETTINGS) { inner ->
         ScreenList(inner) {
             if (Strings.LANGUAGES.size > 1) item { SectionCard {
                 CardTitle(t("Language"))
+                VSpace(8.dp)
                 ChoiceChips(listOf("" to f.t("Phone language")) + Strings.LANGUAGES, (listOf("" to f.t("Phone language")) + Strings.LANGUAGES).first { it.first == c.language }, { it.second }) { (code, _) -> set { it.copy(language = code) } }
             } }
             item { SectionCard {
                 CardTitle(t("Theme"))
+                VSpace(8.dp)
                 ChoiceChips(ThemeMode.entries.toList(), c.theme, { f.t(when (it) { ThemeMode.SYSTEM -> "System"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"; ThemeMode.OLED -> "OLED black" }) }) { v -> set { it.copy(theme = v) } }
                 if (Build.VERSION.SDK_INT >= 31) SwitchRow(t("Use wallpaper colors"), c.dynamicColor) { v -> set { it.copy(dynamicColor = v) } }
                 if (!c.dynamicColor || Build.VERSION.SDK_INT < 31) { ColorChoice(AccentChoices, c.accent) { v -> set { it.copy(accent = v) } }; HueSlider(c.accent) { v -> set { it.copy(accent = v) } } }
@@ -454,7 +457,7 @@ fun SecurityScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBac
     var wiping by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
     val biometrics = remember { androidx.biometric.BiometricManager.from(context).canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS }
-    Screen(t("Security and privacy"), onBack) { inner ->
+    Screen(t("Security and privacy"), onBack, help = HelpPage.SECURITY) { inner ->
         ScreenList(inner) {
             item { SectionCard {
                 CardTitle(t("App lock"))
@@ -516,7 +519,7 @@ fun BackupScreen(s: FinanceState?, vm: ToolsViewModel, onBack: () -> Unit) {
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { restoring = it }
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r -> if (r.resultCode == Activity.RESULT_OK && pending.isNotEmpty()) vm.connectDrive(pending) { } }
     fun time(ms: Long) = f.date(app.mizan.core.math.CalendarDate.fromUtcMillis(ms, Clock.offset(ms))) + " " + f.digits(java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(ms)))
-    Screen(t("Backup and restore"), onBack) { inner ->
+    Screen(t("Backup and restore"), onBack, help = HelpPage.BACKUP) { inner ->
         ScreenList(inner) {
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (s != null) item { SectionCard {
@@ -581,11 +584,12 @@ fun ExportScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack:
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION); app.update { it.copy(monthlyReport = true, reportFolder = uri.toString(), lastReportPeriod = maxOf(it.lastReportPeriod, s.context.cycle.previous(s.context.period).start.epochDay)) } }
     }
-    Screen(t("Export"), onBack) { inner ->
+    Screen(t("Export"), onBack, help = HelpPage.EXPORT) { inner ->
         ScreenList(inner) {
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             item { SectionCard {
                 CardTitle(t("Export entries"))
+                VSpace(8.dp)
                 ChoiceChips(ExportFormat.entries.toList(), format, { when (it) { ExportFormat.CSV -> "CSV"; ExportFormat.XLSX -> "Excel"; ExportFormat.PDF -> "PDF" } }) { format = it }
                 VSpace(8.dp); DateBox(t("From"), from) { d -> d?.let { from = it } }; VSpace(8.dp); DateBox(t("To"), to) { d -> d?.let { to = it } }; VSpace(8.dp)
                 Hint(t("Entries: %1", f.digits("${s.transactions.count { it.date in period }}")))
@@ -606,7 +610,7 @@ fun IntegrityScreen(vm: ToolsViewModel, onBack: () -> Unit) {
     val r by vm.integrity.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.check() }
-    Screen(t("Check the ledger"), onBack) { inner ->
+    Screen(t("Check the ledger"), onBack, help = HelpPage.BACKUP) { inner ->
         ScreenList(inner) {
             item { Hint(t("Adds up every balance again from your entries and looks for broken transfers and splits.")) }
             if (busy) item { CircularProgressIndicator() }
@@ -630,7 +634,7 @@ fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, plan: Pl
     val base = s.settings.baseCurrency
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val used = (s.accounts.map { it.currency } + quotes.filter { it.manual }.flatMap { listOf(it.base, it.quote) } + s.missingRates).distinct().filter { it != base }
-    Screen(t("Exchange rates"), onBack) { inner ->
+    Screen(t("Exchange rates"), onBack, help = HelpPage.RATES) { inner ->
         ScreenList(inner) {
             if (wantsDollarRate(s)) item(key = "dollar") { DollarCard(s, plan) }
             // The dollar card offers to turn it on; the list below is about the other currencies.
@@ -692,7 +696,7 @@ fun AlertsScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack:
     var choosing by rememberSaveable { mutableStateOf(false) }
     val allowed = Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
     fun allowNotifications() { if (Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS) }
-    Screen(t("Bank alerts"), onBack) { inner ->
+    Screen(t("Bank alerts"), onBack, help = HelpPage.ALERTS) { inner ->
         ScreenList(inner) {
             item { SectionCard {
                 SwitchRow(t("Read bank notifications"), c.alertsEnabled && granted, t("Suggests an entry when your bank app reports a payment")) { on -> if (on) disclosure = "notifications" else app.update { it.copy(alertsEnabled = false) } }
@@ -759,7 +763,7 @@ fun AssistantScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBa
     LaunchedEffect(download) { vm.checkModel() }
     val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::installModel) }
     var url by rememberSaveable { mutableStateOf(s.settings.llmUrl) }
-    Screen(t("Assistant"), onBack) { inner ->
+    Screen(t("Assistant"), onBack, help = HelpPage.ASSISTANT) { inner ->
         ScreenList(inner) {
             item { SectionCard { CardTitle(t("Built-in assistant")); Text(t("Always on. It answers from your own entries and the built-in help, with exact calculations, draws the charts you ask for and tells jokes. Nothing to download."), style = MaterialTheme.typography.bodyMedium) } }
             item { SectionCard {

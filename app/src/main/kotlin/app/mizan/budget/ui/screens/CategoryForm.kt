@@ -39,6 +39,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
@@ -109,7 +111,7 @@ fun CategoryForm(c: Category, s: FinanceState, plan: PlanViewModel, onDismiss: (
                 limit ?: 0, rollover, onDismiss,
             )
         },
-        if (c.id == 0L) null else ({ plan.trash(TrashKind.CATEGORY, c.id, f.t(c.name)); onDismiss() }),
+        if (c.id == 0L) null else ({ plan.trash(TrashKind.CATEGORY, c.id, f.t(c.name)); onDismiss() }), missing = t("Type a name first"),
     ) {
         TextBox(name, { name = it }, t("Name"), Modifier.testTag("category_name"))
         // Ready names for this category, so most subcategories need no typing.
@@ -190,7 +192,8 @@ fun InlineLimit(limit: Long?, tag: String, enabled: Boolean, onEditing: (Boolean
     var text by remember { mutableStateOf(limit?.let { AmountParser.toPlain(it, decimals) }.orEmpty().let { TextFieldValue(it, TextRange(0, it.length)) }) }
     var held by remember { mutableStateOf(false) }
     val value = text.text.trim().let { if (it.isEmpty()) 0L else if (Calculator.isExpression(it)) Calculator.evaluate(it, decimals) else AmountParser.parse(it, decimals) }?.takeIf { it >= 0 }
-    fun finish(amount: Long?) { if (amount != null && editing) { editing = false; if (amount != (limit ?: 0L)) onSave(amount) } }
+    val haptics = LocalHapticFeedback.current
+    fun finish(amount: Long?) { if (amount != null && editing) { haptics.performHapticFeedback(HapticFeedbackType.Confirm); editing = false; if (amount != (limit ?: 0L)) onSave(amount) } }
     Column(horizontalAlignment = Alignment.End) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(

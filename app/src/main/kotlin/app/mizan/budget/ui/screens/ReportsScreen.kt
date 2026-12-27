@@ -43,6 +43,7 @@ import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.HeroCard
 import app.mizan.budget.ui.HeroText
 import app.mizan.budget.ui.LegendDot
@@ -81,7 +82,7 @@ fun ReportsScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
     val table by produceState<ReportTable?>(null, s, income, months) { value = withContext(Dispatchers.Default) { ReportTable.build(s.analytics, columns, income) } }
     val sideways = rememberScrollState(Int.MAX_VALUE)
     fun name(r: ReportRow) = if (r.name.isEmpty()) f.t("Without a subcategory") else f.t(r.name)
-    Screen(t("Reports"), onBack, actions = {
+    Screen(t("Reports"), onBack, help = HelpPage.REPORTS, actions = {
         table?.takeIf { it.rows.isNotEmpty() }?.let { x -> IconButton({ scope.launch { share(context, x, f, ::name) } }) { Icon(Icons.Rounded.Share, t("Share as a table")) } }
     }) { inner ->
         ScreenList(inner) {

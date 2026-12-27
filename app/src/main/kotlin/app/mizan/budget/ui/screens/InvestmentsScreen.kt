@@ -7,16 +7,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CurrencyBitcoin
-import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Diamond
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Paid
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,6 +42,7 @@ import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.platform.Exchange
 import app.mizan.budget.platform.ExchangeKey
+import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.CardTitle
@@ -53,6 +54,7 @@ import app.mizan.budget.ui.DeltaChip
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.HeroCard
 import app.mizan.budget.ui.HeroText
 import app.mizan.budget.ui.Hint
@@ -108,14 +110,13 @@ fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, onBack: () -> Unit) 
     var linking by rememberSaveable { mutableStateOf(false) }
     var opened by remember { mutableStateOf<HoldingView?>(null) }
     LaunchedEffect(Unit) { vm.refresh(quiet = true) }
-    Screen(t("Investments"), onBack, actions = {
+    Screen(t("Investments"), onBack, help = HelpPage.INVESTMENTS, add = AddAction("Add", "add_asset") { adding = true }, actions = {
         if (views.isNotEmpty()) IconButton({ vm.refresh(quiet = false) }, enabled = !busy) { Icon(Icons.Rounded.Refresh, t("Update prices")) }
-        IconButton({ adding = true }, Modifier.testTag("add_asset")) { Icon(Icons.Rounded.Add, t("Add")) }
     }) { inner ->
         ScreenList(inner) {
             if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (views.isEmpty()) {
-                item(key = "none") { EmptyState(Icons.Rounded.TrendingUp, t("Nothing here yet"), t("Add coins, gold, shares, a home or a car. Prices of coins, gold and shares update by themselves, for free."), action = t("Add"), onAction = { adding = true }) }
+                item(key = "none") { EmptyState(Icons.Rounded.TrendingUp, t("Nothing here yet"), t("Add coins, gold, shares, a home or a car. Prices of coins, gold and shares update by themselves, for free.")) }
                 item(key = "link") { SectionCard { app.mizan.budget.ui.NavRow(t("Link a wallet or an exchange"), Icons.Rounded.Link, t("Mizan reads the balance and never moves money")) { linking = true } } }
                 return@ScreenList
             }

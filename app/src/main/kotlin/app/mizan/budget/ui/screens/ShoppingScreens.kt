@@ -44,6 +44,7 @@ import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomShoppingRepository
+import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.Chip
@@ -152,10 +153,10 @@ fun ShoppingListsScreen(s: FinanceState, vm: ShoppingViewModel, onBack: () -> Un
     val lists by vm.lists.collectAsStateWithLifecycle()
     val items by vm.items.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<ShoppingList?>(null) }
-    Screen(t("Shopping lists"), onBack, help = HelpPage.SHOPPING, actions = { IconButton({ editing = ShoppingList(name = "") }, Modifier.testTag("add_list")) { Icon(Icons.Rounded.Add, t("New list")) } }) { inner ->
+    Screen(t("Shopping lists"), onBack, help = HelpPage.SHOPPING, add = AddAction("New list", "add_list") { editing = ShoppingList(name = "") }) { inner ->
         ScreenList(inner) {
             val shown = lists ?: return@ScreenList
-            if (shown.isEmpty()) item { EmptyState(Icons.Rounded.ShoppingBasket, t("Plan it before you pay for it"), t("Write a list for the bazaar or the supermarket, see what it will cost, and turn it into an expense when you are done."), action = t("New list"), onAction = { editing = ShoppingList(name = "") }) }
+            if (shown.isEmpty()) item { EmptyState(Icons.Rounded.ShoppingBasket, t("Plan it before you pay for it"), t("Write a list for the bazaar or the supermarket, see what it will cost, and turn it into an expense when you are done.")) }
             shown.forEach { l ->
                 item(key = l.id) {
                     val mine = items.filter { it.listId == l.id }

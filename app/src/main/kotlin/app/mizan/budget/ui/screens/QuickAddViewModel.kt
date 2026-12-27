@@ -173,7 +173,13 @@ class QuickAddViewModel(
 
     fun set(change: (QuickAddUi) -> QuickAddUi) = state.update(change)
     /** Swiping the form away while it is being saved must not lose anything, so that is ignored. */
-    fun close() { if (!state.value.saving) reset() }
+    fun close() {
+        val last = state.value
+        if (last.saving) return
+        reset()
+        // Swiped away by accident: what was typed is one tap away.
+        if (last.open && last.editId == 0L && (last.expression.isNotEmpty() || last.note.isNotBlank() || last.receipt != null)) Messages.show("Not saved", undo = { started = true; state.value = last.copy(listening = false, scanning = false) })
+    }
     private fun reset() { stopWork(); state.value = QuickAddUi() }
 
     /** Tapping the kind that is already chosen changes nothing. */
@@ -286,6 +292,16 @@ class QuickAddViewModel(
             askFor = if (!trusted) QuickAddUi.AskFor.NOTHING else when (uri.getQueryParameter("start")) { "voice" -> QuickAddUi.AskFor.VOICE; "scan" -> QuickAddUi.AskFor.PHOTO; else -> QuickAddUi.AskFor.NOTHING },
         ))
         suggest("")
+    }
+
+    /** One tap on the speed dial. Whatever is missing to save it opens the form instead. */
+    fun logNow(t: EntryTemplate) = work {
+        val s = store.current()
+        val account = s.activeAccounts.firstOrNull { it.id == t.accountId }
+        val amount = t.amount
+        if (account == null || amount == null || amount <= 0 || t.type == TxType.TRANSFER) return@work useTemplate(t, s)
+        val id = ledger.save(EntryDraft(type = t.type, accountId = account.id, amount = amount, date = s.today, utcMillis = Clock.now(), categoryId = t.categoryId?.takeIf { id -> s.activeCategories.any { it.id == id } }, payee = t.payee.ifBlank { t.name }, source = TxSource.TEMPLATE))
+        Messages.show("Saved: %1", t.name, undo = { ledger.trashTransactions(setOf(id)) })
     }
 
     fun openTemplate(t: EntryTemplate) = work { useTemplate(t, store.current()) }

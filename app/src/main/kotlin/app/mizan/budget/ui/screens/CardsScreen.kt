@@ -49,10 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mizan.budget.data.LoyaltyCardEntity
+import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.ChartPalette
 import app.mizan.budget.ui.ColorChoice
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.Screen
@@ -113,10 +115,10 @@ fun CardsScreen(vm: WealthViewModel, onBack: () -> Unit) {
     var editing by remember { mutableStateOf<LoyaltyCardEntity?>(null) }
     var shown by remember { mutableStateOf<LoyaltyCardEntity?>(null) }
     val fresh = LoyaltyCardEntity(name = "", code = "", format = "CODE_128", color = ChartPalette[(cards?.size ?: 0) % ChartPalette.size].toArgb(), note = "", createdAt = 0)
-    Screen(t("Shop cards"), onBack, actions = { IconButton({ editing = fresh }, Modifier.testTag("add_card")) { Icon(Icons.Rounded.Add, t("Add a card")) } }) { inner ->
+    Screen(t("Shop cards"), onBack, help = HelpPage.CARDS, add = AddAction("Add a card", "add_card") { editing = fresh }) { inner ->
         ScreenList(inner) {
             val l = cards ?: return@ScreenList
-            if (l.isEmpty()) { item(key = "none") { EmptyState(Icons.Rounded.CreditCard, t("No cards yet"), t("Keep the barcodes of your loyalty cards here and show them at the till."), action = t("Add a card"), onAction = { editing = fresh }) }; return@ScreenList }
+            if (l.isEmpty()) { item(key = "none") { EmptyState(Icons.Rounded.CreditCard, t("No cards yet"), t("Keep the barcodes of your loyalty cards here and show them at the till.")) }; return@ScreenList }
             l.chunked(2).forEach { row ->
                 item(key = row[0].id) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -39,6 +39,7 @@ import app.mizan.budget.ui.DateBox
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.IconTile
 import app.mizan.budget.ui.ListRow
@@ -228,7 +229,7 @@ fun CashCheckScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val wallets = cashAccounts(s)
     var counted by remember { mutableStateOf(mapOf<Long, Long?>()) }
     var spending by rememberSaveable { mutableStateOf(true) }
-    Screen(t("Cash check"), onBack) { inner ->
+    Screen(t("Cash check"), onBack, help = HelpPage.CASH) { inner ->
         ScreenList(inner) {
             if (wallets.isEmpty()) { item { EmptyState(Icons.Rounded.Payments, t("No cash account"), t("Add an account of the type Cash first.")) }; return@ScreenList }
             item { Hint(t("Count the money and type what is really there.")) }

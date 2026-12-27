@@ -1,0 +1,7 @@
+- Tools is the fifth tab: every feature on one page, with a search that finds settings too
+- Edit Home: 26 widgets to add, move, shrink or remove, and one tap back to the default
+- The + button floats low at the side, above the tabs
+- One tap on the speed dial saves what you buy often
+- A form closed by accident comes back with Undo
+- Money put in savings is one row: Cash to Savings
+- Help on every page

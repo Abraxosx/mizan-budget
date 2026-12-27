@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,6 +54,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Info
@@ -63,6 +66,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -173,6 +177,18 @@ fun TextStyle.upTo(cap: Float): TextStyle { val scale = LocalDensity.current.fon
 fun FitMoney(minor: Long, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.titleSmall, color: Color = MaterialTheme.colorScheme.onSurface) =
     BasicText(fmt.styledMoney(minor, fmt.baseCurrency), modifier, style = style.copy(color = color), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp))
 
+/** The outline of a page while its figures are being read, so that nothing jumps when they arrive. */
+@Composable
+fun PageOutline() {
+    var shown by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(160); shown = true }
+    if (!shown) return
+    val tone = MaterialTheme.colorScheme.surfaceContainerHigh
+    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding).padding(top = 96.dp).semantics { contentDescription = "…" }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        listOf(190, 110, 130, 220).forEach { h -> Box(Modifier.fillMaxWidth().height(h.dp).clip(MaterialTheme.shapes.large).background(tone)) }
+    }
+}
+
 /** Names a group of cards. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) = Text(text, modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -226,7 +242,7 @@ fun <T> Segments(options: List<T>, selected: T, label: @Composable (T) -> String
                 Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(if (on) MaterialTheme.colorScheme.surfaceContainerLowest.let { if (moneyColors.dark) MaterialTheme.colorScheme.surfaceContainerHighest else it } else Color.Transparent)
                     .selectable(on, role = Role.Tab) { onSelect(o) }.testTag(tag(o)).heightIn(min = 48.dp).padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(label(o), style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            ) { Text(label(o), style = MaterialTheme.typography.labelLarge.upTo(if (options.size > 3) 1.1f else 1.35f), color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
@@ -313,7 +329,7 @@ fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifie
 }
 
 @Composable
-fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, help: HelpPage? = null, floating: @Composable () -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
+fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, help: HelpPage? = null, add: AddAction? = null, content: @Composable (PaddingValues) -> Unit) {
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         topBar = {
@@ -324,9 +340,21 @@ fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),
             )
         },
-        floatingActionButton = floating, containerColor = MaterialTheme.colorScheme.background, content = content,
-    )
+        floatingActionButton = {
+            if (add != null) ExtendedFloatingActionButton(
+                add.onClick, Modifier.semantics { testTagsAsResourceId = true }.testTag(add.tag), containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, shape = MaterialTheme.shapes.large,
+            ) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text(t(add.label)) }
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { inner ->
+        // The end of the list stays clear of the button.
+        val direction = LocalLayoutDirection.current
+        content(if (add == null) inner else PaddingValues(inner.calculateStartPadding(direction), inner.calculateTopPadding(), inner.calculateEndPadding(direction), inner.calculateBottomPadding() + 72.dp))
+    }
 }
+
+/** The main thing to do on a page that holds a list. It always stands at the lower edge, within reach of a thumb. */
+class AddAction(val label: String, val tag: String = "page_add", val onClick: () -> Unit)
 
 /** Scrollable screen body that stays readable on tablets. */
 @Composable
@@ -367,8 +395,9 @@ fun NavRow(title: String, icon: ImageVector, subtitle: String? = null, color: Lo
 
 @Composable
 fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    val haptics = LocalHapticFeedback.current
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 52.dp).padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = { haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); onChange(it) }).heightIn(min = 52.dp).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f)) {
@@ -573,7 +602,7 @@ fun SheetMessages() {
 }
 
 @Composable
-fun FormSheet(title: String, onDismiss: () -> Unit, save: String? = null, enabled: Boolean = true, onSave: () -> Unit = {}, onDelete: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun FormSheet(title: String, onDismiss: () -> Unit, save: String? = null, enabled: Boolean = true, onSave: () -> Unit = {}, onDelete: (() -> Unit)? = null, missing: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surface, contentWindowInsets = { WindowInsets.statusBars }) {
         Column(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }.navigationBarsPadding()) {
@@ -584,7 +613,8 @@ fun FormSheet(title: String, onDismiss: () -> Unit, save: String? = null, enable
                 if (onDelete != null) TextButton(onDelete, Modifier.fillMaxWidth()) { Text(t("Delete"), color = MaterialTheme.colorScheme.error) }
             }
             // Outside the scrolling part, so it stays within reach above the keyboard.
-            if (save != null) Button(onSave, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 14.dp).heightIn(min = 52.dp).testTag("form_save"), enabled = enabled) { Text(save) }
+            val haptics = LocalHapticFeedback.current
+            if (save != null) Button({ haptics.performHapticFeedback(HapticFeedbackType.Confirm); onSave() }, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 14.dp).heightIn(min = 52.dp).testTag("form_save"), enabled = enabled) { Text(if (enabled || missing == null) save else missing) }
         }
     }
 }

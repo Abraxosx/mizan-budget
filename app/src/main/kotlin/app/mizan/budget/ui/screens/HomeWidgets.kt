@@ -1,0 +1,330 @@
+package app.mizan.budget.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CurrencyExchange
+import androidx.compose.material.icons.rounded.DonutLarge
+import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.MoneyOff
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.ShoppingBasket
+import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.TrendingDown
+import androidx.compose.material.icons.rounded.Whatshot
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mizan.budget.data.FinanceState
+import app.mizan.budget.data.HomeCard
+import app.mizan.budget.ui.BigMoney
+import app.mizan.budget.ui.BudgetBar
+import app.mizan.budget.ui.CardTitle
+import app.mizan.budget.ui.CategoryIcons
+import app.mizan.budget.ui.FlowChart
+import app.mizan.budget.ui.HSpace
+import app.mizan.budget.ui.Hint
+import app.mizan.budget.ui.LegendDot
+import app.mizan.budget.ui.ListRow
+import app.mizan.budget.ui.MonthGrid
+import app.mizan.budget.ui.RingChart
+import app.mizan.budget.ui.RingSlice
+import app.mizan.budget.ui.SectionCard
+import app.mizan.budget.ui.ShareBar
+import app.mizan.budget.ui.VSpace
+import app.mizan.budget.ui.chartColor
+import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.moneyColors
+import app.mizan.budget.ui.t
+import app.mizan.core.domain.FamilyReport
+import app.mizan.core.domain.OutlookPlanner
+import app.mizan.core.domain.SavingsAnalytics
+import app.mizan.core.domain.SavingsBasis
+import app.mizan.core.domain.ScheduleBuilder
+import app.mizan.core.math.Bucket
+import app.mizan.core.math.BudgetLevel
+import app.mizan.core.math.DebtInput
+import app.mizan.core.math.DebtMath
+import app.mizan.core.math.FiftyThirtyTwenty
+import app.mizan.core.math.MoneyMath
+import app.mizan.core.math.PayoffStrategy
+import app.mizan.core.math.Period
+import app.mizan.core.math.SavingsMath
+import app.mizan.core.math.TimeRanges
+import kotlinx.collections.immutable.toImmutableList
+import org.koin.androidx.compose.koinViewModel
+
+/** A widget of Home as the catalog shows it. [sizes] is true when it can be shown small. */
+class HomeWidget(val card: HomeCard, val name: String, val about: String, val icon: ImageVector, val color: Long, val group: String, val sizes: Boolean = true)
+
+private const val NOW = "Every day"
+private const val PLAN = "Plans and savings"
+private const val BACK = "Look back"
+private const val MORE = "Shopping, family and more"
+
+val homeWidgets: List<HomeWidget> = listOf(
+    HomeWidget(HomeCard.SAFE, "Safe to spend", "What is left for this month and for today", Icons.Rounded.Shield, 0xFF0F766E, NOW),
+    HomeWidget(HomeCard.ACTIONS, "Quick buttons", "Add an expense, your salary or savings, and open categories", Icons.Rounded.TouchApp, 0xFFB5483A, NOW, sizes = false),
+    HomeWidget(HomeCard.PILLS, "This month in four figures", "Income, expenses, savings and what remains", Icons.Rounded.GridView, 0xFF2F8F5B, NOW),
+    HomeWidget(HomeCard.RECENT, "Recent entries", "What you wrote down last", Icons.Rounded.ReceiptLong, 0xFF577590, NOW),
+    HomeWidget(HomeCard.SPEED, "Speed dial", "Your templates. One tap saves coffee, fuel or the gym", Icons.Rounded.Bolt, 0xFFB0892F, NOW, sizes = false),
+    HomeWidget(HomeCard.TEMPLATES, "Pinned favorites", "Templates, accounts and categories you pinned", Icons.Rounded.PushPin, 0xFFAD5389, NOW, sizes = false),
+    HomeWidget(HomeCard.SHORTCUTS, "Shortcuts", "Bills, debts, investments and shopping", Icons.Rounded.Apps, 0xFF5F6F79, NOW, sizes = false),
+    HomeWidget(HomeCard.ALERTS, "Bank alerts", "Shows up when a bank message waits for you", Icons.Rounded.NotificationsActive, 0xFFC4683C, NOW, sizes = false),
+    HomeWidget(HomeCard.CASH, "Cash check", "Reminds you once a week to count your cash", Icons.Rounded.Payments, 0xFF2F8F5B, NOW, sizes = false),
+    HomeWidget(HomeCard.BUDGETS, "Monthly limits", "The limits that need a look, with the mark of today", Icons.Rounded.PieChart, 0xFF0F766E, PLAN),
+    HomeWidget(HomeCard.UPCOMING, "Coming bills", "What is due in the next 7 or 30 days", Icons.Rounded.EventRepeat, 0xFF2B6CB0, PLAN),
+    HomeWidget(HomeCard.SAVINGS, "Savings", "What you put aside, and where it leads in 1 and 5 years", Icons.Rounded.Savings, 0xFF7A6BC4, PLAN),
+    HomeWidget(HomeCard.GOALS, "Goals", "How far each savings goal is", Icons.Rounded.Flag, 0xFF0F766E, PLAN),
+    HomeWidget(HomeCard.DEBTS, "Debts", "What you owe and when you are free of it", Icons.Rounded.MoneyOff, 0xFFB5483A, PLAN),
+    HomeWidget(HomeCard.ACCOUNTS, "Net worth", "Everything you own less what you owe, with your accounts", Icons.Rounded.AccountBalance, 0xFF3F7CAC, PLAN),
+    HomeWidget(HomeCard.RULE, "Needs, wants, savings", "Your month next to the 50/30/20 rule", Icons.Rounded.DonutLarge, 0xFF4B6FA5, BACK),
+    HomeWidget(HomeCard.FLOW, "Cash flow", "Income and spending, month by month", Icons.Rounded.SwapVert, 0xFF2A9D8F, BACK),
+    HomeWidget(HomeCard.PACE, "Spending pace", "Are you ahead of an even month?", Icons.Rounded.ShowChart, 0xFFC4683C, BACK),
+    HomeWidget(HomeCard.HEATMAP, "Spending days", "The darker the day, the more you spent", Icons.Rounded.CalendarMonth, 0xFFB0892F, BACK),
+    HomeWidget(HomeCard.STREAK, "No-spend days", "Days without a single expense", Icons.Rounded.Whatshot, 0xFFC4683C, BACK, sizes = false),
+    HomeWidget(HomeCard.CATEGORIES, "Top categories", "Where most of it went", Icons.Rounded.TrendingDown, 0xFF6C5B9E, BACK),
+    HomeWidget(HomeCard.NARRATIVE, "Last period in three lines", "The month before, in plain words", Icons.Rounded.Speed, 0xFF577590, BACK, sizes = false),
+    HomeWidget(HomeCard.SHOPPING, "Shopping list", "Tick things off right on Home", Icons.Rounded.ShoppingBasket, 0xFFC4683C, MORE),
+    HomeWidget(HomeCard.FAMILY, "Family budget", "What the family spent and who paid", Icons.Rounded.Groups, 0xFFAD5389, MORE),
+    HomeWidget(HomeCard.RATE, "Dollar rate", "The market price of 100 dollars", Icons.Rounded.CurrencyExchange, 0xFF0F766E, MORE, sizes = false),
+    HomeWidget(HomeCard.TIP, "Tip of the day", "One hint that fits your numbers", Icons.Rounded.Lightbulb, 0xFFB0892F, MORE, sizes = false),
+)
+
+/** Says what will be here, and the tap that begins it. */
+@Composable
+internal fun PromptCard(title: String, text: String, action: String, onClick: () -> Unit) = SectionCard {
+    CardTitle(title)
+    Hint(text)
+    TextButton(onClick, Modifier.padding(top = 2.dp)) { Text(action) }
+}
+
+@Composable
+internal fun SavingsWidget(s: FinanceState, quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
+    val f = fmt
+    val total = remember(s) { SavingsAnalytics.total(s.balances, s.context.goals) }
+    if (total == 0L && s.movedDays.isEmpty()) return PromptCard(t("Savings"), t("Nothing put aside yet. Even a small amount counts."), t("Put in savings")) { quick.openSavings() }
+    val now = s.moved(s.context.period)
+    val plan = s.limitOf(s.savingsCategory?.id)?.limit
+    SectionCard(onClick = { go("savings") }) {
+        CardTitle(t("Savings"), action = t("Put in savings"), onAction = { quick.openSavings() })
+        BigMoney(total, style = MaterialTheme.typography.headlineMedium)
+        Hint(if (plan != null) t("This month: %1 of %2", f.money(now), f.money(plan)) else t("This month: %1", f.money(now, signed = true)))
+        if (plan != null) { VSpace(6.dp); BudgetBar(maxOf(0L, MoneyMath.ratioBps(now, plan) ?: 0L), null, BudgetLevel.OK, height = 10.dp) }
+        if (compact) return@SectionCard
+        // The same figures as on the savings page: the average of the last finished months.
+        val ahead = remember(s) {
+            val done = SavingsAnalytics.months(SavingsBasis.MOVED, s.today, 13, s.analytics, s.accounts, s.transactions, s.context.goals, s.goalContributions).dropLast(1)
+            if (done.all { it.saved == 0L && it.income == 0L }) null else SavingsMath.averageMonthly(done, 3).let { pace -> listOf(12, 60).map { n -> runCatching { SavingsMath.project(total, pace, n, 0) }.getOrNull()?.total } }
+        }
+        VSpace(10.dp)
+        if (ahead == null || ahead.any { it == null }) Hint(t("After your first complete month you see here where this leads in 1 and 5 years."))
+        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf(t("In 1 year"), t("In 5 years")).forEachIndexed { i, name -> Column(Modifier.weight(1f)) { Hint(name); Text(f.money(ahead[i]!!), style = MaterialTheme.typography.titleMedium) } }
+        }
+    }
+}
+
+@Composable
+internal fun ShoppingWidget(compact: Boolean, go: (String) -> Unit) {
+    val vm = koinViewModel<ShoppingViewModel>()
+    val lists by vm.lists.collectAsStateWithLifecycle()
+    val items by vm.items.collectAsStateWithLifecycle()
+    val shown = lists ?: return
+    val list = shown.firstOrNull { l -> items.any { it.listId == l.id && !it.checked } } ?: shown.firstOrNull()
+        ?: return PromptCard(t("Shopping list"), t("Write down what you need, and tick it off here."), t("Make a list")) { go("lists") }
+    val mine = items.filter { it.listId == list.id }
+    val open = mine.filter { !it.checked }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val f = fmt
+    SectionCard {
+        CardTitle(list.name, action = t("Open"), onAction = { go("list/${list.id}") })
+        Hint(if (open.isEmpty()) t("Everything is ticked off.") else t("%1 of %2 still to buy", f.digits("${open.size}"), f.digits("${mine.size}")))
+        open.take(if (compact) 3 else 6).forEach { i ->
+            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); vm.tick(i) }.heightIn(min = 48.dp).testTag("tick_${i.name}"), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(i.checked, { vm.tick(i) })
+                Text(i.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                i.cost?.let { Text(f.money(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FamilyWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
+    val vm = koinViewModel<FamilyViewModel>()
+    val space by vm.space.collectAsStateWithLifecycle()
+    val x = space ?: return PromptCard(t("Family budget"), t("Share a budget with your household. Your own entries stay private."), t("Look at it")) { go("family") }
+    val f = fmt
+    val currency = x.state.currency
+    val r = remember(x.state, s.today) { FamilyReport(x.state, TimeRanges.monthOf(s.today)) }
+    SectionCard(onClick = { go("family") }) {
+        CardTitle(x.state.name.ifEmpty { t("Family budget") })
+        Hint(t("Spent this month"))
+        BigMoney(r.expenses, currency = currency, style = MaterialTheme.typography.headlineMedium)
+        if (compact) return@SectionCard
+        val most = r.contributed.values.maxOrNull() ?: 0L
+        if (most > 0) VSpace(6.dp)
+        if (most > 0) r.contributed.entries.sortedByDescending { it.value }.take(4).forEach { (id, amount) ->
+            Row(Modifier.padding(top = 6.dp)) { Text(x.state.members[id]?.name ?: "?", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(f.money(amount, currency), style = MaterialTheme.typography.titleSmall) }
+            BudgetBar(MoneyMath.ratioBps(amount, most) ?: 0L, null, BudgetLevel.OK, height = 8.dp)
+        }
+    }
+}
+
+@Composable
+internal fun RuleWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
+    val f = fmt
+    val p = s.context.period
+    val names = mapOf(Bucket.NEEDS to "Needs", Bucket.WANTS to "Wants", Bucket.SAVINGS to "Savings")
+    val colors = mapOf(Bucket.NEEDS to chartColor(0xFF4B6FA5.toInt(), 0), Bucket.WANTS to chartColor(0xFFC4683C.toInt(), 1), Bucket.SAVINGS to moneyColors.income)
+    val income = remember(s) { s.analytics.income(p) }
+    // As on the insights page, whatever was not spent counts as saved.
+    val values = remember(s) { val spend = s.analytics.spend(p); FiftyThirtyTwenty.evaluate(income, s.analytics.byBucket(p)).map { it to if (it.bucket == Bucket.SAVINGS) it.actual + maxOf(0L, income - spend) else it.actual } }
+    if (values.all { it.second <= 0 }) return PromptCard(t("Needs, wants, savings"), t("Add an income or an expense, and see how your month compares with 50/30/20."), t("Insights")) { go("insights") }
+    fun open(b: Bucket) = go("transactions?bucket=${b.name}&from=${p.start}&to=${p.end}")
+    SectionCard(onClick = { go("insights") }) {
+        CardTitle(t("Needs, wants, savings"))
+        VSpace(8.dp)
+        if (compact) ShareBar(values.filter { it.second > 0 }.map { (b, v) -> colors.getValue(b.bucket) to v }.toImmutableList())
+        else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            RingChart(values.filter { it.second > 0 }.map { (b, v) -> RingSlice(b.bucket.ordinal.toLong(), f.t(names.getValue(b.bucket)), v, colors.getValue(b.bucket)) }.toImmutableList(), size = 150.dp, onTap = { x -> x.key?.let { open(Bucket.entries[it.toInt()]) } }) { Hint("50/30/20") }
+        }
+        VSpace(6.dp)
+        val whole = maxOf(income, values.sumOf { it.second })
+        values.forEach { (b, v) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                LegendDot(colors.getValue(b.bucket)); HSpace(8.dp)
+                Text(f.t(names.getValue(b.bucket)), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(t("%1 of %2", f.percent(MoneyMath.ratioBps(v, whole) ?: 0), f.percent(b.targetBps)), style = MaterialTheme.typography.titleSmall)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FlowWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
+    val f = fmt
+    val months = remember(s, compact) { OutlookPlanner.past(s.context, if (compact) 4 else 6) }
+    if (months.isEmpty()) return PromptCard(t("Cash flow"), t("Income and spending of each month appear here."), t("Insights")) { go("insights") }
+    SectionCard(onClick = { go("insights") }) {
+        CardTitle(t("Cash flow"))
+        val last = months.last()
+        Hint(t("%1 in, %2 out", f.money(last.income), f.money(last.spend)))
+        VSpace(8.dp)
+        FlowChart(flowColumns(months, f), height = if (compact) 80.dp else 140.dp) { i -> months[i].month.let { p -> go("transactions?from=${p.start}&to=${p.end}") } }
+        if (!compact) FlowLegend()
+    }
+}
+
+@Composable
+internal fun HeatWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
+    val range: Period = if (compact) TimeRanges.weekOf(s.today, s.settings.firstWeekday) else TimeRanges.monthOf(s.today)
+    val spent = remember(s, compact) { s.analytics.perDay(range) }
+    SectionCard {
+        CardTitle(t("Spending days"))
+        Hint(if (compact) t("This week") else fmt.month(range.start))
+        VSpace(8.dp)
+        MonthGrid(range, s.settings.firstWeekday, s.today, spent) { d -> go("transactions?from=$d&to=$d") }
+    }
+}
+
+@Composable
+internal fun DebtsWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
+    val debts = s.context.debts.filter { it.balance > 0 }
+    if (debts.isEmpty()) return PromptCard(t("Debts"), if (s.context.debts.isEmpty()) t("Add what you owe, and see when you are free of it.") else t("Everything is paid off. Well done."), t("Open")) { go("debts") }
+    val f = fmt
+    val total = debts.sumOf { it.balance }
+    val plan = remember(debts) { DebtMath.plan(debts.map { DebtInput(it.id, it.name, it.balance, it.aprBps, it.minimum) }, 0, PayoffStrategy.AVALANCHE) }
+    SectionCard(onClick = { go("debts") }) {
+        CardTitle(t("Debts"))
+        BigMoney(total, style = MaterialTheme.typography.headlineMedium)
+        Hint(if (plan == null) t("At these payments the debt never ends. Tap to see what helps.") else t("Free of debt in %1", f.month(s.today.plusMonths(plan.months))))
+        if (compact) return@SectionCard
+        debts.sortedByDescending { it.balance }.take(4).forEach { d ->
+            Row(Modifier.padding(top = 8.dp)) { Text(d.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); Text(f.money(d.balance), style = MaterialTheme.typography.titleSmall) }
+            // How much of the way each debt still is, next to the longest one.
+            val month = plan?.payoffMonths?.firstOrNull { it.first == d.id }?.second
+            if (month != null && plan.months > 0) { BudgetBar(MoneyMath.ratioBps(month.toLong(), plan.months.toLong()) ?: 0L, null, BudgetLevel.OK, height = 8.dp); Hint(t("Paid off in %1", f.month(s.today.plusMonths(month)))) }
+        }
+    }
+}
+
+/** Every template as a button. With an amount and an account one tap is enough; anything else opens the form. */
+@Composable
+internal fun SpeedWidget(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel, go: (String) -> Unit) {
+    val templates by plan.templates.collectAsStateWithLifecycle()
+    if (templates.isEmpty()) return PromptCard(t("Speed dial"), t("Save what you buy often, such as coffee or fuel, and add it here with one tap."), t("Add template")) { go("templates") }
+    SectionCard {
+        CardTitle(t("Speed dial"), action = t("Edit"), onAction = { go("templates") })
+        VSpace(6.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            templates.sortedByDescending { it.pinned }.take(8).chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { x -> val c = s.category(x.categoryId); Shortcut(CategoryIcons.of(c?.icon ?: "category"), (c?.color ?: 0xFF5F6F79.toInt()).toLong() and 0xFFFFFFFF, x.name, Modifier.testTag("dial_${x.name}")) { quick.logNow(x) } }
+                    repeat(4 - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** What to say today, and the page it is about. Something in the person's own numbers comes before general advice. */
+internal fun tipFor(s: FinanceState, f: app.mizan.budget.ui.Formatter): Pair<String, String> {
+    s.context.budgets.firstOrNull { it.status.level == BudgetLevel.OVER }?.let { return f.t("%1 is over its limit by %2. Move the limit, or take it easy there until the month ends.", f.t(it.budget.name), f.money(-it.status.remaining)) to "categories" }
+    ScheduleBuilder.upcoming(s.context.recurring, Period(s.today, s.today.plusDays(2)), s.context.toBase).firstOrNull { it.amount < 0 }?.let { return f.t("%1 is due soon: %2.", it.label, f.money(-it.amount)) to "recurring" }
+    s.limitOf(s.savingsCategory?.id)?.limit?.let { plan -> val left = plan - s.moved(s.context.period); if (left > 0) return f.t("%1 more, and this month's savings are complete.", f.money(left)) to "savings" }
+    if (s.context.budgets.isEmpty()) return f.t("Give one category a monthly limit. One is enough to begin.") to "categories"
+    return general[Math.floorMod(s.today.epochDay, general.size.toLong()).toInt()].let { (text, route) -> f.t(text) to route }
+}
+
+private val general = listOf(
+    "Put savings aside on payday, before the money is spent." to "savings", "Swipe an entry to the side to edit or delete it." to "transactions",
+    "Ask the assistant for any chart in your own words." to "copilot", "A weekly cash check finds forgotten expenses in a minute." to "cash",
+    "Hold a card on Home and drag it where you want it." to "customize", "Save things you buy often as templates, and add them with one tap." to "templates",
+    "Write the shopping list here. Mizan remembers what things cost." to "lists", "Look at your subscriptions. Which one did you not use this month?" to "recurring",
+)
+
+@Composable
+internal fun TipWidget(s: FinanceState, go: (String) -> Unit) {
+    val f = fmt
+    val (text, route) = remember(s, f) { tipFor(s, f) }
+    SectionCard(onClick = { go(route) }, color = MaterialTheme.colorScheme.secondaryContainer) {
+        ListRow(text, leading = { androidx.compose.material3.Icon(Icons.Rounded.Lightbulb, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) }, titleColor = MaterialTheme.colorScheme.onSecondaryContainer)
+        TextButton({ go("copilot") }) { Text(t("Ask the assistant")) }
+    }
+}

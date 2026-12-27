@@ -11,14 +11,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.MoneyOff
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.ReceiptVault
+import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.CategoryDot
@@ -57,6 +66,7 @@ import app.mizan.budget.ui.CurrencyPicker
 import app.mizan.budget.ui.DateBox
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.ListRow
 import app.mizan.budget.ui.MoneyText
@@ -105,9 +115,6 @@ import org.koin.compose.koinInject
 
 val AccountColors = ChartPalette.map { it.toArgb() }
 
-@Composable
-private fun AddButton(label: String, onClick: () -> Unit) = IconButton(onClick) { Icon(Icons.Rounded.Add, label) }
-
 fun accountTypeName(x: AccountType) = when (x) {
     AccountType.CASH -> "Cash"; AccountType.BANK -> "Bank account"; AccountType.CARD -> "Card"; AccountType.EWALLET -> "E-wallet"; AccountType.SAVINGS -> "Savings account"; AccountType.LOAN -> "Loan or mortgage"
     AccountType.INVESTMENT -> "Investments"; AccountType.RETIREMENT -> "Retirement"; AccountType.CRYPTO -> "Crypto"; AccountType.PROPERTY -> "Property"
@@ -124,9 +131,9 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     fun fresh() = account?.let { RecurringItem(name = "", type = TxType.EXPENSE, amount = 0, accountId = it.id, recurrence = Recurrence(Frequency.MONTHLY, 1, s.today), nextDate = s.today) }
     val active = s.context.recurring.filter { it.active }
     val monthly = active.filter { it.type == TxType.EXPENSE }.sumOf { s.context.toBase(it.accountId, it.recurrence.monthlyEquivalent(it.amount)) }
-    Screen(t("Bills and subscriptions"), onBack, actions = { AddButton(t("Add bill")) { editing = fresh() } }) { inner ->
+    Screen(t("Bills and subscriptions"), onBack, help = HelpPage.BILLS, add = AddAction("Add bill") { editing = fresh() }) { inner ->
         ScreenList(inner) {
-            if (s.context.recurring.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, t("No bills yet"), t("Add rent, subscriptions or your salary. They count in Safe to spend before they are due."), action = t("Add bill"), onAction = { editing = fresh() }) }
+            if (s.context.recurring.isEmpty()) item { EmptyState(Icons.Rounded.EventRepeat, t("No bills yet"), t("Add rent, subscriptions or your salary. They count in Safe to spend before they are due.")) }
             else item { SectionCard { Hint(t("Bills cost about")); app.mizan.budget.ui.BigMoney(monthly, style = MaterialTheme.typography.headlineMedium); Hint(t("a month · %1 a year", f.money(monthly * 12))) } }
             if (account != null && s.context.recurring.none { it.id == s.settings.generatorItem }) item(key = "generator") { SectionCard { app.mizan.budget.ui.NavRow(t("Generator bill"), Icons.Rounded.Bolt, t("Amperes times the price of one")) { generator = true } } }
             s.context.recurring.forEach { r ->
@@ -194,9 +201,9 @@ fun DebtsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     var editing by remember { mutableStateOf<Debt?>(null) }
     var extra by rememberSaveable { mutableStateOf<Long?>(0) }
     val fresh = Debt(name = "", balance = 0, aprBps = 0, minimum = 0)
-    Screen(t("Debts"), onBack, actions = { AddButton(t("Add debt")) { editing = fresh } }) { inner ->
+    Screen(t("Debts"), onBack, help = HelpPage.DEBTS, add = AddAction("Add debt") { editing = fresh }) { inner ->
         ScreenList(inner) {
-            if (debts.isEmpty()) { item { EmptyState(Icons.Rounded.Inbox, t("No debts recorded"), t("Add what you owe to compare two ways to pay it off."), action = t("Add debt"), onAction = { editing = fresh }) }; item(key = "loan") { LoanCalculator(s) }; return@ScreenList }
+            if (debts.isEmpty()) { item { EmptyState(Icons.Rounded.MoneyOff, t("No debts recorded"), t("Add what you owe to compare two ways to pay it off.")) }; item(key = "loan") { LoanCalculator(s) }; return@ScreenList }
             item(key = "owed") { app.mizan.budget.ui.HeroCard { app.mizan.budget.ui.HeroText(t("Owed in all"), style = MaterialTheme.typography.titleMedium); app.mizan.budget.ui.BigMoney(debts.sumOf { it.balance }, color = androidx.compose.material3.LocalContentColor.current); app.mizan.budget.ui.HeroText(t("%1 a month at least, %2 of it interest now", f.money(debts.sumOf { it.minimum }), f.money(debts.sumOf { DebtMath.monthlyInterest(it.balance, it.aprBps) }))) } }
             items(debts.size, key = { debts[it].id }) { i -> debts[i].let { d -> SectionCard(onClick = { editing = d }) { ListRow(d.name, subtitle = t("%1 interest a year · minimum %2", f.percent(d.aprBps), f.money(d.minimum)), trailing = { MoneyText(d.balance) }) } } }
             item { SectionCard { CardTitle(t("Extra payment each month")); AmountBox(extra, { extra = it }, t("Amount"), s.settings.baseCurrency) } }
@@ -272,9 +279,9 @@ fun IousScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     var settling by remember { mutableStateOf<Iou?>(null) }
     val fresh = Iou(person = "", amount = 0, currency = s.settings.baseCurrency, date = s.today)
     val open = all.filter { it.settledOn == null }
-    Screen(t("Shared bills and IOUs"), onBack, actions = { AddButton(t("Add IOU")) { editing = fresh } }) { inner ->
+    Screen(t("Shared bills and IOUs"), onBack, help = HelpPage.IOUS, add = AddAction("Add IOU") { editing = fresh }) { inner ->
         ScreenList(inner) {
-            if (all.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, t("No shared bills or IOUs yet"), t("Share a bill in Quick Add, or add a loan between friends here."), action = t("Add IOU"), onAction = { editing = fresh }) }
+            if (all.isEmpty()) item { EmptyState(Icons.Rounded.Group, t("No shared bills or IOUs yet"), t("Share a bill in Quick Add, or add a loan between friends here.")) }
             open.groupBy { it.person to it.currency }.forEach { (key, list) ->
                 item(key = "p${key.first}${key.second}") {
                     val sum = list.sumOf { it.amount }
@@ -319,9 +326,10 @@ fun RulesScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val f = fmt
     val rules by plan.rules.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Rule?>(null) }
-    Screen(t("Automatic rules"), onBack, actions = { AddButton(t("Add rule")) { editing = Rule(name = "") } }) { inner ->
+    Screen(t("Automatic rules"), onBack, help = HelpPage.RULES, add = AddAction("Add rule") { editing = Rule(name = "") }) { inner ->
         ScreenList(inner) {
             item { Hint(t("Rules choose a category for imports, bank alerts, voice entries and receipts. When you correct a category, Mizan learns a new rule.")) }
+            if (rules.isEmpty()) item(key = "none") { EmptyState(Icons.Rounded.AutoFixHigh, t("No rules yet"), t("Correct the category of an imported entry, and Mizan learns from it. Or make a rule yourself.")) }
             rules.forEach { r ->
                 item(key = r.id) {
                     SectionCard(onClick = { editing = r }) {
@@ -373,9 +381,9 @@ fun TemplatesScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewMod
     val all by plan.templates.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<EntryTemplate?>(null) }
     val fresh = EntryTemplate(name = "", type = TxType.EXPENSE, amount = null, accountId = null, categoryId = null)
-    Screen(t("Templates"), onBack, actions = { AddButton(t("Add template")) { editing = fresh } }) { inner ->
+    Screen(t("Templates"), onBack, help = HelpPage.TEMPLATES, add = AddAction("Add template") { editing = fresh }) { inner ->
         ScreenList(inner) {
-            if (all.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, t("No templates yet"), t("Save things you buy often, like coffee or fuel, and add them with one tap."), action = t("Add template"), onAction = { editing = fresh }) }
+            if (all.isEmpty()) item { EmptyState(Icons.Rounded.Bolt, t("No templates yet"), t("Save things you buy often, like coffee or fuel, and add them with one tap.")) }
             all.forEach { x -> item(key = x.id) { SectionCard { ListRow(x.name, subtitle = x.categoryId?.let { id -> s.category(id)?.name }?.let(f::t), onClick = { editing = x }, trailing = { Row(verticalAlignment = Alignment.CenterVertically) { x.amount?.let { Text(f.money(it, s.account(x.accountId)?.currency ?: s.settings.baseCurrency)) }; TextButton({ quick.openTemplate(x) }) { Text(t("Use")) } } }) } } }
         }
     }
@@ -403,10 +411,10 @@ fun PlannedScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val all by plan.planned.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
     val now = app.mizan.budget.data.Clock.now()
-    Screen(t("Wait-first list"), onBack, actions = { AddButton(t("Add purchase")) { adding = true } }) { inner ->
+    Screen(t("Wait-first list"), onBack, help = HelpPage.WAIT, add = AddAction("Add purchase") { adding = true }) { inner ->
         ScreenList(inner) {
             item { Hint(t("Add something you want but do not need, then decide after %1 hours.", f.digits("${s.settings.coolingHours}"))) }
-            if (all.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, t("Nothing waiting"), t("Add something you are tempted to buy."), action = t("Add purchase"), onAction = { adding = true }) }
+            if (all.isEmpty()) item { EmptyState(Icons.Rounded.HourglassTop, t("Nothing waiting"), t("Add something you are tempted to buy.")) }
             all.forEach { p ->
                 item(key = p.id) {
                     SectionCard {
@@ -434,9 +442,9 @@ fun PlannedScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
 fun ReviewScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel, onBack: () -> Unit) {
     val f = fmt
     val waiting by plan.suggestions.collectAsStateWithLifecycle()
-    Screen(t("Bank alerts"), onBack) { inner ->
+    Screen(t("Bank alerts"), onBack, help = HelpPage.ALERTS) { inner ->
         ScreenList(inner) {
-            if (waiting.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, t("No alerts to review"), t("New bank alerts appear here for you to confirm.")) }
+            if (waiting.isEmpty()) item { EmptyState(Icons.Rounded.NotificationsActive, t("No alerts to review"), t("New bank alerts appear here for you to confirm.")) }
             waiting.forEach { x ->
                 item(key = x.id) {
                     SectionCard(Modifier.animateItem()) {
@@ -454,7 +462,7 @@ fun ReviewScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel,
 fun CategoryLibraryScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val f = fmt
     var chosen by rememberSaveable { mutableStateOf(listOf<String>()) }
-    Screen(t("Ready categories"), onBack) { inner ->
+    Screen(t("Ready categories"), onBack, help = HelpPage.BUDGETS) { inner ->
         ScreenList(inner) {
             item { Hint(t("Tap what you need, then add it all at once. What you already have is ticked.")) }
             // What still has something to add comes first.
@@ -512,7 +520,7 @@ fun BusinessScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
     val year = Period(CalendarDate.of(s.today.year, 1, 1), CalendarDate.of(s.today.year, 12, 31))
     val mine = s.transactions.filter { it.date in year }
     val business = mine.filter { it.scope == TxScope.BUSINESS && it.type != TxType.TRANSFER }
-    Screen(t("Business and tax"), onBack) { inner ->
+    Screen(t("Business and tax"), onBack, help = HelpPage.BUSINESS) { inner ->
         ScreenList(inner) {
             item {
                 SectionCard {
@@ -571,7 +579,7 @@ fun TrashScreen(plan: PlanViewModel, onBack: () -> Unit) {
     val f = fmt
     val items by plan.trash.collectAsStateWithLifecycle()
     var emptying by rememberSaveable { mutableStateOf(false) }
-    Screen(t("Trash"), onBack, actions = { if (items.isNotEmpty()) IconButton({ emptying = true }) { Icon(Icons.Rounded.Delete, t("Empty trash")) } }) { inner ->
+    Screen(t("Trash"), onBack, help = HelpPage.TRASH, actions = { if (items.isNotEmpty()) IconButton({ emptying = true }) { Icon(Icons.Rounded.Delete, t("Empty trash")) } }) { inner ->
         ScreenList(inner) {
             item { Hint(t("Deleted items stay here for 30 days.")) }
             if (items.isEmpty()) item { EmptyState(Icons.Rounded.Delete, t("The trash is empty"), t("Entries, accounts, budgets, goals and categories that you delete appear here, and you can restore them.")) }
@@ -587,13 +595,13 @@ fun TrashScreen(plan: PlanViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-fun ReceiptsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go: (String) -> Unit) {
+fun ReceiptsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onScan: () -> Unit = {}, go: (String) -> Unit) {
     val all by plan.receipts.collectAsStateWithLifecycle()
     var deleting by remember { mutableStateOf<Receipt?>(null) }
     val f = fmt
-    Screen(t("Receipts and warranties"), onBack) { inner ->
+    Screen(t("Receipts and warranties"), onBack, help = HelpPage.RECEIPTS, add = AddAction("Scan receipt", onClick = onScan)) { inner ->
         ScreenList(inner) {
-            if (all.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, t("No receipts yet"), t("Scan one from Quick Add. Photos are encrypted on this phone.")) }
+            if (all.isEmpty()) item { EmptyState(Icons.Rounded.ReceiptLong, t("No receipts yet"), t("Photograph a receipt. Mizan reads the total, and the photo stays encrypted on this phone.")) }
             items(all.size, key = { all[it].id }) { i ->
                 val r = all[i]
                 val x = s.transactions.firstOrNull { it.id == r.transactionId }
@@ -621,9 +629,9 @@ fun TagsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val f = fmt
     var editing by remember { mutableStateOf<app.mizan.core.domain.Tag?>(null) }
     val uses = remember(s.transactions) { s.transactions.flatMap { it.tagIds }.groupingBy { it }.eachCount() }
-    Screen(t("Tags"), onBack, actions = { AddButton(t("Add tag")) { editing = app.mizan.core.domain.Tag(name = "") } }) { inner ->
+    Screen(t("Tags"), onBack, help = HelpPage.TAGS, add = AddAction("Add tag") { editing = app.mizan.core.domain.Tag(name = "") }) { inner ->
         ScreenList(inner) {
-            if (s.tags.isEmpty()) item { EmptyState(Icons.Rounded.Inbox, t("No tags yet"), t("Tags group entries across categories, such as a trip or a project.")) }
+            if (s.tags.isEmpty()) item { EmptyState(Icons.Rounded.Sell, t("No tags yet"), t("Tags group entries across categories, such as a trip or a project.")) }
             items(s.tags.size, key = { s.tags[it].id }) { i -> val x = s.tags[i]; ListRow(x.name, subtitle = t("Entries: %1", f.digits("${uses[x.id] ?: 0}")), onClick = { editing = x }) }
         }
     }

@@ -13,7 +13,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -49,6 +48,7 @@ import app.mizan.budget.ui.MessageBar
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanNavigation
 import app.mizan.budget.ui.MizanTheme
+import app.mizan.budget.ui.PageOutline
 import app.mizan.budget.ui.isDark
 import app.mizan.budget.ui.screens.LockScreen
 import app.mizan.budget.ui.screens.QuickAddHost
@@ -163,7 +163,7 @@ class MainActivity : MizanActivity() {
                 MessageHost(host, ui.formatter, app)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val finance = ui.finance
-                    if (ui.settings.onboarded && finance == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    if (ui.settings.onboarded && finance == null) PageOutline()
                     else MizanNavigation(ui, app, quick, maxWidth, target) { route.value = null }
                     MessageBar(host, Modifier.align(Alignment.BottomCenter).then(MizanNavigation.snackbarPadding(maxWidth)))
                 }

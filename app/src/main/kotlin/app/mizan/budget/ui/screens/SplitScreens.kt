@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mizan.budget.data.FinanceState
+import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.CardTitle
@@ -49,6 +50,7 @@ import app.mizan.budget.ui.DateBox
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.HeroCard
 import app.mizan.budget.ui.HeroText
 import app.mizan.budget.ui.Hint
@@ -83,10 +85,10 @@ fun SplitGroupsScreen(s: FinanceState, vm: WealthViewModel, onBack: () -> Unit, 
     val groups by vm.groups.collectAsStateWithLifecycle()
     val costs by vm.costs.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
-    Screen(t("Group costs"), onBack, actions = { IconButton({ adding = true }, Modifier.testTag("add_group")) { Icon(Icons.Rounded.Add, t("New group")) } }) { inner ->
+    Screen(t("Group costs"), onBack, help = HelpPage.GROUPS, add = AddAction("New group", "add_group") { adding = true }) { inner ->
         ScreenList(inner) {
             val l = groups ?: return@ScreenList
-            if (l.isEmpty()) item(key = "none") { EmptyState(Icons.Rounded.Group, t("No groups yet"), t("For a trip, a shared flat or a dinner. Everybody's costs go in, and Mizan says who pays whom."), action = t("New group"), onAction = { adding = true }) }
+            if (l.isEmpty()) item(key = "none") { EmptyState(Icons.Rounded.Group, t("No groups yet"), t("For a trip, a shared flat or a dinner. Everybody's costs go in, and Mizan says who pays whom.")) }
             l.forEach { g ->
                 item(key = g.id) {
                     val mine = SplitMath.balances(g.members.size, costs.orEmpty().filter { it.groupId == g.id })[0]
@@ -118,10 +120,9 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, onBack: () 
     var editing by remember { mutableStateOf<SplitCost?>(null) }
     var changing by rememberSaveable { mutableStateOf(false) }
     val fresh = SplitCost(groupId = id, title = "", amount = 0, paidBy = 0, shares = g.members.map { 1L }, date = s.today)
-    Screen(g.name, onBack, actions = {
+    Screen(g.name, onBack, help = HelpPage.GROUPS, add = AddAction("Add a cost", "add_cost") { editing = fresh }, actions = {
         if (costs.isNotEmpty()) IconButton({ runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, summary(g, costs, balances, plan, f)), g.name)) }.onFailure { Messages.show("No app was found that can take this file.") } }) { Icon(Icons.Rounded.Share, t("Share the summary")) }
         IconButton({ changing = true }) { Icon(Icons.Rounded.Edit, t("Edit")) }
-        IconButton({ editing = fresh }, Modifier.testTag("add_cost")) { Icon(Icons.Rounded.Add, t("Add a cost")) }
     }) { inner ->
         ScreenList(inner) {
             item(key = "sum") {
@@ -131,7 +132,7 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, onBack: () 
                     HeroText(when { balances[0] > 0 -> t("You get back %1.", f.money(balances[0], g.currency)); balances[0] < 0 -> t("You owe %1.", f.money(-balances[0], g.currency)); else -> t("You are even.") })
                 }
             }
-            if (costs.isEmpty()) { item(key = "none") { EmptyState(Icons.Rounded.Group, t("No costs yet"), t("Add what somebody paid for the group."), action = t("Add a cost"), onAction = { editing = fresh }) }; return@ScreenList }
+            if (costs.isEmpty()) { item(key = "none") { EmptyState(Icons.Rounded.Group, t("No costs yet"), t("Add what somebody paid for the group.")) }; return@ScreenList }
             if (plan.isNotEmpty()) item(key = "settle") {
                 SectionCard {
                     CardTitle(t("Who pays whom"))

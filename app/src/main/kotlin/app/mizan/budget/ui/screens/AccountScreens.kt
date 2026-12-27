@@ -51,6 +51,7 @@ import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.ConfirmDialog
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.HeroButton
 import app.mizan.budget.ui.HeroCard
 import app.mizan.budget.ui.HeroText
@@ -163,7 +164,7 @@ fun AccountScreen(c: AppSettings, vm: AccountViewModel, onBack: () -> Unit) {
     val offer by vm.offer.collectAsStateWithLifecycle()
     LaunchedEffect(link) { link?.let(vm::returned) }
     LaunchedEffect(c.accountEmail, c.accountReady) { if (c.accountReady) vm.load() }
-    Screen(t("Account"), onBack) { inner ->
+    Screen(t("Account"), onBack, help = HelpPage.ACCOUNT) { inner ->
         ScreenList(inner) {
             if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             when {

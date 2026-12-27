@@ -27,6 +27,7 @@ import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.FlowChart
 import app.mizan.budget.ui.FlowColumn
 import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.HeroCard
 import app.mizan.budget.ui.HeroText
 import app.mizan.budget.ui.Hint
@@ -68,7 +69,7 @@ fun OutlookScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
     var daily by rememberSaveable { mutableStateOf<Long?>(null) }
     val plan by produceState<Outlook?>(null, s, days, income, daily) { value = withContext(Dispatchers.Default) { OutlookPlanner.plan(s.context, days, everyday = daily, withIncome = income) } }
     val usual = remember(s) { OutlookPlanner.usualDay(s.context) }
-    Screen(t("Outlook"), onBack) { inner ->
+    Screen(t("Outlook"), onBack, help = HelpPage.OUTLOOK) { inner ->
         ScreenList(inner) {
             val o = plan ?: return@ScreenList
             item(key = "end") {

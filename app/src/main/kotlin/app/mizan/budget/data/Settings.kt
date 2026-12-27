@@ -24,9 +24,19 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
 enum class Digest { OFF, DAILY, WEEKLY }
 
 enum class HomeCard {
-    SAFE, ACTIONS, SHORTCUTS, ALERTS, CASH, TEMPLATES, ACCOUNTS, RATE, BUDGETS, PACE, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT;
+    SAFE, ACTIONS, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, SAVINGS, GOALS, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, SPEED, TIP, NARRATIVE, SHORTCUTS, RECENT;
 
     companion object {
+        /** What a new person sees. A few calm cards; notices show up only when there is something to say. */
+        val SHOWN = setOf(SAFE, ACTIONS, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, RECENT)
+        /** Everything else waits in the catalog. */
+        val HIDDEN: Set<HomeCard> = entries.toSet() - SHOWN
+        val COMPACT = setOf(ACCOUNTS, UPCOMING)
+
+        /** The order before Home could be edited, and what was hidden then. Whoever never changed it gets the new default. */
+        private val before = listOf(SAFE, SHORTCUTS, ALERTS, CASH, TEMPLATES, ACCOUNTS, RATE, BUDGETS, PACE, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT)
+        fun untouched(order: List<HomeCard>, hidden: Set<HomeCard>): Boolean = order.filter { it in before } == before && hidden.filter { it in before }.toSet().let { it.isEmpty() || it == setOf(PACE, CATEGORIES, GOALS, NARRATIVE, STREAK) }
+
         /** A saved order knows nothing of cards that came later. Each of those goes behind the card it follows by default. */
         fun complete(saved: List<HomeCard>): List<HomeCard> = entries.fold(saved.distinct()) { l, card ->
             if (card in l) l else l.toMutableList().apply { add(entries.take(card.ordinal).lastOrNull { it in l }?.let { l.indexOf(it) + 1 } ?: 0, card) }
@@ -58,7 +68,9 @@ data class AppSettings(
     val dateOrder: DateOrder = DateOrder.DMY,
     val firstWeekday: Weekday = Weekday.SATURDAY,
     val homeCards: List<HomeCard> = HomeCard.entries.toList(),
-    val hiddenCards: Set<HomeCard> = emptySet(),
+    /** Shown small. */
+    val compactCards: Set<HomeCard> = HomeCard.COMPACT,
+    val hiddenCards: Set<HomeCard> = HomeCard.HIDDEN,
     val savedFilters: List<SavedFilter> = emptyList(),
     /** Charts the person had drawn and kept, each as the sentence that draws it. */
     val savedCharts: List<String> = emptyList(),
@@ -123,6 +135,8 @@ data class AppSettings(
     val lastAssetsAt: Long = 0,
     /** Home was tidied up once, unless the person had arranged it already. */
     val homeTidied: Boolean = false,
+    /** 2 since Home can be edited. */
+    val homeLayout: Int = 0,
     /** The starting setup in use, the name of a [app.mizan.core.domain.StarterTemplate]. */
     val template: String = "",
     /** The optional account. Ready means its password is known on this phone, a problem means logging in again. */
@@ -219,6 +233,8 @@ class SettingsStore(private val context: Context) {
             p[LIVE_CHOSEN] = s.liveChosen
             p[LAST_ASSETS] = s.lastAssetsAt
             p[HOME_TIDIED] = s.homeTidied
+            p[HOME_LAYOUT] = s.homeLayout
+            p[COMPACT_CARDS] = s.compactCards.joinToString(",") { it.name }
             p[START_HIDDEN] = s.startHidden
             p[TOUR_SEEN] = s.tourSeen
             p[K_TEMPLATE] = s.template
@@ -336,9 +352,9 @@ class SettingsStore(private val context: Context) {
             symbolAfter = p[SYMBOL_AFTER] ?: d.symbolAfter,
             dateOrder = p[DATE_ORDER].toEnum(d.dateOrder),
             firstWeekday = p[WEEKDAY].toEnum(d.firstWeekday),
-            // Cards added in an update appear at the end of a customised order.
+            // Widgets added in an update wait in the catalog unless they belong to the default.
             homeCards = HomeCard.complete(order),
-            hiddenCards = p[HIDDEN_CARDS]?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet() ?: d.hiddenCards,
+            hiddenCards = p[HIDDEN_CARDS]?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet()?.let { hidden -> hidden + HomeCard.HIDDEN.filter { it !in order } } ?: d.hiddenCards,
             savedCharts = p[CHARTS].orEmpty().split('\n').filter { it.isNotBlank() },
             savedFilters = p[FILTERS].orEmpty().split('\n').filter { '\t' in it }.map { SavedFilter(it.substringBefore('\t'), it.substringAfter('\t')) },
             pinHash = p[PIN] ?: d.pinHash,
@@ -366,6 +382,8 @@ class SettingsStore(private val context: Context) {
             liveChosen = p[LIVE_CHOSEN] ?: d.liveChosen,
             lastAssetsAt = p[LAST_ASSETS] ?: d.lastAssetsAt,
             homeTidied = p[HOME_TIDIED] ?: d.homeTidied,
+            homeLayout = p[HOME_LAYOUT] ?: d.homeLayout,
+            compactCards = p[COMPACT_CARDS]?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet() ?: d.compactCards,
             startHidden = p[START_HIDDEN] ?: d.startHidden,
             tourSeen = p[TOUR_SEEN] ?: d.tourSeen,
             template = p[K_TEMPLATE] ?: d.template,
@@ -458,6 +476,8 @@ class SettingsStore(private val context: Context) {
         val LIVE_CHOSEN = boolean("live_chosen")
         val LAST_ASSETS = long("last_assets")
         val HOME_TIDIED = boolean("home_tidied")
+        val HOME_LAYOUT = int("home_layout")
+        val COMPACT_CARDS = string("compact_cards")
         val START_HIDDEN = boolean("start_hidden")
         val TOUR_SEEN = boolean("tour_seen")
         val K_TEMPLATE = string("template")

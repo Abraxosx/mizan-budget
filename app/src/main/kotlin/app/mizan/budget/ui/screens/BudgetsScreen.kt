@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ReceiptLong
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.mizan.budget.data.FinanceState
+import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.BudgetBar
@@ -336,9 +338,9 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onSave
     var editing by remember { mutableStateOf<app.mizan.core.domain.Goal?>(null) }
     var adding by remember { mutableStateOf<app.mizan.core.domain.Goal?>(null) }
     val fresh = app.mizan.core.domain.Goal(name = "", kind = app.mizan.core.domain.GoalKind.SAVINGS, target = 0, accountId = s.activeAccounts.firstOrNull { it.savings }?.id)
-    Screen(t("Goals"), onBack, actions = { IconButton({ editing = fresh }) { Icon(Icons.Rounded.Add, t("Add goal")) } }) { inner ->
+    Screen(t("Goals"), onBack, help = HelpPage.SAVINGS, add = AddAction("Add goal", "page_add") { editing = fresh }) { inner ->
         ScreenList(inner) {
-            if (s.context.goals.isEmpty()) item { EmptyState(Icons.Rounded.PieChart, t("No goals yet"), t("Save for something you want, or spread a yearly bill over the months before it."), action = t("Add goal"), onAction = { editing = fresh }) }
+            if (s.context.goals.isEmpty()) item { EmptyState(Icons.Rounded.Flag, t("No goals yet"), t("Save for something you want, or spread a yearly bill over the months before it.")) }
             s.context.goals.forEach { g ->
                 item(key = g.id) {
                     val monthly = app.mizan.core.domain.SafeToSpendPlanner.monthlyFor(g, s.today)

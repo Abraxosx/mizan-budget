@@ -95,7 +95,7 @@ private val MizanShapes = Shapes(
 
 val AccentChoices = listOf(0xFF0F766E, 0xFF2F6F4E, 0xFF2B6CB0, 0xFF4F5BA6, 0xFF7A4E9B, 0xFFA23E63, 0xFFA8562A, 0xFF7A6A1E, 0xFF44546A).map { it.toInt() }
 
-private fun scheme(accent: Color, dark: Boolean, oled: Boolean): ColorScheme {
+internal fun scheme(accent: Color, dark: Boolean, oled: Boolean): ColorScheme {
     val primary = if (dark) lerp(accent, Color.White, 0.48f) else accent
     val onPrimary = if (primary.luminance() > 0.42f) Color(0xFF0C1513) else Color.White
     if (dark) {
@@ -122,6 +122,9 @@ private fun scheme(accent: Color, dark: Boolean, oled: Boolean): ColorScheme {
     )
 }
 
+internal fun moneyScheme(dark: Boolean) = if (dark) MoneyColors(Color(0xFF74CFA0), Color(0xFFF2A093), Color(0xFFE6B95C), Color(0xFF303433), true)
+else MoneyColors(Color(0xFF1C7C54), Color(0xFFB5483A), Color(0xFFA86A00), Color(0xFFE3E8E6), false)
+
 @Composable
 fun isDark(mode: ThemeMode): Boolean = when (mode) {
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -141,8 +144,7 @@ fun MizanTheme(settings: AppSettings, formatter: Formatter, content: @Composable
         } else scheme(Color(settings.accent), dark, oled)
     }
     val money = remember(dark) {
-        if (dark) MoneyColors(Color(0xFF74CFA0), Color(0xFFF2A093), Color(0xFFE6B95C), Color(0xFF303433), true)
-        else MoneyColors(Color(0xFF1C7C54), Color(0xFFB5483A), Color(0xFFA86A00), Color(0xFFE3E8E6), false)
+        moneyScheme(dark)
     }
     val density = remember(settings.compact) { if (settings.compact) Density(13.dp, 8.dp, 54.dp) else Density(18.dp, 12.dp, 64.dp) }
     CompositionLocalProvider(

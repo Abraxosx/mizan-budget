@@ -61,6 +61,7 @@ import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.FlowChart
 import app.mizan.budget.ui.FlowColumn
 import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.LegendDot
 import app.mizan.budget.ui.ListRow
@@ -206,7 +207,7 @@ fun CopilotScreen(s: FinanceState, vm: CopilotViewModel, plan: PlanViewModel, on
     val list = rememberLazyListState()
     LaunchedEffect(turns.size, turns.lastOrNull()?.answer, turns.lastOrNull()?.reworded) { if (turns.isNotEmpty()) list.animateScrollToItem(turns.size) }
     fun send(q: String) { vm.ask(q, f); text = "" }
-    Screen(t("Ask Mizan"), onBack) { inner ->
+    Screen(t("Ask Mizan"), onBack, help = HelpPage.ASSISTANT) { inner ->
         Column(Modifier.fillMaxSize().padding(top = inner.calculateTopPadding()).imePadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             LazyColumn(Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth(), list, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Hint(t("Answers are worked out on this phone from your own entries. They are estimates and general guidelines, not financial advice.")) }
@@ -315,7 +316,7 @@ fun WhatIfScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val bought = remember(s, days, cost) { s.context.forecast(days, cost) }
     val after = s.context.safe.total - cost
     val threshold = s.settings.coolingThreshold
-    Screen(t("Can I buy it?"), onBack) { inner ->
+    Screen(t("Can I buy it?"), onBack, help = HelpPage.WHATIF) { inner ->
         ScreenList(inner) {
             item { SectionCard { AmountBox(price, { price = it }, t("Price"), s.settings.baseCurrency); VSpace(10.dp); ChoiceChips(listOf(30, 60, 90), days, { f.t("%1 days", f.digits("$it")) }) { days = it } } }
             item {
@@ -354,7 +355,7 @@ fun BlueprintsScreen(s: FinanceState, app: AppViewModel, copilot: Copilot, plan:
     val f = fmt
     val c = s.context
     val income = maxOf(s.analytics.averageIncome(s.today), c.safe.input.income)
-    Screen(t("Ready plans"), onBack) { inner ->
+    Screen(t("Ready plans"), onBack, help = HelpPage.PLANS) { inner ->
         ScreenList(inner) {
             item { Hint(t("Proven ways to budget, filled in with your own numbers. Nothing changes until you tap a button.")) }
             item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { CardTitle("50/30/20"); AnswerCard(remember(s) { copilot.budgetPlan(c) }, null, f, plan, go) } }

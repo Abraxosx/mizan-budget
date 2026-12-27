@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.CardTitle
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.NavRow
 import app.mizan.budget.ui.Screen
@@ -67,7 +68,7 @@ fun SetupScreen(s: FinanceState, app: AppViewModel, onBack: () -> Unit, go: (Str
     val now = StarterTemplate.entries.firstOrNull { it.name == s.settings.template }
     var picked by rememberSaveable { mutableStateOf(now) }
     var hide by rememberSaveable { mutableStateOf(true) }
-    Screen(t("Starting setup"), onBack) { inner ->
+    Screen(t("Starting setup"), onBack, help = HelpPage.SETTINGS) { inner ->
         ScreenList(inner) {
             item(key = "hint") { Hint(t("What you chose at the start. Change it whenever you like: your entries, budgets and own categories stay as they are.")) }
             item(key = "choice") { TemplateChoice(picked) { picked = it } }

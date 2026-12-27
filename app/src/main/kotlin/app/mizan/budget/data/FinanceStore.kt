@@ -127,6 +127,12 @@ data class FinanceState(
 
     private val parents: Map<Long, Long?> = categories.associate { it.id to it.parentId }
     private val byId: Map<Long, Category> = categories.associateBy { it.id }
+    /** For every transfer the accounts it goes from and to. */
+    private val routes: Map<String, Pair<Long?, Long?>> = HashMap<String, Pair<Long?, Long?>>().apply {
+        for (t in transactions) t.transferGroup?.let { g -> val r = get(g); put(g, if (t.amount < 0) t.accountId to r?.second else r?.first to t.accountId) }
+    }
+    /** From where to where a transfer goes. */
+    fun route(t: Transaction): Pair<Account?, Account?>? = t.transferGroup?.let(routes::get)?.let { (a, b) -> account(a) to account(b) }
     /** Currencies in use that have no exchange rate yet. */
     val missingRates: List<String> get() = context.missingRates
     val base: Currency get() = Currencies.of(settings.baseCurrency)

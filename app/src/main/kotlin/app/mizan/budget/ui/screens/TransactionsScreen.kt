@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.FilledTonalButton
@@ -71,6 +72,7 @@ import androidx.paging.cachedIn
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
+import androidx.paging.filter
 import androidx.paging.insertSeparators
 import androidx.paging.map
 import app.mizan.budget.data.FinanceState
@@ -146,7 +148,8 @@ class TransactionsViewModel(
 
     val rows: Flow<PagingData<LedgerRow>> = current.debounce { if (it.text.isEmpty()) 0L else 220L }.distinctUntilChanged().flatMapLatest { f ->
         Pager(PagingConfig(pageSize = 40, prefetchDistance = 40, enablePlaceholders = false)) { ledger.page(f) }.flow.map { page ->
-            page.map { LedgerRow.Entry(it.toDomain()) as LedgerRow }.insertSeparators { a, b ->
+            // Without an account in mind, a transfer is one thing that happened, not two.
+            page.filter { f.accountId != null || it.tx.type != TxType.TRANSFER || it.tx.amount < 0 }.map { LedgerRow.Entry(it.toDomain()) as LedgerRow }.insertSeparators { a, b ->
                 val before = (a as? LedgerRow.Entry)?.transaction?.date
                 val after = (b as? LedgerRow.Entry)?.transaction?.date
                 if (after != null && after != before) LedgerRow.Heading(after) else null
@@ -335,7 +338,7 @@ private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Se
                         val card = RoundedCornerShape(if (top) 20.dp else 0.dp, if (top) 20.dp else 0.dp, if (end) 20.dp else 0.dp, if (end) 20.dp else 0.dp)
                         SwipeRow(Icons.Rounded.Edit, Icons.Rounded.Delete, { onEdit(x.id) }, { vm.delete(setOf(x.id)) }, enabled = !selecting, farIcon = Icons.Rounded.ContentCopy, onFar = { onClone(x.id) }, modifier = Modifier.clip(card)) {
                             TransactionLine(
-                                x, s, f, Modifier.background(if (x.id in selection) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 10.dp),
+                                x, s, f, merged = shownFilter.accountId == null, modifier = Modifier.background(if (x.id in selection) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 10.dp),
                                 onClick = { if (selecting) vm.toggle(x.id) else onOpen(x.id) }, onLongClick = { vm.toggle(x.id) }, selected = x.id in selection,
                             )
                         }
@@ -348,15 +351,22 @@ private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Se
     }
 }
 
+/** The half of a transfer that arrives. Lists over all accounts show the other half only. */
+val Transaction.arrives: Boolean get() = type == TxType.TRANSFER && amount > 0
+
+/** What a transfer means to the person who made it. */
+fun transferName(x: Transaction, s: FinanceState): String = s.route(x).let { r -> val into = r?.second?.savings == true; val out = r?.first?.savings == true; if (into && !out) "Put in savings" else if (out && !into) "Taken from savings" else "Between your accounts" }
+
+/** [merged] is a transfer shown once, so it has no sign. */
 @Composable
-fun TransactionLine(x: Transaction, s: FinanceState, f: Formatter, modifier: Modifier = Modifier, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, selected: Boolean = false) {
+fun TransactionLine(x: Transaction, s: FinanceState, f: Formatter, modifier: Modifier = Modifier, merged: Boolean = false, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, selected: Boolean = false) {
     val category = s.category(x.categoryId)
-    val title = x.payee.ifBlank { x.note }.ifBlank { category?.let { f.t(it.name) } ?: f.t(f.typeName(x.type)) }
+    val title = x.payee.ifBlank { x.note }.ifBlank { category?.let { f.t(it.name) } ?: f.t(if (x.type == TxType.TRANSFER) transferName(x, s) else f.typeName(x.type)) }
     val detail = buildList {
-        if (x.type == TxType.TRANSFER) add(f.t(if (x.amount < 0) "Transfer out" else "Transfer in"))
+        if (x.type == TxType.TRANSFER) s.route(x)?.let { (from, to) -> add((from?.name ?: "?") + (if (f.strings.rtl) " ← " else " → ") + (to?.name ?: "?")) }
         else if (x.type == TxType.ADJUSTMENT) add(f.t("Balance adjustment"))
         else add(if (x.splits.size > 1) f.t("Split in %1", f.digits("${x.splits.size}")) else category?.let { c -> if (title == f.t(c.name)) s.category(c.parentId)?.let { f.t(it.name) } else f.t(c.name) } ?: if (category == null) f.t("Uncategorized") else "")
-        s.account(x.accountId)?.let { add(it.name) }
+        if (x.type != TxType.TRANSFER) s.account(x.accountId)?.let { add(it.name) }
         if (x.status == TxStatus.PENDING) add(f.t("Pending"))
     }.filter { it.isNotEmpty() }.joinToString(" · ")
     Row(
@@ -364,7 +374,7 @@ fun TransactionLine(x: Transaction, s: FinanceState, f: Formatter, modifier: Mod
             .heightIn(min = LocalDensityMode.current.rowHeight).padding(vertical = 6.dp, horizontal = 4.dp).semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = selected },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (x.type == TxType.TRANSFER) Icon(Icons.Rounded.SwapHoriz, null, Modifier.padding(8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) else CategoryDot(category?.icon, category?.color ?: 0, Modifier.shared("entry-${x.id}"))
+        if (x.type == TxType.TRANSFER) s.route(x).let { r -> app.mizan.budget.ui.IconTile(if (r?.second?.savings == true || r?.first?.savings == true) Icons.Rounded.Savings else Icons.Rounded.SwapHoriz, if (r?.second?.savings == true || r?.first?.savings == true) 0xFF7A6BC4 else 0xFF5F6F79) } else CategoryDot(category?.icon, category?.color ?: 0, Modifier.shared("entry-${x.id}"))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -373,7 +383,7 @@ fun TransactionLine(x: Transaction, s: FinanceState, f: Formatter, modifier: Mod
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         MoneyText(
-            x.amount, currency = x.currency, signed = x.amount > 0,
+            if (merged && x.type == TxType.TRANSFER) MoneyMath.abs(x.amount) else x.amount, currency = x.currency, signed = x.amount > 0 && !(merged && x.type == TxType.TRANSFER),
             color = when { x.status == TxStatus.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant; x.type == TxType.INCOME -> moneyColors.income; else -> MaterialTheme.colorScheme.onSurface },
         )
     }
@@ -400,8 +410,8 @@ private fun CalendarView(s: FinanceState, bottom: androidx.compose.ui.unit.Dp, o
         }
         if (picked != null) {
             item { Text(f.dayHeading(picked, s.today), Modifier.padding(top = 18.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            val entries = s.transactions.filter { it.date == picked }
-            items(entries.size, key = { entries[it].id }, contentType = { "entry" }) { i -> TransactionLine(entries[i], s, f, onClick = { onOpen(entries[i].id) }) }
+            val entries = s.transactions.filter { it.date == picked && !it.arrives }
+            items(entries.size, key = { entries[it].id }, contentType = { "entry" }) { i -> TransactionLine(entries[i], s, f, merged = true, onClick = { onOpen(entries[i].id) }) }
             val due = if (picked >= s.today) ScheduleBuilder.upcoming(s.context.recurring, Period(picked, picked), s.context.toBase) else emptyList()
             items(due.size) { i -> app.mizan.budget.ui.ListRow(due[i].label, subtitle = f.t("Scheduled"), trailing = { MoneyText(due[i].amount, signed = true, color = moneyColors.warning) }) }
             if (entries.isEmpty() && due.isEmpty()) item { Hint(t("Nothing on this day."), Modifier.padding(vertical = 12.dp)) }
@@ -463,7 +473,7 @@ private fun BulkEditSheet(ids: Set<Long>, s: FinanceState, vm: TransactionsViewM
 fun TransactionScreen(id: Long, s: FinanceState, vm: TransactionsViewModel, quick: QuickAddViewModel, onBack: () -> Unit) {
     val x = s.transactions.firstOrNull { it.id == id }
     LaunchedEffect(x == null) { if (x == null) onBack() }
-    Screen(t("Details"), onBack) { inner ->
+    Screen(t("Details"), onBack, help = HelpPage.DETAILS) { inner ->
         if (x != null) TransactionDetail(x, s, vm, PaddingValues(ScreenPadding, inner.calculateTopPadding(), ScreenPadding, inner.calculateBottomPadding() + 24.dp), { quick.openExisting(id, false) }, { quick.openExisting(id, true) }, { vm.delete(setOf(id)) })
     }
 }
@@ -480,7 +490,7 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
                 if (x.type != TxType.TRANSFER) s.category(x.categoryId).let { c -> CategoryDot(c?.icon, c?.color ?: 0, Modifier.shared("entry-${x.id}"), size = 64.dp); app.mizan.budget.ui.VSpace(10.dp) }
                 val context = androidx.compose.ui.platform.LocalContext.current
                 app.mizan.budget.ui.BigMoney(x.amount, Modifier.clickable(onClickLabel = t("Copy amount")) { copyAmount(context, x) }, currency = x.currency, color = if (x.type == TxType.INCOME) moneyColors.income else MaterialTheme.colorScheme.onSurface)
-                Text(x.payee.ifBlank { f.t(s.category(x.categoryId)?.name ?: f.typeName(x.type)) }, style = MaterialTheme.typography.titleLarge)
+                Text(x.payee.ifBlank { f.t(s.category(x.categoryId)?.name ?: if (x.type == TxType.TRANSFER) transferName(x, s) else f.typeName(x.type)) }, style = MaterialTheme.typography.titleLarge)
                 app.mizan.budget.ui.VSpace(14.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (x.type != TxType.ADJUSTMENT) {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.PieChart
@@ -84,6 +85,7 @@ import app.mizan.budget.ui.screens.CopilotViewModel
 import app.mizan.budget.ui.screens.DebtsScreen
 import app.mizan.budget.ui.screens.DivideOffer
 import app.mizan.budget.ui.screens.DivideScreen
+import app.mizan.budget.ui.screens.EditHomeScreen
 import app.mizan.budget.ui.screens.ExportScreen
 import app.mizan.budget.ui.screens.FamilyEntriesScreen
 import app.mizan.budget.ui.screens.FamilyMembersScreen
@@ -147,13 +149,14 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 
 private val tabs = listOf(
     Tab("home", "Home", Icons.Rounded.Home), Tab("transactions", "Transactions", Icons.AutoMirrored.Rounded.List),
-    Tab("budgets", "Budgets", Icons.Rounded.PieChart), Tab("insights", "Insights", Icons.Rounded.Insights),
+    Tab("budgets", "Budgets", Icons.Rounded.PieChart), Tab("insights", "Insights", Icons.Rounded.Insights), Tab("tools", "Tools", Icons.Rounded.GridView),
 )
 
 object MizanNavigation {
     private val WIDE = 700.dp
     fun isWide(width: Dp) = width >= WIDE
-    fun snackbarPadding(width: Dp): Modifier = Modifier.padding(bottom = if (isWide(width)) 16.dp else 96.dp)
+    /** Above the bar, and beside the + button instead of over it. */
+    fun snackbarPadding(width: Dp): Modifier = if (isWide(width)) Modifier.padding(16.dp) else Modifier.padding(start = 16.dp, end = 88.dp, bottom = 92.dp)
 
     /** `transactions?category=3&from=2026-12-01&to=2026-12-31` */
     fun filterFrom(route: String): TransactionFilter {
@@ -222,7 +225,11 @@ object MizanNavigation {
             Box(Modifier.weight(1f)) {
                 val bottom = if (onTab && !wide) 80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 Graph(nav, s, app, quick, ledger, tools, PaddingValues(bottom = bottom), wide, ::go)
-                if (onTab && !wide) BottomBar(here, Modifier.align(Alignment.BottomCenter), { x -> if (x == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x) }) { quick.openNew() }
+                if (onTab && !wide) {
+                    BottomBar(here, Modifier.align(Alignment.BottomCenter)) { x -> if (x == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x) }
+                    // Low and at the side, where a thumb is, and above the five tabs instead of between them.
+                    if (here != "tools") Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 14.dp)) { AddButton { quick.openNew() } }
+                }
             }
         } }
         QuickAddHost(quick, s)
@@ -245,11 +252,9 @@ object MizanNavigation {
 private fun AddButton(onClick: () -> Unit) = FloatingActionButton(onClick, Modifier.size(60.dp).testTag("add"), shape = MaterialTheme.shapes.large, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Icon(Icons.Rounded.Add, t("Add entry"), Modifier.size(30.dp)) }
 
 @Composable
-private fun BottomBar(here: String, modifier: Modifier, onTab: (String) -> Unit, onAdd: () -> Unit) {
+private fun BottomBar(here: String, modifier: Modifier, onTab: (String) -> Unit) {
     NavigationBar(modifier.fillMaxWidth(), containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
-        tabs.take(2).forEach { x -> Item(x, here, onTab) }
-        Box(Modifier.weight(1f).align(Alignment.CenterVertically), contentAlignment = Alignment.Center) { AddButton(onAdd) }
-        tabs.drop(2).forEach { x -> Item(x, here, onTab) }
+        tabs.forEach { x -> Item(x, here, onTab) }
     }
 }
 
@@ -315,7 +320,7 @@ private fun Graph(
         composable("year") { YearScreen(s, back, go) }
         composable("cash") { CashCheckScreen(s, plan, back) }
         composable("business") { BusinessScreen(s, plan, back, go) }
-        composable("receipts") { ReceiptsScreen(s, plan, back, go) }
+        composable("receipts") { ReceiptsScreen(s, plan, back, { quick.openNew(ask = app.mizan.budget.ui.screens.QuickAddUi.AskFor.PHOTO) }, go) }
         composable("trash") { TrashScreen(plan, back) }
         composable("copilot") { CopilotScreen(s, koinViewModel<CopilotViewModel>(), plan, back, go) }
         composable("whatif") { WhatIfScreen(s, plan, back) }
@@ -326,7 +331,8 @@ private fun Graph(
         composable("account") { AccountScreen(s.settings, koinViewModel<AccountViewModel>(), back) }
         composable("setup") { SetupScreen(s, app, back, go) }
         composable("integrity") { IntegrityScreen(tools, back) }
-        composable("tools") { ToolsHubScreen(back, go) }
+        composable("tools") { ToolsHubScreen(padding, go) }
+        composable("customize") { EditHomeScreen(s.settings, app, back) }
         composable("settings") { SettingsScreen(s, tools, back, go) }
         composable("appearance") { AppearanceScreen(s, app, tools, back) }
         composable("security") { SecurityScreen(s, app, tools, back) }

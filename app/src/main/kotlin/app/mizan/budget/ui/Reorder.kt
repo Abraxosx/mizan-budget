@@ -1,6 +1,7 @@
 package app.mizan.budget.ui
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
@@ -96,7 +97,9 @@ class ReorderState(val list: LazyListState) {
 @Composable
 fun rememberReorderState(list: LazyListState, canMove: (Any) -> Boolean, onMove: (Any, Any) -> Unit, onDrop: () -> Unit): ReorderState {
     val state = remember(list) { ReorderState(list) }
-    SideEffect { state.canMove = canMove; state.onMove = onMove; state.onDrop = onDrop }
+    val haptics = LocalHapticFeedback.current
+    // Every place that is passed can be felt.
+    SideEffect { state.canMove = canMove; state.onMove = { a, b -> haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onMove(a, b) }; state.onDrop = onDrop }
     // Frames are only asked for while the item is held against an edge.
     val atEdge by remember(state) { derivedStateOf { state.dragged != null && state.edge() != 0f } }
     LaunchedEffect(atEdge) {
@@ -121,5 +124,17 @@ fun Modifier.reorderItem(state: ReorderState, key: Any): Modifier {
         ) { change, amount ->
             if (state.dragged == key) { change.consume(); state.top += amount.y; state.settle() }
         }
+    }
+}
+
+/** For a handle: the drag begins at once, without holding first. */
+@Composable
+fun Modifier.reorderHandle(state: ReorderState, key: Any): Modifier {
+    val haptics = LocalHapticFeedback.current
+    return pointerInput(state, key) {
+        detectVerticalDragGestures(
+            onDragStart = { if (state.pick(key)) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+            onDragEnd = { state.drop() }, onDragCancel = { state.drop() },
+        ) { change, amount -> if (state.dragged == key) { change.consume(); state.top += amount; state.settle() } }
     }
 }

@@ -106,6 +106,7 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, g
             item(key = "history") {
                 SectionCard {
                     CardTitle(t("Saved each month"))
+                    VSpace(8.dp)
                     ChoiceChips(SavingsBasis.entries.toList(), basis, { f.t(if (it == SavingsBasis.MOVED) "Put into savings" else "Income not spent") }) { basis = it }
                     VSpace(10.dp)
                     val used = maxOf(1, months.size - months.indexOfFirst { it.saved != 0L || it.income != 0L }.let { if (it < 0) months.lastIndex else it })
@@ -133,6 +134,7 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, g
             item(key = "projection") {
                 SectionCard {
                     CardTitle(t("Where this leads"))
+                    VSpace(8.dp)
                     ChoiceChips(listOf(3, 6, 12, CUSTOM), window, { if (it == CUSTOM) f.t("Own amount") else f.t("Last %1 months", f.digits("$it")) }) { window = it; extra = 0f }
                     VSpace(8.dp)
                     if (window == CUSTOM) AmountBox(custom, { custom = it }, t("Saved per month"), s.settings.baseCurrency)
@@ -162,6 +164,7 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, g
             if (known) item(key = "horizon") {
                 SectionCard {
                     CardTitle(t("Look further"))
+                    VSpace(8.dp)
                     ChoiceChips(listOf(6, 12, 36, 60, CUSTOM), horizon, { f.t(when (it) { 6 -> "6 months"; 12 -> "1 year"; 36 -> "3 years"; 60 -> "5 years"; else -> "Other" }) }) { horizon = it }
                     VSpace(8.dp)
                     if (horizon == CUSTOM) TextBox(years, { years = it }, t("Years, up to 50"), keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)

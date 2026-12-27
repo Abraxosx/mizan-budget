@@ -467,7 +467,7 @@ fun FamilyMembersScreen(vm: FamilyViewModel, onBack: () -> Unit) {
     var leaving by rememberSaveable { mutableStateOf(false) }
     var role by rememberSaveable { mutableStateOf(FamilyRole.ADULT) }
     val owner = x?.role == FamilyRole.OWNER
-    Screen(t("Members"), onBack) { inner ->
+    Screen(t("Members"), onBack, help = HelpPage.FAMILY) { inner ->
         if (x != null) ScreenList(inner) {
             item { SectionCard { x.state.active.forEach { m -> ListRow(m.name + if (m.id == x.myId) " (" + t("you") + ")" else "", subtitle = f.t(roleName(m.role)) + (m.allowance?.let { " · " + f.t("allowance %1", f.money(it, x.state.currency)) } ?: ""), onClick = if (owner && m.role != FamilyRole.OWNER) ({ editing = m }) else null) } } }
             item { SectionCard { CardTitle(t("Who may do what")); Hint(t("Owner: everything, including members, budgets and goals.")); Hint(t("Adult: shared entries, contributions, reports and shopping lists.")); Hint(t("Child: own allowance spending, ticking shopping lists, and only the budgets and goals opened to children.")) } }
@@ -475,6 +475,7 @@ fun FamilyMembersScreen(vm: FamilyViewModel, onBack: () -> Unit) {
                 item {
                     SectionCard {
                         CardTitle(t("Invite someone"))
+                        VSpace(8.dp)
                         ChoiceChips(listOf(FamilyRole.ADULT, FamilyRole.CHILD), role, { f.t(roleName(it)) }) { role = it }
                         VSpace(8.dp)
                         Button({ vm.invite(role) }, enabled = !busy) { Text(t("Create invitation")) }
@@ -523,7 +524,7 @@ fun FamilyEntriesScreen(vm: FamilyViewModel, onBack: () -> Unit) {
     val f = fmt
     val space by vm.space.collectAsStateWithLifecycle()
     val x = space
-    Screen(t("Family entries"), onBack) { inner ->
+    Screen(t("Family entries"), onBack, help = HelpPage.FAMILY) { inner ->
         if (x != null) ScreenList(inner) {
             if (x.state.entries.isEmpty() && x.state.contributions.isEmpty()) item { EmptyState(Icons.Rounded.Add, t("Nothing here yet"), t("Shared expenses and contributions appear here.")) }
             items(x.state.entries.size, key = { x.state.entries[it].id }) { i ->

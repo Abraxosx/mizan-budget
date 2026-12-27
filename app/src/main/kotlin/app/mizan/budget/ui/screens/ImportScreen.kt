@@ -32,6 +32,7 @@ import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.ChoiceChips
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.ListRow
 import app.mizan.budget.ui.Messages
@@ -194,7 +195,7 @@ fun ImportScreen(s: FinanceState, vm: ImportViewModel, onBack: () -> Unit, go: (
     val ui by vm.ui.collectAsStateWithLifecycle()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::open) }
     val sample = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { it?.let(vm::writeSample) }
-    Screen(t("Import"), onBack) { inner ->
+    Screen(t("Import"), onBack, help = HelpPage.IMPORT) { inner ->
         ScreenList(inner) {
             item {
                 SectionCard {

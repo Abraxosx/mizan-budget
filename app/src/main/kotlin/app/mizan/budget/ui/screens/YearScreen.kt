@@ -45,6 +45,7 @@ import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.DeltaChip
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.ListRow
 import app.mizan.budget.ui.Screen
@@ -71,7 +72,7 @@ fun YearScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
     // In January the year worth looking at is the one that has just ended.
     var year by rememberSaveable { mutableStateOf(if (s.today.month == 1 && first < s.today.year) s.today.year - 1 else s.today.year) }
     val r = remember(s, year) { YearReview.of(year, s.analytics, s.transactions, s.today) }
-    Screen(t("Year in review"), onBack) { inner ->
+    Screen(t("Year in review"), onBack, help = HelpPage.YEAR) { inner ->
         ScreenList(inner) {
             item(key = "year") {
                 Row(verticalAlignment = Alignment.CenterVertically) {

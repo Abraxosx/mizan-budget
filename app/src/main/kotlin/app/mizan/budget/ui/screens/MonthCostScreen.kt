@@ -21,6 +21,7 @@ import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.BudgetBar
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.EmptyState
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.HeroCard
 import app.mizan.budget.ui.HeroText
 import app.mizan.budget.ui.Hint
@@ -41,7 +42,7 @@ import app.mizan.core.math.BudgetLevel
 fun MonthCostScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
     val f = fmt
     val m = remember(s) { MonthCost.of(s.context) }
-    Screen(t("What a month costs"), onBack) { inner ->
+    Screen(t("What a month costs"), onBack, help = HelpPage.MONTH) { inner ->
         ScreenList(inner) {
             if (m.total == 0L) { item(key = "none") { EmptyState(Icons.Rounded.EventRepeat, t("Nothing to add up yet"), t("Add your bills, or enter your spending for a month. Mizan then works out what a month costs you."), action = t("Bills and subscriptions"), onAction = { go("recurring") }) }; return@ScreenList }
             item(key = "sum") {

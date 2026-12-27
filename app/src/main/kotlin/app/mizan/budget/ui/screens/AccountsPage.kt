@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.mizan.budget.data.FinanceState
+import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.CardTitle
@@ -39,6 +40,7 @@ import app.mizan.budget.ui.ColorChoice
 import app.mizan.budget.ui.CurrencyPicker
 import app.mizan.budget.ui.DeltaChip
 import app.mizan.budget.ui.FormSheet
+import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.HeroButton
 import app.mizan.budget.ui.HeroCard
 import app.mizan.budget.ui.HeroText
@@ -81,7 +83,7 @@ fun AccountsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
     var old by rememberSaveable { mutableStateOf(false) }
     val fresh = Account(name = "", type = AccountType.CASH, currency = s.settings.baseCurrency, color = AccountColors[s.accounts.size % AccountColors.size], sortOrder = s.accounts.size)
     val history = remember(s) { s.worthHistory(13).toImmutableList() }
-    Screen(t("Accounts"), onBack, actions = { IconButton({ editing = fresh }, Modifier.testTag("add_account")) { Icon(Icons.Rounded.Add, t("Add account")) } }) { inner ->
+    Screen(t("Accounts"), onBack, help = HelpPage.ACCOUNTS, add = AddAction("Add account", "add_account") { editing = fresh }) { inner ->
         ScreenList(inner) {
             val (archived, active) = s.balances.partition { it.account.archived }
             val groups = Wealth.Group.entries.map { g -> g to active.filter { Wealth.group(it.account) == g } }.filter { it.second.isNotEmpty() }
@@ -148,7 +150,7 @@ fun AccountPage(id: Long, s: FinanceState, plan: PlanViewModel, wealth: WealthVi
     val month = TimeRanges.monthOf(s.today)
     val entries = remember(s.transactions, id) { s.transactions.filter { it.accountId == id } }
     val invests = a.type == AccountType.CRYPTO || a.type == AccountType.INVESTMENT || a.type == AccountType.RETIREMENT || s.assets[id] != null
-    Screen(a.name, onBack, actions = { IconButton({ editing = true }, Modifier.testTag("edit_account")) { Icon(Icons.Rounded.Edit, t("Edit account")) } }) { inner ->
+    Screen(a.name, onBack, help = HelpPage.ACCOUNTS, actions = { IconButton({ editing = true }, Modifier.testTag("edit_account")) { Icon(Icons.Rounded.Edit, t("Edit account")) } }) { inner ->
         ScreenList(inner) {
             item(key = "balance") {
                 HeroCard(alarm = b.current < 0 && !a.type.liability) {

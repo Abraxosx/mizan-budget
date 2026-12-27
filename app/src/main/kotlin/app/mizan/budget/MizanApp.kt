@@ -153,10 +153,9 @@ class MizanApp : Application() {
     /** Prices are live from the start, for new and for older installations. A rate the person typed stays in use. */
     private suspend fun livePrices(settings: SettingsStore, fx: FxRepository) {
         val s = settings.settings.first { it.onboarded }
-        if (!s.homeTidied) settings.update {
-            // The rest is one tap away under Arrange cards, and most of it is on the insights page as well.
-            val untouched = it.hiddenCards.isEmpty() && it.homeCards == HomeCard.entries.toList()
-            it.copy(homeTidied = true, hiddenCards = if (untouched) setOf(HomeCard.PACE, HomeCard.CATEGORIES, HomeCard.GOALS, HomeCard.NARRATIVE, HomeCard.STREAK) else it.hiddenCards)
+        if (s.homeLayout < 2) settings.update {
+            if (HomeCard.untouched(it.homeCards, it.hiddenCards)) it.copy(homeLayout = 2, homeTidied = true, homeCards = HomeCard.entries.toList(), hiddenCards = HomeCard.HIDDEN, compactCards = HomeCard.COMPACT)
+            else it.copy(homeLayout = 2, homeTidied = true)
         }
         if (!s.liveChosen) {
             val local = s.baseCurrency == s.streetCurrency
