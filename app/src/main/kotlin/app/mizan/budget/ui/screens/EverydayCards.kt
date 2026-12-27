@@ -151,7 +151,7 @@ fun DollarCard(s: FinanceState, plan: PlanViewModel) {
     }
     if (source) StreetForm(c, plan) { source = false }
     if (editing) {
-        var price by rememberSaveable { mutableStateOf(used) }
+        var price by rememberSaveable { mutableStateOf(own?.let(rates::hundred)) }
         FormSheet(t("Price of 100 dollars"), { editing = false }, t("Save"), (price ?: 0) > 0, { plan.saveDollarPrice(price ?: 0) { editing = false } }) {
             Hint(t("Entries you already saved keep their own rate."))
             AmountBox(price, { price = it }, t("100 dollars cost"), base, Modifier.testTag("dollar_price"))

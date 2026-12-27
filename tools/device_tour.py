@@ -90,6 +90,7 @@ def tap(want, scroll=0, exact=True, wait=12):
             time.sleep(0.3)
     problems.append(f"not found: {want}")
     if len(problems) > 6:
+        print(adb("logcat", "-d", "-b", "crash")[-6000:])
         sys.exit("::error::Too many problems: " + "; ".join(problems))
     print("NOT FOUND", want, "| on screen:", [n.get("text") for n in nodes() if n.get("text")][:25])
     shot("missing_" + re.sub(r"\W+", "_", want))
@@ -382,6 +383,14 @@ def expect(text, problem):
 
 def everyday():
     """What was added in 1.1: dollar price, generator, cash check and the year."""
+    home()
+    tap("Today's rate", scroll=4, wait=2)
+    fill("100 dollars cost", "150000", in_sheet=True)
+    tap("#form_save", scroll=1)
+    time.sleep(1.5)
+    shot("dollar_rate")
+    expect("150,000", "the dollar price is not on Home")
+
     # The real channel, over the network of the test machine.
     home()
     tap("Turn on live prices", scroll=4, wait=2)
@@ -401,14 +410,6 @@ def everyday():
     tap("Ready categories")
     time.sleep(1)
     shot("category_library")
-    home()
-    tap("Today's rate", scroll=4, wait=2)
-    fill("100 dollars cost", "150000", in_sheet=True)
-    tap("#form_save", scroll=1)
-    time.sleep(1.5)
-    shot("dollar_rate")
-    expect("150,000", "the dollar price is not on Home")
-
     setting("Bills and subscriptions")
     tap("Generator bill")
     fill("Amperes", "5", in_sheet=True)
