@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -56,6 +55,7 @@ import app.mizan.budget.ui.screens.QuickAddHost
 import app.mizan.budget.ui.screens.QuickAddUi
 import app.mizan.budget.ui.screens.QuickAddViewModel
 import app.mizan.budget.ui.screens.RecoveryScreen
+import app.mizan.budget.ui.setGuardedContent
 import app.mizan.core.domain.TxType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -155,7 +155,7 @@ class MainActivity : MizanActivity() {
         super.onCreate(savedInstanceState)
         requestSmoothest()
         if (savedInstanceState == null) open(intent)
-        setContent {
+        setGuardedContent {
             WhenReady { Shell(app, lock, floating = false) { ui ->
                 val host = remember { SnackbarHostState() }
                 CompositionLocalProvider(LocalMessages provides host) {
@@ -212,7 +212,7 @@ class QuickAddActivity : MizanActivity() {
         requestSmoothest()
         // After the process was ended in the background, the empty form starts over from what opened it.
         if (savedInstanceState == null || !quick.started) handle(intent)
-        setContent {
+        setGuardedContent {
             WhenReady { Shell(app, lock, floating = true) { ui ->
                 val finance = ui.finance
                 val host = remember { SnackbarHostState() }
