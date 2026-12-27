@@ -86,7 +86,7 @@ end $$;
 -- Reads what people wrote to the bot. It runs every two seconds while a code waits, and stops by itself.
 create or replace function mizan.listen() returns void
   language plpgsql security definer set search_path = '' as $$
-declare u jsonb; m jsonb; number text; chat bigint;
+declare u jsonb; m jsonb; number text; who bigint;
 begin
   delete from mizan.codes where at < now() - interval '10 minutes';
   if not exists (select 1 from mizan.codes) then
@@ -99,18 +99,21 @@ begin
     update mizan.bot set next_update = (u ->> 'update_id')::bigint + 1 where one;
     m := u -> 'message';
     if m is null or m #>> '{chat,type}' is distinct from 'private' then continue; end if;
-    chat := (m #>> '{chat,id}')::bigint;
+    begin -- One strange message must not hold up everybody else.
+    who := (m #>> '{chat,id}')::bigint;
     -- Telegram fills in the sender. A forwarded contact of somebody else has another user_id and proves nothing.
     if m ? 'contact' and m #>> '{contact,user_id}' = m #>> '{from,id}' then
       number := regexp_replace(m #>> '{contact,phone_number}', '\D', '', 'g');
-      insert into mizan.people (phone, chat) values (number, listen.chat) on conflict (phone) do update set chat = excluded.chat, since = now();
+      insert into mizan.people (phone, chat) values (number, who) on conflict (phone) do update set chat = excluded.chat, since = now();
       if not mizan.deliver(number) then
-        perform mizan.ask('sendMessage', jsonb_build_object('chat_id', chat, 'reply_markup', jsonb_build_object('remove_keyboard', true), 'text', E'لا يوجد رمز لهذا الرقم. تأكد من الرقم في ميزان.\nNo code is waiting for this number. Check the number in Mizan.'));
+        perform mizan.ask('sendMessage', jsonb_build_object('chat_id', who, 'reply_markup', jsonb_build_object('remove_keyboard', true), 'text', E'لا يوجد رمز لهذا الرقم. تأكد من الرقم في ميزان.\nNo code is waiting for this number. Check the number in Mizan.'));
       end if;
     else
-      perform mizan.ask('sendMessage', jsonb_build_object('chat_id', chat, 'text', E'اضغط الزر أدناه لتأكيد رقمك، ثم يصلك الرمز هنا.\nTap the button below to confirm your number. The code follows here.',
+      perform mizan.ask('sendMessage', jsonb_build_object('chat_id', who, 'text', E'اضغط الزر أدناه لتأكيد رقمك، ثم يصلك الرمز هنا.\nTap the button below to confirm your number. The code follows here.',
         'reply_markup', jsonb_build_object('resize_keyboard', true, 'one_time_keyboard', true, 'keyboard', jsonb_build_array(jsonb_build_array(jsonb_build_object('text', 'مشاركة رقمي / Share my number', 'request_contact', true))))));
     end if;
+    exception when others then raise warning 'mizan.listen: %', sqlerrm;
+    end;
   end loop;
 end $$;
 
