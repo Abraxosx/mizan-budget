@@ -97,7 +97,6 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
         Place("Savings", "savings", Icons.Rounded.Savings, 0xFF2F8F5B, "projection future"),
         Place("Debts", "debts", Icons.Rounded.MoneyOff, 0xFFB5483A, "loan installment قرض قسط"),
         Place("Blueprints", "blueprints", Icons.Rounded.Dashboard, 0xFF7A6BC4, "zero-based 50/30/20"),
-        Place("Can I buy it?", "whatif", Icons.Rounded.ShoppingCartCheckout, 0xFFB0892F, "what if afford"),
         Place("Cooling-off list", "planned", Icons.Rounded.HourglassTop, 0xFF5F6F79, "wish impulse"),
     ),
     "Every day" to listOf(
@@ -115,6 +114,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
     ),
     "Look back and ask" to listOf(
         Place("Year in review", "year", Icons.Rounded.WorkspacePremium, 0xFF7A6BC4, "summary"),
+        Place("Can I buy it?", "whatif", Icons.Rounded.ShoppingCartCheckout, 0xFFB0892F, "what if afford"),
         Place("Ask Mizan", "copilot", Icons.Rounded.AutoAwesome, 0xFF0F766E, "help question assistant مساعدة"),
     ),
 )
@@ -125,7 +125,6 @@ val settingPlaces: List<Pair<String, List<Place>>> = listOf(
         Place("Tags", "tags", Icons.Rounded.Sell, 0xFFAD5389),
         Place("Automatic rules", "rules", Icons.Rounded.AutoFixHigh, 0xFF7A6BC4),
         Place("Accounts", "accounts", Icons.Rounded.AccountBalance, 0xFF3F7CAC),
-        Place("Templates", "templates", Icons.Rounded.Bolt, 0xFFB0892F),
         Place("Exchange rates", "rates", Icons.Rounded.CurrencyExchange, 0xFF2F8F5B),
     ),
     "Alerts and assistant" to listOf(
@@ -216,8 +215,8 @@ private fun places(vararg routes: String): List<Place> = toolGroups.flatMap { it
 val homeShortcuts: List<Place> = places("recurring", "goals", "lists", "family")
 val planShortcuts: List<Place> = places("recurring", "goals", "savings", "debts")
 
-/** Shown until the first steps are done or it is put away. */
-fun wantsStart(s: FinanceState): Boolean = !s.settings.startHidden && startSteps(s).any { !it.done }
+/** Shown until the first three steps are done or it is put away. The backup has a reminder of its own. */
+fun wantsStart(s: FinanceState): Boolean = !s.settings.startHidden && startSteps(s).dropLast(1).any { !it.done }
 
 private class Step(val title: String, val hint: String, val route: String, val done: Boolean)
 

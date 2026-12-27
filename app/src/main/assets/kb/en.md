@@ -44,7 +44,7 @@ A sinking fund spreads a big, irregular cost over the months before it is due: t
 
 ## debts | Snowball or avalanche
 tags: debt, loan, snowball, avalanche, payoff, interest, credit, get out of debt, pay off, credit card debt, add debt, add loan, murabaha, profit rate
-Both plans pay every minimum and put the extra money on one debt. Snowball takes the smallest debt first, so you often finish one sooner. Avalanche takes the highest rate first and costs the least interest in this calculation. When a debt is paid off, its payment moves to the next one. For a loan with a fixed profit or a flat rate, such as murabaha, enter the full amount still to pay and a rate of 0; ask the lender whether paying early reduces it. The result is an estimate: it uses the yearly rate divided by 12 and leaves out fees and new purchases. Settings, Debts, shows both with your numbers.
+Both plans pay every minimum and put the extra money on one debt. Snowball takes the smallest debt first, so you often finish one sooner. Avalanche takes the highest rate first and costs the least interest in this calculation. When a debt is paid off, its payment moves to the next one. For a loan with a fixed profit or a flat rate, such as murabaha, enter the full amount still to pay and a rate of 0; ask the lender whether paying early reduces it. The result is an estimate: it uses the yearly rate divided by 12 and leaves out fees and new purchases. All tools, Debts, shows both with your numbers.
 
 ## cooling | The cooling-off list
 tags: impulse, cooling off, 24 hours, 72 hours, want, wait
@@ -132,7 +132,7 @@ Deleted entries, accounts, budgets, goals and categories stay in Settings, Trash
 
 ## networth | How net worth is counted
 tags: net worth, wealth, assets, liabilities, mortgage
-Net worth is what you own minus what you owe: every account that is set to count, converted to your main currency. Debts listed only under Settings, Debts are not included. Enter loans and mortgages as accounts with a negative balance. Update the value of property or investments with Adjust balance.
+Net worth is what you own minus what you owe: every account that is set to count, converted to your main currency. Debts listed only under All tools, Debts are not included. Enter loans and mortgages as accounts with a negative balance. Update the value of property or investments with Adjust balance.
 
 ## add-entry | Add an expense or income
 tags: add expense, add income, record, log entry, enter spending, new entry, my salary, add my salary, wage, log again, calculator
@@ -162,7 +162,7 @@ Open Settings, Categories and tap +. Give it a name and choose Needs, Wants or S
 ## bills | Bills, subscriptions and regular income
 tags: bill, add bill, subscription, recurring, rent, salary, repeat, due date, cancel subscription, regular income, pay bill
 open: recurring | Bills and subscriptions
-Open Settings, Bills and subscriptions, Add bill. Choose expense or income, the amount, how often it repeats and the next date. Turn on Add it automatically, or leave it off to confirm each time. Bills are taken from Safe to spend before they are due. Mizan only keeps track: it cannot pay a bill or cancel a subscription for you. To stop tracking one, open it and turn Active off.
+Open All tools, Bills and subscriptions, Add bill. Choose expense or income, the amount, how often it repeats and the next date. Turn on Add it automatically, or leave it off to confirm each time. Bills are taken from Safe to spend before they are due. Mizan only keeps track: it cannot pay a bill or cancel a subscription for you. To stop tracking one, open it and turn Active off.
 
 ## goals | Savings goals
 tags: goal, savings goal, add goal, save for, target, car, house, wedding, trip, add money
@@ -197,7 +197,7 @@ Tap the eye at the top of Home. Every amount turns into dots until you tap it ag
 ## home-cards | Arrange the Home screen
 tags: home screen, arrange cards, reorder, move card, remove card, customize, customise, dashboard
 open: home | Home
-On Home, press and hold a card and drag it to its new place. To see all cards, tap the arrange button at the top, next to the gear. Press and hold a card's handle and drag it, or use the arrows, to change the order, and switch off the cards you do not need. Compact layout in Settings, Appearance and formats fits more on the screen.
+On Home, press and hold a card and drag it to its new place. To see all cards, scroll to the end of Home and tap Arrange cards. Press and hold a card's handle and drag it, or use the arrows, to change the order, and switch off the cards you do not need. Compact layout in Settings, Appearance and formats fits more on the screen.
 
 ## forgot-pin | I forgot my PIN
 tags: forgot pin, forgotten pin, pin, change pin, locked out, unlock, reset pin, fingerprint
@@ -283,7 +283,7 @@ It means this period's bills, goals, sinking funds and spending are more than it
 ## business | Business, tax, mileage and invoices
 tags: business, freelance, tax, taxes, deductible, mileage, km, trip, invoice, client
 open: business | Business and tax
-In Quick Add, More options, mark an entry as Business or freelance, or as Tax-deductible. Settings, Business and tax, adds these up for the year. The same page keeps a list of trips with a rate per km, and invoices with due and paid dates. To list the entries, use the Transactions filter. These are totals of what you marked, not tax advice.
+In Quick Add, More options, mark an entry as Business or freelance, or as Tax-deductible. All tools, Business and tax, adds these up for the year. The same page keeps a list of trips with a rate per km, and invoices with due and paid dates. To list the entries, use the Transactions filter. These are totals of what you marked, not tax advice.
 
 ## insights | Charts and statistics
 tags: chart, charts, graph, graphs, statistics, report, heatmap, insights, trend, no spend days, streak
@@ -368,3 +368,8 @@ In Settings, turn on Tell me about new versions. Mizan then asks GitHub once a d
 tags: year in review, my year, yearly summary, end of year, share picture, last year
 open: year | Year in review
 It shows the year's income, spending and what you kept, the largest category, the most expensive day and your days without spending. The arrows change the year. Share picture makes an image with percentages, days and category names only: no amounts and no shops.
+
+## tools | Where is everything
+tags: menu, tools, all tools, where is, find a feature, shortcuts, hub
+open: tools | All tools
+Home has a row of shortcuts. All tools at its end shows every feature in four groups, with a search that also finds settings. How the app looks, locks and saves is under Settings, the gear at the top right. Budgets has its own shortcuts to bills, goals, savings and debts, and Insights is divided into Overview, Habits and Trends.

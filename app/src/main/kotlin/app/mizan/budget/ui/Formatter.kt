@@ -95,7 +95,10 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
         val symbol = symbol(c)
         // The isolate keeps a mixed-direction symbol from reordering the sentence around it.
         return when {
-            s.symbolAfter || symbol.any(::arabic) -> "$LRI$sign$body\u00A0$symbol$PDI"
+            // One isolate from right to left, not two nested ones, which Android puts in the wrong order inside a sentence.
+            // The mark before the sign keeps the minus on the left of the digits.
+            symbol.any(::arabic) -> "$RLI$LRM$sign$body\u00A0$symbol$PDI"
+            s.symbolAfter -> "$LRI$sign$body\u00A0$symbol$PDI"
             symbol.last().isLetter() -> "$LRI$sign$symbol\u00A0$body$PDI"
             else -> "$LRI$sign$symbol$body$PDI"
         }
@@ -104,8 +107,8 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
     /** Arabic-script symbols only suit right-to-left text; elsewhere the code is clearer (IQD). */
     private fun symbol(c: app.mizan.core.math.Currency): String = if (!c.symbol.any(::arabic)) c.symbol else if (strings.rtl) whole(c.symbol) else c.code
 
-    /** Android breaks a line after the dot in "د.ع", which cut amounts off. Its own direction marks and joiners keep the word in one piece. */
-    private fun whole(word: String): String = RLI + word.replace(".", "\u2060.\u2060") + PDI
+    /** Android breaks a line after the dot in "د.ع", which cut amounts off. Joiners keep the word in one piece. */
+    private fun whole(word: String): String = word.replace(".", "\u2060.\u2060")
     private fun arabic(c: Char) = c in '\u0600'..'\u06FF'
 
     /** The currency symbol is smaller and lighter than the digits. */
@@ -128,7 +131,7 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
         val v = MoneyMath.abs(minor) / unit
         val sign = if (minor < 0) "−" else ""
         fun tenth(x: Long, d: Long): String = MoneyMath.mulDiv(x, 10, d).let { if (it % 10 == 0L || it >= 1000) "${it / 10}" else "${it / 10}${s.decimalSeparator}${it % 10}" }
-        return digits(LRI + sign + when {
+        return digits((if (strings.rtl) RLI + LRM else LRI) + sign + when {
             v >= 1_000_000_000 -> tenth(v, 1_000_000_000) + short("B")
             v >= 1_000_000 -> tenth(v, 1_000_000) + short("M")
             v >= 10_000 -> tenth(v, 1_000) + short("K")
@@ -196,6 +199,7 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
 
     companion object {
         private const val LRI = "\u2066"
+        private const val LRM = "\u200E"
         private const val RLI = "\u2067"
         private const val PDI = "\u2069"
         val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")

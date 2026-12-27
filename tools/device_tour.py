@@ -248,7 +248,7 @@ def screens():
     tap("#open_tools", scroll=1)
     time.sleep(1)
     shot("tools")
-    for row in ("Bills and subscriptions", "Goals and sinking funds", "Debts", "Cooling-off list", "Accounts", "Shared bills and IOUs", "Business and tax", "Receipts and warranties"):
+    for row in ("Bills and subscriptions", "Goals and sinking funds", "Debts", "Cooling-off list", "Accounts", "Templates", "Shared bills and IOUs", "Business and tax", "Receipts and warranties"):
         if tap(row, scroll=2, wait=4):
             shot("screen_" + re.sub(r"\W+", "_", row).lower())
             back()
@@ -259,7 +259,7 @@ def screens():
         shell("input swipe 540 800 540 1900 150")
     tap("#open_settings")
     shot("settings")
-    for row in ("Categories", "Automatic rules", "Templates", "Exchange rates", "Bank alerts", "Assistant"):
+    for row in ("Categories", "Automatic rules", "Exchange rates", "Bank alerts", "Assistant"):
         if tap(row, scroll=3, wait=4):
             shot("screen_" + re.sub(r"\W+", "_", row).lower())
             back()

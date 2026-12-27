@@ -594,7 +594,7 @@ class ScreensTest {
 
     @Test
     fun aNewPersonSeesTheFirstSteps() {
-        runBlocking { db.clearAllTables() }
+        runBlocking(kotlinx.coroutines.Dispatchers.IO) { db.clearAllTables() }
         show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {} }
         sees("Get started")
         sees("Add your salary and bills")

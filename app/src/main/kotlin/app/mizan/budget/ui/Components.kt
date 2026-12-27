@@ -173,8 +173,10 @@ fun HeroCard(modifier: Modifier = Modifier, alarm: Boolean = false, content: @Co
     val c = MaterialTheme.colorScheme
     val money = moneyColors
     val base = if (alarm) c.error else c.primary
-    val from = if (money.dark) androidx.compose.ui.graphics.lerp(c.surfaceContainerHigh, base, 0.16f) else base
-    val to = if (money.dark) androidx.compose.ui.graphics.lerp(c.surfaceContainerHigh, base, 0.36f) else androidx.compose.ui.graphics.lerp(base, Color.Black, 0.26f)
+    // The dark theme's own primary is nearly white, so the accent itself is darkened there.
+    val deep = if (alarm) Color(0xFFB5483A) else if (fmt.settings.dynamicColor) c.primaryContainer else Color(fmt.settings.accent)
+    val from = if (money.dark) androidx.compose.ui.graphics.lerp(deep, Color.Black, 0.36f) else base
+    val to = androidx.compose.ui.graphics.lerp(if (money.dark) deep else base, Color.Black, if (money.dark) 0.62f else 0.26f)
     val ink = if (money.dark) c.onSurface else if (alarm) c.onError else c.onPrimary
     val light = ink.luminance() > 0.5f
     androidx.compose.runtime.CompositionLocalProvider(
