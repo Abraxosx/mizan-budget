@@ -239,11 +239,12 @@ class ScreensTest {
         show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {} }
         sees("Safe to spend")
         fun through(name: String) = homeWidgets.map { it.card }.sortedBy { c -> runBlocking { settings.now().homeCards }.indexOf(c) }.forEachIndexed { i, card ->
-            // Notices are not on the page while there is nothing to say.
-            if (card == HomeCard.ALERTS || card == HomeCard.CASH || card == HomeCard.TEMPLATES) return@forEachIndexed
+            // Notices are not on the page while there is nothing to say, and the first steps stand in for a few empty cards.
+            val silent = setOf(HomeCard.ALERTS, HomeCard.CASH, HomeCard.TEMPLATES) + if (name == "widgets_new") setOf(HomeCard.BUDGETS, HomeCard.UPCOMING, HomeCard.RECENT, HomeCard.NARRATIVE, HomeCard.RATE) else emptySet()
+            if (card in silent) return@forEachIndexed
             rule.onNodeWithTag("home_cards").performScrollToKey(card.name)
             rule.waitForIdle()
-            if (i % 4 == 0) rule.saveScreenshot("${name}_${i / 4}")
+            if (i % 3 == 0 || i == homeWidgets.lastIndex) rule.saveScreenshot("${name}_${i / 3}")
         }
         through("widgets")
         runBlocking { settings.update { s -> s.copy(compactCards = homeWidgets.filter { it.sizes }.map { it.card }.toSet()) } }
