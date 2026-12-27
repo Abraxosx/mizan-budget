@@ -54,10 +54,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -106,6 +103,7 @@ import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.IconTile
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.Picker
+import app.mizan.budget.ui.Segments
 import app.mizan.budget.ui.SheetMessages
 import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
@@ -166,14 +164,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val editingTransfer = ui.editId != 0L && ui.type == TxType.TRANSFER
                 val types = if (editingTransfer) listOf(TxType.TRANSFER) else if (ui.editId != 0L) listOf(TxType.EXPENSE, TxType.INCOME) else listOf(TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER)
-                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                    types.forEachIndexed { i, type ->
-                        SegmentedButton(
-                            type == ui.type, { vm.type(type) }, SegmentedButtonDefaults.itemShape(i, types.size), Modifier.heightIn(min = 48.dp),
-                            icon = {}, contentPadding = PaddingValues(horizontal = 4.dp),
-                        ) { Text(f.t(f.typeName(type)), maxLines = 1, autoSize = TextAutoSize.StepBased(10.sp, 14.sp, 0.5.sp)) }
-                    }
-                }
+                Segments(types, ui.type, { f.t(f.typeName(it)) }, { "type_" + it.name.lowercase() }, Modifier.weight(1f)) { vm.type(it) }
                 IconButton({ vm.set { it.copy(typing = !it.typing) } }) { Icon(Icons.Rounded.Keyboard, t("Type a sentence")) }
                 IconButton(capture.voice) { Icon(Icons.Rounded.Mic, t("Add by voice")) }
                 IconButton(capture.camera) { Icon(Icons.Rounded.DocumentScanner, t("Scan receipt")) }

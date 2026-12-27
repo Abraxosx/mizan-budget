@@ -621,13 +621,9 @@ fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, plan: Pl
     val used = (s.accounts.map { it.currency } + quotes.filter { it.manual }.flatMap { listOf(it.base, it.quote) } + s.missingRates).distinct().filter { it != base }
     Screen(t("Exchange rates"), onBack) { inner ->
         ScreenList(inner) {
-            item { SectionCard {
-                SwitchRow(t("Download rates once a day"), s.settings.fxAuto, t("Optional. Mizan downloads one public list of rates and sends nothing about your money.")) { v -> app.update { it.copy(fxAuto = v) }; if (v) vm.refreshRates() }
-                TextButton({ vm.refreshRates() }) { Text(t("Update now")) }
-                TextButton({ runCatching { links.openUri(RoomFxRepository.ATTRIBUTION) } }) { Text("Rates By Exchange Rate API") }
-            } }
             if (wantsDollarRate(s)) item(key = "dollar") { DollarCard(s, plan) }
-            item(key = "street") { StreetCard(s, plan) }
+            // The dollar card offers to turn it on; the list below is about the other currencies.
+            if (s.settings.streetOn || !wantsDollarRate(s)) item(key = "street") { StreetCard(s, plan) }
             items(used.size, key = { used[it] }) { i ->
                 val code = used[i]
                 val live = s.settings.streetUsed && s.settings.streetOn && ((code == "USD" && base == s.settings.streetCurrency) || (base == "USD" && code == s.settings.streetCurrency))
@@ -639,6 +635,11 @@ fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, plan: Pl
                 }
             }
             item { SectionCard { CurrencyPicker(t("Add a currency"), null, without = base) { c -> editing = c.code } } }
+            item { SectionCard {
+                SwitchRow(t("Download rates once a day"), s.settings.fxAuto, t("Optional. Mizan downloads one public list of rates and sends nothing about your money.")) { v -> app.update { it.copy(fxAuto = v) }; if (v) vm.refreshRates() }
+                TextButton({ vm.refreshRates() }) { Text(t("Update now")) }
+                TextButton({ runCatching { links.openUri(RoomFxRepository.ATTRIBUTION) } }) { Text("Rates By Exchange Rate API") }
+            } }
             item { Hint(t("Your own rate, such as the street rate, is always used first. Each entry keeps the rate it was saved with.")) }
         }
     }

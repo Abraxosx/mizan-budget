@@ -207,7 +207,7 @@ fun <T> Segments(options: List<T>, selected: T, label: @Composable (T) -> String
             val on = o == selected
             Box(
                 Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(if (on) MaterialTheme.colorScheme.surfaceContainerLowest.let { if (moneyColors.dark) MaterialTheme.colorScheme.surfaceContainerHighest else it } else Color.Transparent)
-                    .selectable(on, role = Role.Tab) { onSelect(o) }.testTag(tag(o)).heightIn(min = 48.dp).padding(horizontal = 6.dp),
+                    .selectable(on, role = Role.Tab) { onSelect(o) }.testTag(tag(o)).heightIn(min = 48.dp).padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(label(o), style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }

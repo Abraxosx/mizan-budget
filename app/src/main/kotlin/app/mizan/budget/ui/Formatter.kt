@@ -135,7 +135,7 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
             v >= 1_000_000_000 -> tenth(v, 1_000_000_000) + short("B")
             v >= 1_000_000 -> tenth(v, 1_000_000) + short("M")
             v >= 10_000 -> tenth(v, 1_000) + short("K")
-            else -> "$v"
+            else -> number(v, 0)
         } + PDI)
     }
 

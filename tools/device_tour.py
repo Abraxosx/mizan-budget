@@ -245,7 +245,9 @@ def screens():
     shell(f"am start -n {PKG}/.MainActivity")
     time.sleep(1)
 
-    tap("#open_tools", scroll=1)
+    for _ in range(4):
+        shell("input swipe 540 800 540 1900 150")
+    tap("#open_tools")
     time.sleep(1)
     shot("tools")
     for row in ("Bills and subscriptions", "Goals and sinking funds", "Debts", "Cooling-off list", "Accounts", "Templates", "Shared bills and IOUs", "Business and tax", "Receipts and warranties"):
@@ -412,6 +414,9 @@ def everyday():
     time.sleep(1.5)
     shot("dollar_rate")
     home()
+    if find("Hide") is not None:
+        tap("Hide")
+        time.sleep(1)
     expect("150,000", "the dollar price is not on Home")
 
     # The real channel, over the network of the test machine.
@@ -505,6 +510,7 @@ def modules():
     time.sleep(1)
     shell("input keyevent 111")
     tap("Rice")
+    time.sleep(1.5)  # the sheet has to stand still before a field is tapped
     fill("Price of one (kg)", "1500", in_sheet=True)
     shot("item_form")
     tap("#form_save", scroll=2)
