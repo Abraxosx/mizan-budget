@@ -4,7 +4,7 @@ An offline-first personal budgeting app for Android 8 and newer. Free, with no a
 
 ## Finding your way
 
-Five tabs: Home, Transactions, Budgets, Insights and Tools. Tools opens every feature and searches the settings too. Home is made of 26 widgets that you add, move, shrink or remove under Edit Home. How the layout was decided is in [UX_AUDIT.md](UX_AUDIT.md), and what went wrong on the way in [ITERATION_LOG.md](ITERATION_LOG.md).
+Five tabs: Home, Transactions, Budgets, Insights and Tools. Tools opens every feature and searches the settings too. Home is calm by default; 28 widgets can be added, moved, shrunk, folded away or removed under Edit Home. How the layout was decided is in [UX_AUDIT.md](UX_AUDIT.md), and what went wrong on the way in [ITERATION_LOG.md](ITERATION_LOG.md).
 
 ## What it does
 
