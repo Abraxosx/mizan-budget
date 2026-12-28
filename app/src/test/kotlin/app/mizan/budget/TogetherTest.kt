@@ -3,6 +3,7 @@ package app.mizan.budget
 import android.app.Application
 import androidx.work.Configuration
 import androidx.work.WorkManager
+import app.mizan.budget.data.AppSettings
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.DemoHousehold
 import app.mizan.budget.data.Digest
@@ -163,7 +164,7 @@ class TogetherTest {
     @Test
     fun theWeeklyRecapComesOnItsDay() {
         val friday = CalendarDate.parse("2026-12-18")
-        val s = app.mizan.budget.data.AppSettings(digest = Digest.WEEKLY, digestDay = Weekday.FRIDAY, digestHour = 9, quietHours = true)
+        val s = AppSettings(digest = Digest.WEEKLY, digestDay = Weekday.FRIDAY, digestHour = 9, quietHours = true)
         val day = 86_400_000L
         val now = 1_000 * day
         assertFalse(DigestTime.due(s, friday, 8, now)); assertTrue(DigestTime.due(s, friday, 9, now))

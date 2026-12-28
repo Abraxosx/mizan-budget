@@ -56,6 +56,7 @@ import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.RoomShoppingRepository
+import app.mizan.budget.data.RoomTogetherRepository
 import app.mizan.budget.data.RoomWealthRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.ThemeMode
@@ -130,19 +131,23 @@ import app.mizan.core.domain.Debt
 import app.mizan.core.domain.EntryDraft
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
+import app.mizan.core.domain.Installment
 import app.mizan.core.domain.MonthCost
 import app.mizan.core.domain.Outing
 import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.ReportTable
+import app.mizan.core.domain.SavingsCircle
 import app.mizan.core.domain.ShoppingItem
 import app.mizan.core.domain.ShoppingList
 import app.mizan.core.domain.ShoppingUnit
+import app.mizan.core.domain.SpendingReport
 import app.mizan.core.domain.SplitCost
 import app.mizan.core.domain.SplitGroup
 import app.mizan.core.domain.Starter
 import app.mizan.core.domain.StarterTemplate
 import app.mizan.core.domain.TxScope
+import app.mizan.core.domain.TxSource
 import app.mizan.core.domain.TxSplit
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
@@ -150,11 +155,14 @@ import app.mizan.core.domain.YearReview
 import app.mizan.core.math.Allocation
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.BudgetCycle
+import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.FamilyRole
 import app.mizan.core.math.Frequency
 import app.mizan.core.math.Fx
+import app.mizan.core.math.Period
 import app.mizan.core.math.Recurrence
+import app.mizan.core.math.ReportRange
 import app.mizan.core.math.TimeRanges
 import kotlin.test.assertEquals
 import kotlinx.coroutines.CoroutineScope
@@ -965,12 +973,12 @@ class ScreensTest {
     @Test
     fun commitmentsShowWhatIsLeft() {
         val vm = application.koin.get<TogetherViewModel>()
-        val together = application.koin.get<app.mizan.budget.data.RoomTogetherRepository>()
+        val together = application.koin.get<RoomTogetherRepository>()
         runBlocking {
             val cash = ledger.accounts().first().first().id
             val first = Clock.today().withDayClamped(1).plusMonths(-2)
-            together.saveInstallment(app.mizan.core.domain.Installment(name = "Phone", total = 1_200_000, count = 12, paid = 2, every = Recurrence(Frequency.MONTHLY, 1, first), accountId = cash))
-            together.saveCircle(app.mizan.core.domain.SavingsCircle(name = "Work", share = 100_000, members = 10, turn = 3, paid = 2, every = Recurrence(Frequency.MONTHLY, 1, first), accountId = cash))
+            together.saveInstallment(Installment(name = "Phone", total = 1_200_000, count = 12, paid = 2, every = Recurrence(Frequency.MONTHLY, 1, first), accountId = cash))
+            together.saveCircle(SavingsCircle(name = "Work", share = 100_000, members = 10, turn = 3, paid = 2, every = Recurrence(Frequency.MONTHLY, 1, first), accountId = cash))
         }
         show { s -> CommitmentsScreen(s, vm, {}) {} }
         waitFor(hasTestTag("pay_Phone"))
@@ -987,7 +995,7 @@ class ScreensTest {
     fun oneSentenceMakesSeveralEntries() {
         show { s -> QuickAddHost(quick, s) }
         val before = app.ui.value!!.finance!!.transactions.size
-        quick.openText("9 coffee and 25 fuel", app.mizan.core.domain.TxSource.VOICE)
+        quick.openText("9 coffee and 25 fuel", TxSource.VOICE)
         waitFor(hasTestTag("batch_1"))
         rule.saveScreenshot("quick_add_several")
         assertEquals(listOf(9L, 25L), quick.ui.value.batch.map { it.amount })
@@ -1014,11 +1022,11 @@ class ScreensTest {
         var route by mutableStateOf("")
         show { s ->
             if (route.isEmpty()) ReportsScreen(s, {}, "LAST_12_MONTHS") { route = it }
-            else android.net.Uri.parse("mizan://x/$route").let { u -> RecordsScreen(s, app.mizan.core.math.Period(app.mizan.core.math.CalendarDate.parse(u.getQueryParameter("from")!!), app.mizan.core.math.CalendarDate.parse(u.getQueryParameter("to")!!)), false, u.getQueryParameter("category")!!.toLong().takeIf { it > 0 }, u.getQueryParameter("all") == "true", u.getQueryParameter("exact") == "true", {}, {}) {} }
+            else android.net.Uri.parse("mizan://x/$route").let { u -> RecordsScreen(s, Period(CalendarDate.parse(u.getQueryParameter("from")!!), CalendarDate.parse(u.getQueryParameter("to")!!)), false, u.getQueryParameter("category")!!.toLong().takeIf { it > 0 }, u.getQueryParameter("all") == "true", u.getQueryParameter("exact") == "true", {}, {}) {} }
         }
         waitFor(hasTestTag("report_total"))
         val s = app.ui.value!!.finance!!
-        val top = app.mizan.core.domain.SpendingReport.build(s.analytics, app.mizan.core.math.ReportRange.LAST_12_MONTHS.period(s.today), false, s.today).parts.first { it.parts.isEmpty() }
+        val top = SpendingReport.build(s.analytics, ReportRange.LAST_12_MONTHS.period(s.today), false, s.today).parts.first { it.parts.isEmpty() }
         rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasTestTag("part_${top.name}"))
         rule.onNodeWithTag("part_${top.name}").performScrollTo().performClick()
         waitFor(hasTestTag("records_total"))
