@@ -44,7 +44,7 @@ import app.mizan.budget.data.AppSettings
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.MizanDatabase
 import app.mizan.budget.data.SettingsStore
-import app.mizan.budget.family.SupabaseTransport
+import app.mizan.budget.family.FamilyServer
 import app.mizan.budget.platform.Schedule
 import app.mizan.budget.ui.AppLock
 import app.mizan.budget.ui.CardTitle
@@ -148,7 +148,7 @@ class AccountViewModel(
     fun automatic(on: Boolean) = work { settings.update { it.copy(accountBackup = on) }; if (on) Schedule.accountCopy(context, 0) }
 
     fun server(url: String, key: String, done: () -> Unit) = work(done) {
-        val address = if (url.isBlank() && key.isBlank()) "" else SupabaseTransport.address(url, key).also(SupabaseTransport::check)
+        val address = if (url.isBlank() && key.isBlank()) "" else FamilyServer.address(url, key).also(FamilyServer::check)
         settings.update { it.copy(accountServer = address) }
     }
 }

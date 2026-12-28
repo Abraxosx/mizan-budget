@@ -1,6 +1,7 @@
 package app.mizan.budget.family
 
 import android.util.Base64
+import app.mizan.core.data.FamilyAccess
 import app.mizan.core.data.FamilyPacket
 import app.mizan.core.math.FamilyRole
 import com.google.crypto.tink.subtle.AesGcmJce
@@ -71,13 +72,38 @@ object FamilyCrypto {
     private fun boxKey(shared: ByteArray, once: ByteArray, recipient: ByteArray) = Hkdf.computeHkdf("HmacSha256", shared, once + recipient, "mizan family box".toByteArray(), 32)
     private fun quietly(block: () -> ByteArray): String? = try { block().decodeToString() } catch (_: GeneralSecurityException) { null } catch (_: IllegalArgumentException) { null } catch (_: IndexOutOfBoundsException) { null }
 
+    // ---- invitations
+
+    /** The proof that somebody held an invitation. Its public half stands in the owner's signed event, so every phone can check it. */
+    fun inviteSigner(linkKey: ByteArray): Ed25519Sign.KeyPair = Ed25519Sign.KeyPair.newKeyPairFromSeed(derive(linkKey, "mizan invite sign"))
+    private fun greeting(familyId: String, invite: String, memberId: String, sign: String, box: String) = "mizan-hello|$familyId|$invite|$memberId|$sign|$box".toByteArray()
+    fun prove(linkKey: ByteArray, familyId: String, invite: String, me: MemberKeys): String = encode(Ed25519Sign(inviteSigner(linkKey).privateKey).sign(greeting(familyId, invite, me.id, encode(me.signPublic), encode(me.boxPublic))))
+    fun proven(proof: String, inviteKey: String, familyId: String, invite: String, memberId: String, sign: String, box: String): Boolean =
+        try { Ed25519Verify(decode(inviteKey)).verify(decode(proof), greeting(familyId, invite, memberId, sign, box)); true } catch (_: GeneralSecurityException) { false } catch (_: IllegalArgumentException) { false }
+
+    /** Locks the family keys so that only the QR code opens them. The server keeps the result and can do nothing with it. */
+    fun wrap(linkKey: ByteArray, familyId: String, text: String): String = encode(AesGcmJce(derive(linkKey, "mizan invite wrap")).encrypt(text.toByteArray(), "mizan-invite|$familyId".toByteArray()))
+    fun unwrap(linkKey: ByteArray, familyId: String, wrapped: String): String? = quietly { AesGcmJce(derive(linkKey, "mizan invite wrap")).decrypt(decode(wrapped), "mizan-invite|$familyId".toByteArray()) }
+
+    /** A child's own key. The adults work it out from theirs, so nobody has to hand it over when a child joins. */
+    fun childKey(adults: ByteArray, invite: String): ByteArray = derive(adults, "mizan child $invite")
+
+    /** Brings a phone back that lost its sign-in at the server. Only this phone can make it. */
+    fun phoneSecret(me: MemberKeys, familyId: String): String = encode(derive(me.sign, "mizan phone $familyId"))
+
+    private fun derive(from: ByteArray, purpose: String): ByteArray = Hkdf.computeHkdf("HmacSha256", from, ByteArray(0), purpose.toByteArray(), 32)
+
     const val BOX = "box"
 }
 
-data class PendingInvite(val secret: String, val role: FamilyRole, val expires: Long)
+/** An invitation that is still open. [id] is the event the rest of the family knows it by. */
+data class PendingInvite(val id: String, val token: String, val key: String, val role: FamilyRole, val expires: Long)
+
+/** What this phone still has to say about itself after joining. */
+data class Greeting(val invite: String, val name: String, val proof: String)
 
 /** Everything secret about one family on this phone. Stored as one text inside the encrypted database. */
-class FamilySecrets(
+data class FamilySecrets(
     /** Usually only me. In the demo every pretend member lives here. */
     val members: Map<String, MemberKeys>,
     val founderSign: String,
@@ -85,11 +111,13 @@ class FamilySecrets(
     /** Family keys by id, for example `adults/2`. Old ones stay to read old events. */
     val keys: Map<String, String> = emptyMap(),
     val invites: List<PendingInvite> = emptyList(),
-    /** Sign-in at the sync service. */
-    val session: JSONObject = JSONObject(),
+    /** Sign-in at the server. */
+    val session: String = "{}",
+    /** The server knows this family and this phone. */
+    val linked: Boolean = false,
+    val access: FamilyAccess = FamilyAccess.OPEN,
+    val greeting: Greeting? = null,
 ) {
-    fun copy(keys: Map<String, String> = this.keys, invites: List<PendingInvite> = this.invites, session: JSONObject = this.session, members: Map<String, MemberKeys> = this.members) = FamilySecrets(members, founderSign, founderBox, keys, invites, session)
-
     /** The newest key for an audience. */
     fun current(audience: String): Pair<String, ByteArray>? = keys.keys.filter { it.substringBeforeLast('/') == audience }.maxByOrNull { it.substringAfterLast('/').toInt() }?.let { it to FamilyCrypto.decode(keys.getValue(it)) }
 
@@ -97,8 +125,9 @@ class FamilySecrets(
 
     fun toJson(): String = JSONObject().apply {
         put("members", JSONObject().also { o -> members.forEach { (id, k) -> o.put(id, JSONArray(listOf(k.sign, k.signPublic, k.box, k.boxPublic).map(FamilyCrypto::encode))) } })
-        put("founderSign", founderSign); put("founderBox", founderBox); put("keys", JSONObject(keys as Map<*, *>)); put("session", session)
-        put("invites", JSONArray(invites.map { JSONObject().put("secret", it.secret).put("role", it.role.name).put("expires", it.expires) }))
+        put("founderSign", founderSign); put("founderBox", founderBox); put("keys", JSONObject(keys as Map<*, *>)); put("session", JSONObject(session)); put("linked", linked); put("access", access.name)
+        put("invites", JSONArray(invites.map { JSONObject().put("id", it.id).put("token", it.token).put("key", it.key).put("role", it.role.name).put("expires", it.expires) }))
+        greeting?.let { put("greeting", JSONObject().put("invite", it.invite).put("name", it.name).put("proof", it.proof)) }
     }.toString()
 
     companion object {
@@ -110,29 +139,16 @@ class FamilySecrets(
             return FamilySecrets(
                 m.keys().asSequence().associateWith { id -> m.getJSONArray(id).let { a -> List(4) { FamilyCrypto.decode(a.getString(it)) } }.let { MemberKeys(it[0], it[1], it[2], it[3]) } },
                 o.getString("founderSign"), o.getString("founderBox"), k.keys().asSequence().associateWith { k.getString(it) },
-                List(i.length()) { n -> i.getJSONObject(n).let { PendingInvite(it.getString("secret"), FamilyRole.valueOf(it.getString("role")), it.getLong("expires")) } }, o.getJSONObject("session"),
+                // Invitations of versions before 1.10 had no id. They cannot be used any more.
+                List(i.length()) { n -> i.getJSONObject(n) }.filter { it.has("id") }.map { PendingInvite(it.getString("id"), it.getString("token"), it.getString("key"), FamilyRole.valueOf(it.getString("role")), it.getLong("expires")) },
+                o.optJSONObject("session")?.toString() ?: "{}", o.optBoolean("linked"), FamilyAccess.entries.firstOrNull { it.name == o.optString("access") } ?: FamilyAccess.OPEN,
+                o.optJSONObject("greeting")?.let { Greeting(it.getString("invite"), it.getString("name"), it.getString("proof")) },
             )
         }
     }
 }
 
-/** What the QR code or the invite text carries. Whoever holds it can join until it is used or runs out. */
-data class FamilyInvite(val familyId: String, val name: String, val currency: String, val founderSign: String, val founderBox: String, val secret: String, val service: String, val expires: Long) {
-    fun encode(): String = PREFIX + FamilyCrypto.encode(JSONArray(listOf(familyId, name, currency, founderSign, founderBox, secret, service, expires)).toString().toByteArray())
-
-    companion object {
-        private const val PREFIX = "MIZAN1."
-
-        fun decode(text: String): FamilyInvite? = runCatching {
-            val start = text.indexOf(PREFIX).also { require(it >= 0) }
-            val a = JSONArray(FamilyCrypto.decode(text.substring(start + PREFIX.length).takeWhile { !it.isWhitespace() }).decodeToString())
-            FamilyInvite(a.getString(0), a.getString(1).take(60), a.getString(2), a.getString(3), a.getString(4), a.getString(5), a.getString(6), a.getLong(7))
-                .takeIf { it.familyId == FamilyCrypto.familyId(FamilyCrypto.memberId(FamilyCrypto.decode(it.founderSign))) }
-        }.getOrNull()
-    }
-}
-
-/** Packets as text, for sync files and for the sync service. */
+/** Packets as text, for the database and the server. */
 object PacketText {
     fun toJson(p: FamilyPacket): JSONObject = JSONObject().put("id", p.id).put("family_id", p.familyId).put("author", p.author).put("seq", p.seq).put("audience", p.audience).put("key_id", p.keyId).put("body", p.body).put("signature", p.signature)
     fun fromJson(o: JSONObject) = FamilyPacket(o.getString("id"), o.getString("family_id"), o.getString("author"), o.getLong("seq"), o.getString("audience"), o.getString("key_id"), o.getString("body"), o.getString("signature"))

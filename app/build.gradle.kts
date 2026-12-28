@@ -26,8 +26,8 @@ android {
         applicationId = "app.mizan.budget"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.9.0"
+        versionCode = 12
+        versionName = "1.10.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "HAS_FIREBASE", "$hasFirebase")
         // The optional account server. Both values are public by design; the rules in docs/account.sql protect the data.
@@ -172,6 +172,7 @@ dependencies {
 
     implementation(libs.mlkit.text)
     implementation(libs.mlkit.scanner)
+    implementation(libs.mlkit.barcode)
     implementation(libs.tesseract)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)

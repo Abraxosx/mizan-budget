@@ -29,6 +29,8 @@ import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.StartupGate
+import app.mizan.budget.family.FamilySync
+import app.mizan.budget.family.SyncStatus
 import app.mizan.budget.ui.Formatter
 import app.mizan.budget.ui.Strings
 import app.mizan.core.data.FxRepository
@@ -68,8 +70,8 @@ object Schedule {
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES).build(),
         )
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            "family", ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<FamilyWorker>(1, TimeUnit.HOURS).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build(),
+            "family", ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<FamilyWorker>(30, TimeUnit.MINUTES).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build(),
         )
     }
 
@@ -93,11 +95,11 @@ object Schedule {
         )
     }
 
-    /** Carries family changes to the sync service soon after they were made. */
+    /** The second try for a change of the family, in case the app was closed or offline when it was made. */
     fun familyNow(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(
             "family-now", ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<FamilyWorker>().setInitialDelay(5, TimeUnit.SECONDS).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            OneTimeWorkRequestBuilder<FamilyWorker>().setInitialDelay(10, TimeUnit.SECONDS).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build(),
         )
     }
@@ -327,18 +329,20 @@ class StreetWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 /** Exchanges encrypted packets with the family's sync service and tells about budgets that are running out. */
 class FamilyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val family: FamilyRepository by inject()
+    private val sync: FamilySync by inject()
     private val settings: SettingsStore by inject()
     private val gate: StartupGate by inject()
 
     override suspend fun doWork(): Result {
         if (!gate.isReady()) return Result.success()
         if (settings.now().demo) return Result.success()
-        val synced = try { family.sync(); true } catch (e: Exception) { Diagnostics.error(ErrorKind.FAMILY, e); false }
+        val synced = sync.once()
         val s = settings.now()
         if (!QuietHours.isQuiet(s, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) {
             val f = Formatter(Strings.load(applicationContext, s.language), s)
             familyAlerts(applicationContext, family, f)
         }
-        return if (synced || runAttemptCount >= 5) Result.success() else Result.retry()
+        // What is written on the server's side does not get better by asking again and again.
+        return if (synced || runAttemptCount >= 8 || sync.status.value is SyncStatus.Problem) Result.success() else Result.retry()
     }
 }

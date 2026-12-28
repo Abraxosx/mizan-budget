@@ -11,6 +11,7 @@ import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 
 /** Drawn and read on the phone, with no service in between. */
 object QrCode {
@@ -37,7 +38,7 @@ object QrCode {
     private fun Bitmap.pixels() = Pixels(IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }, width, height)
 
     private fun paint(text: String, side: Int, mask: Int?): Pixels {
-        val hints = buildMap<EncodeHintType, Any> { put(EncodeHintType.MARGIN, 2); mask?.let { put(EncodeHintType.QR_MASK_PATTERN, it) } }
+        val hints = buildMap<EncodeHintType, Any> { put(EncodeHintType.MARGIN, 4); put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M); mask?.let { put(EncodeHintType.QR_MASK_PATTERN, it) } }
         val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, side, side, hints)
         return Pixels(IntArray(m.width * m.height) { i -> if (m[i % m.width, i / m.width]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }, m.width, m.height)
     }

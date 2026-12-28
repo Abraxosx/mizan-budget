@@ -54,7 +54,10 @@ The family is a list of small signed events (`FamilyEvent`). `FamilyReducer` rep
 - `FamilyPrivacy.audience` decides who gets the key: all, the adults, or the adults and one child.
 - `FamilyCrypto` seals each event with AES-256-GCM and signs it with Ed25519. A member's id is the hash of the signing key. Family keys are handed over with X25519.
 - Removing or demoting a member makes new keys. Roles follow the member's own event counter, so backdating does not help.
-- Transport: encrypted files, or a free Supabase project with `docs/supabase.sql`. Its row rules repeat the roles. `tools/family-rules` runs them in a real Postgres.
+- Joining: `FamilyLink` is a short link (`mizan://family/join`) with the family id, a token, a key and an end date. The owner's `INVITE` event names the role, the server keeps a hash of the token and the family keys locked with the key in the link. Whoever brings the token gets the locked keys, writes `HELLO` with a proof of the key, and is a member on every phone. The owner's phone need not be on.
+- Transport: `FamilyServer` talks to the Supabase project of the build with an anonymous sign-in. The rules in `docs/family.sql` repeat the roles; `tools/family-rules` runs them in a real Postgres, and `FamilyTest` against a real Supabase. Packets are numbered per family without gaps, so a phone asks for "everything after n".
+- `FamilySync` pushes at once, listens for new packets over a web socket while the app is in front, and `FamilyWorker` does the same with WorkManager in the background. `family_events.sent` is the queue.
+- Conflicts: every event has an id, a Lamport clock and a time. The later one wins, the same on every phone; a deletion is an event too and stays.
 - The tables `family_*` are worked out from `family_events` and can be rebuilt.
 
 ## Investments

@@ -9,8 +9,9 @@ create policy mizan_own_read on storage.objects for select to authenticated
   using (bucket_id = 'backups' and (storage.foldername(name))[1] = (select auth.uid()::text));
 
 drop policy if exists mizan_own_write on storage.objects;
+-- Family members have a sign-in without a name. It opens their family and nothing here.
 create policy mizan_own_write on storage.objects for insert to authenticated
-  with check (bucket_id = 'backups' and (storage.foldername(name))[1] = (select auth.uid()::text));
+  with check (bucket_id = 'backups' and (storage.foldername(name))[1] = (select auth.uid()::text) and not coalesce((select (auth.jwt() ->> 'is_anonymous')::boolean), false));
 
 drop policy if exists mizan_own_delete on storage.objects;
 create policy mizan_own_delete on storage.objects for delete to authenticated

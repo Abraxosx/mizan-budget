@@ -144,7 +144,8 @@ jobs:
           import re
           s = open("supabase/config.toml").read()
           s = re.sub(r'additional_redirect_urls = .*', 'additional_redirect_urls = ["mizan://login"]', s)
-          s = re.sub(r'(sign_in_sign_ups|token_refresh) = \d+', r'\1 = 1000', s)
+          s = re.sub(r'(sign_in_sign_ups|token_refresh|anonymous_users) = \d+', r'\1 = 1000', s)
+          s = re.sub(r'enable_anonymous_sign_ins = false', 'enable_anonymous_sign_ins = true', s)
           s = re.sub(r'(\[auth\.sms\][^\[]*?enable_signup = )false', r'\1true', s)
           # Phone login needs a provider on paper. The hook takes its place, so these details are never used.
           s = re.sub(r'\[auth\.sms\.twilio\][^\[]*', '[auth.sms.twilio]\nenabled = true\naccount_sid = "unused"\nmessage_service_sid = "unused"\nauth_token = "unused"\n\n', s)
@@ -152,10 +153,11 @@ jobs:
           s += '\n[auth.external.google]\nenabled = true\nclient_id = "test.apps.googleusercontent.com"\nsecret = "test"\n'
           open("supabase/config.toml", "w").write(s)
           PY
-          npx --yes supabase@2 start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,mailpit,postgres-meta
+          npx --yes supabase@2 start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,postgres-meta
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/docs/account.sql"
           # Running it a second time has to be harmless.
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/docs/account.sql"
+          for i in 1 2; do psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/docs/family.sql"; done
           # Crash summaries: code lines get in and are counted, anything else is refused. Twice, because running it again has to be harmless.
           for i in 1 2; do psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/docs/diagnostics.sql"; done
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/tools/diagnostics_test.sql"
@@ -166,13 +168,13 @@ jobs:
           eval "$(npx --yes supabase@2 status -o env | grep -E '^(API_URL|ANON_KEY|PUBLISHABLE_KEY)=')"
           echo "ACCOUNT_TEST_URL=$API_URL" >> "$GITHUB_ENV"
           echo "ACCOUNT_TEST_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}" >> "$GITHUB_ENV"
-      - name: Account tests
-        run: ./gradlew :app:testDebugUnitTest --tests '*AccountTest' --stacktrace
+      - name: Account and family tests
+        run: ./gradlew :app:testDebugUnitTest --tests '*AccountTest' --tests '*FamilyTest' --stacktrace
       - name: What the server said
         if: failure()
         run: |
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -c "select jobname, schedule from cron.job" -c "select status, left(return_message, 300), count(*) from cron.job_run_details group by 1, 2" -c "select phone, at from mizan.codes" -c "select one, name, next_update from mizan.bot" || true
-          for c in $(docker ps --format '{{.Names}}' | grep -E 'auth|storage|kong|rest'); do echo "== $c"; docker logs --tail 40 "$c" 2>&1 | cut -c1-600; done
+          for c in $(docker ps --format '{{.Names}}' | grep -E 'auth|storage|kong|rest|realtime'); do echo "== $c"; docker logs --tail 40 "$c" 2>&1 | cut -c1-600; done
 
   # The only job that may write to the repository. It runs no build code: it hands over the files the build made.
   release:

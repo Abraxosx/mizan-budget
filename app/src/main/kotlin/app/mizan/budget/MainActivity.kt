@@ -41,9 +41,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.metrics.performance.JankStats
 import app.mizan.budget.account.AccountRepository
 import app.mizan.budget.data.AppSettings
+import app.mizan.budget.data.FamilyRepository
 import app.mizan.budget.data.StartupGate
 import app.mizan.budget.platform.Diagnostics
-import app.mizan.budget.ui.screens.CrashQuestion
 import app.mizan.budget.platform.FrameWatch
 import app.mizan.budget.ui.AppLock
 import app.mizan.budget.ui.AppUi
@@ -57,6 +57,7 @@ import app.mizan.budget.ui.MizanTheme
 import app.mizan.budget.ui.PageOutline
 import app.mizan.budget.ui.TwoChoices
 import app.mizan.budget.ui.isDark
+import app.mizan.budget.ui.screens.CrashQuestion
 import app.mizan.budget.ui.screens.LockScreen
 import app.mizan.budget.ui.screens.QuickAddHost
 import app.mizan.budget.ui.screens.QuickAddUi
@@ -156,6 +157,7 @@ class MainActivity : MizanActivity() {
     private val app: AppViewModel by viewModel()
     private val quick: QuickAddViewModel by viewModel()
     private val account: AccountRepository by inject()
+    private val family: FamilyRepository by inject()
     private val route = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -193,7 +195,9 @@ class MainActivity : MizanActivity() {
 
     private fun open(intent: Intent) {
         val link = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW && it.scheme == "mizan" && it.host == "login" }
-        if (link != null) { account.arrived.value = link; route.value = "account" }
+        val invite = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW && it.scheme == "mizan" && it.host == "family" }
+        if (invite != null) { family.arrived.value = invite.toString(); route.value = "family" }
+        else if (link != null) { account.arrived.value = link; route.value = "account" }
         else route.value = intent.getStringExtra(ROUTE)?.takeIf(::known)
     }
 

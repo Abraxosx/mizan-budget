@@ -24,6 +24,7 @@ tink = "1.18.0"
 koin = "4.1.1"
 mlkitText = "16.0.1"
 mlkitScanner = "16.0.0"
+mlkitBarcode = "17.3.0"
 tesseract = "4.9.0"
 camera = "1.5.3"
 mediapipeGenai = "0.10.27"
@@ -98,6 +99,7 @@ koin-compose = { module = "io.insert-koin:koin-androidx-compose", version.ref = 
 koin-test = { module = "io.insert-koin:koin-test", version.ref = "koin" }
 
 mlkit-text = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitText" }
+mlkit-barcode = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkitBarcode" }
 mlkit-scanner = { module = "com.google.android.gms:play-services-mlkit-document-scanner", version.ref = "mlkitScanner" }
 tesseract = { module = "cz.adaptech.tesseract4android:tesseract4android", version.ref = "tesseract" }
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camera" }

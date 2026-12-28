@@ -30,6 +30,7 @@ import app.mizan.budget.data.RoomTogetherRepository
 import app.mizan.budget.data.RoomWealthRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.StartupGate
+import app.mizan.budget.family.FamilySync
 import app.mizan.budget.platform.AlertIntake
 import app.mizan.budget.platform.AssetUpdater
 import app.mizan.budget.platform.CrashReports
@@ -105,7 +106,12 @@ val appModule: Module = module {
     single { RoomLedgerRepository(get(), get(), get<SettingsStore>().baseCurrency) } bind LedgerRepository::class
     single { RoomPlanningRepository(get(), get()) } bind PlanningRepository::class
     single { RoomBucketRepository(get()) } bind BucketRepository::class
-    single { val context = androidContext(); FamilyRepository(get()) { Schedule.familyNow(context) } } bind FamilySyncRepository::class
+    single {
+        val context = androidContext(); val settings = get<SettingsStore>(); val koin = getKoin()
+        // Out at once, and once more from the background in case the app is closed before that worked.
+        FamilyRepository(get(), address = { AccountRepository.address(settings.now()) }) { koin.get<FamilySync>().now(); Schedule.familyNow(context) }
+    } bind FamilySyncRepository::class
+    single { FamilySync(androidContext(), get(), get()) }
     single { RoomShoppingRepository(get(), get()) { get() } } bind ShoppingRepository::class
     single { RoomWealthRepository(get(), get()) }
     single { AssetUpdater(get(), get(), get(), get(), get()) }
@@ -202,8 +208,10 @@ class MizanApp : Application() {
         val scope = koin.get<CoroutineScope>()
         val lock = koin.get<AppLock>()
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = lock.onForeground()
-            override fun onStop(owner: LifecycleOwner) = lock.onBackground()
+            private var watch: kotlinx.coroutines.Job? = null
+            // The family stays connected while the app is in front.
+            override fun onStart(owner: LifecycleOwner) { lock.onForeground(); watch?.cancel(); watch = scope.launch { if (koin.get<StartupGate>().isReady()) koin.get<FamilySync>().run { start(); try { kotlinx.coroutines.awaitCancellation() } finally { stop() } } } }
+            override fun onStop(owner: LifecycleOwner) { lock.onBackground(); watch?.cancel() }
         })
         // The assistant answers in the language of the app.
         scope.launch {

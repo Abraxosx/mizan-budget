@@ -31,6 +31,10 @@ enum class FamilyOp(vararg fields: String) {
     MEMBER("name", "role", "sign", "box", "allowance", "from"),
     PROFILE("name"),
     REMOVE("last"),
+    /** The owner's signed permission for one unknown person to join. [HELLO] answers it and proves to have held the code. */
+    INVITE("role", "key", "expires", "adults"),
+    HELLO("name", "sign", "box", "proof"),
+    LEAVE,
     TARGETS("split"),
     ENTRY("kind", "amount", "date", "category", "subcategory", "title", "paidBy", "own", "child"),
     ENTRY_DELETE,
@@ -108,6 +112,17 @@ object FamilyReducer {
         // Roles follow the author's own counter, not the clock: a member who lost a role cannot backdate an event.
         val roles = HashMap<String, MutableList<Pair<Long, FamilyRole?>>>()
         val members = LinkedHashMap<String, FamilyMember>()
+        // Whoever holds an invitation introduces themselves, so nobody has to wait for the owner's phone. The proof was checked
+        // when the packet arrived. An invitation counts once, for the first who used it.
+        val invites = owner.filter { it.op == FamilyOp.INVITE }.associateBy { it.target }
+        val used = HashSet<String>()
+        for (e in unique.filter { it.op == FamilyOp.HELLO && it.seq == 1L && it.author != founder }.sortedWith(compareBy<FamilyEvent> { it.clock }.thenBy { it.author })) {
+            val invite = invites[e.target] ?: continue
+            val role = FamilyRole.entries.firstOrNull { it.name == invite.fields["role"] && it != FamilyRole.OWNER } ?: continue
+            if (!used.add(e.target)) continue
+            members[e.author] = FamilyMember(e.author, e.fields["name"].orEmpty().take(60), role, e.fields["sign"].orEmpty(), e.fields["box"].orEmpty())
+            roles.getOrPut(e.author) { ArrayList() } += 0L to role
+        }
         for (e in owner) when (e.op) {
             FamilyOp.MEMBER -> {
                 val role = if (e.target == founder) FamilyRole.OWNER else FamilyRole.entries.firstOrNull { it.name == e.fields["role"] && it != FamilyRole.OWNER } ?: continue
@@ -121,6 +136,10 @@ object FamilyReducer {
                 roles.getOrPut(e.target) { ArrayList() } += ((e.fields["last"]?.toLongOrNull() ?: 0L) + 1) to null
             }
             else -> Unit
+        }
+        for (e in unique) if (e.op == FamilyOp.LEAVE && e.author != founder) members[e.author]?.let {
+            members[e.author] = it.copy(active = false)
+            roles.getOrPut(e.author) { ArrayList() } += (e.seq + 1) to null
         }
         fun roleOf(e: FamilyEvent): FamilyRole? = if (e.author == founder) FamilyRole.OWNER else roles[e.author]?.lastOrNull { it.first <= e.seq }?.second
 
@@ -137,7 +156,8 @@ object FamilyReducer {
     fun action(op: FamilyOp, exists: Boolean, kind: FamilyKind = FamilyKind.EXPENSE): FamilyAction? = when (op) {
         FamilyOp.FAMILY -> FamilyAction.RENAME_FAMILY
         FamilyOp.MEMBER -> if (exists) FamilyAction.CHANGE_ROLE else FamilyAction.INVITE
-        FamilyOp.PROFILE -> null
+        FamilyOp.PROFILE, FamilyOp.HELLO, FamilyOp.LEAVE -> null
+        FamilyOp.INVITE -> FamilyAction.INVITE
         FamilyOp.REMOVE -> FamilyAction.REMOVE_MEMBER
         FamilyOp.TARGETS -> FamilyAction.SET_TARGETS
         FamilyOp.ENTRY -> if (exists) FamilyAction.EDIT_ENTRY else if (kind == FamilyKind.INCOME) FamilyAction.ADD_INCOME else FamilyAction.ADD_EXPENSE
@@ -181,7 +201,9 @@ object FamilyReducer {
             }
             if (e.target in deleted) return true
             when (e.op) {
-                FamilyOp.MEMBER, FamilyOp.REMOVE -> return e.author == s.founder
+                FamilyOp.MEMBER, FamilyOp.REMOVE, FamilyOp.INVITE -> return e.author == s.founder
+                FamilyOp.HELLO -> return e.seq == 1L && e.author != s.founder
+                FamilyOp.LEAVE -> return e.author != s.founder
                 FamilyOp.FAMILY -> { if (!allowed(true, false)) return false; s = s.copy(name = f["name"].orEmpty().take(60), currency = f["currency"] ?: s.currency) }
                 FamilyOp.PROFILE -> { val m = s.members[e.author] ?: return false; s = s.copy(members = s.members + (e.author to m.copy(name = f.getValue("name").take(60)))) }
                 FamilyOp.TARGETS -> {
@@ -252,7 +274,7 @@ object FamilyPrivacy {
 
     /** Decides who gets the key to an event. When in doubt only the adults do. */
     fun audience(op: FamilyOp, target: String, fields: Map<String, String>, author: String, state: FamilyState): String = when (op) {
-        FamilyOp.FAMILY, FamilyOp.MEMBER, FamilyOp.PROFILE, FamilyOp.REMOVE -> Audience.ALL
+        FamilyOp.FAMILY, FamilyOp.MEMBER, FamilyOp.PROFILE, FamilyOp.REMOVE, FamilyOp.INVITE, FamilyOp.HELLO, FamilyOp.LEAVE -> Audience.ALL
         FamilyOp.LIST, FamilyOp.LIST_DELETE, FamilyOp.ITEM, FamilyOp.TICK, FamilyOp.ITEM_DELETE -> Audience.ALL
         FamilyOp.TARGETS -> Audience.ADULTS
         FamilyOp.ENTRY, FamilyOp.ENTRY_DELETE -> {
@@ -327,6 +349,52 @@ class FamilyReport(private val state: FamilyState, val period: Period) {
     )
 
     private fun group(l: List<FamilyEntry>, key: (FamilyEntry) -> String) = l.groupBy(key).map { (k, v) -> k to MoneyMath.sum(v.map { it.amount }) }.sortedWith(compareByDescending<Pair<String, Long>> { it.second }.thenBy { it.first })
+}
+
+/**
+ * What a QR code or an invitation text says: which family, the token the server checks, and the key that unlocks the family's
+ * keys. The key never reaches the server. Short on purpose, because a dense QR code is hard to scan.
+ */
+data class FamilyLink(val familyId: String, val token: String, val key: String, val expires: Long) {
+    val text: String get() = body(this).let { "$START$it&c=${check(it)}" }
+
+    sealed interface Result {
+        data class Found(val link: FamilyLink) : Result
+        /** Nothing in the text looks like an invitation. */
+        data object None : Result
+        /** It is an invitation, but letters are missing or wrong. */
+        data object Damaged : Result
+        data object Expired : Result
+        /** Made by an app that is newer or much older than this one. */
+        data object OtherVersion : Result
+    }
+
+    companion object {
+        const val START = "mizan://family/join?"
+        private const val VERSION = "1"
+        private val ID = Regex("f[A-Za-z0-9_-]{22}")
+        private val TOKEN = Regex("[A-Za-z0-9_-]{22}")
+        private val KEY = Regex("[A-Za-z0-9_-]{43}")
+
+        private fun body(l: FamilyLink) = "v=$VERSION&id=${l.familyId}&token=${l.token}&key=${l.key}&until=${l.expires / 1_000}"
+
+        /** Finds a slip of a letter. It is no protection, that is the server's part. */
+        private fun check(text: String): String { var h = 0x811c9dc5.toInt(); for (c in text) { h = h xor c.code; h *= 16_777_619 }; return h.toUInt().toString(16).padStart(8, '0') }
+
+        /** The invitation in [text], which may be a whole chat message around it. */
+        fun parse(text: String, now: Long): Result {
+            val at = text.indexOf(START, ignoreCase = true)
+            if (at < 0) return if ("MIZAN1." in text) Result.OtherVersion else Result.None
+            val query = text.substring(at + START.length).takeWhile { !it.isWhitespace() && it !in "\"'<>)" }
+            val parts = query.split('&').mapNotNull { p -> p.indexOf('=').takeIf { it > 0 }?.let { p.substring(0, it) to p.substring(it + 1) } }.toMap()
+            val version = parts["v"]
+            if (version != null && version != VERSION && version.toIntOrNull() != null) return Result.OtherVersion
+            val until = parts["until"]?.toLongOrNull()?.takeIf { it in 1..9_999_999_999 } ?: return Result.Damaged
+            val l = FamilyLink(parts["id"].orEmpty(), parts["token"].orEmpty(), parts["key"].orEmpty(), until * 1_000)
+            if (!ID.matches(l.familyId) || !TOKEN.matches(l.token) || !KEY.matches(l.key) || parts["c"] != check(body(l))) return Result.Damaged
+            return if (l.expires < now) Result.Expired else Result.Found(l)
+        }
+    }
 }
 
 /** Text form of an event before it is encrypted. One `key=value` per line. */

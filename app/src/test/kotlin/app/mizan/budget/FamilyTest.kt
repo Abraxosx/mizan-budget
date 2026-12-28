@@ -1,6 +1,7 @@
 package app.mizan.budget
 
 import android.app.Application
+import app.mizan.budget.account.AccountHttp
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FamilyRepository
 import app.mizan.budget.data.MizanDatabase
@@ -8,16 +9,21 @@ import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomShoppingRepository
 import app.mizan.budget.family.FamilyCrypto
-import app.mizan.budget.family.FamilyInvite
 import app.mizan.budget.family.FamilySecrets
+import app.mizan.budget.family.FamilySetupException
+import app.mizan.budget.family.FamilySync
 import app.mizan.budget.family.MemberKeys
 import app.mizan.budget.family.PacketText
 import app.mizan.budget.family.QrCode
+import app.mizan.budget.family.SyncStatus
+import app.mizan.budget.platform.SecureHttp
+import app.mizan.core.data.FamilyAccess
 import app.mizan.core.data.LedgerException
 import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.EntryDraft
 import app.mizan.core.domain.FamilyKind
+import app.mizan.core.domain.FamilyLink
 import app.mizan.core.domain.FamilyOp
 import app.mizan.core.domain.FamilyPrivacy
 import app.mizan.core.domain.ShoppingItem
@@ -25,8 +31,10 @@ import app.mizan.core.domain.ShoppingList
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.AlertLevel
 import app.mizan.core.math.FamilyRole
-import java.io.ByteArrayOutputStream
-import java.util.zip.GZIPInputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.Socket
+import java.net.URL
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -35,103 +43,248 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Three phones with a database each, talking to one another only through update files. */
+/**
+ * Phones with a database each that share one server. The same tests run twice: here against [FakeFamilyServer], and in the job
+ * "account" of the workflow against a real Supabase with docs/family.sql.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class FamilyTest {
+    private val realUrl = System.getenv("ACCOUNT_TEST_URL").orEmpty()
+    private val real = realUrl.isNotEmpty()
+    private val fake = FakeFamilyServer()
+    private val address = if (real) realUrl + "|" + System.getenv("ACCOUNT_TEST_KEY") else "https://fake.example|public-key-of-the-project"
+
     private inner class Phone {
         val db: MizanDatabase = inMemoryDatabase().also(open::add)
-        val family = FamilyRepository(db)
+        var offline = false
+        val sent = StringBuilder()
+        private val http = AccountHttp { method, url, headers, body ->
+            if (offline) throw IOException("no network")
+            body?.let { sent.append(it.decodeToString()).append('\n') }
+            if (real) plain(method, url, headers, body) else fake.send(method, url, headers, body)
+        }
+        var changed: () -> Unit = {}
+        val family = FamilyRepository(db, http, { address }) { changed() }
         val ledger = RoomLedgerRepository(db, RoomFxRepository(db) { Clock.today() }, flowOf("IQD"))
         val shopping = RoomShoppingRepository(db, ledger) { family }
         suspend fun space() = assertNotNull(family.space.first())
-        suspend fun file(): ByteArray = ByteArrayOutputStream().also { family.exportTo(it) }.toByteArray()
         suspend fun secrets() = FamilySecrets.fromJson(db.modules().firstGroup()!!.secrets)
+        suspend fun names() = space().state.active.map { it.name }
+    }
+
+    private fun plain(method: String, url: String, headers: Map<String, String>, body: ByteArray?): ByteArray = (URL(url).openConnection() as HttpURLConnection).run {
+        requestMethod = method
+        headers.forEach { (k, v) -> setRequestProperty(k, v) }
+        if (body != null) { doOutput = true; outputStream.use { it.write(body) } }
+        if (responseCode !in 200..299) throw SecureHttp.HttpException(responseCode, errorStream?.readBytes()?.decodeToString().orEmpty().also { println("$method ${url.substringBefore('?')} -> $responseCode ${it.take(200)}") })
+        inputStream.use { it.readBytes() }
     }
 
     private val open = ArrayList<MizanDatabase>()
     @After fun close() = open.forEach { it.close() }
 
-    private suspend fun Phone.receive(from: Phone) = family.importFrom(from.file().inputStream())
-    private suspend fun Phone.join(owner: Phone, name: String, role: FamilyRole) {
-        val code = owner.family.invite(role).encode()
-        family.join(assertNotNull(FamilyInvite.decode("Join us: $code\nthanks")), name)
-        assertNull(space().role)
-        owner.receive(this)
-        receive(owner)
-    }
+    private suspend fun sync(vararg p: Phone) = p.forEach { assertTrue(it.family.sync()) }
+    private suspend fun home(): Phone = Phone().also { it.family.create("Home", "Mum", "IQD") }
+    private suspend fun Phone.join(owner: Phone, name: String, role: FamilyRole) { family.join("Join us:\n${owner.family.invite(role).text}\nthanks", name) }
+    private suspend fun refused(sentence: String, block: suspend () -> Unit) { assertTrue(assertFailsWith<LedgerException> { block() }.key.startsWith(sentence)) }
     private fun entry(amount: Long, by: String, category: String = "Food", vararg more: Pair<String, String>) =
         mapOf("kind" to "EXPENSE", "amount" to "$amount", "date" to Clock.today().toString(), "category" to category, "paidBy" to by) + more
 
     @Test
-    fun phonesAgreeAndRolesHoldEverywhere() = runBlocking<Unit> {
-        val mum = Phone(); val dad = Phone(); val kid = Phone()
-        mum.family.create("Home", "Mum", "IQD")
-        dad.join(mum, "Dad", FamilyRole.ADULT)
-        kid.join(mum, "Kid", FamilyRole.CHILD)
-        val (m, d, k) = listOf(mum.space().myId, dad.space().myId, kid.space().myId)
-        assertEquals(FamilyRole.ADULT, dad.space().role); assertEquals(FamilyRole.CHILD, kid.space().role)
-
+    fun oneTapAndEverythingIsThere() = runBlocking<Unit> {
+        val mum = home(); val m = mum.space().myId
         mum.family.add(FamilyOp.ENTRY, entry(900_000, m, "Salary", "kind" to "INCOME"))
         mum.family.add(FamilyOp.BUDGET, mapOf("name" to "Food", "category" to "Food", "limit" to "10000", "warn" to "8000", "children" to "1"))
-        dad.receive(mum); kid.receive(mum)
-        dad.family.add(FamilyOp.ENTRY, entry(8_500, d, "Food", "own" to "1"))
-        kid.family.add(FamilyOp.ENTRY, entry(700, k, "Food"))
-        assertFailsWith<LedgerException> { dad.family.add(FamilyOp.BUDGET, mapOf("name" to "x", "limit" to "5")) }
-        assertFailsWith<LedgerException> { kid.family.add(FamilyOp.GOAL, mapOf("name" to "Bike", "target" to "5")) }
-        assertFailsWith<LedgerException> { kid.family.invite(FamilyRole.ADULT) }
-        mum.receive(dad); mum.receive(kid); dad.receive(mum); kid.receive(mum)
-
-        assertEquals(mum.space().state.entries, dad.space().state.entries)
-        assertEquals(3, mum.space().state.entries.size)
-        assertEquals(listOf(700L), kid.space().state.entries.map { it.amount })
-        assertEquals(1, kid.space().state.budgets.size)
+        val adult = mum.family.invite(FamilyRole.ADULT).text; val child = mum.family.invite(FamilyRole.CHILD).text
+        // The owner's phone does nothing from here on. The others are in all the same.
+        val dad = Phone(); val kid = Phone()
+        dad.family.join(adult, "Dad"); kid.family.join(child, "Kid")
+        assertEquals(FamilyRole.ADULT, dad.space().role); assertEquals(FamilyRole.CHILD, kid.space().role)
+        assertEquals("Home", dad.space().state.name); assertEquals(listOf(900_000L), dad.space().state.entries.map { it.amount }); assertEquals(1, kid.space().state.budgets.size)
+        val d = dad.space().myId; val k = kid.space().myId
+        dad.family.add(FamilyOp.ENTRY, entry(8_500, d, "Food", "own" to "1")); kid.family.add(FamilyOp.ENTRY, entry(700, k, "Food"))
+        assertEquals(1, dad.space().waiting)
+        sync(dad, kid, mum, dad, kid)
+        assertEquals(0, dad.space().waiting); assertTrue(dad.space().lastSync > 0)
+        for (p in listOf(mum, dad)) assertEquals(listOf("Dad", "Kid", "Mum"), p.names().sorted())
+        assertEquals(mum.space().state.entries, dad.space().state.entries); assertEquals(3, mum.space().state.entries.size)
         assertEquals(listOf("Food" to AlertLevel.WARNING), dad.family.takeAlerts()); assertTrue(dad.family.takeAlerts().isEmpty())
-        // The child's phone carries the parents' packets but holds no key to them.
+        // The child sees its own spending. The server does not even hand it the rest, and it has no key to it.
+        assertEquals(listOf(700L), kid.space().state.entries.map { it.amount })
         assertTrue(kid.secrets().keys.keys.none { it.startsWith("adults") })
-        assertTrue(kid.db.modules().eventsNow(kid.space().id).any { it.body.isEmpty() })
-        assertEquals(0, mum.receive(dad), "the same file twice changes nothing")
+        assertTrue(kid.db.modules().eventsNow(kid.space().id).none { "adults" in it.packet.substringBefore("\"body\"") && it.body.isEmpty() && it.author != k && PacketText.fromJson(JSONObject(it.packet)).audience == "adults" })
+    }
+
+    @Test
+    fun rolesHoldOnThePhoneAndOnTheServer() = runBlocking<Unit> {
+        val mum = home(); val dad = Phone(); val kid = Phone()
+        dad.join(mum, "Dad", FamilyRole.ADULT); kid.join(mum, "Kid", FamilyRole.CHILD); sync(mum, dad)
+        refused("Your role") { dad.family.add(FamilyOp.BUDGET, mapOf("name" to "x", "limit" to "5")) }
+        refused("Your role") { dad.family.invite(FamilyRole.ADULT) }; refused("Your role") { dad.family.removeMember(kid.space().myId) }
+        refused("Your role") { kid.family.add(FamilyOp.GOAL, mapOf("name" to "Bike", "target" to "5")) }; refused("Your role") { kid.family.invite(FamilyRole.ADULT) }
+        dad.family.add(FamilyOp.ENTRY, entry(100, dad.space().myId))
+        // Up to an adult, and the key to the adults' records comes along.
+        mum.family.changeMember(kid.space().myId, "Kid", FamilyRole.ADULT, null); sync(dad, mum, kid)
+        assertEquals(FamilyRole.ADULT, kid.space().role); assertTrue(kid.secrets().keys.keys.any { it.startsWith("adults") })
+        kid.family.add(FamilyOp.ENTRY, entry(200, kid.space().myId)); sync(kid, mum)
+        assertEquals(setOf(100L, 200L), mum.space().state.entries.map { it.amount }.toSet())
+        // And back to a child, who cannot read what the adults write from now on.
+        mum.family.changeMember(kid.space().myId, "Kid", FamilyRole.CHILD, 5_000)
+        mum.family.add(FamilyOp.ENTRY, entry(300, mum.space().myId)); sync(mum, kid)
+        assertEquals(FamilyRole.CHILD, kid.space().role); assertTrue(kid.space().state.entries.none { it.amount == 300L }); assertEquals(5_000, kid.space().state.members[kid.space().myId]?.allowance)
+    }
+
+    @Test
+    fun changesMadeOfflineWaitAndTheLaterOneWins() = runBlocking<Unit> {
+        val mum = home(); val dad = Phone(); dad.join(mum, "Dad", FamilyRole.ADULT); sync(mum)
+        val id = mum.family.add(FamilyOp.ENTRY, entry(1_000, mum.space().myId)); val other = mum.family.add(FamilyOp.ENTRY, entry(50, mum.space().myId)); sync(mum, dad)
+        mum.offline = true; dad.offline = true
+        mum.family.record(FamilyOp.ENTRY, id, entry(1_500, mum.space().myId)); dad.family.record(FamilyOp.ENTRY, id, entry(2_000, dad.space().myId))
+        dad.family.record(FamilyOp.ENTRY_DELETE, other); mum.family.add(FamilyOp.ENTRY, entry(75, mum.space().myId))
+        assertFailsWith<IOException> { mum.family.sync() }
+        assertEquals(2, mum.space().waiting); assertEquals(2, dad.space().waiting)
+        // What was entered is there at once, connected or not.
+        assertTrue(mum.space().state.entries.any { it.amount == 1_500L })
+        mum.offline = false; dad.offline = false
+        sync(dad, mum, dad)
+        assertEquals(mum.space().state.entries.toSet(), dad.space().state.entries.toSet())
+        assertEquals(setOf(75L), mum.space().state.entries.filter { it.id != id }.map { it.amount }.toSet()); assertTrue(mum.space().state.entries.single { it.id == id }.amount in listOf(1_500L, 2_000L))
+        assertEquals(0, mum.space().waiting + dad.space().waiting)
+    }
+
+    @Test
+    fun aFamilyCanBeginWithoutAConnection() = runBlocking<Unit> {
+        val mum = Phone().also { it.offline = true }
+        mum.family.create("Home", "Mum", "IQD"); mum.family.add(FamilyOp.ENTRY, entry(10, mum.space().myId))
+        assertFailsWith<IOException> { mum.family.invite(FamilyRole.ADULT) }
+        mum.offline = false
+        val dad = Phone(); dad.join(mum, "Dad", FamilyRole.ADULT)
+        assertEquals(listOf(10L), dad.space().state.entries.map { it.amount })
+        val late = Phone().also { it.offline = true }; val code = mum.family.invite(FamilyRole.ADULT).text
+        assertFailsWith<IOException> { late.family.join(code, "Late") }; assertNull(late.family.space.first())
+        late.offline = false; late.family.join(code, "Late"); assertEquals(FamilyRole.ADULT, late.space().role)
+    }
+
+    @Test
+    fun invitationsWorkOnceAndCanBeCancelled() = runBlocking<Unit> {
+        val mum = home(); val dad = Phone(); val thief = Phone()
+        val link = mum.family.invite(FamilyRole.ADULT)
+        assertEquals(link, mum.family.invite(FamilyRole.ADULT), "the same code again while nobody used it")
+        dad.family.join(link.text, "Dad")
+        refused("This invitation was used already.") { thief.family.join(link.text, "Thief") }; assertNull(thief.family.space.first())
+        refused("Leave the current family first.") { dad.family.create("Other", "Dad", "IQD") }; refused("You are in this family already.") { dad.family.join(link.text, "Dad") }
+        val next = mum.family.invite(FamilyRole.ADULT); assertFalse(next == link)
+        val fresh = mum.family.invite(FamilyRole.ADULT, fresh = true); assertFalse(next == fresh)
+        mum.family.revokeInvites()
+        for (l in listOf(next, fresh)) refused("This invitation has run out.") { thief.family.join(l.text, "Thief") }
+        // Made-up tokens, a wrong key, and what stands in no code at all.
+        fun with(token: String = link.token, key: String = link.key, id: String = link.familyId, until: Long = link.expires) = FamilyLink(id, token, key, until).text
+        refused("This invitation is not valid any more.") { thief.family.join(with(token = "A".repeat(22)), "Thief") }
+        refused("This invitation has run out.") { thief.family.join(with(until = Clock.now() / 1_000 * 1_000 - 5_000), "Thief") }
+        refused("This invitation is incomplete.") { thief.family.join(link.text.dropLast(3), "Thief") }; refused("There is no Mizan invitation") { thief.family.join("hello", "Thief") }
+        val good = mum.family.invite(FamilyRole.CHILD)
+        refused("This invitation is incomplete.") { thief.family.join(with(token = good.token, key = FamilyCrypto.encode(FamilyCrypto.random(32)), until = good.expires), "Thief") }
+        assertNull(thief.family.space.first()); sync(mum); assertEquals(listOf("Dad", "Mum"), mum.names().sorted())
     }
 
     @Test
     fun aRemovedMemberIsLockedOut() = runBlocking<Unit> {
-        val mum = Phone(); val dad = Phone(); val son = Phone()
-        mum.family.create("Home", "Mum", "IQD")
-        dad.join(mum, "Dad", FamilyRole.ADULT); son.join(mum, "Son", FamilyRole.ADULT)
-        mum.family.removeMember(dad.space().myId)
-        mum.family.add(FamilyOp.ENTRY, entry(5_000, mum.space().myId))
-        dad.receive(mum); son.receive(mum)
-        assertNull(dad.space().role); assertTrue(dad.space().state.entries.isEmpty())
-        assertEquals(1, son.space().state.entries.size)
-        val packets = dad.db.modules().eventsNow(dad.space().id).filter { it.body.isEmpty() }.map { PacketText.fromJson(JSONObject(it.packet)) }
+        val mum = home(); val dad = Phone(); val son = Phone()
+        dad.join(mum, "Dad", FamilyRole.ADULT); son.join(mum, "Son", FamilyRole.ADULT); sync(mum)
         val old = dad.secrets().keys.values.map(FamilyCrypto::decode)
-        assertTrue(packets.any { it.audience == "adults" } && packets.filter { it.audience == "adults" }.none { p -> old.any { FamilyCrypto.open(p, it) != null } })
+        mum.offline = true; refused("This needs an internet connection.") { mum.family.removeMember(dad.space().myId) }; assertEquals(3, mum.names().size); mum.offline = false
+        mum.family.removeMember(dad.space().myId)
+        mum.family.add(FamilyOp.ENTRY, entry(5_000, mum.space().myId)); sync(mum, son)
+        assertFalse(dad.family.sync()); assertEquals(FamilyAccess.REMOVED, dad.space().access); assertTrue(dad.space().state.entries.isEmpty())
+        assertEquals(1, son.space().state.entries.size); assertEquals(listOf("Mum", "Son"), son.names().sorted())
+        // Even with every packet in hand the old keys open nothing new.
+        val packets = mum.db.modules().eventsNow(mum.space().id).filter { "5000" in it.body }.map { PacketText.fromJson(JSONObject(it.packet)) }
+        assertTrue(packets.isNotEmpty() && packets.none { p -> old.any { FamilyCrypto.open(p, it) != null } })
+        // The phone may close that family and join again with a new invitation.
+        dad.family.leave(); dad.join(mum, "Dad again", FamilyRole.ADULT); sync(mum); assertTrue("Dad again" in mum.names())
     }
 
     @Test
-    fun invitationsWorkOnceAndForgeriesAreIgnored() = runBlocking<Unit> {
-        val mum = Phone(); val dad = Phone(); val thief = Phone()
-        mum.family.create("Home", "Mum", "IQD")
-        val invite = mum.family.invite(FamilyRole.ADULT)
-        dad.family.join(invite, "Dad"); thief.family.join(invite, "Thief")
-        mum.receive(dad); mum.receive(thief); thief.receive(mum); dad.receive(mum)
-        assertEquals(listOf("Mum", "Dad"), mum.space().state.active.map { it.name })
-        assertNull(thief.space().role); assertEquals("", thief.space().state.members.values.firstOrNull()?.name.orEmpty())
+    fun leavingAndClosing() = runBlocking<Unit> {
+        val mum = home(); val dad = Phone(); val son = Phone()
+        dad.join(mum, "Dad", FamilyRole.ADULT); son.join(mum, "Son", FamilyRole.ADULT)
+        dad.family.add(FamilyOp.ENTRY, entry(40, dad.space().myId)); dad.family.leave(); assertNull(dad.family.space.first())
+        sync(mum); assertEquals(listOf("Mum", "Son"), mum.names().sorted()); assertEquals(listOf(40L), mum.space().state.entries.map { it.amount })
+        mum.family.leave(); assertNull(mum.family.space.first())
+        assertFalse(son.family.sync()); assertEquals(FamilyAccess.GONE, son.space().access)
+        son.family.create("New", "Son", "IQD"); assertEquals(FamilyRole.OWNER, son.space().role)
+        if (!real) assertEquals(1, fake.people)
+    }
 
-        val me = MemberKeys.create()
-        val p = FamilyCrypto.seal(mum.space().id, "x", me, 1, "all", "all/1", FamilyCrypto.random(32), "hello")
+    @Test
+    fun lostAnswersAndLostSignInsDoNoHarm() = runBlocking<Unit> {
+        assumeTrue(!real)
+        val mum = home(); fake.loseAnswer = true
+        assertFailsWith<IOException> { mum.family.sync() }; sync(mum)
+        val link = mum.family.invite(FamilyRole.ADULT); val dad = Phone()
+        // First the sign-in is lost, then the answer to joining. The same tap again finishes it.
+        fake.loseAnswer = true; assertFailsWith<IOException> { dad.family.join(link.text, "Dad") }
+        dad.family.join(link.text, "Dad"); assertEquals(FamilyRole.ADULT, dad.space().role)
+        dad.family.add(FamilyOp.ENTRY, entry(5, dad.space().myId)); fake.loseAnswer = true
+        assertFailsWith<IOException> { dad.family.sync() }; sync(dad, mum); assertEquals(1, mum.space().state.entries.size)
+        // The server forgets who is signed in. The phone gets its place back with the secret only it has.
+        fake.forgetSignIns()
+        for (p in listOf(mum, dad)) p.db.modules().firstGroup()!!.let { g -> p.db.modules().upsertGroup(g.copy(secrets = FamilySecrets.fromJson(g.secrets).let { s -> s.copy(session = JSONObject(s.session).put("expires", 0).toString()) }.toJson())) }
+        dad.family.add(FamilyOp.ENTRY, entry(6, dad.space().myId)); sync(dad, mum)
+        assertEquals(FamilyAccess.OPEN, dad.space().access); assertEquals(2, mum.space().state.entries.size)
+    }
+
+    @Test
+    fun aServerThatIsNotReadyIsNamed() = runBlocking<Unit> {
+        assumeTrue(!real)
+        val mum = home()
+        fake.anonymous = false; assertEquals(true, assertFailsWith<FamilySetupException> { mum.family.sync() }.key.contains("anonymous sign-ins are off"))
+        fake.anonymous = true; fake.tables = false; assertEquals(true, assertFailsWith<FamilySetupException> { mum.family.sync() }.key.contains("tables are missing"))
+        fake.tables = true; sync(mum)
+        val bare = FamilyRepository(inMemoryDatabase().also(open::add), fake).also { it.create("Home", "Mum", "IQD") }
+        assertTrue("without a sync server" in assertFailsWith<FamilySetupException> { bare.sync() }.key)
+    }
+
+    @Test
+    fun aFamilyFromTheTimeOfFilesMovesOnline() = runBlocking<Unit> {
+        val mum = home(); val dao = mum.db.modules()
+        mum.family.add(FamilyOp.ENTRY, entry(1_234, mum.space().myId))
+        // As version 1.9 left it: no server, and everything marked as handed over.
+        dao.markSent(dao.eventsNow(mum.space().id).map { it.id }); dao.upsertGroup(dao.firstGroup()!!.copy(service = ""))
+        val dad = Phone(); dad.join(mum, "Dad", FamilyRole.ADULT)
+        assertEquals(listOf(1_234L), dad.space().state.entries.map { it.amount })
+        dad.db.modules().upsertGroup(dad.db.modules().firstGroup()!!.copy(service = "")); assertEquals(FamilyAccess.OLD, dad.space().access); assertFalse(dad.family.sync())
+        dad.join(mum, "Dad", FamilyRole.ADULT); assertEquals(FamilyAccess.OPEN, dad.space().access)
+    }
+
+    @Test
+    fun signaturesAndCodes() = runBlocking<Unit> {
+        val me = MemberKeys.create(); val id = FamilyCrypto.familyId(me.id); val key = FamilyCrypto.random(32)
+        val p = FamilyCrypto.seal(id, "x", me, 1, "all", "all/1", key, "hello")
+        assertEquals("hello", FamilyCrypto.open(p, key)); assertNull(FamilyCrypto.open(p, FamilyCrypto.random(32))); assertNull(FamilyCrypto.open(p.copy(seq = 2), key))
         assertTrue(FamilyCrypto.isGenuine(p, me.signPublic)); assertFalse(FamilyCrypto.isGenuine(p.copy(body = p.body.reversed()), me.signPublic)); assertFalse(FamilyCrypto.isGenuine(p.copy(audience = "adults"), me.signPublic)); assertFalse(FamilyCrypto.isGenuine(p, MemberKeys.create().signPublic))
-        assertNull(FamilyInvite.decode(invite.copy(founderSign = FamilyCrypto.encode(me.signPublic)).encode()))
-        assertEquals(invite, FamilyInvite.decode(QrCode.read(QrCode.draw(invite.encode()))!!))
-        assertFailsWith<LedgerException> { mum.family.importFrom("rubbish".byteInputStream()) }
+        assertEquals("keys", FamilyCrypto.unwrap(key, id, FamilyCrypto.wrap(key, id, "keys"))); assertNull(FamilyCrypto.unwrap(key, "other", FamilyCrypto.wrap(key, id, "keys")))
+        val link = FamilyLink(id, FamilyCrypto.encode(FamilyCrypto.random(16)), FamilyCrypto.encode(key), Clock.now() / 1_000 * 1_000 + 86_400_000)
+        val code = QrCode.draw(link.text)
+        assertEquals(link, FamilyRepository.link(QrCode.read(code)!!))
+        // Black on white with a rim of its own, so a dark page around it does no harm.
+        val dark = android.graphics.Bitmap.createBitmap(code.width + 200, code.height + 200, android.graphics.Bitmap.Config.ARGB_8888).also { b -> android.graphics.Canvas(b).apply { drawColor(android.graphics.Color.BLACK); drawBitmap(code, 100f, 100f, null) } }
+        assertEquals(link.text, QrCode.read(dark)); assertEquals(android.graphics.Color.WHITE, code.getPixel(2, 2))
     }
 
     @Test
@@ -145,17 +298,16 @@ class FamilyTest {
 
     @Test
     fun nothingPrivateLeavesThePhone() = runBlocking<Unit> {
-        val mum = Phone(); val dad = Phone()
-        mum.family.create("Home", "Mum", "IQD"); dad.join(mum, "Dad", FamilyRole.ADULT)
+        val mum = home(); val dad = Phone(); dad.join(mum, "Dad", FamilyRole.ADULT)
         val account = mum.ledger.saveAccount(Account(name = "SecretSalaryAccount", type = AccountType.BANK, currency = "IQD", openingBalance = 987_654_321))
         mum.ledger.save(EntryDraft(type = TxType.EXPENSE, accountId = account, amount = 424_242_424, date = Clock.today(), utcMillis = 5, payee = "SecretShop", note = "SecretNote"))
-        val before = mum.file().size
-        // Ordinary entries add nothing at all to what the family gets.
-        assertEquals(before, mum.file().size)
+        // Ordinary entries add nothing at all to what waits for the family.
+        assertEquals(0, mum.space().waiting)
         mum.family.add(FamilyOp.ENTRY, FamilyPrivacy.share(424_242_424, FamilyKind.EXPENSE, Clock.today(), "Food", "Groceries", null, mum.space().myId, true))
-        val sent = GZIPInputStream(mum.file().inputStream()).bufferedReader().readText()
-        for (word in listOf("Secret", "987654321", "424242424", "Food", "Groceries", "Mum")) assertFalse(word in sent, word)
-        dad.receive(mum)
+        assertEquals(1, mum.space().waiting); sync(mum, dad)
+        for (word in listOf("Secret", "987654321", "424242424", "Food", "Groceries", "Mum", "Dad", "Home", "IQD")) assertFalse(word in mum.sent || word in dad.sent, word)
+        val link = mum.family.invite(FamilyRole.CHILD); assertFalse(link.key in mum.sent); assertFalse(link.token in mum.sent)
+        for (k in mum.secrets().keys.values) assertFalse(k in mum.sent)
         val readable = dad.db.modules().eventsNow(dad.space().id).joinToString("\n") { it.body }
         for (word in listOf("Secret", "987654321")) assertFalse(word in readable, word)
         assertEquals("Groceries", dad.space().state.entries.single().subcategory)
@@ -164,24 +316,40 @@ class FamilyTest {
 
     @Test
     fun familyListsTravelAndPrivateOnesStay() = runBlocking<Unit> {
-        val mum = Phone(); val dad = Phone()
-        mum.family.create("Home", "Mum", "IQD"); dad.join(mum, "Dad", FamilyRole.ADULT)
+        val mum = home(); val dad = Phone(); dad.join(mum, "Dad", FamilyRole.ADULT)
         mum.shopping.saveList(ShoppingList(name = "Gift for Dad")).let { mum.shopping.saveItem(ShoppingItem(listId = it, name = "Watch")) }
         val shared = mum.shopping.saveList(ShoppingList(name = "Bazaar", familyId = mum.space().id))
         mum.shopping.saveItem(ShoppingItem(listId = shared, name = "Rice", quantity = 2_000)); mum.shopping.saveItem(ShoppingItem(listId = shared, name = "Tea"))
-        dad.receive(mum)
+        sync(mum, dad)
         assertEquals(listOf("Bazaar"), dad.shopping.lists().first().map { it.name })
         val rice = dad.shopping.items().first().first { it.name == "Rice" }
-        dad.shopping.saveItem(rice.copy(checked = true))
-        mum.receive(dad)
+        dad.shopping.saveItem(rice.copy(checked = true)); sync(dad, mum)
         assertEquals(mapOf("Watch" to false, "Rice" to true, "Tea" to false), mum.shopping.items().first().associate { it.name to it.checked })
         assertEquals(2_000, mum.shopping.items().first().first { it.name == "Rice" }.quantity)
-        mum.shopping.finish(setOf(mum.shopping.items().first().first { it.name == "Rice" }.id), Clock.today())
-        dad.receive(mum)
+        mum.shopping.finish(setOf(mum.shopping.items().first().first { it.name == "Rice" }.id), Clock.today()); sync(mum, dad)
         assertEquals(listOf("Tea"), dad.shopping.items().first().map { it.name })
         mum.family.leave()
         assertEquals(listOf("Gift for Dad"), mum.shopping.lists().first().map { it.name })
         assertTrue(mum.shopping.history().first().any { it.name == "Rice" && it.boughtOn != null })
+    }
+
+    /** Nobody asks for anything here: one phone writes, and the other one has it a moment later. */
+    @Test
+    fun newsArriveByThemselves() = runBlocking<Unit> {
+        assumeTrue(real)
+        val mum = home(); val dad = Phone(); dad.join(mum, "Dad", FamilyRole.ADULT); sync(mum)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val lines = listOf(mum, dad).map { p -> FamilySync(testContext(), p.family, scope) { Socket(it.host, it.port) }.also { s -> p.changed = s::now; s.start() } }
+            withTimeout(40_000) { lines.forEach { l -> l.live.first { it } } }
+            val began = System.currentTimeMillis()
+            mum.family.add(FamilyOp.ENTRY, entry(77, mum.space().myId))
+            withTimeout(15_000) { dad.family.space.first { x -> x!!.state.entries.any { it.amount == 77L } } }
+            println("arrived after ${System.currentTimeMillis() - began} ms")
+            withTimeout(15_000) { lines[0].status.first { it is SyncStatus.Synced } }
+            // Closing the app has to end the line, although it is waiting for news.
+            lines.forEach { it.stop() }; withTimeout(10_000) { scope.coroutineContext[kotlinx.coroutines.Job]!!.children.toList().let { l -> while (l.count { it.isActive } > 2) kotlinx.coroutines.delay(50) } }
+        } finally { scope.cancel() }
     }
 
     @Test

@@ -43,15 +43,23 @@ data class FamilyPacket(
     val signature: String,
 )
 
-data class FamilyPage(val packets: List<FamilyPacket>, val cursor: Long)
+/** [role] is what the server thinks of this phone, or null once the family is gone. */
+data class FamilyPage(val role: String?, val packets: List<FamilyPacket>, val cursor: Long)
 
-/** Moves packets between phones. It never sees a key, so any free service can do it. */
-interface FamilyTransport {
-    suspend fun push(packets: List<FamilyPacket>)
-    suspend fun pull(familyId: String, after: Long): FamilyPage
+/**
+ * [access] tells whether the server still lets this phone in. [linked] is false until the family has reached the server for the first time.
+ */
+data class FamilySpace(val id: String, val myId: String, val state: FamilyState, val role: FamilyRole?, val demo: Boolean, val linked: Boolean, val access: FamilyAccess, val waiting: Int, val lastSync: Long)
+
+enum class FamilyAccess {
+    OPEN,
+    /** The owner removed this phone. */
+    REMOVED,
+    /** The owner deleted the family. */
+    GONE,
+    /** Joined with an update file, before there was a server. Only a new invitation helps. */
+    OLD,
 }
-
-data class FamilySpace(val id: String, val myId: String, val state: FamilyState, val role: FamilyRole?, val demo: Boolean, val online: Boolean, val waiting: Int, val lastSync: Long)
 
 /** Personal data never goes through here. Only [record] puts something into the shared space, field by field. */
 interface FamilySyncRepository {

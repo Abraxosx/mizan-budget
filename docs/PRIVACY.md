@@ -79,7 +79,7 @@ Mizan connects only over HTTPS with TLS 1.3. The features below need Android 10 
 | New versions | You turn on "Tell me about new versions" or tap "Check now" | `api.github.com` ([GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)) | A request for the number of the newest release. Nothing about you, your phone or your money. |
 | Language model | You tap "Download on Wi-Fi" | [Hugging Face](https://huggingface.co/privacy), or another address that you type | A request for the model file. The model then runs on your phone. Your questions stay on the phone. |
 | Google Drive backup | You connect Google Drive | Google | The backup file, already encrypted with your password, and its name, which contains the date. |
-| Family sync | The family owner connects a Supabase project | That project | Encrypted packets. See "Family space". |
+| Family sync | You create or join a family | The Supabase project of whoever built the app | Encrypted packets. See "Family space". |
 | Crash and usage diagnostics | You turn them on, or say yes when Mizan asks after a crash | The Supabase project of the developer, and Google Firebase Crashlytics in versions that have it | See below. |
 
 ### Google Drive backup
@@ -120,10 +120,11 @@ Turning the switch off stops both at once and deletes what was still waiting on 
 The family space holds only what someone puts into it: shared expenses and income, contributions, family budgets, goals and shared shopping lists. If you turn on "Share with family" for one of your own entries, a copy with the amount, day and category goes into the family space. Who you paid is included only if you switch that on. Your accounts, balances, notes, tags, budgets and other entries are never part of it.
 
 - Everything is signed and encrypted on the phone. Each family has its own keys, and children do not get the keys to the adults' records.
-- Without a sync service, updates travel as encrypted files that you send yourself.
-- If the owner connects a sync service, the encrypted packets go to a Supabase project that the owner created. That service can see the times, sizes, random member numbers and which group a packet is for. It cannot read names, amounts or notes. It also sees the IP address of the phone, like any server.
+- The encrypted packets go to the Supabase project of whoever built the app. The phone signs in there without a name, address or phone number, and gets a random number. The server can see the times, sizes, random member numbers and which group a packet is for. It cannot read names, amounts or notes. It also sees the IP address of the phone, like any server.
+- An invitation holds the key that unlocks the family keys. The server only gets a hash of its token and the locked keys, so it cannot open them. Whoever holds an unused invitation can join, so send it to the right person. It works once, for 3 days, and can be cancelled.
+- Scanning a code happens on the phone. No picture is stored or sent.
 - Someone who is removed keeps what they already received but cannot read anything written later.
-- "Leave the family" deletes the family space from your phone. Copies on the other phones and packets on the owner's sync service stay until they are deleted there.
+- "Leave the family" ends your access on the server and deletes the family space from your phone. What you wrote there stays with the others. When the owner deletes the family, everything about it is deleted from the server at once, and the other phones say so. Copies that are already on them stay until they are closed there.
 
 ## Who gets your data
 

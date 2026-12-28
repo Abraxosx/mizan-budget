@@ -25,7 +25,7 @@ Five tabs: Home, Transactions, Budgets, Insights and Tools. Tools opens every fe
 - **Trying it out:** a demo household with five months of entries that is wiped before your real setup. A weekly recap and a friendly word when spending runs ahead, both optional.
 - **Languages:** English and Arabic, with the layout from right to left.
 - **Savings:** the total, what was saved each month, which part of the income that is, a goal as a percentage or an amount, and where it leads in 1 and 5 years, with a what-if slider.
-- **Family budget:** a separate, end-to-end encrypted space with roles, contributions, shared budgets and goals. Personal data never enters it unless its owner shares it.
+- **Family budget:** a separate, end-to-end encrypted space with roles, contributions, shared budgets and goals. Join with one scan of a QR code; every phone stays in step by itself, and changes made offline wait their turn. Personal data never enters it unless its owner shares it.
 - **Getting data in:** Quick Add, one typed or spoken sentence with one or several entries ("50 coffee and 120 gas"), a document scanner for receipts (edges found and straightened, four filters, several pages, Latin and Arabic print), CSV/OFX/QIF import, text shared from other apps, and optional reading of bank notifications or SMS on the phone.
 - **Account (optional):** log in with Google, a phone number or an email address. The phone encrypts a copy of everything before it is uploaded, and another phone gets it back after logging in.
 - **Getting data out:** Excel, CSV, PDF and an encrypted backup file. Google Drive is optional.
@@ -61,7 +61,7 @@ Signing uses four repository secrets: `MIZAN_KEYSTORE_BASE64`, `MIZAN_KEYSTORE_P
 
 - **Accounts, with Google and phone login,** need a free Supabase project. It takes about ten minutes, once: [`docs/ACCOUNT_SETUP.md`](docs/ACCOUNT_SETUP.md). Until then the page asks for a server.
 - **Google Drive backup** needs a free OAuth client. In Google Cloud, enable the Drive API and create an Android client for the package `app.mizan.budget` with your signing key's SHA-1. Until then, the app says that Drive is not set up. Backup files work without it.
-- **Family sync** works with encrypted update files and needs no setup. For automatic sync, create a free Supabase project, run [`docs/supabase.sql`](docs/supabase.sql) in its SQL editor, turn on anonymous sign-ins, and enter the address and public key in the app under Family budget, Members, Automatic sync. A free project pauses after a week without use.
+- **Family sync** uses the same free Supabase project as the account (`MIZAN_ACCOUNT_URL`, `MIZAN_ACCOUNT_KEY`). Run [`docs/account.sql`](docs/account.sql) and [`docs/family.sql`](docs/family.sql) in its SQL editor, then turn on **Allow anonymous sign-ins** under Authentication, Sign In / Providers. The server only stores encrypted packets. Without it the family page says what is missing. A free project pauses after a week without use.
 - **Crash reports** are off until the user agrees. They hold types of errors, lines of code and names of screens, never data. They go to your own free Supabase project (`docs/diagnostics.sql`), and to Firebase Crashlytics as well if you add `app/google-services.json`. A daily workflow turns them into issues: see [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
 
 ## Good to know

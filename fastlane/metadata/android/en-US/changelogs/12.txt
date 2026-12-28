@@ -1,0 +1,6 @@
+- The family syncs by itself over the internet, within seconds. No more files to send
+- Create a family, and the QR code for the others opens at once
+- Join with one scan or by pasting the invitation, also while the owner's phone is off
+- Changes made offline wait and go out later; pull down to sync now
+- Invitations end after 3 days and can be cancelled
+- Everything stays encrypted from end to end

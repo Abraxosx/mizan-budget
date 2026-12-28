@@ -24,7 +24,7 @@ import app.mizan.core.math.Period
 import kotlinx.coroutines.flow.Flow
 
 /** A problem the user can fix. [key] is an English sentence the app translates. */
-class LedgerException(val key: String) : Exception(key)
+open class LedgerException(val key: String) : Exception(key)
 
 enum class TrashKind { TRANSACTION, ACCOUNT, BUDGET, GOAL, CATEGORY }
 data class TrashItem(val kind: TrashKind, val id: Long, val title: String, val amount: Long?, val currency: String?, val deletedAt: Long)

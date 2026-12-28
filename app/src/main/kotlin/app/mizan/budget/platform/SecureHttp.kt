@@ -53,6 +53,19 @@ object SecureHttp {
         return connection
     }
 
+    /** A bare connection with the same rules, for messages that the server sends by itself. */
+    fun socket(host: String, port: Int = 443): Socket {
+        val s = factory.createSocket() as SSLSocket
+        try {
+            s.connect(java.net.InetSocketAddress(host, port), 15_000)
+            // Without this Android checks the certificate but not whose it is.
+            s.sslParameters = s.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS"; serverNames = listOf(javax.net.ssl.SNIHostName(host)) }
+            s.startHandshake()
+            if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, s.session)) throw IOException("wrong host")
+            return s
+        } catch (e: Exception) { s.close(); throw e }
+    }
+
     private class Tls13Only(private val inner: SSLSocketFactory) : SSLSocketFactory() {
         private fun Socket.strict(): Socket = apply { (this as SSLSocket).enabledProtocols = arrayOf("TLSv1.3") }
         override fun getDefaultCipherSuites(): Array<String> = inner.defaultCipherSuites

@@ -348,12 +348,12 @@ The family space is separate from your own ledger. Others see only what you ente
 ## family-join | Invite someone to the family
 tags: invite, join, invitation, qr, code, member, add wife, add husband, add member, remove member, owner, adult, child, role, roles, permission, allowance
 open: family | Family budget
-The owner opens Members, chooses Adult or Child and creates an invitation. The other phone scans the QR code from a picture or pastes the text. Without a sync service, the new member then sends the update file to the owner and opens the one that comes back. The owner manages members, budgets and goals. Adults add entries, contributions and lists. A child sees its own allowance and what was opened to children.
+The code opens by itself after "Create family", and later with the person icon at the top. Choose Adult or Child. The other phone opens Family budget and taps "Scan QR code", or you send the invitation and it copies the message and taps "Paste invite code". One tap on Join, and everything the family has appears, also while your phone is off. A code works for one person and for 3 days; "Cancel invitations" stops all open ones. The owner manages members, budgets and goals. Adults add entries, contributions and lists. A child sees its own allowance and what was opened to children.
 
 ## family-sync | Keep the family's phones in step
-tags: family sync, supabase, update file, send update, not updating, sync family, automatic sync, other phone, server
+tags: family sync, supabase, update file, send update, offline, queued, pull to refresh, not updating, sync family, automatic sync, other phone, server
 open: family | Family budget
-There are two free ways. "Send update" makes an encrypted file that you share through any messenger, and the other person taps "Open update". Or the owner connects a free Supabase project under Members, Automatic sync. Then phones exchange encrypted packets by themselves about once an hour, and right after a change. The service cannot read them.
+Nothing to do: every change goes to the other phones by itself, within seconds while the app is open and about every half hour in the background. The line at the top of the family page says when it was last synced. Without internet it says Offline, and your changes wait on the phone and go out later. Pull the page down to sync at once. Everything is encrypted on your phone, so the server cannot read it. A family from an older version that exchanged files: the owner opens it once with this version, and each member scans a new code.
 
 ## family-contributions | Contributions and fair shares
 tags: contribution, contribute, contributed, fair, split costs, percent, 50/50, by income, pot, pool, who paid, shared goal, vacation

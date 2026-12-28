@@ -2,21 +2,31 @@ package app.mizan.budget.ui.screens
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.List
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -26,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,19 +46,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FamilyRepository
 import app.mizan.budget.data.FinanceState
-import app.mizan.budget.data.ReceiptVault
-import app.mizan.budget.family.FamilyInvite
+import app.mizan.budget.family.FamilySync
 import app.mizan.budget.family.QrCode
-import app.mizan.budget.family.SupabaseTransport
+import app.mizan.budget.family.QrReader
+import app.mizan.budget.family.QrScanScreen
+import app.mizan.budget.family.SyncStatus
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.BarColumn
 import app.mizan.budget.ui.BarSegment
@@ -56,6 +73,7 @@ import app.mizan.budget.ui.BudgetBar
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.ConfirmDialog
+import app.mizan.budget.ui.CurrencyPicker
 import app.mizan.budget.ui.DateBox
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
@@ -80,6 +98,7 @@ import app.mizan.budget.ui.chartColor
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
+import app.mizan.core.data.FamilyAccess
 import app.mizan.core.data.FamilySpace
 import app.mizan.core.data.LedgerException
 import app.mizan.core.domain.CategoryKind
@@ -88,6 +107,7 @@ import app.mizan.core.domain.FamilyContribution
 import app.mizan.core.domain.FamilyEntry
 import app.mizan.core.domain.FamilyGoal
 import app.mizan.core.domain.FamilyKind
+import app.mizan.core.domain.FamilyLink
 import app.mizan.core.domain.FamilyMember
 import app.mizan.core.domain.FamilyOp
 import app.mizan.core.domain.FamilyReport
@@ -95,31 +115,47 @@ import app.mizan.core.math.AlertLevel
 import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.ContributionMath
+import app.mizan.core.math.Currencies
 import app.mizan.core.math.FamilyAction
 import app.mizan.core.math.FamilyRole
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.TimeRanges
+import com.google.mlkit.vision.common.InputImage
 import java.io.File
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class FamilyViewModel(private val context: Context, private val family: FamilyRepository, private val vault: ReceiptVault) : MizanViewModel() {
+/** The page with the code: it is being made, it is there, or a sentence says why not. */
+data class InvitePage(val role: FamilyRole = FamilyRole.ADULT, val link: FamilyLink? = null, val problem: String? = null, val joined: String? = null)
+
+class FamilyViewModel(private val context: Context, private val family: FamilyRepository, private val sync: FamilySync) : MizanViewModel() {
+    val status: StateFlow<SyncStatus> = sync.status
+    /** An invitation that was tapped in another app and waits for an answer. */
+    val arrived: StateFlow<String?> = family.arrived.asStateFlow()
+    fun forgetArrived() { family.arrived.value = null }
     val space: StateFlow<FamilySpace?> = family.space.keep(null)
     private val busyState = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = busyState.asStateFlow()
-    private val shown = MutableStateFlow<FamilyInvite?>(null)
-    val invite: StateFlow<FamilyInvite?> = shown.asStateFlow()
+    private val shown = MutableStateFlow<InvitePage?>(null)
+    val invite: StateFlow<InvitePage?> = shown.asStateFlow()
 
     private fun busyWork(after: () -> Unit = {}, block: suspend () -> Unit) = work(after) {
         busyState.value = true
-        try { block() } catch (e: java.io.IOException) { throw LedgerException("The sync service could not be reached.") } finally { busyState.value = false }
+        try { block() } catch (e: java.io.IOException) { throw LedgerException(OFFLINE) } finally { busyState.value = false }
     }
 
-    fun create(name: String, me: String, currency: String, done: () -> Unit) = busyWork(done) { family.create(name, me, currency) }
+    /** One tap: the family is there, and the code for the next member opens by itself. */
+    fun create(name: String, me: String, currency: String, done: () -> Unit) = busyWork(done) { family.create(name, me, currency); invite(FamilyRole.ADULT) }
     fun demo(f: Formatter, currency: String) = busyWork {
         family.createDemo(f.t("Demo family"), listOf(f.t("Parent one"), f.t("Parent two"), f.t("Child")), currency)
         val today = Clock.today()
@@ -131,38 +167,65 @@ class FamilyViewModel(private val context: Context, private val family: FamilyRe
         family.add(FamilyOp.GOAL, mapOf("name" to f.t("Vacation"), "target" to "2000000", "children" to "1"))
     }
     fun actAs(id: String) = work { family.actAs(id) }
-    fun leave(done: () -> Unit) = work(done) { family.leave(); Messages.show("You left the family space") }
+    fun leave(done: () -> Unit) = busyWork(done) { family.leave(); Messages.show("You left the family space") }
 
     fun record(op: FamilyOp, target: String?, fields: Map<String, String>, done: () -> Unit = {}) = work(done) { if (target == null) family.add(op, fields) else family.record(op, target, fields) }
     fun deleteEntry(e: FamilyEntry) = work { family.record(FamilyOp.ENTRY_DELETE, e.id); Messages.show("Deleted") }
     fun deleteContribution(c: FamilyContribution) = work { family.record(FamilyOp.CONTRIBUTION_DELETE, c.id); Messages.show("Deleted") }
 
-    fun invite(role: FamilyRole) = busyWork { shown.value = family.invite(role) }
-    fun hideInvite() { shown.value = null }
-    fun join(code: String, name: String, done: () -> Unit) = busyWork(done) {
-        family.join(FamilyInvite.decode(code) ?: throw LedgerException("This is not a Mizan invitation."), name)
-        Messages.show("Request sent. The family opens as soon as the owner's phone has seen it.")
+    private var inviting: Job? = null
+    fun invite(role: FamilyRole, fresh: Boolean = false) {
+        inviting?.cancel()
+        shown.value = InvitePage(role)
+        inviting = viewModelScope.launch(Dispatchers.Default) {
+            while (true) {
+                try {
+                    val link = family.invite(role, fresh)
+                    shown.update { it?.copy(link = link, problem = null) }
+                    watch(link, role); return@launch
+                } catch (e: LedgerException) { shown.update { it?.copy(problem = e.key) }; return@launch
+                } catch (_: java.io.IOException) {
+                    // The code appears by itself as soon as the phone is online again.
+                    shown.update { it?.copy(problem = OFFLINE) }; delay(5_000)
+                }
+            }
+        }
     }
-    /** A photo of the QR code on the other phone. */
-    fun readQr(uri: Uri, onCode: (String) -> Unit) { var code = ""; work({ onCode(code) }) { code = withContext(Dispatchers.IO) { QrCode.read(vault.load(uri)) } ?: throw LedgerException("No QR code found in that picture.") } }
+
+    /** Says who came in, because the two phones usually lie next to each other. */
+    private suspend fun watch(link: FamilyLink, role: FamilyRole) {
+        val before = family.space.first()?.state?.active.orEmpty().map { it.id }.toSet()
+        val name = family.space.mapNotNull { x -> x?.state?.active?.firstOrNull { it.id !in before }?.name }.first()
+        shown.update { it?.takeIf { p -> p.link == link && p.role == role }?.copy(joined = name, link = null) ?: it }
+    }
+    fun hideInvite() { inviting?.cancel(); shown.value = null }
+    fun revoke() = busyWork { family.revokeInvites(); hideInvite(); Messages.show("Open invitations no longer work") }
+
+    fun join(code: String, name: String, done: () -> Unit) = busyWork(done) { family.join(code, name); Messages.show("Welcome to the family") }
+
+    /** A code in a photo or a screenshot. */
+    fun readQr(uri: Uri, onCode: (String) -> Unit) = busyWork {
+        val code = withContext(Dispatchers.Default) { runCatching { InputImage.fromFilePath(context, uri) }.getOrNull()?.let { QrReader.read(it) } ?: openPicture(uri)?.let(QrCode::read) } ?: throw LedgerException("No QR code found in that picture.")
+        FamilyRepository.link(code)
+        withContext(Dispatchers.Main) { onCode(code) }
+    }
+    private fun openPicture(uri: Uri): Bitmap? = runCatching {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+        val next = BitmapFactory.Options().apply { inSampleSize = maxOf(1, maxOf(o.outWidth, o.outHeight) / 2_000) }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, next) }
+    }.getOrNull()
 
     fun changeMember(m: FamilyMember, name: String, role: FamilyRole, allowance: Long?, done: () -> Unit) = busyWork(done) { family.changeMember(m.id, name, role, allowance) }
     fun remove(m: FamilyMember) = busyWork { family.removeMember(m.id); Messages.show("%1 no longer has access", m.name) }
 
-    fun sync(quiet: Boolean = false) = busyWork { val ok = family.sync(); if (!quiet) Messages.show(if (ok) "Family is up to date" else "Send a family update file, or connect a sync service.") }
-    fun setService(address: String, done: () -> Unit) = busyWork(done) { family.setService(address); if (address.isNotEmpty()) family.sync() }
+    private val pulling = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = pulling.asStateFlow()
+    /** Pulled down by hand, so it answers. */
+    fun refresh() { viewModelScope.launch(Dispatchers.Default) { pulling.value = true; try { sync.once() } finally { pulling.value = false } } }
+    fun syncSoon() = sync.now()
 
-    /** Writes the encrypted update into the cache and hands it to any app the person picks. */
-    fun sendUpdate(title: String) = busyWork {
-        val file = withContext(Dispatchers.IO) { File(File(context.cacheDir, "capture").apply { mkdirs() }, "family.mizan").also { f -> f.outputStream().use { family.exportTo(it) } } }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-        val send = Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
-    }
-    fun openUpdate(uri: Uri) = busyWork {
-        val n = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { family.importFrom(it) } } ?: throw LedgerException("That file could not be read. Try again, or choose another file.")
-        Messages.show("New from the family: %1", "$n")
-    }
+    companion object { const val OFFLINE = "You are offline. This goes on as soon as there is a connection." }
 }
 
 private fun roleName(r: FamilyRole) = when (r) { FamilyRole.OWNER -> "Owner"; FamilyRole.ADULT -> "Adult"; FamilyRole.CHILD -> "Child" }
@@ -173,49 +236,97 @@ fun FamilyScreen(s: FinanceState, vm: FamilyViewModel, onBack: () -> Unit, go: (
     val space by vm.space.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val x = space
-    if (x == null) return Welcome(s, vm, busy, onBack)
-    LaunchedEffect(x.id, x.online) { if (x.online) vm.sync(quiet = true) }
+    val arrived by vm.arrived.collectAsStateWithLifecycle()
+    // An invitation may replace the example or a family that is closed for this phone, but never a family in use.
+    val replaceable = x != null && (x.demo || x.access != FamilyAccess.OPEN)
+    var answering by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(arrived, x?.id, replaceable) {
+        if (x != null && !replaceable) { answering = false; if (arrived != null) { vm.forgetArrived(); Messages.show("Leave the current family first.") } } else if (arrived != null) answering = true
+    }
+    if (x == null || replaceable && answering) return Welcome(s, vm, busy, onBack)
+    LaunchedEffect(x.id) { vm.syncSoon() }
     Dashboard(x, s, vm, busy, onBack, go)
 }
 
 @Composable
 private fun Welcome(s: FinanceState, vm: FamilyViewModel, busy: Boolean, onBack: () -> Unit) {
     val f = fmt
+    val arrived by vm.arrived.collectAsStateWithLifecycle()
     var creating by rememberSaveable { mutableStateOf(false) }
-    var joining by rememberSaveable { mutableStateOf(false) }
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    var typing by rememberSaveable { mutableStateOf(false) }
     var code by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
+    fun take(text: String) { try { FamilyRepository.link(text); code = text; typing = false; scanning = false } catch (e: LedgerException) { Messages.show(e.key) } }
+    LaunchedEffect(arrived) { arrived?.let { take(it); vm.forgetArrived() } }
     /** What was copied from a chat. Android only lets the app in front read it, and here somebody tapped for it. */
     fun paste() {
         val copied = context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
-        if (FamilyInvite.decode(copied) == null) Messages.show("There is no invitation in what you copied. Copy the whole text and try again.") else { code = copied; joining = true }
+        if (copied.isEmpty()) typing = true else take(copied)
     }
+    if (scanning) return QrScanScreen({ scanning = false }, vm::readQr) { take(it) }
     Screen(t("Family budget"), onBack, help = HelpPage.FAMILY) { inner ->
         ScreenList(inner) {
             item { EmptyState(Icons.Rounded.Groups, t("One household, private wallets"), t("Share only what you choose. Your own accounts, budgets and entries stay on this phone and are never part of the family space.")) }
-            item { SectionCard { Button({ creating = true }, Modifier.fillMaxWidth().testTag("family_create"), enabled = !busy) { Text(t("Start a family")) }; VSpace(8.dp); OutlinedButton({ paste() }, Modifier.fillMaxWidth().testTag("paste_invite_first"), enabled = !busy) { Icon(Icons.Rounded.ContentPaste, null, Modifier.padding(end = 8.dp)); Text(t("Paste invite code")) }; VSpace(8.dp); OutlinedButton({ joining = true }, Modifier.fillMaxWidth(), enabled = !busy) { Text(t("Join with an invitation")) } } }
-            item { SectionCard { CardTitle(t("Try it first")); Hint(t("Opens a pretend family with two parents and a child on this phone. You can look at it through everyone's eyes.")); VSpace(8.dp); OutlinedButton({ vm.demo(f, s.settings.baseCurrency) }, Modifier.testTag("family_demo"), enabled = !busy) { Text(t("Open the demo family")) } } }
+            item { SectionCard { CardTitle(t("Start a family")); Hint(t("You get a code that lets the others in with one scan. From then on every phone is kept up to date by itself.")); VSpace(10.dp); Button({ creating = true }, Modifier.fillMaxWidth().testTag("family_create"), enabled = !busy) { Text(t("Create family")) } } }
+            item {
+                SectionCard {
+                    CardTitle(t("Join a family")); VSpace(8.dp)
+                    Button({ scanning = true }, Modifier.fillMaxWidth().testTag("family_scan"), enabled = !busy) { Icon(Icons.Rounded.QrCodeScanner, null, Modifier.padding(end = 8.dp)); Text(t("Scan QR code")) }
+                    VSpace(8.dp)
+                    OutlinedButton({ paste() }, Modifier.fillMaxWidth().testTag("paste_invite"), enabled = !busy) { Icon(Icons.Rounded.ContentPaste, null, Modifier.padding(end = 8.dp)); Text(t("Paste invite code")) }
+                }
+            }
+            item { TextButton({ vm.demo(f, s.settings.baseCurrency) }, Modifier.testTag("family_demo"), enabled = !busy) { Text(t("Look at an example family first")) } }
         }
     }
     if (creating) {
         var name by rememberSaveable { mutableStateOf("") }
         var me by rememberSaveable { mutableStateOf("") }
-        FormSheet(t("Start a family"), { creating = false }, t("Start"), name.isNotBlank() && me.isNotBlank() && !busy, { vm.create(name, me, s.settings.baseCurrency) { creating = false } }) {
-            TextBox(name, { name = it }, t("Family name"))
-            TextBox(me, { me = it }, t("Your name in the family"))
-            Hint(t("You become the owner. The shared currency is %1.", s.settings.baseCurrency))
+        var currency by rememberSaveable { mutableStateOf(s.settings.baseCurrency) }
+        val myself = t("Me"); val ours = t("Our family")
+        FormSheet(t("Create family"), { creating = false }, t("Create family"), !busy, { vm.create(name.ifBlank { ours }, me.ifBlank { myself }, currency) { creating = false } }) {
+            TextBox(name, { name = it }, t("Family name"), Modifier.testTag("family_name"))
+            TextBox(me, { me = it }, t("Your name in the family"), Modifier.testTag("family_me"))
+            CurrencyPicker(t("Shared currency"), Currencies.of(currency)) { currency = it.code }
         }
     }
-    if (joining) {
-        var me by rememberSaveable { mutableStateOf("") }
-        val photo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let { vm.readQr(it) { c -> code = c } } }
-        FormSheet(t("Join with an invitation"), { joining = false }, t("Join"), code.isNotBlank() && me.isNotBlank() && !busy, { vm.join(code, me) { joining = false } }) {
-            TextBox(code, { code = it }, t("Invitation text"), singleLine = false)
-            OutlinedButton({ paste() }, Modifier.testTag("paste_invite")) { Text(t("Paste invite code")) }
-            OutlinedButton({ photo.launch("image/*") }) { Text(t("Read a QR code from a picture")) }
-            FamilyInvite.decode(code)?.let { Hint(t("Invitation to %1", it.name)) }
-            TextBox(me, { me = it }, t("Your name in the family"))
+    if (typing) {
+        var text by rememberSaveable { mutableStateOf("") }
+        FormSheet(t("Paste invite code"), { typing = false }, t("Next"), text.isNotBlank(), { take(text) }) {
+            Hint(t("Copy the whole message with the invitation first, or type the code here."))
+            TextBox(text, { text = it }, t("Invite code"), Modifier.testTag("invite_text"), singleLine = false)
         }
+    }
+    if (code.isNotEmpty()) {
+        var me by rememberSaveable { mutableStateOf("") }
+        FormSheet(t("Join a family"), { code = "" }, t("Join"), me.isNotBlank() && !busy, { vm.join(code, me) { code = "" } }) {
+            Hint(t("The invitation is good. How should the family call you?"))
+            TextBox(me, { me = it }, t("Your name in the family"), Modifier.testTag("join_name"))
+            if (busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Text(t("Fetching everything the family has…")) }
+        }
+    }
+}
+
+/** What the connection to the others is doing, in one line that is always true. */
+@Composable
+private fun SyncLine(x: FamilySpace, vm: FamilyViewModel) {
+    val f = fmt
+    val status by vm.status.collectAsStateWithLifecycle()
+    // "Just now" gets old while somebody looks at it.
+    val now by androidx.compose.runtime.produceState(Clock.now(), status) { while (true) { value = Clock.now(); delay(20_000) } }
+    val s = status
+    val last = maxOf(x.lastSync, (s as? SyncStatus.Synced)?.at ?: 0)
+    fun ago(): String = ((now - last) / 60_000).let { m -> when { last == 0L -> f.t("Not synced yet"); m < 1 -> f.t("Synced just now"); m < 60 -> f.t("Synced %1 min ago", f.digits("$m")); else -> f.t("Synced %1", java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(last))) } }
+    val (icon, text) = when {
+        s is SyncStatus.Offline -> Icons.Rounded.CloudOff to if (x.waiting > 0) t("Offline, %1 changes queued", f.digits("${x.waiting}")) else t("Offline")
+        s is SyncStatus.Problem -> Icons.Rounded.ErrorOutline to t("Not synced")
+        s is SyncStatus.Syncing || x.waiting > 0 -> Icons.Rounded.Sync to t("Syncing…")
+        else -> Icons.Rounded.CloudDone to ago()
+    }
+    Row(Modifier.fillMaxWidth().testTag("sync_line").semantics(mergeDescendants = true) { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(icon, null, Modifier.size(18.dp), tint = if (s is SyncStatus.Problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -235,19 +346,34 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
     var budget by remember { mutableStateOf<FamilyBudget?>(null) }
     var goal by remember { mutableStateOf<FamilyGoal?>(null) }
     var split by rememberSaveable { mutableStateOf(false) }
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::openUpdate) }
+    val status by vm.status.collectAsStateWithLifecycle()
+    val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    val invite by vm.invite.collectAsStateWithLifecycle()
+    var leaving by rememberSaveable { mutableStateOf(false) }
 
     Screen(
         x.state.name.ifEmpty { t("Family budget") }, onBack, help = HelpPage.FAMILY,
         actions = {
-            if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else if (x.online) IconButton({ vm.sync() }) { Icon(Icons.Rounded.Sync, t("Sync now")) }
+            if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+            if (x.role == FamilyRole.OWNER && !x.demo) IconButton({ vm.invite(FamilyRole.ADULT) }, Modifier.testTag("family_invite")) { Icon(Icons.Rounded.PersonAdd, t("Invite someone")) }
             IconButton({ go("family/entries") }) { Icon(Icons.Rounded.List, t("Family entries")) }
             IconButton({ go("family/members") }, Modifier.testTag("family_members")) { Icon(Icons.Rounded.Groups, t("Members")) }
         },
     ) { inner ->
+        PullToRefreshBox(refreshing, vm::refresh, Modifier.fillMaxSize(), indicator = {}) {
+        if (refreshing) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = inner.calculateTopPadding()).zIndex(1f))
         ScreenList(inner) {
-            if (x.demo) item(key = "demo") { SectionCard { CardTitle(t("Demo family")); Hint(t("Look at it as:")); ChoiceChips(x.state.active, x.state.members[x.myId], { "${it.name} · ${f.t(roleName(it.role))}" }) { vm.actAs(it.id) } } }
-            if (x.role == null) { item { SectionCard { CardTitle(t("Waiting for the owner")); Hint(if (x.online) t("Your request is on its way. The owner's phone lets you in the next time it syncs.") else t("Send the family update file to the owner, then open the one you get back.")); FileButtons(vm, busy) { open.launch(arrayOf("*/*")) } } }; return@ScreenList }
+            if (!x.demo && x.access == FamilyAccess.OPEN) item(key = "sync") { SyncLine(x, vm) }
+            (status as? SyncStatus.Problem)?.takeIf { !x.demo && x.access == FamilyAccess.OPEN }?.let { p -> item(key = "problem") { SectionCard(Modifier.testTag("family_problem"), color = MaterialTheme.colorScheme.errorContainer) { CardTitle(if (p.setup) t("Family sync is not set up") else t("Family sync stopped")); Text(t(p.key), style = MaterialTheme.typography.bodyMedium); if (!p.setup) TextButton(vm::refresh) { Text(t("Try again")) } } } }
+            if (x.access != FamilyAccess.OPEN) item(key = "access") {
+                SectionCard(Modifier.testTag("family_access")) {
+                    CardTitle(when (x.access) { FamilyAccess.REMOVED -> t("You were removed from this family"); FamilyAccess.GONE -> t("This family was closed by its owner"); else -> t("This family needs a new invitation") })
+                    Hint(when (x.access) { FamilyAccess.OLD -> t("It was made before families synced by themselves. Close it here, then scan a new code from the owner."); else -> t("Nothing new arrives here any more. Your own accounts are not affected.") })
+                    VSpace(8.dp); Button({ leaving = true }) { Text(t("Close it on this phone")) }
+                }
+            }
+            if (x.demo) item(key = "demo") { SectionCard { CardTitle(t("Demo family")); Hint(t("Look at it as:")); ChoiceChips(x.state.active, x.state.members[x.myId], { "${it.name} · ${f.t(roleName(it.role))}" }) { vm.actAs(it.id) }; TextButton({ leaving = true }) { Text(t("Close the example and start my own")) } } }
+            if (x.role == null) { if (x.access == FamilyAccess.OPEN) item { SectionCard { CardTitle(t("Fetching the family")); Hint(t("You are in. The budgets, entries and lists appear here as soon as they have arrived.")) } }; return@ScreenList }
             item(key = "month") { ChoiceChips((0..11).map { TimeRanges.monthOf(s.today.withDayClamped(1).plusMonths(-it)).start.epochDay }, month, { f.month(CalendarDate(it)) }) { month = it } }
             item(key = "totals") {
                 SectionCard {
@@ -333,17 +459,11 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
                     }
                 }
             }
-            if (!x.demo) item(key = "sync") {
-                SectionCard {
-                    CardTitle(t("Keeping phones in step"))
-                    Hint(if (x.online) t("Encrypted sync is on. The service only sees scrambled packets.") else t("Send an update file through any messenger. It is encrypted, so only your family can read it."))
-                    if (x.lastSync > 0) Hint(t("Last exchange: %1", java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(x.lastSync))))
-                    if (x.waiting > 0) Hint(t("Not sent yet: %1", f.digits("${x.waiting}")))
-                    if (!x.online) FileButtons(vm, busy) { open.launch(arrayOf("*/*")) }
-                }
-            }
+        }
         }
     }
+    if (leaving) LeaveDialog(x, vm, { leaving = false }) {}
+    invite?.let { InviteSheet(x, it, vm) }
     adding?.let { EntryForm(x, s, vm, it, null) { adding = null } }
     if (pooling) ContributionForm(x, vm, null) { pooling = false }
     contributing?.let { g -> ContributionForm(x, vm, g) { contributing = null } }
@@ -353,11 +473,44 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
 }
 
 @Composable
-private fun FileButtons(vm: FamilyViewModel, busy: Boolean, onOpen: () -> Unit) {
-    val title = t("Family update")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button({ vm.sendUpdate(title) }, enabled = !busy) { Text(t("Send update")) }
-        OutlinedButton(onOpen, enabled = !busy) { Text(t("Open update")) }
+private fun LeaveDialog(x: FamilySpace, vm: FamilyViewModel, onDismiss: () -> Unit, onLeft: () -> Unit) = when {
+    x.demo -> ConfirmDialog(t("Close the example?"), t("The pretend family and everything in it is thrown away."), t("Close"), onDismiss) { vm.leave(onLeft) }
+    x.access != FamilyAccess.OPEN -> ConfirmDialog(t("Close it on this phone?"), t("The family space is removed from this phone. Your own entries stay."), t("Close"), onDismiss, danger = true) { vm.leave(onLeft) }
+    x.role == FamilyRole.OWNER -> ConfirmDialog(t("Delete the family?"), t("You are the owner. The family and everything in it is deleted for every member. Everybody's own entries stay."), t("Delete for everybody"), onDismiss, danger = true) { vm.leave(onLeft) }
+    else -> ConfirmDialog(t("Leave the family?"), t("The family space is removed from this phone. Your own entries stay."), t("Leave"), onDismiss, danger = true) { vm.leave(onLeft) }
+}
+
+/** The code for the next member: to scan, to copy and to send. */
+@Composable
+private fun InviteSheet(x: FamilySpace, p: InvitePage, vm: FamilyViewModel) {
+    val f = fmt
+    val context = LocalContext.current
+    val link = p.link
+    val message = link?.let { t("Join our family budget \"%1\" in Mizan. Copy this whole message, then open Mizan, Family budget, Paste invite code.", x.state.name) + "\n\n" + it.text }
+    FormSheet(t("Invite someone"), vm::hideInvite, t("Share"), message != null, { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message), null)) }) {
+        ChoiceChips(listOf(FamilyRole.ADULT, FamilyRole.CHILD), p.role, { f.t(roleName(it)) }) { vm.invite(it) }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            // White in every theme. A camera needs the light margin as much as the squares.
+            Box(Modifier.size(280.dp).clip(MaterialTheme.shapes.medium).background(if (link != null) Color.White else MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
+                val image by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, link) { value = link?.let { withContext(Dispatchers.Default) { QrCode.draw(it.text, 840).asImageBitmap() } } }
+                val shown = image
+                when {
+                    p.joined != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Rounded.CheckCircle, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary); Text(t("%1 has joined", p.joined), Modifier.padding(12.dp).testTag("invite_joined"), style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                    p.problem != null && link == null -> Text(t(p.problem), Modifier.padding(20.dp).testTag("invite_problem"), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    shown == null -> CircularProgressIndicator()
+                    else -> Image(shown, t("QR code of the invitation"), Modifier.fillMaxSize().padding(8.dp).testTag("invite_qr"), filterQuality = androidx.compose.ui.graphics.FilterQuality.None)
+                }
+            }
+        }
+        if (p.joined != null) Button({ vm.invite(p.role, fresh = true) }, Modifier.fillMaxWidth()) { Text(t("Invite another person")) }
+        if (link != null) {
+            Hint(t("On the other phone: Mizan, Family budget, Scan QR code. Works once, until %1.", java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(link.expires))))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Mizan", link.text).apply { description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) } }); Messages.show("Invite code copied") }, Modifier.testTag("invite_copy")) { Icon(Icons.Rounded.ContentCopy, null, Modifier.padding(end = 8.dp).size(18.dp)); Text(t("Copy code")) }
+                TextButton({ vm.revoke() }) { Text(t("Cancel invitations")) }
+            }
+            Hint(t("Only give this to the person you are inviting. Whoever has it can join."))
+        }
     }
 }
 
@@ -471,38 +624,19 @@ fun FamilyMembersScreen(vm: FamilyViewModel, onBack: () -> Unit) {
     val x = space
     var editing by remember { mutableStateOf<FamilyMember?>(null) }
     var removing by remember { mutableStateOf<FamilyMember?>(null) }
-    var service by rememberSaveable { mutableStateOf(false) }
     var leaving by rememberSaveable { mutableStateOf(false) }
-    var role by rememberSaveable { mutableStateOf(FamilyRole.ADULT) }
     val owner = x?.role == FamilyRole.OWNER
     Screen(t("Members"), onBack, help = HelpPage.FAMILY) { inner ->
         if (x != null) ScreenList(inner) {
             item { SectionCard { x.state.active.forEach { m -> ListRow(m.name + if (m.id == x.myId) " (" + t("you") + ")" else "", subtitle = f.t(roleName(m.role)) + (m.allowance?.let { " · " + f.t("allowance %1", f.money(it, x.state.currency)) } ?: ""), onClick = if (owner && m.role != FamilyRole.OWNER) ({ editing = m }) else null) } } }
             item { SectionCard { CardTitle(t("Who may do what")); Hint(t("Owner: everything, including members, budgets and goals.")); Hint(t("Adult: shared entries, contributions, reports and shopping lists.")); Hint(t("Child: own allowance spending, ticking shopping lists, and only the budgets and goals opened to children.")) } }
             if (owner && !x.demo) {
-                item {
-                    SectionCard {
-                        CardTitle(t("Invite someone"))
-                        VSpace(8.dp)
-                        ChoiceChips(listOf(FamilyRole.ADULT, FamilyRole.CHILD), role, { f.t(roleName(it)) }) { role = it }
-                        VSpace(8.dp)
-                        Button({ vm.invite(role) }, enabled = !busy) { Text(t("Create invitation")) }
-                        Hint(t("It works once and runs out after 3 days."))
-                    }
-                }
-                item { SectionCard(onClick = { service = true }) { CardTitle(t("Automatic sync")); Hint(if (x.online) t("Connected to your own Supabase project.") else t("Optional and free: connect a Supabase project of your own. Everything is encrypted before it leaves the phone.")) } }
+                item { SectionCard { CardTitle(t("Invite someone")); Hint(t("Shows a code to scan or to send. Whoever uses it is in at once, also while your phone is off.")); VSpace(8.dp); Button({ vm.invite(FamilyRole.ADULT) }, Modifier.testTag("member_invite"), enabled = !busy) { Text(t("Show the code")) } } }
             }
-            item { TextButton({ leaving = true }) { Text(if (x.demo) t("Close the demo family") else t("Leave the family"), color = MaterialTheme.colorScheme.error) } }
+            item { TextButton({ leaving = true }) { Text(if (x.demo) t("Close the example family") else if (owner) t("Delete the family") else t("Leave the family"), color = MaterialTheme.colorScheme.error) } }
         }
     }
-    invite?.let { i ->
-        val code = remember(i) { i.encode() }
-        val image by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, code) { value = withContext(Dispatchers.Default) { QrCode.draw(code).asImageBitmap() } }
-        FormSheet(t("Invitation"), vm::hideInvite, t("Share as text"), true, { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, code), null)) }) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { image?.let { Image(it, t("QR code of the invitation"), Modifier.size(260.dp)) } ?: VSpace(260.dp) }
-            Hint(t("Only give this to the person you are inviting. Whoever has it can join."))
-        }
-    }
+    if (x != null) invite?.let { InviteSheet(x, it, vm) }
     editing?.let { m ->
         var name by rememberSaveable { mutableStateOf(m.name) }
         var next by rememberSaveable { mutableStateOf(m.role) }
@@ -514,17 +648,7 @@ fun FamilyMembersScreen(vm: FamilyViewModel, onBack: () -> Unit) {
         }
     }
     removing?.let { m -> ConfirmDialog(t("Remove %1?", m.name), t("What was shared before stays on their phone. The family gets new keys, so nothing written from now on can be read there."), t("Remove"), { removing = null }, danger = true) { vm.remove(m) } }
-    if (leaving) ConfirmDialog(t("Leave the family?"), t("The family space is removed from this phone. Your own entries stay."), t("Leave"), { leaving = false }, danger = true) { vm.leave(onBack) }
-    if (service && x != null) {
-        var url by rememberSaveable { mutableStateOf("") }
-        var key by rememberSaveable { mutableStateOf("") }
-        FormSheet(t("Automatic sync"), { service = false }, t("Connect"), url.isNotBlank() && key.isNotBlank() && !busy, { vm.setService(SupabaseTransport.address(url, key)) { service = false } }, if (x.online) ({ vm.setService("") { service = false } }) else null) {
-            Hint(t("Create a free project at supabase.com, run the file supabase.sql from Mizan's page there once, turn on anonymous sign-ins, and copy the project address and the public key here."))
-            TextBox(url, { url = it }, t("Project address (https://…)"), keyboard = androidx.compose.ui.text.input.KeyboardType.Uri)
-            TextBox(key, { key = it }, t("Public (anon) key"))
-            Hint(t("Invitations made from now on carry this address, so nobody else has to set it up."))
-        }
-    }
+    if (leaving && x != null) LeaveDialog(x, vm, { leaving = false }, onBack)
 }
 
 @Composable

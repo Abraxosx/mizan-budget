@@ -49,6 +49,8 @@ interface ModulesDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertEvents(l: List<FamilyEventEntity>): List<Long>
     @Query("UPDATE family_events SET body = :body, clock = :clock WHERE id = :id") suspend fun setBody(id: String, body: String, clock: Long)
     @Query("UPDATE family_events SET sent = 1 WHERE id IN (:ids)") suspend fun markSent(ids: List<String>)
+    @Query("UPDATE family_events SET sent = 0 WHERE familyId = :family AND author = :author") suspend fun markUnsent(family: String, author: String)
+    @Query("DELETE FROM family_events WHERE id IN (:ids)") suspend fun dropEvents(ids: List<String>)
     @Query("SELECT COUNT(*) FROM family_events WHERE sent = 0 AND familyId = :family") fun waiting(family: String): Flow<Int>
 
     @Query("SELECT * FROM family_members WHERE familyId = :family") fun members(family: String): Flow<List<FamilyMemberEntity>>

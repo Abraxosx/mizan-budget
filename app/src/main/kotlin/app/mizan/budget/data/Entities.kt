@@ -425,7 +425,7 @@ data class FamilyGroupEntity(
     val founder: String,
     val myId: String,
     val secrets: String,
-    /** Address of the free sync service, empty when updates travel as files. */
+    /** Not empty once the family syncs over the internet. Empty in the demo and in families made before version 1.10. */
     val service: String,
     val cursor: Long,
     val lastSync: Long,

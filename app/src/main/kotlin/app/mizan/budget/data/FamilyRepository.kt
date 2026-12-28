@@ -1,14 +1,16 @@
 package app.mizan.budget.data
 
 import androidx.room.withTransaction
+import app.mizan.budget.account.AccountHttp
 import app.mizan.budget.family.FamilyCrypto
-import app.mizan.budget.family.FamilyInvite
 import app.mizan.budget.family.FamilySecrets
+import app.mizan.budget.family.FamilyServer
+import app.mizan.budget.family.Greeting
 import app.mizan.budget.family.MemberKeys
 import app.mizan.budget.family.PacketText
 import app.mizan.budget.family.PendingInvite
-import app.mizan.budget.family.SupabaseTransport
-import app.mizan.budget.platform.SecureHttp
+import app.mizan.budget.family.SeqTakenException
+import app.mizan.core.data.FamilyAccess
 import app.mizan.core.data.FamilyPacket
 import app.mizan.core.data.FamilySpace
 import app.mizan.core.data.FamilySyncRepository
@@ -16,6 +18,7 @@ import app.mizan.core.data.LedgerException
 import app.mizan.core.domain.Audience
 import app.mizan.core.domain.FamilyCodec
 import app.mizan.core.domain.FamilyEvent
+import app.mizan.core.domain.FamilyLink
 import app.mizan.core.domain.FamilyOp
 import app.mizan.core.domain.FamilyPrivacy
 import app.mizan.core.domain.FamilyReducer
@@ -28,14 +31,12 @@ import app.mizan.core.math.FamilyAction
 import app.mizan.core.math.FamilyRole
 import app.mizan.core.math.FamilyRules
 import app.mizan.core.math.TimeRanges
-import java.io.InputStream
-import java.io.OutputStream
+import java.io.IOException
 import java.util.UUID
-import java.util.zip.GZIPInputStream
-import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -50,24 +51,37 @@ import org.json.JSONObject
  * few named fields of a [FamilyOp]. Everything that leaves the phone is signed and encrypted first.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class FamilyRepository(private val db: MizanDatabase, private val onChange: () -> Unit = {}) : FamilySyncRepository {
+class FamilyRepository(
+    private val db: MizanDatabase,
+    private val http: AccountHttp = AccountHttp.SECURE,
+    /** Address and public key of the server, or nothing when this build has none. */
+    private val address: suspend () -> String = { "" },
+    private val onChange: () -> Unit = {},
+) : FamilySyncRepository {
     private val dao = db.modules()
     private val lock = Mutex()
+
+    /** An invitation that was tapped in a chat or scanned with another app. */
+    val arrived = MutableStateFlow<String?>(null)
 
     override val space: Flow<FamilySpace?> = dao.group().flatMapLatest { g ->
         if (g == null) flowOf(null) else {
             val people = combine(dao.members(g.id), dao.waiting(g.id)) { m, w -> m to w }
             combine(people, dao.entries(g.id), dao.contributions(g.id), dao.budgets(g.id), dao.goals(g.id)) { (m, waiting), e, c, b, goals ->
                 val members = m.associate { it.id to it.toDomain() }
+                val secrets = FamilySecrets.fromJson(g.secrets)
                 val state = FamilyState(
                     g.name, g.currency, g.founder, members, m.mapNotNull { x -> x.agreedBps?.let { x.id to it } }.toMap(), e.map { it.toDomain() }, c.map { it.toDomain() }, b.map { it.toDomain() }, goals.map { it.toDomain() },
                 )
-                FamilySpace(g.id, g.myId, state, members[g.myId]?.takeIf { it.active }?.role, g.demo, g.service.isNotEmpty(), if (g.demo) 0 else waiting, g.lastSync)
+                FamilySpace(g.id, g.myId, state, members[g.myId]?.takeIf { it.active }?.role, g.demo, secrets.linked, if (!g.demo && g.service.isEmpty() && g.myId != g.founder) FamilyAccess.OLD else secrets.access, if (g.demo) 0 else waiting, g.lastSync)
             }
         }
     }.flowOn(Dispatchers.IO)
 
-    override suspend fun create(name: String, myName: String, currency: String): String = found(name, myName, currency, demo = false)
+    /** Works without a connection. The family reaches the server with the next [sync]. */
+    override suspend fun create(name: String, myName: String, currency: String): String { closeDemo(); return found(name, myName, currency, demo = false).also { onChange() } }
+    /** The example, or a family that has shut this phone out, makes room for a real one. */
+    private suspend fun closeDemo() { if (dao.firstGroup()?.let { it.demo || FamilySecrets.fromJson(it.secrets).access != FamilyAccess.OPEN || it.service.isEmpty() && it.myId != it.founder } == true) leave() }
 
     private suspend fun found(name: String, myName: String, currency: String, demo: Boolean): String = lock.withLock {
         if (name.isBlank() || myName.isBlank()) throw LedgerException("Give it a name.")
@@ -75,7 +89,7 @@ class FamilyRepository(private val db: MizanDatabase, private val onChange: () -
         val me = MemberKeys.create()
         val id = FamilyCrypto.familyId(me.id)
         val secrets = FamilySecrets(mapOf(me.id to me), FamilyCrypto.encode(me.signPublic), FamilyCrypto.encode(me.boxPublic)).withNewKey(Audience.ALL).withNewKey(Audience.ADULTS)
-        dao.upsertGroup(FamilyGroupEntity(id, name.trim(), currency, me.id, me.id, secrets.toJson(), "", 0, 0, demo, Clock.now()))
+        dao.upsertGroup(FamilyGroupEntity(id, name.trim(), currency, me.id, me.id, secrets.toJson(), if (demo) "" else SERVER, 0, 0, demo, Clock.now()))
         write(id, FamilyOp.FAMILY, "family", mapOf("name" to name.trim(), "currency" to currency))
         write(id, FamilyOp.MEMBER, me.id, memberFields(myName, FamilyRole.OWNER, me))
         id
@@ -144,61 +158,80 @@ class FamilyRepository(private val db: MizanDatabase, private val onChange: () -
 
     // ---- Members -------------------------------------------------------------------------------------------------
 
-    suspend fun invite(role: FamilyRole): FamilyInvite = lock.withLock {
+    /**
+     * An invitation that works at once, also while this phone is off. The owner's signed event tells the family what role the
+     * bearer gets, and the server hands out the locked keys to the first one who brings the token.
+     */
+    suspend fun invite(role: FamilyRole, fresh: Boolean = false): FamilyLink = lock.withLock {
+        mustBeFounder(group())
+        exchange()
+        val g = group()
+        val used = readable(g.id).filter { it.op == FamilyOp.HELLO }.map { it.target }.toSet()
+        val open = FamilySecrets.fromJson(g.secrets).invites.filter { it.id !in used && it.expires > Clock.now() + 3_600_000 }
+        open.firstOrNull { it.role == role }?.takeIf { !fresh }?.let { return@withLock FamilyLink(g.id, it.token, it.key, it.expires) }
+        val key = FamilyCrypto.random(32)
+        val invite = PendingInvite(UUID.randomUUID().toString(), FamilyCrypto.encode(FamilyCrypto.random(16)), FamilyCrypto.encode(key), role, (Clock.now() / 1_000 + INVITE_DAYS * 86_400L) * 1_000)
+        val secrets = FamilySecrets.fromJson(g.secrets)
+        val (adultsId, adultsKey) = secrets.current(Audience.ADULTS)!!
+        write(g.id, FamilyOp.INVITE, invite.id, mapOf("role" to role.name, "key" to FamilyCrypto.encode(FamilyCrypto.inviteSigner(key).publicKey), "expires" to "${invite.expires}", "adults" to adultsId.substringAfterLast('/')))
+        // The event has to be there before anybody can answer it.
+        exchange()
+        val keys = JSONObject(secrets.keys.filterKeys { k -> role != FamilyRole.CHILD || k.substringBeforeLast('/') == Audience.ALL } as Map<*, *>)
+        val content = JSONObject().put("invite", invite.id).put("name", g.name).put("currency", g.currency).put("sign", secrets.founderSign).put("box", secrets.founderBox).put("keys", keys)
+        if (role == FamilyRole.CHILD) content.put("child", FamilyCrypto.encode(FamilyCrypto.childKey(adultsKey, invite.id)))
+        online(g) { it.invite(g.id, invite.token, role, FamilyCrypto.wrap(key, g.id, content.toString()), invite.expires) }
+        changeSecrets(g.id) { x -> x.copy(invites = open.filter { it.role != role || !fresh } + invite) }
+        FamilyLink(g.id, invite.token, invite.key, invite.expires)
+    }
+
+    /** Every open invitation stops working, whoever has it. */
+    suspend fun revokeInvites() = lock.withLock {
         val g = group()
         mustBeFounder(g)
-        val invite = PendingInvite(FamilyCrypto.encode(FamilyCrypto.random(16)), role, Clock.now() + INVITE_DAYS * 86_400_000L)
-        changeSecrets(g.id) { s -> s.copy(invites = s.invites.filter { it.expires > Clock.now() } + invite) }
-        val s = FamilySecrets.fromJson(g.secrets)
-        if (g.service.isNotEmpty()) transport(g).addInvite(g.id, FamilyCrypto.hash(invite.secret.toByteArray()), invite.expires)
-        FamilyInvite(g.id, g.name, g.currency, s.founderSign, s.founderBox, invite.secret, g.service, invite.expires)
+        online(g) { it.revoke(g.id) }
+        changeSecrets(g.id) { it.copy(invites = emptyList()) }
     }
 
-    /** Creates my keys and a request that only the owner can open. The owner's phone answers with the family keys. */
-    suspend fun join(invite: FamilyInvite, myName: String) {
+    private class Joining(val link: FamilyLink, val me: MemberKeys, var session: JSONObject)
+    /** Kept until it worked, because an invitation counts for one phone only. */
+    private var joining: Joining? = null
+
+    /** One tap: the server checks the invitation, this phone becomes a member and fetches everything the family has. */
+    suspend fun join(text: String, myName: String): String {
+        val link = link(text)
+        if (myName.isBlank()) throw LedgerException("Give it a name.")
+        closeDemo()
         lock.withLock {
-            if (myName.isBlank()) throw LedgerException("Give it a name.")
-            if (invite.expires < Clock.now()) throw LedgerException("This invitation has run out. Ask for a new one.")
-            if (dao.firstGroup() != null) throw LedgerException("Leave the current family first.")
-            val me = MemberKeys.create()
-            val founder = FamilyCrypto.memberId(FamilyCrypto.decode(invite.founderSign))
-            val secrets = FamilySecrets(mapOf(me.id to me), invite.founderSign, invite.founderBox)
-            val g = FamilyGroupEntity(invite.familyId, invite.name, invite.currency, founder, me.id, secrets.toJson(), invite.service, 0, 0, false, Clock.now())
-            val request = JSONObject().put("name", myName.trim()).put("sign", FamilyCrypto.encode(me.signPublic)).put("box", FamilyCrypto.encode(me.boxPublic)).put("secret", invite.secret)
-            val id = UUID.randomUUID().toString()
-            val packet = FamilyCrypto.sealFor(g.id, id, me, 1, JOIN, FamilyCrypto.decode(invite.founderBox), request.toString())
-            db.withTransaction {
-                dao.upsertGroup(g)
-                dao.insertEvents(listOf(FamilyEventEntity(id, g.id, me.id, 1, 0, "", PacketText.toJson(packet).toString(), sent = false)))
-            }
-            if (g.service.isNotEmpty()) try {
-                transport(g).requestJoin(g.id, FamilyCrypto.hash(invite.secret.toByteArray()), me.id)
-            } catch (e: Exception) {
-                // Without the request there is nothing to wait for, so the phone goes back to where it was.
-                dao.deleteGroup(g.id)
-                throw if (e is SecureHttp.HttpException && e.code == 400) LedgerException("This invitation was used already or has run out. Ask for a new one.") else e
-            }
+            dao.firstGroup()?.let { if (it.id == link.familyId) throw LedgerException("You are in this family already."); throw LedgerException("Leave the current family first.") }
+            val j = joining?.takeIf { it.link == link } ?: Joining(link, MemberKeys.create(), JSONObject()).also { joining = it }
+            val server = FamilyServer(address(), http, j.session, { j.session = it })
+            val (role, wrapped) = server.join(link.familyId, link.token, j.me.id, FamilyCrypto.phoneSecret(j.me, link.familyId))
+            val key = FamilyCrypto.decode(link.key)
+            val o = FamilyCrypto.unwrap(key, link.familyId, wrapped)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: throw LedgerException(DAMAGED)
+            val founder = FamilyCrypto.memberId(FamilyCrypto.decode(o.getString("sign")))
+            // The number of the family is made from the owner's key, so nobody can slip in another owner.
+            if (FamilyCrypto.familyId(founder) != link.familyId) throw LedgerException(DAMAGED)
+            val given = o.getJSONObject("keys").let { k -> k.keys().asSequence().associateWith { k.getString(it) } }
+            val keys = if (role == FamilyRole.CHILD) given + ("${Audience.child(j.me.id)}/1" to o.getString("child")) else given
+            val invite = o.getString("invite")
+            val secrets = FamilySecrets(mapOf(j.me.id to j.me), o.getString("sign"), o.getString("box"), keys, session = j.session.toString(), linked = true, greeting = Greeting(invite, myName.trim(), FamilyCrypto.prove(key, link.familyId, invite, j.me)))
+            dao.upsertGroup(FamilyGroupEntity(link.familyId, o.getString("name"), o.getString("currency"), founder, j.me.id, secrets.toJson(), SERVER, 0, 0, false, Clock.now()))
+            joining = null
+            arrived.value = null
+            // From here on this phone is in. If the connection breaks now, the next sync goes on.
+            try { exchange() } catch (_: IOException) { }
         }
         onChange()
+        return link.familyId
     }
 
-    /** Owner's side: a request that carries a valid, unused invitation becomes a member and gets the keys for its role. */
-    private suspend fun admit(g: FamilyGroupEntity, p: FamilyPacket) {
-        val secrets = FamilySecrets.fromJson(g.secrets)
-        val me = secrets.members[g.founder] ?: return
-        val o = FamilyCrypto.openBox(p, me)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
-        val sign = runCatching { FamilyCrypto.decode(o.getString("sign")) }.getOrNull() ?: return
-        val box = runCatching { FamilyCrypto.decode(o.getString("box")) }.getOrNull()?.takeIf { it.size == 32 } ?: return
-        if (!FamilyCrypto.isGenuine(p, sign)) return
-        val invite = secrets.invites.firstOrNull { it.secret == o.optString("secret") && it.expires > Clock.now() } ?: return
-        changeSecrets(g.id) { s -> s.copy(invites = s.invites - invite).let { if (invite.role == FamilyRole.CHILD) it.withNewKey(Audience.child(p.author)) else it } }
-        // The request itself is the member's first event; later ones count from there.
-        dao.insertEvents(listOf(FamilyEventEntity(p.id, g.id, p.author, p.seq, 0, "", PacketText.toJson(p).toString(), sent = true)))
-        write(g.id, FamilyOp.MEMBER, p.author, mapOf("name" to o.optString("name").trim().take(60).ifEmpty { "?" }, "role" to invite.role.name, "sign" to FamilyCrypto.encode(sign), "box" to FamilyCrypto.encode(box), "from" to "0"))
-        handOverKeys(g.id, p.author, invite.role)
-        // The other adults have to be able to read the child's entries as well.
-        if (invite.role == FamilyRole.CHILD) FamilyReducer.reduce(readable(g.id), g.founder).active.filter { it.role == FamilyRole.ADULT }.forEach { handOverKeys(g.id, it.id, it.role) }
-        if (g.service.isNotEmpty()) transport(g).admit(g.id, p.author, invite.role)
+    /** A new member tells the family who it is. Everything it wrote from now on hangs on this first event. */
+    private suspend fun greet() {
+        val g = group()
+        val hello = FamilySecrets.fromJson(g.secrets).let { s -> s.greeting?.let { it to s.members.getValue(g.myId) } } ?: return
+        val (x, me) = hello
+        if (dao.eventsNow(g.id).none { it.author == me.id }) write(g.id, FamilyOp.HELLO, x.invite, mapOf("name" to x.name, "sign" to FamilyCrypto.encode(me.signPublic), "box" to FamilyCrypto.encode(me.boxPublic), "proof" to x.proof))
+        changeSecrets(g.id) { it.copy(greeting = null) }
     }
 
     private suspend fun handOverKeys(familyId: String, memberId: String, role: FamilyRole) {
@@ -221,10 +254,10 @@ class FamilyRepository(private val db: MizanDatabase, private val onChange: () -
             val old = FamilyReducer.reduce(readable(g.id), g.founder).members[memberId] ?: return@withLock
             val last = dao.eventsNow(g.id).filter { it.author == memberId }.maxOfOrNull { it.seq } ?: 0
             if (role == FamilyRole.CHILD && old.role != FamilyRole.CHILD) changeSecrets(g.id) { it.withNewKey(Audience.child(memberId)) }
+            if (old.role != role) online(g) { it.setRole(g.id, memberId, role) }
             write(g.id, FamilyOp.MEMBER, memberId, buildMap { put("name", name.trim()); put("role", role.name); put("sign", old.signKey); put("box", old.boxKey); put("from", "${last + 1}"); allowance?.let { put("allowance", "$it") } })
             // Someone who becomes a child must not read what the adults write from now on.
             if (old.role == FamilyRole.ADULT && role == FamilyRole.CHILD) renewKeys(g.id) else if (old.role != role) handOverKeys(g.id, memberId, role)
-            if (old.role != role && g.service.isNotEmpty()) transport(g).admit(g.id, memberId, role)
         }
         onChange()
     }
@@ -234,9 +267,10 @@ class FamilyRepository(private val db: MizanDatabase, private val onChange: () -
             val g = group()
             mustBeFounder(g)
             val last = dao.eventsNow(g.id).filter { it.author == memberId }.maxOfOrNull { it.seq } ?: 0
+            // The server shuts the door first. Without a connection nothing changes, so nobody believes it did.
+            online(g) { it.remove(g.id, memberId) }
             write(g.id, FamilyOp.REMOVE, memberId, mapOf("last" to "$last"))
             renewKeys(g.id)
-            if (g.service.isNotEmpty()) transport(g).expel(g.id, memberId)
         }
         onChange()
     }
@@ -247,66 +281,114 @@ class FamilyRepository(private val db: MizanDatabase, private val onChange: () -
         val left = FamilyReducer.reduce(readable(familyId), g.founder).active
         changeSecrets(familyId) { s -> (listOf(Audience.ALL, Audience.ADULTS) + left.filter { it.role == FamilyRole.CHILD }.map { Audience.child(it.id) }).fold(s) { acc, a -> acc.withNewKey(a) } }
         for (m in left) if (m.id != g.founder) handOverKeys(familyId, m.id, m.role)
+        // Open invitations carry the old keys.
+        if (FamilySecrets.fromJson(g.secrets).invites.isNotEmpty()) { online(dao.groupNow(familyId)!!) { it.revoke(familyId) }; changeSecrets(familyId) { it.copy(invites = emptyList()) } }
     }
 
     private fun mustBeFounder(g: FamilyGroupEntity) { if (g.myId != g.founder) throw LedgerException("Your role in the family does not allow this.") }
 
+    /** The others see it at once. When the owner leaves, the family is deleted for everybody. */
     override suspend fun leave() = lock.withLock {
         val g = group()
+        val secrets = FamilySecrets.fromJson(g.secrets)
+        if (!g.demo && secrets.linked && secrets.access == FamilyAccess.OPEN) {
+            if (g.myId != g.founder) { exchange(); if (dao.eventsNow(g.id).any { it.author == g.myId }) write(g.id, FamilyOp.LEAVE, g.myId, emptyMap()); exchange() }
+            online(g) { it.leave(g.id) }
+        }
         db.withTransaction {
             for (l in dao.familyLists()) { dao.deleteOpenItemsOf(l.id); dao.deleteList(l.id) }
             dao.deleteGroup(g.id)
         }
     }
 
-    // ---- Carrying packets ---------------------------------------------------------------------------------------
+    // ---- Over the internet --------------------------------------------------------------------------------------
 
-    private fun transport(g: FamilyGroupEntity) = SupabaseTransport(g.service, FamilySecrets.fromJson(g.secrets).session) { session -> changeSecrets(g.id) { it.copy(session = session) } }
-
-    /** Points this family at a free sync service, or back to files with an empty address. */
-    suspend fun setService(address: String) {
-        lock.withLock {
-            val g = group()
-            mustBeFounder(g)
-            if (address.isNotEmpty()) SupabaseTransport.check(address)
-            val changed = g.copy(service = address, cursor = 0)
-            if (address.isNotEmpty()) transport(changed).createFamily(g.id, g.myId)
-            // [transport] may just have stored a fresh sign-in.
-            dao.upsertGroup(dao.groupNow(g.id)!!.copy(service = address, cursor = 0))
-        }
-        onChange()
+    private suspend fun server(g: FamilyGroupEntity): FamilyServer {
+        val secrets = FamilySecrets.fromJson(g.secrets)
+        val me = secrets.members.getValue(g.myId)
+        return FamilyServer(address(), http, JSONObject(secrets.session), { session -> changeSecrets(g.id) { it.copy(session = session.toString()) } }) { s -> if (secrets.linked) s.reclaim(g.id, me.id, FamilyCrypto.phoneSecret(me, g.id)) }
     }
 
-    /** False when there is nothing to talk to. Network errors are passed on, so the caller can try again later. */
-    override suspend fun sync(): Boolean = lock.withLock {
-        val g = dao.firstGroup() ?: return@withLock false
-        if (g.demo || g.service.isEmpty()) return@withLock false
-        withContext(Dispatchers.IO) {
-            val t = transport(g)
-            pull(g, t)
-            push(g, t)
-            dao.upsertGroup(dao.groupNow(g.id)!!.copy(lastSync = Clock.now()))
+    /** For things that make no sense later, such as shutting somebody out. */
+    private suspend fun <T> online(g: FamilyGroupEntity, block: suspend (FamilyServer) -> T): T = try { block(server(g)) } catch (e: IOException) { throw LedgerException("This needs an internet connection. Connect and try again.") }
+
+    /** What the live connection needs, or nothing while there is no family on the server. */
+    suspend fun liveLine(): LiveLine? = dao.firstGroup()?.takeIf { !it.demo }?.let { g ->
+        val secrets = FamilySecrets.fromJson(g.secrets)
+        if (!secrets.linked || secrets.access != FamilyAccess.OPEN) null else server(g).let { LiveLine(it.socketAddress(), it.token(), g.id) }
+    }
+    class LiveLine(val address: String, val token: String, val familyId: String)
+
+    /** False when there is nothing to sync. Network errors are passed on, so the caller can try again later. */
+    override suspend fun sync(): Boolean = lock.withLock { withContext(Dispatchers.IO) { exchange() } }
+
+    /** The first contact, then everything new from the others, then everything new from here. */
+    private suspend fun exchange(): Boolean {
+        val first = dao.firstGroup() ?: return false
+        if (first.demo) return false
+        if (first.service.isEmpty()) { if (first.myId != first.founder) return false; moveOnline(first) }
+        val g = group()
+        val secrets = FamilySecrets.fromJson(g.secrets)
+        if (secrets.access != FamilyAccess.OPEN) return false
+        val s = server(g)
+        if (!secrets.linked) {
+            s.create(g.id, g.myId, FamilyCrypto.phoneSecret(secrets.members.getValue(g.myId), g.id))
+            changeSecrets(g.id) { it.copy(linked = true) }
         }
-        true
+        if (!pull(g.id, s)) return false
+        greet()
+        try { push(g.id, s) } catch (e: SeqTakenException) { renumber(g.id, dao.eventsNow(g.id).filter { it.author == g.myId }.maxOf { it.seq }); push(g.id, s) }
+        dao.upsertGroup(dao.groupNow(g.id)!!.copy(lastSync = Clock.now()))
+        return true
     }
 
-    private suspend fun push(g: FamilyGroupEntity, t: SupabaseTransport) {
-        for (page in dao.unsent(g.id).chunked(200)) {
-            t.push(page.map { PacketText.fromJson(JSONObject(it.packet)) })
+    /** A family from before version 1.10, when phones exchanged files. The owner's phone brings it to the server. */
+    private suspend fun moveOnline(g: FamilyGroupEntity) {
+        dao.markUnsent(g.id, g.myId)
+        // Packets of others cannot be sent in their name.
+        dao.markSent(dao.unsent(g.id).filter { it.author != g.myId }.map { it.id })
+        dao.upsertGroup(g.copy(service = SERVER, cursor = 0))
+    }
+
+    private suspend fun push(id: String, s: FamilyServer) {
+        val me = group().myId
+        for (page in dao.unsent(id).filter { it.author == me }.chunked(100)) {
+            s.push(page.map { PacketText.fromJson(JSONObject(it.packet)) })
             dao.markSent(page.map { it.id })
         }
     }
 
-    private suspend fun pull(g: FamilyGroupEntity, t: SupabaseTransport) {
-        var cursor = g.cursor
+    private suspend fun pull(id: String, s: FamilyServer): Boolean {
         while (true) {
-            val page = t.pull(g.id, cursor)
-            if (page.packets.isEmpty()) break
-            // Packets from someone this phone has not met yet stay on the service until the owner's news arrives.
-            if (!accept(g.id, page.packets, sent = true)) break
-            cursor = page.cursor
-            dao.upsertGroup(dao.groupNow(g.id)!!.copy(cursor = cursor))
+            val before = dao.groupNow(id)!!.cursor
+            val page = s.pull(id, before)
+            if (page.role == null || page.role == "REMOVED") {
+                val access = if (page.role == null) FamilyAccess.GONE else FamilyAccess.REMOVED
+                changeSecrets(id) { it.copy(access = access) }
+                return false
+            }
+            if (page.packets.isEmpty()) return true
+            accept(id, page.packets)
+            dao.upsertGroup(dao.groupNow(id)!!.copy(cursor = page.cursor))
         }
+    }
+
+    /** Gives what was not sent yet new numbers behind [last]. Needed when a backup of this member is used on two phones. */
+    private suspend fun renumber(familyId: String, last: Long) {
+        val g = dao.groupNow(familyId)!!
+        val secrets = FamilySecrets.fromJson(g.secrets)
+        val me = secrets.members[g.myId] ?: return
+        var next = last + 1
+        val renewed = ArrayList<FamilyEventEntity>(); val lost = ArrayList<String>()
+        for (row in dao.unsent(familyId).filter { it.author == g.myId }) {
+            val e = FamilyCodec.decode(row.body)?.copy(seq = next)
+            val key = e?.let { secrets.current(it.audience) }
+            lost += row.id
+            if (e == null || key == null) continue
+            val body = FamilyCodec.encode(e)
+            renewed += row.copy(seq = next++, body = body, packet = PacketText.toJson(FamilyCrypto.seal(familyId, e.id, me, e.seq, e.audience, key.first, key.second, body)).toString())
+        }
+        db.withTransaction { dao.dropEvents(lost); dao.insertEvents(renewed) }
     }
 
     /** The family entry made from a private one. Only this phone can tell that the two belong together. */
@@ -315,64 +397,70 @@ class FamilyRepository(private val db: MizanDatabase, private val onChange: () -
     }
     suspend fun exists(entryId: String): Boolean = dao.firstGroup()?.let { g -> readable(g.id).any { it.target == entryId } } == true
 
-    /** Every packet this phone has. All of them are encrypted, so the file may travel through any app. */
-    suspend fun exportTo(out: OutputStream) = lock.withLock {
-        val g = group()
-        withContext(Dispatchers.IO) {
-            GZIPOutputStream(out).bufferedWriter().use { w ->
-                w.write("$FILE_HEADER ${g.id}\n")
-                for (e in dao.eventsNow(g.id)) { w.write(e.packet); w.write("\n") }
-            }
-            if (g.service.isEmpty()) dao.markSent(dao.unsent(g.id).map { it.id })
-        }
-    }
-
-    suspend fun importFrom(input: InputStream): Int = lock.withLock {
-        val g = group()
-        withContext(Dispatchers.IO) {
-            val lines = try { GZIPInputStream(input).bufferedReader().useLines { it.take(MAX_EVENTS).toList() } } catch (e: java.io.IOException) { throw LedgerException("This is not a family update.") }
-            if (lines.firstOrNull()?.startsWith(FILE_HEADER) != true) throw LedgerException("This is not a family update.")
-            if (lines.first() != "$FILE_HEADER ${g.id}") throw LedgerException("This update belongs to another family.")
-            val packets = lines.drop(1).filter { it.isNotBlank() }.map { runCatching { PacketText.fromJson(JSONObject(it)) }.getOrNull() ?: throw LedgerException("This is not a family update.") }
-            val before = dao.eventsNow(g.id).size
-            accept(g.id, packets, sent = g.service.isEmpty())
-            dao.upsertGroup(dao.groupNow(g.id)!!.copy(lastSync = Clock.now()))
-            dao.eventsNow(g.id).size - before
-        }
-    }
-
-    /**
-     * Takes in packets from anywhere. Nothing is believed before its signature fits a member the owner has admitted.
-     * Returns false when some came from an unknown author.
-     */
-    private suspend fun accept(familyId: String, packets: List<FamilyPacket>, sent: Boolean): Boolean {
+    /** Takes in packets from the server. Nothing is believed before its signature fits a member of the family. */
+    private suspend fun accept(familyId: String, packets: List<FamilyPacket>) {
         val g = dao.groupNow(familyId)!!
-        val known = dao.eventsNow(familyId).map { it.id }.toSet()
+        val rows = dao.eventsNow(familyId)
+        val known = rows.map { it.id }.toSet()
         val fresh = packets.filter { it.familyId == familyId && it.id !in known }
-        // The owner's packets come first, because they introduce everybody else.
+        // Another phone with a copy of this member wrote on. What waits here moves behind it.
+        val waiting = rows.filter { it.author == g.myId && !it.sent }.map { it.seq }.toSet()
+        if (fresh.any { it.author == g.myId && it.seq in waiting }) renumber(familyId, maxOf(rows.filter { it.author == g.myId }.maxOf { it.seq }, fresh.filter { it.author == g.myId }.maxOf { it.seq }))
+        // The owner's packets come first, because they bring keys and invitations, and then the greetings that answer them.
         val (owner, others) = fresh.partition { it.author == g.founder }
-        take(familyId, owner.sortedBy { it.seq }, sent)
-        if (g.myId == g.founder) for (p in others.filter { it.audience == JOIN }) admit(dao.groupNow(familyId)!!, p)
-        val complete = take(familyId, others.filter { it.audience != JOIN }.sortedBy { it.seq }, sent)
+        take(familyId, owner.sortedBy { it.seq })
+        val (hello, rest) = others.partition { it.seq == 1L }
+        welcome(familyId, hello)
+        take(familyId, (rest + hello).sortedBy { it.seq })
         rebuild(familyId)
-        return complete
     }
 
-    private suspend fun take(familyId: String, packets: List<FamilyPacket>, sent: Boolean): Boolean {
-        if (packets.isEmpty()) return true
+    /** Lets in whoever proves to have held an invitation of the owner. */
+    private suspend fun welcome(familyId: String, packets: List<FamilyPacket>) {
+        if (packets.isEmpty()) return
         val g = dao.groupNow(familyId)!!
-        val founderSign = FamilySecrets.fromJson(g.secrets).founderSign
-        val signers = FamilyReducer.reduce(readable(familyId), g.founder).members.mapValues { it.value.signKey } + (g.founder to founderSign)
-        var complete = true
+        val secrets = FamilySecrets.fromJson(g.secrets)
+        val invites = readable(familyId).filter { it.op == FamilyOp.INVITE && it.author == g.founder }.associateBy { it.target }
         val rows = ArrayList<FamilyEventEntity>()
         for (p in packets) {
-            val signer = signers[p.author]
-            if (signer == null) { complete = false; continue }
-            if (FamilyCrypto.isGenuine(p, FamilyCrypto.decode(signer))) rows += FamilyEventEntity(p.id, familyId, p.author, p.seq, 0, "", PacketText.toJson(p).toString(), sent)
+            val key = secrets.keys[p.keyId]?.takeIf { p.audience == Audience.ALL && p.keyId.substringBeforeLast('/') == Audience.ALL } ?: continue
+            val text = FamilyCrypto.open(p, FamilyCrypto.decode(key)) ?: continue
+            val e = FamilyCodec.decode(text)?.takeIf { it.op == FamilyOp.HELLO && it.id == p.id && it.author == p.author && it.seq == 1L && it.audience == p.audience } ?: continue
+            val invite = invites[e.target] ?: continue
+            val sign = e.fields["sign"].orEmpty(); val box = e.fields["box"].orEmpty()
+            if (runCatching { FamilyCrypto.decode(box).size }.getOrDefault(0) != 32) continue
+            if (!FamilyCrypto.isGenuine(p, runCatching { FamilyCrypto.decode(sign) }.getOrNull() ?: continue)) continue
+            if (!FamilyCrypto.proven(e.fields["proof"].orEmpty(), invite.fields["key"].orEmpty(), familyId, e.target, p.author, sign, box)) continue
+            rows += FamilyEventEntity(p.id, familyId, p.author, p.seq, e.clock, text, PacketText.toJson(p).toString(), sent = true)
         }
         dao.insertEvents(rows)
+        childKeys(familyId)
+    }
+
+    /** The adults' phones work out the key of a child that has just joined. */
+    private suspend fun childKeys(familyId: String) {
+        val g = dao.groupNow(familyId)!!
+        val secrets = FamilySecrets.fromJson(g.secrets)
+        val events = readable(familyId)
+        val invites = events.filter { it.op == FamilyOp.INVITE && it.author == g.founder && it.fields["role"] == FamilyRole.CHILD.name }.associateBy { it.target }
+        val found = events.filter { it.op == FamilyOp.HELLO && it.target in invites }.mapNotNull { e ->
+            val id = "${Audience.child(e.author)}/1"
+            val adults = secrets.keys["${Audience.ADULTS}/${invites.getValue(e.target).fields["adults"]}"]
+            if (id in secrets.keys || adults == null) null else id to FamilyCrypto.encode(FamilyCrypto.childKey(FamilyCrypto.decode(adults), e.target))
+        }
+        if (found.isNotEmpty()) changeSecrets(familyId) { it.copy(keys = it.keys + found) }
+    }
+
+    private suspend fun take(familyId: String, packets: List<FamilyPacket>) {
+        if (packets.isNotEmpty()) {
+            val g = dao.groupNow(familyId)!!
+            val signers = FamilyReducer.reduce(readable(familyId), g.founder).members.mapValues { it.value.signKey } + (g.founder to FamilySecrets.fromJson(g.secrets).founderSign)
+            dao.insertEvents(packets.mapNotNull { p ->
+                val signer = signers[p.author]?.let { runCatching { FamilyCrypto.decode(it) }.getOrNull() } ?: return@mapNotNull null
+                if (FamilyCrypto.isGenuine(p, signer)) FamilyEventEntity(p.id, familyId, p.author, p.seq, 0, "", PacketText.toJson(p).toString(), sent = true) else null
+            })
+        }
         read(familyId)
-        return complete
     }
 
     /** Opens everything this phone has a key for. Runs twice, because the owner's packets may bring new keys. */
@@ -447,11 +535,21 @@ class FamilyRepository(private val db: MizanDatabase, private val onChange: () -
     }
 
     companion object {
-        const val JOIN = "join"
+        /** Marks a family that lives on the server. Which server that is stands in the build or the settings. */
+        private const val SERVER = "cloud"
+        private const val DAMAGED = "This invitation is incomplete. Copy or scan the whole code again."
+
+        /** The invitation in a text, or a sentence that says what is wrong with it. */
+        fun link(text: String): FamilyLink = when (val r = FamilyLink.parse(text, Clock.now())) {
+            is FamilyLink.Result.Found -> r.link
+            FamilyLink.Result.None -> throw LedgerException("There is no Mizan invitation in this text or code.")
+            FamilyLink.Result.Damaged -> throw LedgerException(DAMAGED)
+            FamilyLink.Result.Expired -> throw LedgerException("This invitation has run out. Ask for a new one.")
+            FamilyLink.Result.OtherVersion -> throw LedgerException("This invitation was made with another version of Mizan. Update both phones and make a new one.")
+        }
+
         const val KEYS = "keys:"
         private const val INVITE_DAYS = 3
-        private const val MAX_EVENTS = 200_000
-        private const val FILE_HEADER = "mizan-family-update-1"
 
         fun can(role: FamilyRole?, action: FamilyAction, own: Boolean = false): Boolean = role != null && FamilyRules.can(role, action, own)
 
