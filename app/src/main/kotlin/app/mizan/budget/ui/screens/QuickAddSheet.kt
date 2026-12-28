@@ -172,7 +172,14 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
                 Text(if (ui.editId != 0L) t("Edit entry") else if (ui.deposit) t("Deposit to account") else t(ui.mode.title), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 IconButton({ vm.set { it.copy(typing = !it.typing) } }) { Icon(Icons.Rounded.Keyboard, t("Type a sentence")) }
                 IconButton(capture.voice) { Icon(Icons.Rounded.Mic, t("Add by voice")) }
-                IconButton(capture.camera) { Icon(Icons.Rounded.DocumentScanner, t("Scan receipt")) }
+                Box {
+                    var scanning by remember { mutableStateOf(false) }
+                    IconButton({ scanning = true }) { Icon(Icons.Rounded.DocumentScanner, t("Scan receipt")) }
+                    androidx.compose.material3.DropdownMenu(scanning, { scanning = false }) {
+                        androidx.compose.material3.DropdownMenuItem({ Text(t("Scan with the camera")) }, { scanning = false; capture.camera() }, Modifier.testTag("scan_camera"), leadingIcon = { Icon(Icons.Rounded.DocumentScanner, null) })
+                        androidx.compose.material3.DropdownMenuItem({ Text(t("From the gallery")) }, { scanning = false; capture.gallery() }, Modifier.testTag("scan_from_gallery"), leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) })
+                    }
+                }
             }
             val modes = when { ui.editId == 0L -> EntryMode.entries.toList(); ui.type == TxType.TRANSFER -> emptyList(); else -> listOf(EntryMode.EXPENSE, EntryMode.INCOME) }
             if (modes.isNotEmpty()) Segments(modes, ui.mode, { f.t(it.label) }, { "type_" + it.name.lowercase() }) { vm.mode(it, s) }
@@ -574,7 +581,7 @@ internal fun Keypad(onKey: (String) -> Unit) {
     }
 }
 
-private class Capture(val voice: () -> Unit, val camera: () -> Unit, val edit: (List<app.mizan.budget.scan.ScanPage>, Int) -> Unit)
+private class Capture(val voice: () -> Unit, val camera: () -> Unit, val gallery: () -> Unit, val edit: (List<app.mizan.budget.scan.ScanPage>, Int) -> Unit)
 
 @Composable
 private fun rememberCapture(vm: QuickAddViewModel, voiceAccepted: Boolean): Capture {
@@ -597,6 +604,6 @@ private fun rememberCapture(vm: QuickAddViewModel, voiceAccepted: Boolean): Capt
                 else -> listen()
             }
         },
-        camera = scanner.camera, edit = scanner.edit,
+        camera = scanner.camera, gallery = scanner.gallery, edit = scanner.edit,
     )
 }

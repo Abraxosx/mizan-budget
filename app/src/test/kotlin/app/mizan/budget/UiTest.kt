@@ -81,7 +81,7 @@ private val parts = listOf("bars", "money", "chips", "switch", "amount", "month"
 @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h1700dp-xhdpi")
 class UiTest {
     @get:Rule
-    val rule = createComposeRule()
+    val rule = createComposeRule(kotlinx.coroutines.test.StandardTestDispatcher())
 
     @Test
     fun arabicAmountsStayOnOneLine() {

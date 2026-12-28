@@ -1431,7 +1431,7 @@ def scan():
     share(picture("page1.jpg"))
     read()
     shot("scan_shared")
-    expect("CORNER SHOP", "the shop was not read")
+    expect("44,750", "the items were not added up")
     tap("#scan_edit")
     if wait_for("#scan_result", 25) is None:
         problems.append("the pages did not open for changes")
@@ -1516,6 +1516,8 @@ def scan():
     tap("#add")
     time.sleep(1)
     tap("Scan receipt")
+    time.sleep(0.6)
+    tap("Scan with the camera")
     time.sleep(12)
     shot("scan_google_or_own")
     print("in front:", shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'").strip())
@@ -1532,6 +1534,8 @@ def scan():
     tap("#add")
     time.sleep(1)
     tap("Scan receipt")
+    time.sleep(0.6)
+    tap("Scan with the camera")
     if wait_for("#scan_shutter", 20) is None:
         problems.append("the app's own camera did not open")
     time.sleep(4)

@@ -200,7 +200,7 @@ private const val DAY = 86_400_000L
 @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp-xhdpi")
 class ScreensTest {
     @get:Rule
-    val rule = createComposeRule()
+    val rule = createComposeRule(kotlinx.coroutines.test.StandardTestDispatcher())
 
     private lateinit var db: MizanDatabase
     private lateinit var application: KoinApplication

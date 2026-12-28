@@ -98,7 +98,7 @@ private const val WAIT = 20_000L
 @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp-xhdpi")
 class ScannerTest {
     @get:Rule
-    val rule = createComposeRule()
+    val rule = createComposeRule(kotlinx.coroutines.test.StandardTestDispatcher())
 
     private lateinit var db: MizanDatabase
     private lateinit var koin: KoinApplication
@@ -280,6 +280,22 @@ class ScannerTest {
         // The same names are found again after the app was closed: they lie in the files, not in memory.
         assertEquals(l.map { it.fileName }.toSet(), ReceiptVault(testContext(), Turned).names().toSet())
         quick.viewModelScope.cancel(); app.viewModelScope.cancel()
+    }
+
+    /** What happens on a new phone after a login: the copy comes back with every page, and the pages can still be opened. */
+    @Test
+    fun scansComeBackWithABackup() = runBlocking {
+        val planning = koin.koin.get<RoomPlanningRepository>(); val settings = koin.koin.get<SettingsStore>()
+        val id = koin.koin.get<RoomLedgerRepository>().save(EntryDraft(type = TxType.EXPENSE, accountId = account(), amount = 10_000, date = Clock.today(), utcMillis = Clock.now(), payee = "Corner Shop"))
+        val names = scanner.keep(scanner.bring(saved(photo(askew, 1_500, 2_000))).let { l -> l + l.map { it.copy(filter = ScanFilter.BLACK_WHITE) } })
+        planning.saveReceipts(names.mapIndexed { i, n -> Receipt(transactionId = id, fileName = n, createdAt = 5, page = i) })
+        val backup = app.mizan.budget.backup.BackupManager(testContext(), db, vault, settings, Turned)
+        backup.packed("a long password") { file ->
+            val folder = File(testContext().filesDir, "receipts"); folder.deleteRecursively(); planning.receipts(null).first().forEach { planning.deleteReceipt(it.id) }
+            file.inputStream().use { backup.restore(it, "a long password") }
+        }
+        assertEquals(names, planning.receipts(id).first().map { it.fileName })
+        for (n in names) assertTrue(assertNotNull(ReceiptVault(testContext(), Turned).bitmap(n, 4_000)).width > 500)
     }
 
     @Test
