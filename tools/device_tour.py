@@ -955,7 +955,7 @@ def ask(text):
     """Types a sentence for the assistant and sends it."""
     tap("#copilot_input")
     shell("input text '" + text.replace(" ", "%s") + "'")
-    for _ in range(10):  # letters still arrive on a slow machine
+    for _ in range(40):  # letters still arrive on a slow machine
         time.sleep(0.6)
         box_now = find("#copilot_input")
         if box_now is not None and plain(box_now.get("text", "")).strip() == text:
@@ -1228,12 +1228,13 @@ def together():
         down += 1
     shot("home_accounts")
     seen = ""
-    for _ in range(4):  # the accounts are one row to swipe through
+    for _ in range(7):  # the accounts are one row to swipe through
         seen += " | ".join(plain(n.get("text", "")) for n in nodes())
         if find("#home_deposit") is not None:
             break
         x1, y1, x2, y2 = box(find("#accounts_rail"))
-        shell(f"input swipe 900 {(y1 + y2) // 2} 300 {(y1 + y2) // 2} 300")
+        # Not from the right edge, where the plus button floats.
+        shell(f"input swipe 740 {(y1 + y2) // 2} 140 {(y1 + y2) // 2} 300")
         time.sleep(0.8)
     shot("home_accounts_end")
     for text in ("250,000", "1,000,000", "120,000", "1,130,000"):
@@ -1335,6 +1336,7 @@ def together():
     time.sleep(1.5)
     shot("savings_goal")
     home()
+    up()
     tap("#act_savings")
     time.sleep(1.5)
     tap("#save_share_10")
