@@ -81,6 +81,7 @@ private val parts = listOf("bars", "money", "chips", "switch", "amount", "month"
 @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h1700dp-xhdpi")
 class UiTest {
     @get:Rule
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val rule = createComposeRule(kotlinx.coroutines.test.StandardTestDispatcher())
 
     @Test

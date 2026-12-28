@@ -98,6 +98,7 @@ private const val WAIT = 20_000L
 @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp-xhdpi")
 class ScannerTest {
     @get:Rule
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val rule = createComposeRule(kotlinx.coroutines.test.StandardTestDispatcher())
 
     private lateinit var db: MizanDatabase
