@@ -95,7 +95,7 @@ class ChangeExecutor(
         return batch
     }
 
-    fun canUndo(batch: String): Boolean = batch in undos
+    fun canUndo(batch: String): Boolean = undos.containsKey(batch)
 
     suspend fun undo(batch: String) {
         val steps = undos.remove(batch) ?: return

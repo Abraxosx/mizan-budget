@@ -146,7 +146,7 @@ class AssistantEditTest {
         val s = until { x -> x.settings.theme == ThemeMode.DARK && x.balances.first { it.account.name == "Cash" }.current == 900_000L }
         assertEquals(50_000L, s.balances.first { it.account.name == "Savings box" }.current); assertEquals(true, s.settings.hideBalances); assertEquals(3, shopping.items().first().size); assertEquals(emptyList(), s.context.goals)
         undo.reversed().forEach { desk.undo(it) }
-        assertEquals(before, picture()); assertEquals(true, ledger.checkIntegrity().ok)
+        assertEquals(before, picture()); assertEquals(true, ledger.checkIntegrity().clean)
     }
 
     @Test
