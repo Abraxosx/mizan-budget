@@ -11,11 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreditScore
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Groups
@@ -24,14 +28,17 @@ import androidx.compose.material.icons.rounded.MoneyOff
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.Whatshot
@@ -52,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.HomeCard
+import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.BudgetBar
 import app.mizan.budget.ui.CardTitle
@@ -71,6 +79,7 @@ import app.mizan.budget.ui.chartColor
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
+import app.mizan.core.domain.Conscience
 import app.mizan.core.domain.FamilyReport
 import app.mizan.core.domain.OutlookPlanner
 import app.mizan.core.domain.SavingsAnalytics
@@ -99,6 +108,8 @@ private const val MORE = "Shopping, family and more"
 
 val homeWidgets: List<HomeWidget> = listOf(
     HomeWidget(HomeCard.SAFE, "Safe to spend", "What is left for this month and for today", Icons.Rounded.Shield, 0xFF0F766E, NOW),
+    HomeWidget(HomeCard.CONSCIENCE, "A friendly word", "Shows up when spending runs ahead or something was unusually large", Icons.Rounded.Psychology, 0xFF7A6BC4, NOW, sizes = false),
+    HomeWidget(HomeCard.ACCOUNTS, "Accounts", "Every account with its balance, and the total", Icons.Rounded.AccountBalance, 0xFF3F7CAC, NOW),
     HomeWidget(HomeCard.ACTIONS, "Quick buttons", "Add an expense, your salary or savings, and open categories", Icons.Rounded.TouchApp, 0xFFB5483A, NOW, sizes = false),
     HomeWidget(HomeCard.PILLS, "This month in four figures", "Income, expenses, savings and what remains", Icons.Rounded.GridView, 0xFF2F8F5B, NOW),
     HomeWidget(HomeCard.RECENT, "Recent entries", "What you wrote down last", Icons.Rounded.ReceiptLong, 0xFF577590, NOW),
@@ -112,7 +123,6 @@ val homeWidgets: List<HomeWidget> = listOf(
     HomeWidget(HomeCard.SAVINGS, "Savings", "What you put aside, and where it leads in 1 and 5 years", Icons.Rounded.Savings, 0xFF7A6BC4, PLAN),
     HomeWidget(HomeCard.GOALS, "Goals", "How far each savings goal is", Icons.Rounded.Flag, 0xFF0F766E, PLAN),
     HomeWidget(HomeCard.DEBTS, "Debts", "What you owe and when you are free of it", Icons.Rounded.MoneyOff, 0xFFB5483A, PLAN),
-    HomeWidget(HomeCard.ACCOUNTS, "Net worth", "Everything you own less what you owe, with your accounts", Icons.Rounded.AccountBalance, 0xFF3F7CAC, PLAN),
     HomeWidget(HomeCard.RULE, "Needs, wants, savings", "Your month next to the 50/30/20 rule", Icons.Rounded.DonutLarge, 0xFF4B6FA5, BACK),
     HomeWidget(HomeCard.FLOW, "Cash flow", "Income and spending, month by month", Icons.Rounded.SwapVert, 0xFF2A9D8F, BACK),
     HomeWidget(HomeCard.PACE, "Spending pace", "Are you ahead of an even month?", Icons.Rounded.ShowChart, 0xFFC4683C, BACK),
@@ -123,6 +133,7 @@ val homeWidgets: List<HomeWidget> = listOf(
     HomeWidget(HomeCard.SHOPPING, "Shopping list", "Tick things off right on Home", Icons.Rounded.ShoppingBasket, 0xFFC4683C, MORE),
     HomeWidget(HomeCard.FAMILY, "Family budget", "What the family spent and who paid", Icons.Rounded.Groups, 0xFFAD5389, MORE),
     HomeWidget(HomeCard.RATE, "Dollar rate", "The market price of 100 dollars", Icons.Rounded.CurrencyExchange, 0xFF0F766E, MORE, sizes = false),
+    HomeWidget(HomeCard.DISCOVER, "Discover", "A part of Mizan you have not used yet", Icons.Rounded.Explore, 0xFF0F766E, MORE, sizes = false),
     HomeWidget(HomeCard.TIP, "Tip of the day", "One hint that fits your numbers", Icons.Rounded.Lightbulb, 0xFFB0892F, MORE, sizes = false),
 )
 
@@ -281,6 +292,48 @@ internal fun DebtsWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit
             DebtBar(d)
             if (debts.size > 1) plan?.payoffMonths?.firstOrNull { it.first == d.id }?.second?.let { Hint(t("Paid off in %1", f.month(s.today.plusMonths(maxOf(0, it - 1))))) }
         }
+    }
+}
+
+/** Something worth a second look, said kindly. Put away, it stays away until there is another reason. */
+@Composable
+internal fun ConscienceCard(x: Conscience, app: AppViewModel, go: (String) -> Unit) {
+    val f = fmt
+    SectionCard(color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.material3.Icon(Icons.Rounded.Psychology, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+            Text(f.message(x.text), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
+        }
+        Row(Modifier.offset(x = (-12).dp)) {
+            TextButton({ go("reports/THIS_MONTH") }, Modifier.testTag("where_did_it_go")) { Text(t("Where did my money go?")) }
+            TextButton({ app.update { it.copy(conscienceDone = x.key) } }, Modifier.testTag("conscience_done")) { Text(t("All good")) }
+        }
+    }
+}
+
+private class Discovery(val key: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val title: String, val text: String, val route: String, val used: (FinanceState) -> Boolean)
+
+/** What somebody has not touched yet, the most useful first. */
+private val discoveries = listOf(
+    Discovery("shortcuts", Icons.Rounded.Bolt, "Save a coffee with one tap", "Keep what you buy often as a shortcut, with its amount and category.", "shortcuts") { it.shortcuts.isNotEmpty() },
+    Discovery("outings", Icons.Rounded.Restaurant, "Split the bill", "Photograph a restaurant bill, tap who had what, and send everyone their part.", "outings") { it.outings.isNotEmpty() },
+    Discovery("commitments", Icons.Rounded.CreditScore, "Paying in installments?", "Follow installment plans and savings circles, and be reminded of every round.", "commitments") { it.installments.isNotEmpty() || it.circles.isNotEmpty() },
+    Discovery("reports", Icons.Rounded.TableChart, "Every month side by side", "The reports show each category month by month, down to the single entry.", "reports") { it.transactions.size < 15 },
+    Discovery("copilot", Icons.Rounded.AutoAwesome, "Just say it", "Tell the assistant: 50 coffee and 120 gas. Or ask where your money went.", "copilot") { false },
+    Discovery("family", Icons.Rounded.Groups, "Plan together", "Share a budget with your family, end-to-end encrypted.", "family") { false },
+    Discovery("goals", Icons.Rounded.Flag, "Save for something", "A goal shows how much to put aside each month.", "goals") { it.context.goals.isNotEmpty() },
+)
+
+internal fun discoveryFor(s: FinanceState): String? = if (s.transactions.size < 3) null else discoveries.firstOrNull { it.key !in s.settings.discovered && !it.used(s) }?.key
+
+@Composable
+internal fun DiscoverCard(s: FinanceState, app: AppViewModel, go: (String) -> Unit) {
+    val x = discoveries.firstOrNull { it.key == discoveryFor(s) } ?: return
+    fun done() = app.update { it.copy(discovered = it.discovered + x.key) }
+    SectionCard(onClick = { done(); go(x.route) }) {
+        ListRow(t(x.title), Modifier.testTag("discover_${x.key}"), subtitle = t(x.text), leading = { app.mizan.budget.ui.IconTile(x.icon, 0xFF0F766E) }, trailing = {
+            androidx.compose.material3.IconButton({ done() }, Modifier.testTag("discover_away")) { androidx.compose.material3.Icon(Icons.Rounded.Close, t("Not interested")) }
+        })
     }
 }
 

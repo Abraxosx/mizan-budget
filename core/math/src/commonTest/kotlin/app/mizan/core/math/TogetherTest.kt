@@ -67,4 +67,14 @@ class TogetherTest {
         assertEquals("2026-05-05 2026-06-06", of(ReportRange.CUSTOM, Period(day("2026-05-05"), day("2026-06-06"))))
         val m = ReportRange.months(Period(day("2026-10-15"), day("2026-12-03"))); assertEquals(listOf("2026-10-15 2026-10-31", "2026-11-01 2026-11-30", "2026-12-01 2026-12-03"), m.map { "${it.start} ${it.end}" })
     }
+
+    @Test fun periodsAreComparedFairly() {
+        fun p(a: String, b: String) = Period(CalendarDate.parse(a), CalendarDate.parse(b))
+        val today = CalendarDate.parse("2026-12-18")
+        assertEquals(p("2026-11-01", "2026-11-18"), ReportRange.before(p("2026-12-01", "2026-12-31"), today))
+        assertEquals(p("2026-10-01", "2026-10-31"), ReportRange.before(p("2026-11-01", "2026-11-30"), today))
+        assertEquals(p("2026-01-01", "2026-06-18"), ReportRange.before(p("2026-07-01", "2026-12-31"), today))
+        assertEquals(p("2026-10-20", "2026-11-18"), ReportRange.before(p("2026-11-19", "2026-12-18"), today))
+        assertEquals(p("2025-03-01", "2025-12-31"), ReportRange.before(ReportRange.THIS_YEAR.period(CalendarDate.parse("2026-10-31")), CalendarDate.parse("2026-10-31")))
+    }
 }

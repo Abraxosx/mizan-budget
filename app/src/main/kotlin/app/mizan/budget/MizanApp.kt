@@ -13,6 +13,7 @@ import app.mizan.budget.backup.BackupManager
 import app.mizan.budget.backup.DriveBlobStore
 import app.mizan.budget.data.ChangeExecutor
 import app.mizan.budget.data.Clock
+import app.mizan.budget.data.DemoHousehold
 import app.mizan.budget.data.FamilyRepository
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.HomeCard
@@ -44,6 +45,7 @@ import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.Strings
 import app.mizan.budget.ui.screens.AccountViewModel
 import app.mizan.budget.ui.screens.BucketsViewModel
+import app.mizan.budget.ui.screens.CategoryViewModel
 import app.mizan.budget.ui.screens.CopilotViewModel
 import app.mizan.budget.ui.screens.FamilyViewModel
 import app.mizan.budget.ui.screens.ImportViewModel
@@ -113,12 +115,13 @@ val appModule: Module = module {
     single { ReceiptScanner() }
     single { VoiceInput(get()) }
     single { PinHasher() }
+    single { DemoHousehold(get(), get(), get(), get(), get(), get(), get()) }
     single { OneTap(get(), get()) }
     single { ChangeExecutor(get(), get(), get(), get(), get(), get(), get()) }
     single { AppLock(get(), get(), get(), get()) }
     single { Copilot(knowledge(get(), Strings.resolve(""))).also { it.talk = smallTalk(get(), Strings.resolve("")) } }
     viewModel { AccountViewModel(get(), get(), get(), get(), get()) }
-    viewModel { AppViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { AppViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get()) }
     viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get()) }
@@ -126,6 +129,7 @@ val appModule: Module = module {
     viewModel { WealthViewModel(get(), get(), get(), get(), get()) }
     viewModel { ShoppingViewModel(get(), get(), get(), get()) }
     viewModel { BucketsViewModel(get(), get()) }
+    viewModel { CategoryViewModel(get()) }
     viewModel { TogetherViewModel(get(), get(), get(), get(), get()) }
     viewModel { FamilyViewModel(get(), get(), get()) }
     viewModel { ImportViewModel(get(), get(), get(), get(), get()) }
@@ -150,7 +154,7 @@ private fun smallTalk(context: Context, language: String): SmallTalk = SmallTalk
 class MizanApp : Application() {
     /** Every change moves the copy a few minutes ahead, so a row of entries makes one copy. Downloaded rates do not count. */
     private suspend fun copyAfterChanges(settings: SettingsStore, db: MizanDatabase) {
-        settings.settings.map { it.onboarded && it.accountReady && it.accountBackup && !it.accountProblem }.distinctUntilChanged().collectLatest { on ->
+        settings.settings.map { it.onboarded && !it.demo && it.accountReady && it.accountBackup && !it.accountProblem }.distinctUntilChanged().collectLatest { on ->
             if (on) db.invalidationTracker.createFlow(*(MizanDatabase.TABLES - "fx_rates").toTypedArray(), emitInitialState = false).debounce(2_000).collect {
                 // Photos make a copy large, and the free storage and the person's data plan are not endless.
                 val photos = java.io.File(filesDir, "receipts").listFiles().orEmpty().sumOf { it.length() }
@@ -167,6 +171,7 @@ class MizanApp : Application() {
             else it.copy(homeLayout = 2, homeTidied = true)
         }
         if (settings.now().homeLayout < 3) settings.update { val (order, hidden) = HomeCard.withShortcuts(it.homeCards, it.hiddenCards); it.copy(homeLayout = 3, homeCards = order, hiddenCards = hidden) }
+        if (settings.now().homeLayout < 4) settings.update { it.copy(homeLayout = 4, homeCards = HomeCard.withAccounts(it.homeCards, it.hiddenCards), compactCards = it.compactCards - HomeCard.ACCOUNTS) }
         if (!s.liveChosen) {
             val local = s.baseCurrency == s.streetCurrency
             val own = !s.streetOn && fx.quotes().first().any { it.manual && it.base == "USD" && it.quote == s.streetCurrency }

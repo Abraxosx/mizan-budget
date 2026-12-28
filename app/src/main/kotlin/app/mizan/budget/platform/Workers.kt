@@ -35,13 +35,18 @@ import app.mizan.core.data.FxRepository
 import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.AnomalyDetector
 import app.mizan.core.domain.Commitments
+import app.mizan.core.domain.Conscience
 import app.mizan.core.domain.ErrorKind
+import app.mizan.core.domain.Msg
+import app.mizan.core.domain.Nudge
 import app.mizan.core.domain.Nudges
 import app.mizan.core.domain.PlannedStatus
 import app.mizan.core.domain.ScheduleBuilder
 import app.mizan.core.domain.TxType
+import app.mizan.core.domain.WeekRecap
 import app.mizan.core.math.AlertLevel
 import app.mizan.core.math.BudgetLevel
+import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Period
 import java.io.IOException
 import java.util.Calendar
@@ -121,6 +126,20 @@ object QuietHours {
     }
 }
 
+/** The daily summary comes at its hour, the weekly one on its day. A phone that was off then gets it on the days after. */
+object DigestTime {
+    private const val DAY = 86_400_000L
+    fun due(s: AppSettings, today: CalendarDate, hour: Int, now: Long): Boolean {
+        if (hour < s.digestHour || QuietHours.isQuiet(s, hour)) return false
+        val since = now - s.lastDigestAt
+        return when (s.digest) {
+            Digest.OFF -> false
+            Digest.DAILY -> since >= 20 * 3_600_000L
+            Digest.WEEKLY -> if (today.weekday == s.digestDay) since >= DAY else since >= 7 * DAY + DAY / 2
+        }
+    }
+}
+
 /** Offline chores: due bills, trash clean-up, reminders, digest and the monthly report file. */
 class HousekeepingWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val settings: SettingsStore by inject()
@@ -135,7 +154,7 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
     override suspend fun doWork(): Result {
         if (!gate.isReady()) return Result.success()
         val s = settings.now()
-        if (!s.onboarded) return Result.success()
+        if (!s.onboarded || s.demo) return Result.success()
         val now = Clock.now()
         val today = Clock.today()
         planning.postDueItems(today, now)
@@ -147,7 +166,7 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
         val f = Formatter(Strings.load(applicationContext, s.language), s)
         val state = store.current()
         if (!QuietHours.isQuiet(s, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) { reminders(s, state, f, now); familyAlerts(applicationContext, family, f) }
-        if (s.digest != Digest.OFF) digest(Notices(applicationContext), f, s.digest, s.digestHour, s.lastDigestAt, now)
+        if (s.digest != Digest.OFF) digest(Notices(applicationContext), f, s, now)
         if (s.monthlyReport && s.reportFolder.isNotEmpty()) report(s, state, f)
         MoneyWidgets.refresh(applicationContext)
         return Result.success()
@@ -161,7 +180,7 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
         val shown = due.map { "${it.id}" }.toSet()
         if (shown != s.notifiedPlanned.filterNot { it.startsWith("m") }.toSet()) settings.update { it.copy(notifiedPlanned = shown + it.notifiedPlanned.filter { k -> k.startsWith("m") }) }
         if (s.nudges) {
-            val found = Nudges.find(state.context, state.buckets.values, AnomalyDetector.scan(state.analytics, state.transactions, state.context.period, state.context.cycle, state.today, state.context.recurring))
+            val found = Nudges.find(state.context, state.buckets.values, AnomalyDetector.scan(state.analytics, state.transactions, state.context.period, state.context.cycle, state.today, state.context.recurring)) + listOfNotNull(if (s.conscience) Conscience.speak(state.context)?.let { Nudge("conscience:${it.key}", Msg("A friendly word"), it.text, "reports/THIS_MONTH") } else null)
             val fresh = found.filter { it.key !in s.notifiedNudges }
             fresh.take(MAX_NUDGES).forEach { n -> notices.nudge(NUDGE_IDS + (n.key.hashCode() and 0xFFFF), f.message(n.title), f.message(n.body), n.destination) }
             // What is over is forgotten, so the list does not grow for ever; facts of this period stay known even if they come and go.
@@ -171,8 +190,7 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
         // Payments and payouts of installments and circles, each round once.
         val promised = Commitments.reminders(state.installments, state.circles, state.today)
         for (r in promised) if ("m${r.key}" !in s.notifiedPlanned) {
-            val amount = f.money(r.amount, state.account(r.accountId)?.currency ?: s.baseCurrency)
-            notices.reminder(3_000 + (r.key.hashCode() and 0xFFF), r.name, if (r.payout) f.t("It is your turn: %1 on %2.", amount, f.date(r.on)) else f.t("%1 is due on %2.", amount, f.date(r.on)), "commitments")
+            notices.reminder(3_000 + (r.key.hashCode() and 0xFFF), r.name, if (r.payout) f.t("It is your turn on %1.", f.date(r.on)) else f.t("A payment is due on %1.", f.date(r.on)), "commitments")
         }
         val rounds = promised.map { "m${it.key}" }.toSet()
         if (s.notifiedPlanned.filter { it.startsWith("m") }.toSet() != rounds) settings.update { it.copy(notifiedPlanned = it.notifiedPlanned.filterNot { k -> k.startsWith("m") }.toSet() + rounds) }
@@ -186,21 +204,22 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
         }
     }
 
-    private suspend fun digest(notices: Notices, f: Formatter, kind: Digest, hour: Int, last: Long, now: Long) {
-        val wait = if (kind == Digest.DAILY) 20 * 3_600_000L else 6 * DAY + 12 * 3_600_000L
-        if (now - last < wait || Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < hour) return
+    private suspend fun digest(notices: Notices, f: Formatter, s: AppSettings, now: Long) {
         val state = store.current()
+        if (!DigestTime.due(s, state.today, Calendar.getInstance().get(Calendar.HOUR_OF_DAY), now)) return
         val over = state.context.budgets.count { it.status.level == BudgetLevel.OVER }
         val waiting = planning.suggestions().first().size
         val found = AnomalyDetector.scan(state.analytics, state.transactions, state.context.period, state.context.cycle, state.today, state.context.recurring).count { it.severity >= 2 }
         val bills = ScheduleBuilder.upcoming(state.context.recurring.filter { it.type == TxType.EXPENSE }, Period(state.today, state.today.plusDays(6)), state.context.toBase).size
-        val lines = listOfNotNull(
+        // The week in figures. With hidden balances only what tells no amount is written on the lock screen.
+        val recap = if (s.digest == Digest.WEEKLY && !s.hideBalances && state.analytics.earliest != null) WeekRecap.of(state.analytics, state.today).lines(amounts = !s.locked).map(f::plainMessage) else emptyList()
+        val lines = recap + listOfNotNull(
             if (bills > 0) f.t("Bills in the next 7 days: %1", f.digits("$bills")) else null,
             if (over > 0) f.t("Budgets over their limit: %1", f.digits("$over")) else f.t("All budgets are within their limits."),
             if (waiting > 0) f.t("Alerts to review: %1", f.digits("$waiting")) else null,
             if (found > 0) f.t("Things worth a look: %1", f.digits("$found")) else null,
         )
-        notices.digest(f.t("Your summary"), lines.joinToString("\n"))
+        notices.digest(f.t(if (s.digest == Digest.WEEKLY) "Your week" else "Your summary"), lines.joinToString("\n"))
         settings.update { it.copy(lastDigestAt = now) }
     }
 
@@ -256,7 +275,7 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             }
         }
         val password = backup.rememberedPassword()
-        if (s.driveBackup && password != null && now - s.lastDriveBackupAt > NEARLY_A_DAY) {
+        if (s.driveBackup && !s.demo && password != null && now - s.lastDriveBackupAt > NEARLY_A_DAY) {
             try {
                 backup.packed(password) { drive.upload("mizan-${Clock.today()}.bak", it) }
                 settings.update { it.copy(lastDriveBackupAt = Clock.now()) }
@@ -286,7 +305,7 @@ class AccountWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
     override suspend fun doWork(): Result {
         val s = settings.now()
-        if (!gate.isReady() || !s.onboarded || !s.accountReady || !s.accountBackup || s.accountProblem) return Result.success()
+        if (!gate.isReady() || !s.onboarded || s.demo || !s.accountReady || !s.accountBackup || s.accountProblem) return Result.success()
         val again = account.backUpQuietly()
         if (settings.now().accountProblem) { val f = Formatter(Strings.load(applicationContext, s.language), s); Notices(applicationContext).reminder(8, f.t("Your account needs you"), f.t("Log in again, so that copies are saved."), "account") }
         return if (again && runAttemptCount < 8) Result.retry() else Result.success()
@@ -313,6 +332,7 @@ class FamilyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     override suspend fun doWork(): Result {
         if (!gate.isReady()) return Result.success()
+        if (settings.now().demo) return Result.success()
         val synced = try { family.sync(); true } catch (e: Exception) { Diagnostics.error(ErrorKind.FAMILY, e); false }
         val s = settings.now()
         if (!QuietHours.isQuiet(s, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) {

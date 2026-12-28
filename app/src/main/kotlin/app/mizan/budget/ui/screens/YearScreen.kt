@@ -52,6 +52,7 @@ import app.mizan.budget.ui.Screen
 import app.mizan.budget.ui.ScreenList
 import app.mizan.budget.ui.SectionCard
 import app.mizan.budget.ui.StackedBars
+import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
@@ -72,6 +73,12 @@ fun YearScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
     // In January the year worth looking at is the one that has just ended.
     var year by rememberSaveable { mutableStateOf(if (s.today.month == 1 && first < s.today.year) s.today.year - 1 else s.today.year) }
     val r = remember(s, year) { YearReview.of(year, s.analytics, s.transactions, s.today) }
+    var amounts by rememberSaveable { mutableStateOf(false) }
+    val milestones = remember(s, year) {
+        // A goal counts for the year in which its last part arrived.
+        val full = s.context.goals.filter { it.target > 0 && it.saved >= it.target }.map { it.id }.toSet()
+        Milestones(s.goalContributions.filter { it.goalId in full && it.amount > 0 }.groupBy { it.goalId }.count { (_, l) -> l.maxOf { it.date }.year == year }, s.moved(r.period))
+    }
     Screen(t("Year in review"), onBack, help = HelpPage.YEAR) { inner ->
         ScreenList(inner) {
             item(key = "year") {
@@ -111,6 +118,8 @@ fun YearScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
                     r.topCategory?.let { c -> ListRow(t("Largest category"), subtitle = f.t(c.name), onClick = { go("transactions?type=EXPENSE&from=${r.period.start}&to=${r.period.end}&category=${c.categoryId ?: 0}") }, trailing = { Text(f.money(c.total), style = value) }) }
                     r.topMerchant?.let { m -> ListRow(t("Where you paid most"), subtitle = m.name, trailing = { Text(f.money(m.total), style = value) }) }
                     r.dearestDay?.let { (d, v) -> ListRow(t("Most expensive day"), subtitle = f.date(d), onClick = { go("transactions?from=$d&to=$d") }, trailing = { Text(f.money(v), style = value) }) }
+                    milestones.kept?.takeIf { it > 0 }?.let { ListRow(t("Put aside"), onClick = { go("savings") }, trailing = { Text(f.money(it), style = value) }) }
+                    if (milestones.goals > 0) ListRow(t("Savings goals reached"), onClick = { go("goals") }, trailing = { Text(f.digits("${milestones.goals}"), style = value) })
                     ListRow(t("Days without spending"), trailing = { Text(f.digits("${r.quietDays}"), style = value) })
                     ListRow(t("Longest run of such days"), trailing = { Text(f.digits("${r.longestStreak}"), style = value) })
                     ListRow(t("Entries written down"), trailing = { Text(f.digits("${r.entries}"), style = value) })
@@ -119,27 +128,33 @@ fun YearScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
             item(key = "share") {
                 SectionCard {
                     CardTitle(t("Share your year"))
-                    Hint(t("The picture shows percentages, days and category names, but no amounts and no shops."))
-                    Button({ scope.launch { share(context, r, f) } }, Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 52.dp)) { Icon(Icons.Rounded.Share, null, Modifier.padding(end = 8.dp)); Text(t("Share picture")) }
+                    SwitchRow(t("Show amounts"), amounts, t("Without them the picture shows percentages, days and category names. Shops are never on it.")) { amounts = it }
+                    Button({ scope.launch { share(context, r, f, if (amounts) milestones else milestones.copy(kept = null), amounts) } }, Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 52.dp)) { Icon(Icons.Rounded.Share, null, Modifier.padding(end = 8.dp)); Text(t("Share picture")) }
                 }
             }
         }
     }
 }
 
-private suspend fun share(context: Context, r: YearReview, f: Formatter) {
+private suspend fun share(context: Context, r: YearReview, f: Formatter, m: Milestones, amounts: Boolean) {
     val file = withContext(Dispatchers.IO) {
-        File(File(context.cacheDir, "capture").apply { mkdirs() }, "mizan-${r.year}.png").also { out -> out.outputStream().use { YearPicture.draw(r, f).compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        File(File(context.cacheDir, "capture").apply { mkdirs() }, "mizan-${r.year}.png").also { out -> out.outputStream().use { YearPicture.draw(r, f, m, amounts).compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri(null, uri) }
     context.startActivity(Intent.createChooser(send, f.t("Share picture")))
 }
 
-/** The year on one square. Amounts and shop names never reach this picture. */
+/** What was reached with savings in a year: goals that are full, and what was put aside. */
+data class Milestones(val goals: Int = 0, val kept: Long? = null)
+
+/** The year on one square. Shop names never reach this picture, and amounts only when somebody asks for them. */
 object YearPicture {
     /** What is written on it, largest first: a figure and what it means. */
-    fun facts(r: YearReview, f: Formatter): List<Pair<String, String>> = listOfNotNull(
+    fun facts(r: YearReview, f: Formatter, m: Milestones = Milestones(), amounts: Boolean = false): List<Pair<String, String>> = listOfNotNull(
+        if (amounts && r.spend > 0) f.money(r.spend, reveal = true) to f.t("spent in the whole year") else null,
+        if (amounts) m.kept?.takeIf { it > 0 }?.let { f.money(it, reveal = true) to f.t("put aside") } else null,
+        if (m.goals > 0) f.digits("${m.goals}") to f.t(if (m.goals == 1) "savings goal reached" else "savings goals reached") else null,
         r.savedBps?.takeIf { it > 0 }?.let { f.percent(it) to f.t("of my income kept") },
         f.digits("${r.quietDays}") to f.t("days without spending"),
         f.digits("${r.longestStreak}") to f.t("days in a row, my longest run"),
@@ -148,7 +163,7 @@ object YearPicture {
         f.digits("${r.entries}") to f.t("entries written down"),
     )
 
-    fun draw(r: YearReview, f: Formatter, side: Int = 1_080): Bitmap {
+    fun draw(r: YearReview, f: Formatter, m: Milestones = Milestones(), amounts: Boolean = false, side: Int = 1_080): Bitmap {
         val b = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         val u = side / 1_080f
@@ -168,7 +183,7 @@ object YearPicture {
         val left = 60 * u
         val w = (side - 2 * left - gap) / 2
         val h = 250 * u
-        facts(r, f).take(6).forEachIndexed { i, (figure, meaning) ->
+        facts(r, f, m, amounts).take(6).forEachIndexed { i, (figure, meaning) ->
             // Reading order follows the language.
             val column = if (f.strings.rtl) 1 - i % 2 else i % 2
             val x = left + column * (w + gap)

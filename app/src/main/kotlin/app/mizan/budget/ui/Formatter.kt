@@ -46,7 +46,8 @@ class Strings(val language: String, private val table: Map<String, String>) {
         private val ONE = setOf("1", "١")
         /** To add a language: put `i18n/<code>.json` in assets and list it here. */
         val LANGUAGES = listOf("en" to "English", "ar" to "العربية")
-        val English = Strings("en", emptyMap())
+        /** Three of the ready categories are stored under older, shorter names, so that nobody's categories break. */
+        val English = Strings("en", mapOf("Vehicle" to "Car", "Gifts" to "Gifts and occasions", "Charity" to "Charity and Zakat"))
 
         fun resolve(setting: String): String = setting.ifEmpty {
             Locale.getDefault().language.takeIf { code -> LANGUAGES.any { it.first == code } } ?: "en"

@@ -137,7 +137,7 @@ class AccountViewModel(
     fun restore(c: AccountCopy) = busyWork {
         offered.value = null
         val rows = account.restore(c)
-        settings.update { it.copy(onboarded = true, seenVersion = BuildConfig.VERSION_CODE) }
+        settings.update { it.copy(onboarded = true, demo = false, seenVersion = BuildConfig.VERSION_CODE) }
         matchBaseCurrency(db, settings)
         Messages.show("Your data is back. Items: %1", "$rows")
     }

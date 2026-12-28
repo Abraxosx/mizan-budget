@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -123,7 +124,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
     }
     var opened by rememberSaveable { mutableStateOf(single.keys.mapNotNull { s.category(it)?.parentId }.distinct()) }
 
-    Screen(t("Categories and limits"), onBack, help = HelpPage.BUDGETS) { inner ->
+    Screen(t("Categories and limits"), onBack, help = HelpPage.BUDGETS, actions = { IconButton({ go("reports") }, Modifier.testTag("budget_reports")) { Icon(Icons.Rounded.TableChart, t("Reports")) } }) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp) {
             // The second way of planning only shows up for those who use it.
             if (divided || s.buckets.isNotEmpty()) item(key = "mode", contentType = "mode") {

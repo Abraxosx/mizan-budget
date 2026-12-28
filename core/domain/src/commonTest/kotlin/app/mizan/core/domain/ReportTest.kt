@@ -57,3 +57,34 @@ class ReportTest {
         assertEquals(30, ReportRange.LAST_30.period(CalendarDate.parse("2026-12-28")).days)
     }
 }
+
+class RecapTest {
+    private val today = CalendarDate.parse("2026-12-18")
+    private val period = Period(CalendarDate.parse("2026-12-01"), CalendarDate.parse("2026-12-31"))
+    private val cash = Account(1, "Cash", AccountType.CASH, "IQD")
+    private val categories = listOf(Category(10, null, "Dining", CategoryKind.EXPENSE), Category(20, null, "Salary", CategoryKind.INCOME))
+    private var ids = 0L
+    private fun entry(ago: Int, amount: Long, payee: String = "Cafe", income: Boolean = false) = today.plusDays(-ago).let { d -> Transaction(++ids, if (income) TxType.INCOME else TxType.EXPENSE, 1, if (income) amount else -amount, "IQD", d, d.epochDay * 86_400_000, if (income) 20 else 10, payee) }
+    private fun context(l: List<Transaction>): FinanceContext = Analytics(listOf(cash), categories, l).let { a ->
+        FinanceContext(today, period, app.mizan.core.math.BudgetCycle.Monthly(1), "IQD", a, l, listOf(AccountBalance(cash, 0, 0, 0)), emptyList(), emptyList(), emptyList(), emptyList(), SafeToSpendPlanner.compute(a, listOf(cash), emptyList(), emptyList(), period, today, 0, 0) { _, x -> x }, categories)
+    }
+
+    @Test fun theWeekInThreeSentences() {
+        val r = WeekRecap.of(Analytics(listOf(cash), categories, listOf(entry(0, 99_000), entry(1, 10_000), entry(7, 20_000), entry(8, 40_000), entry(14, 20_000), entry(15, 5_000))), today)
+        assertEquals(30_000, r.spent); assertEquals(60_000, r.before); assertEquals(-5_000L, r.change); assertEquals("Dining", r.top!!.name)
+        assertEquals(listOf("You spent %1 in the last seven days.", "Most of it went to %1: %2.", "%1 less than the week before."), r.lines().map { it.key })
+        assertEquals(1, WeekRecap.of(Analytics(listOf(cash), categories, emptyList()), today).lines().size)
+    }
+
+    @Test fun aFriendlyWordOnlyWhenThereIsAReason() {
+        val salary = entry(17, 1_000_000, income = true)
+        val calm = List(12) { entry(it + 2, 20_000) }
+        assertNull(Conscience.speak(context(listOf(salary) + calm)))
+        // 800,000 of 1,000,000 gone after 18 of 31 days.
+        assertEquals("pace:2026-12-01", Conscience.speak(context(listOf(salary) + List(16) { entry(it + 1, 50_000) }))!!.key)
+        val big = entry(0, 300_000, "Phone shop")
+        assertEquals("large:${big.id}", Conscience.speak(context(listOf(salary, big) + calm))!!.key)
+        // Two days before the end there is nothing left to steer.
+        assertNull(Conscience.speak(context(emptyList())))
+    }
+}

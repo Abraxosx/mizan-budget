@@ -32,6 +32,7 @@ object Starter {
     private val housing = need("Housing", "house", 0xFF6C5B9E, "Rent:key, Mortgage:bank, Home repairs:handyman, Furniture:sofa, Home appliances:appliance, Building fees:building, Home insurance:shield, Guard and security:security, Garden:leaf, Moving house:truck")
     private val utilities = need("Utilities", "bolt", 0xFFB0892F, "Electricity:bolt, Generator:power, Water:water, Cooking gas:flame, Heating fuel:heat, Internet:wifi, Phone:phone, TV and satellite:tv, Waste collection:delete")
     private val household = need("Household", "cleaning", 0xFF5B8A72, "Cleaning supplies:cleaning, Kitchen items:kitchen, Paper goods:receipt, Bedding and towels:bed, Tools and hardware:build, Lamps and batteries:bulb, Domestic help:handshake")
+    private val upkeep = need("Home maintenance", "handyman", 0xFF8A7355, "Plumbing:water, Electrical work:bolt, Painting:palette, Air conditioner service:heat, Water tank and filters:drink, Carpenter:build")
     private val health = need("Health", "health", 0xFFB5545C, "Doctor:health, Medicine:pill, Dentist:tooth, Hospital:hospital, Lab tests and scans:science, Glasses and lenses:eye, Health insurance:shield, Vitamins:pill, Physiotherapy:fitness, Medical devices:health")
     private val children = need("Children", "child", 0xFF5A8FB8, "Diapers and baby care:child, Baby milk:drink, Nursery:toy, Children's clothes:clothes, Toys:toy, Pocket money:payments, Children's activities:sport, Babysitter:handshake")
     private val education = need("Education", "school", 0xFF4B6FA5, "Tuition fees:school, Books:book, Stationery:edit, Courses:laptop, Private lessons:person, Exams and certificates:document, School transport:bus")
@@ -56,11 +57,11 @@ object Starter {
     private val business = need("Business", "store", 0xFF546E7A, "Software:apps, Equipment:laptop, Office:building, Advertising:campaign, Staff:group, Goods for sale:bag, Shipping:truck, Business travel:flight, Accountant:percent, Licenses:document, Business meals:restaurant")
 
     private val full = listOf(
-        groceries, dining, vehicle, transport, housing, utilities, household, health, children, education, shopping, care, entertainment, subscriptions, fitness, travel, gifts, giving, family, fees, pets, other,
+        groceries, dining, vehicle, transport, housing, utilities, household, upkeep, health, children, education, shopping, care, entertainment, subscriptions, fitness, travel, gifts, giving, family, fees, pets, other,
         savings, debt, extraDebt, salary, businessIncome, otherIncome,
     )
     /** What not everybody has. It is one tap away at the start and later on the Categories page. */
-    private val rare = setOf("Pets", "Fitness", "Family support", "Charity", "Business income")
+    private val rare = setOf("Pets", "Fitness", "Family support", "Business income")
 
     /** Everything that can be added on the Categories page. */
     val library: List<StarterCategory> = full.dropLast(3) + business + full.takeLast(3)
@@ -75,7 +76,7 @@ object Starter {
 
     private val parentOf: Map<String, String> = library.flatMap { p -> p.children.map { it.name to p.name } }.toMap()
     /** Categories from before the library, or from the minimal template, that take in what has no place of its own. */
-    private val stand: Map<String, List<String>> = mapOf("Vehicle" to listOf("Transport"), "Housing" to listOf("Rent", "Household"), "Subscriptions" to listOf("Entertainment"), "Personal care" to listOf("Shopping"), "Charity" to listOf("Gifts"), "Children" to listOf("Shopping"))
+    private val stand: Map<String, List<String>> = mapOf("Vehicle" to listOf("Transport"), "Housing" to listOf("Rent", "Household"), "Subscriptions" to listOf("Entertainment"), "Personal care" to listOf("Shopping"), "Charity" to listOf("Gifts"), "Home maintenance" to listOf("Housing", "Household"), "Children" to listOf("Shopping"))
 
     /** Where a guess such as "Parking" may go, best first: the subcategory, its category, then the nearest relative. */
     fun path(name: String): List<String> = listOf(name).plus(listOfNotNull(parentOf[name])).let { l -> l + l.flatMap { stand[it].orEmpty() } }.distinct()

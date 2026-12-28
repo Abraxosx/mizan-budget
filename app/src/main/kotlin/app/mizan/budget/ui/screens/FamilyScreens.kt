@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.Sync
@@ -182,10 +183,17 @@ private fun Welcome(s: FinanceState, vm: FamilyViewModel, busy: Boolean, onBack:
     val f = fmt
     var creating by rememberSaveable { mutableStateOf(false) }
     var joining by rememberSaveable { mutableStateOf(false) }
+    var code by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    /** What was copied from a chat. Android only lets the app in front read it, and here somebody tapped for it. */
+    fun paste() {
+        val copied = context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
+        if (FamilyInvite.decode(copied) == null) Messages.show("There is no invitation in what you copied. Copy the whole text and try again.") else { code = copied; joining = true }
+    }
     Screen(t("Family budget"), onBack, help = HelpPage.FAMILY) { inner ->
         ScreenList(inner) {
             item { EmptyState(Icons.Rounded.Groups, t("One household, private wallets"), t("Share only what you choose. Your own accounts, budgets and entries stay on this phone and are never part of the family space.")) }
-            item { SectionCard { Button({ creating = true }, Modifier.fillMaxWidth().testTag("family_create"), enabled = !busy) { Text(t("Start a family")) }; VSpace(8.dp); OutlinedButton({ joining = true }, Modifier.fillMaxWidth(), enabled = !busy) { Text(t("Join with an invitation")) } } }
+            item { SectionCard { Button({ creating = true }, Modifier.fillMaxWidth().testTag("family_create"), enabled = !busy) { Text(t("Start a family")) }; VSpace(8.dp); OutlinedButton({ paste() }, Modifier.fillMaxWidth().testTag("paste_invite_first"), enabled = !busy) { Icon(Icons.Rounded.ContentPaste, null, Modifier.padding(end = 8.dp)); Text(t("Paste invite code")) }; VSpace(8.dp); OutlinedButton({ joining = true }, Modifier.fillMaxWidth(), enabled = !busy) { Text(t("Join with an invitation")) } } }
             item { SectionCard { CardTitle(t("Try it first")); Hint(t("Opens a pretend family with two parents and a child on this phone. You can look at it through everyone's eyes.")); VSpace(8.dp); OutlinedButton({ vm.demo(f, s.settings.baseCurrency) }, Modifier.testTag("family_demo"), enabled = !busy) { Text(t("Open the demo family")) } } }
         }
     }
@@ -199,11 +207,11 @@ private fun Welcome(s: FinanceState, vm: FamilyViewModel, busy: Boolean, onBack:
         }
     }
     if (joining) {
-        var code by rememberSaveable { mutableStateOf("") }
         var me by rememberSaveable { mutableStateOf("") }
         val photo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let { vm.readQr(it) { c -> code = c } } }
         FormSheet(t("Join with an invitation"), { joining = false }, t("Join"), code.isNotBlank() && me.isNotBlank() && !busy, { vm.join(code, me) { joining = false } }) {
             TextBox(code, { code = it }, t("Invitation text"), singleLine = false)
+            OutlinedButton({ paste() }, Modifier.testTag("paste_invite")) { Text(t("Paste invite code")) }
             OutlinedButton({ photo.launch("image/*") }) { Text(t("Read a QR code from a picture")) }
             FamilyInvite.decode(code)?.let { Hint(t("Invitation to %1", it.name)) }
             TextBox(me, { me = it }, t("Your name in the family"))

@@ -1,5 +1,6 @@
 package app.mizan.core.domain
 
+import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Period
 import app.mizan.core.math.ReportRange
@@ -36,11 +37,11 @@ data class ReportTable(val columns: List<Period>, val rows: List<ReportRow>, val
 
 /** One category in a report over any span: what it cost, its part of everything, and what is inside it. */
 data class ReportPart(val categoryId: Long?, val name: String, val color: Int, val amount: Long, val shareOfAll: Long, val shareOfParent: Long, val previous: Long, val count: Int, val parts: List<ReportPart> = emptyList()) {
-    /** Against the same number of days before. Null when there was nothing then. */
+    /** Against [ReportRange.before]. Null when there was nothing then. */
     val change: Long? get() = MoneyMath.deltaBps(amount, previous)
 }
 
-/** The change of each month against the one before, in basis points. The first has nothing to compare with. */
+/** The change of each month against the one before, in basis points. The first has nothing to compare with, and a running one is not over yet. */
 data class MonthSum(val month: Period, val amount: Long, val change: Long?)
 
 /**
@@ -58,10 +59,10 @@ class SpendingReport private constructor(private val a: Analytics, val period: P
     }
 
     companion object {
-        fun build(a: Analytics, period: Period, income: Boolean): SpendingReport {
+        fun build(a: Analytics, period: Period, income: Boolean, today: CalendarDate = period.end): SpendingReport {
             val lines = a.linesIn(period).filter { it.isIncome == income }
-            // The same number of days right before, so that half a month is not held against a whole one.
-            val before = a.linesIn(Period(period.start.plusDays(-period.days), period.start.plusDays(-1))).filter { it.isIncome == income }
+            // Half a month is not held against a whole one.
+            val before = a.linesIn(ReportRange.before(period, today)).filter { it.isIncome == income }
             fun sum(l: List<Line>) = MoneyMath.sum(l.map { if (income) it.income else it.spend })
             val all = sum(lines)
             val old = before.groupBy { it.categoryId }.mapValues { (_, l) -> sum(l) }
@@ -77,9 +78,10 @@ class SpendingReport private constructor(private val a: Analytics, val period: P
                 }.sortedByDescending { it.amount }
                 ReportPart(top, c?.name ?: Analytics.UNCATEGORIZED, c?.color ?: 0, amount, share(amount, all), 10_000, MoneyMath.sum(old.filterKeys { it?.let(a::topLevel) == top }.values), count(l), subs)
             }.filter { it.amount != 0L }.sortedByDescending { it.amount }
-            val columns = ReportRange.months(period)
+            // Months from before the first entry would only pull the average down.
+            val columns = ReportRange.months(period).let { l -> l.filter { m -> a.earliest?.let { it <= m.end } == true }.ifEmpty { l.takeLast(1) } }
             val table = ReportTable.build(a, columns, income)
-            val months = columns.mapIndexed { i, m -> MonthSum(m, table.totals[i], if (i == 0) null else MoneyMath.deltaBps(table.totals[i], table.totals[i - 1])) }
+            val months = columns.mapIndexed { i, m -> MonthSum(m, table.totals[i], if (i == 0 || m.end > today) null else MoneyMath.deltaBps(table.totals[i], table.totals[i - 1])) }
             return SpendingReport(a, period, income, parts, months, table)
         }
     }

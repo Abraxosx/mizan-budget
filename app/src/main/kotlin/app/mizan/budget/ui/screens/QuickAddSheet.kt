@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddCard
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DocumentScanner
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -151,6 +153,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
         TextBox(ui.note, { v -> vm.set { it.copy(note = v.take(app.mizan.budget.data.RoomLedgerRepository.NOTE)) } }, t("Note (optional)"), Modifier.focusRequester(noteFocus).testTag("quick_note"), singleLine = false)
     }
     val capture = rememberCapture(vm, s.settings.voiceNoticeSeen)
+    if (ui.batch.isNotEmpty()) return BatchForm(ui, s, vm, onDone)
     val space by vm.space.collectAsStateWithLifecycle()
 
     LaunchedEffect(ui.askFor) {
@@ -165,7 +168,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
     Column(Modifier.fillMaxWidth().navigationBarsPadding().semantics { testTagsAsResourceId = true }) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (ui.editId != 0L) t("Edit entry") else t(ui.mode.title), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (ui.editId != 0L) t("Edit entry") else if (ui.deposit) t("Deposit to account") else t(ui.mode.title), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 IconButton({ vm.set { it.copy(typing = !it.typing) } }) { Icon(Icons.Rounded.Keyboard, t("Type a sentence")) }
                 IconButton(capture.voice) { Icon(Icons.Rounded.Mic, t("Add by voice")) }
                 IconButton(capture.camera) { Icon(Icons.Rounded.DocumentScanner, t("Scan receipt")) }
@@ -181,6 +184,12 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             if (!ui.started && pinned.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pinned.forEach { x -> Chip(x.name, icon = Icons.Rounded.Bolt) { vm.openTemplate(x) } }
             }
+
+            if (!ui.started && !ui.typing && ui.editId == 0L && ui.mode == EntryMode.EXPENSE) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(t("Several at once"), icon = Icons.Rounded.PlaylistAdd, modifier = Modifier.testTag("quick_several")) { vm.set { it.copy(typing = true) } }
+                Chip(t("Deposit to account"), icon = Icons.Rounded.AddCard, modifier = Modifier.testTag("quick_deposit")) { vm.openDeposit() }
+            }
+            if (ui.deposit) Text(t("Which account?"), style = MaterialTheme.typography.titleSmall)
 
             AmountDisplay(ui, currency, amount)
             if (ui.shareWays > 1 && ui.splits.isEmpty() && amount != null) Hint(t("Shared by %1. Only your share counts as spending: %2", f.digits("${ui.shareWays}"), f.money(MoneyMath.splitEvenly(amount, ui.shareWays)[0], currency)), Modifier.fillMaxWidth().testTag("shared_hint"))
@@ -234,7 +243,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
         val ready = amount != null && ui.accountId != null && !ui.saving && (ui.splits.isEmpty() || (vm.remaining(ui, currency) == 0L && ui.splits.all { it.amount > 0 })) && (ui.savings || ui.type != TxType.TRANSFER || ui.toAccountId != null)
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // With large letters there is room for one button, and that is the one everybody needs.
-            if (ui.editId == 0L && !largeText) OutlinedButton({ vm.save(andNew = true) }, Modifier.heightIn(min = 52.dp), enabled = ready) { Text(t("Save and add more")) }
+            if (ui.editId == 0L && !largeText) OutlinedButton({ vm.save(andNew = true) }, Modifier.heightIn(min = 52.dp), enabled = ready) { Text(t("Save and add another")) }
             val haptics = LocalHapticFeedback.current
             Button({ haptics.performHapticFeedback(HapticFeedbackType.Confirm); if (vm.isImpulse(ui, s)) impulse = true else vm.save(onDone = onDone) }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("quick_save"), enabled = ready) {
                 // A gray button that keeps quiet leaves people guessing.
@@ -247,6 +256,34 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
         confirmButton = { TextButton({ impulse = false; vm.wait(onDone) }) { Text(t("Wait first")) } }, dismissButton = { TextButton({ impulse = false; vm.save(onDone = onDone) }) { Text(t("Save anyway")) } },
     )
     if (pickDate) DateDialog(ui.date, { pickDate = false }) { d -> vm.set { it.copy(date = d) } }
+}
+
+/** What was understood from one sentence, one line for each entry. */
+@Composable
+private fun BatchForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, onDone: () -> Unit) {
+    val f = fmt
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().semantics { testTagsAsResourceId = true }) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(t("%1 entries", f.digits("${ui.batch.size}")), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            Hint(t("This is what Mizan understood. Correct a category or remove a line, then save all of them."))
+            ui.batch.forEachIndexed { i, d ->
+                val account = s.account(d.accountId)
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().testTag("batch_$i")) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(f.money(if (d.type == TxType.INCOME) d.amount else -d.amount, account?.currency ?: s.settings.baseCurrency, signed = d.type == TxType.INCOME, reveal = true), style = MaterialTheme.typography.titleLarge, color = if (d.type == TxType.INCOME) moneyColors.income else MaterialTheme.colorScheme.onSurface)
+                                Hint(listOfNotNull(d.payee.ifBlank { null }, account?.name, if (d.date == s.today) t("Today") else f.date(d.date)).joinToString(" · "))
+                            }
+                            IconButton({ vm.dropFromBatch(i) }, Modifier.testTag("batch_remove_$i")) { Icon(Icons.Rounded.Close, t("Remove")) }
+                        }
+                        CategoryBox(s, QuickAddViewModel.categoriesFor(s.activeCategories, d.type), s.category(d.categoryId), none = t("Uncategorized")) { c -> vm.changeInBatch(i) { it.copy(categoryId = c?.id) } }
+                    }
+                }
+            }
+        }
+        Button({ vm.saveBatch(onDone) }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).heightIn(min = 52.dp).testTag("batch_save"), enabled = !ui.saving) { Text(t("Save all %1", f.digits("${ui.batch.size}"))) }
+    }
 }
 
 /** Which savings account or goal gets the money. The one used last is chosen already. */
@@ -380,7 +417,7 @@ private fun DeductionCard(d: Deduction, coverFrom: Long?, s: FinanceState, onCov
 private fun SentenceBox(onDone: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextBox(text, { text = it }, t("For example: lunch 12,000 yesterday"), Modifier.weight(1f).testTag("sentence"))
+        TextBox(text, { text = it }, t("For example: 50 coffee and 120 gas"), Modifier.weight(1f).testTag("sentence"))
         TextButton({ onDone(text) }, enabled = text.isNotBlank()) { Text(t("Fill in")) }
     }
 }

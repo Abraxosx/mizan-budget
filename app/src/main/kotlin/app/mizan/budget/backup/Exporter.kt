@@ -33,8 +33,9 @@ enum class ExportFormat(val extension: String, val mime: String) {
 class Exporter(private val state: FinanceState, private val f: Formatter) {
     private val head = listOf("Date", "Type", "Account", "Description", "Category", "Amount", "Currency", "Amount in main currency", "Status", "Tags", "Business", "Tax deductible", "Note")
 
-    fun write(format: ExportFormat, period: Period, out: OutputStream) {
-        val rows = state.transactions.filter { it.date in period }.sortedWith(compareBy({ it.date }, { it.utcMillis }))
+    /** [only] limits the file to these entries. */
+    fun write(format: ExportFormat, period: Period, out: OutputStream, only: Set<Long>? = null) {
+        val rows = state.transactions.filter { it.date in period && (only == null || it.id in only) }.sortedWith(compareBy({ it.date }, { it.utcMillis }))
         when (format) {
             ExportFormat.CSV -> out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + Csv.write(listOf(head) + rows.flatMap(::cells)).toByteArray())
             ExportFormat.XLSX -> xlsx(rows, period, out)

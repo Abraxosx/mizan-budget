@@ -8,25 +8,34 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddCard
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -115,6 +124,7 @@ import app.mizan.budget.ui.screens.QuickAddUi
 import app.mizan.budget.ui.screens.QuickAddViewModel
 import app.mizan.budget.ui.screens.RatesScreen
 import app.mizan.budget.ui.screens.ReceiptsScreen
+import app.mizan.budget.ui.screens.RecordsScreen
 import app.mizan.budget.ui.screens.RecurringScreen
 import app.mizan.budget.ui.screens.ReportsScreen
 import app.mizan.budget.ui.screens.ReviewScreen
@@ -235,8 +245,10 @@ object MizanNavigation {
 
         var touring by rememberSaveable { mutableStateOf(false) }
         val help = remember(nav, quick) { HelpActions(::go, { quick.openNew() }, { quick.openSalary() }, { quick.openSavings() }, { touring = true }) }
-        CompositionLocalProvider(LocalHelp provides help) { Row(Modifier.fillMaxSize()) {
-            if (wide) NavigationRail(containerColor = MaterialTheme.colorScheme.background, header = { AddButton { quick.openNew() } }) {
+        CompositionLocalProvider(LocalHelp provides help) { Column(Modifier.fillMaxSize()) {
+            if (ui.settings.demo) DemoBanner { app.leaveDemo() }
+            Row(Modifier.weight(1f).then(if (ui.settings.demo) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
+            if (wide) NavigationRail(containerColor = MaterialTheme.colorScheme.background, header = { AddButton(quick, ::go) }) {
                 tabs.forEach { x -> NavigationRailItem(x.route == here, { if (x.route == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x.route) }, { Icon(x.icon, null) }, Modifier.testTag("tab_${x.route}"), label = { Text(t(x.label), maxLines = 1) }) }
             }
             Box(Modifier.weight(1f)) {
@@ -245,10 +257,10 @@ object MizanNavigation {
                 if (onTab && !wide) {
                     BottomBar(here, Modifier.align(Alignment.BottomCenter)) { x -> if (x == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x) }
                     // Low and at the side, where a thumb is, and above the five tabs instead of between them.
-                    if (here != "tools") Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 14.dp)) { AddButton { quick.openNew() } }
+                    if (here != "tools") Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 14.dp)) { AddButton(quick, ::go) }
                 }
             }
-        } }
+        } } }
         QuickAddHost(quick, s)
         val adding by quick.ui.collectAsStateWithLifecycle()
         val divide by quick.divide.collectAsStateWithLifecycle()
@@ -265,8 +277,40 @@ object MizanNavigation {
     }
 }
 
+/** Always in sight, so that nobody takes the pretended household for their own. */
 @Composable
-private fun AddButton(onClick: () -> Unit) = FloatingActionButton(onClick, Modifier.size(60.dp).testTag("add"), shape = MaterialTheme.shapes.large, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Icon(Icons.Rounded.Add, t("Add entry"), Modifier.size(30.dp)) }
+private fun DemoBanner(onLeave: () -> Unit) = androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.fillMaxWidth().testTag("demo_banner")) {
+    Row(Modifier.padding(WindowInsets.statusBars.asPaddingValues()).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(t("Demo: changes are not saved"), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 2)
+        androidx.compose.material3.TextButton(onLeave, Modifier.testTag("leave_demo")) { Text(t("Set up my own"), color = MaterialTheme.colorScheme.onTertiaryContainer) }
+    }
+}
+
+/** A tap adds an expense. Holding it opens the other things one can add. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun AddButton(quick: QuickAddViewModel, go: (String) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Box {
+        androidx.compose.material3.Surface(Modifier.size(60.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, shadowElevation = 6.dp) {
+            Box(
+                Modifier.fillMaxSize().combinedClickable(role = androidx.compose.ui.semantics.Role.Button, onLongClickLabel = t("More ways to add"), onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); open = true }) { quick.openNew() }.testTag("add"),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.Add, t("Add entry"), Modifier.size(28.dp)) }
+        }
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            @Composable fun choice(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tag: String, onClick: () -> Unit) =
+                androidx.compose.material3.DropdownMenuItem({ Text(t(name)) }, { open = false; onClick() }, Modifier.testTag(tag), leadingIcon = { Icon(icon, null) })
+            choice("Deposit to account", Icons.Rounded.AddCard, "menu_deposit") { quick.openDeposit() }
+            choice("Put in savings", Icons.Rounded.Savings, "menu_savings") { quick.openSavings() }
+            choice("Move between accounts", Icons.Rounded.SwapHoriz, "menu_move") { quick.openNew(app.mizan.core.domain.TxType.TRANSFER) }
+            choice("Add by voice", Icons.Rounded.Mic, "menu_voice") { quick.openNew(ask = app.mizan.budget.ui.screens.QuickAddUi.AskFor.VOICE) }
+            choice("Scan receipt", Icons.Rounded.DocumentScanner, "menu_scan") { quick.openNew(ask = app.mizan.budget.ui.screens.QuickAddUi.AskFor.PHOTO) }
+            choice("Split a bill", Icons.Rounded.Restaurant, "menu_outing") { go("outings") }
+        }
+    }
+}
 
 @Composable
 private fun BottomBar(here: String, modifier: Modifier, onTab: (String) -> Unit) {
@@ -321,7 +365,13 @@ private fun Graph(
         composable("assets") { InvestmentsScreen(s, koinViewModel<WealthViewModel>(), back) }
         composable("monthcost") { MonthCostScreen(s, back, go) }
         composable("outlook") { OutlookScreen(s, back, go) }
-        composable("reports") { ReportsScreen(s, back, go) }
+        composable("records?from={from}&to={to}&income={income}&all={all}&exact={exact}&category={category}") { e ->
+            fun arg(n: String) = e.arguments?.getString(n).orEmpty()
+            fun day(n: String) = runCatching { CalendarDate.parse(arg(n)) }.getOrDefault(s.today)
+            RecordsScreen(s, Period(minOf(day("from"), day("to")), day("to")), arg("income") == "true", arg("category").toLongOrNull()?.takeIf { it > 0 }, arg("all") == "true", arg("exact") == "true", back, { quick.openExisting(it, asNew = false) }, go)
+        }
+        composable("reports") { ReportsScreen(s, back, null, go) }
+        composable("reports/{range}") { e -> ReportsScreen(s, back, e.arguments?.getString("range"), go) }
         composable("groups") { SplitGroupsScreen(s, koinViewModel<WealthViewModel>(), back, go) }
         composable("group/{id}") { e -> SplitGroupScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<WealthViewModel>(), back, go) }
         composable("cards") { CardsScreen(koinViewModel<WealthViewModel>(), back) }

@@ -88,7 +88,8 @@ internal object Lexicon {
         "Entertainment" to listOf("cinema", "movie", "game", "سينما", "لعبة", "سینەما", "یاری"),
         "Fitness" to listOf("gym", "fitness", "نادي", "جيم", "هۆڵی وەرزشی"),
         "Education" to listOf("course", "school", "tuition", "book", "مدرسة", "كتاب", "قوتابخانە", "کتێب"),
-        "Gifts" to listOf("gift", "donation", "هدية", "تبرع", "دیاری"),
+        "Charity" to listOf("charity", "donation", "zakat", "sadaqa", "صدقة", "زكاة", "تبرع"),
+        "Gifts" to listOf("gift", "هدية", "دیاری"),
         "Salary" to listOf("salary", "payroll", "wage", "راتب", "مووچە", "موچە"),
     )
 

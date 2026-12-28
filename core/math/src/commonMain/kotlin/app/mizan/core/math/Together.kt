@@ -85,13 +85,25 @@ enum class ReportRange { THIS_MONTH, LAST_MONTH, LAST_30, LAST_90, LAST_6_MONTHS
             LAST_90 -> Period(today.plusDays(-89), today)
             LAST_6_MONTHS -> Period(month.start.plusMonths(-5), month.end)
             LAST_12_MONTHS -> Period(month.start.plusMonths(-11), month.end)
-            THIS_YEAR -> Period(CalendarDate.of(today.year, 1, 1), CalendarDate.of(today.year, 12, 31))
+            THIS_YEAR -> Period(CalendarDate.of(today.year, 1, 1), month.end)
             ALL -> Period(minOf(earliest ?: today, today), maxOf(today, month.end))
             CUSTOM -> custom ?: month
         }
     }
 
     companion object {
+        /**
+         * What a period is compared with. Whole months go against as many months before, a running month only against the same days,
+         * and anything else against the same number of days right before it.
+         */
+        fun before(p: Period, today: CalendarDate): Period {
+            val end = maxOf(p.start, minOf(p.end, today))
+            if (p.start.day != 1 || p.end != TimeRanges.monthOf(p.end).end) return Period(p.start.plusDays(-Period(p.start, end).days), p.start.plusDays(-1))
+            val n = months(p).size
+            val last = p.start.plusDays(-1)
+            return Period(p.start.plusMonths(-n), if (end == p.end) last else minOf(end.plusMonths(-n), last))
+        }
+
         /** The months a period touches, each cut off where the period begins or ends. */
         fun months(p: Period): List<Period> = generateSequence(TimeRanges.monthOf(p.start)) { TimeRanges.monthOf(it.end.plusDays(1)) }.takeWhile { it.start <= p.end }.map { Period(maxOf(it.start, p.start), minOf(it.end, p.end)) }.toList()
     }

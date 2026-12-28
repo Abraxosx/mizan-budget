@@ -114,6 +114,8 @@ class RoomLedgerRepository(
         return if (a.id != 0L) a.id else id
     }
 
+    suspend fun saveAccounts(l: List<Account>) = db.withTransaction { l.forEach { saveAccount(it) } }
+
     override suspend fun setAccountArchived(id: Long, archived: Boolean) = dao.archiveAccount(id, archived)
 
     override suspend fun saveCategory(c: Category): Long {
@@ -162,6 +164,9 @@ class RoomLedgerRepository(
         drafts.forEach { write(it) }
         drafts.size
     }
+
+    /** Like [saveAll], and says which entries came of it. */
+    suspend fun saveEntries(drafts: List<EntryDraft>): List<Long> = db.withTransaction { drafts.map { write(it) } }
 
     private suspend fun write(d: EntryDraft): Long {
         if (d.amount <= 0 && d.type != TxType.ADJUSTMENT) throw LedgerException("Enter an amount above zero.")

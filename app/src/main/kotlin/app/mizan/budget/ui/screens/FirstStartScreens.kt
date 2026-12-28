@@ -27,6 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,9 +59,11 @@ import androidx.compose.ui.unit.dp
 import app.mizan.budget.R
 import app.mizan.budget.data.AppSettings
 import app.mizan.budget.data.Clock
+import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.BudgetBar
 import app.mizan.budget.ui.CategoryDot
+import app.mizan.budget.ui.CategoryIcons
 import app.mizan.budget.ui.Chip
 import app.mizan.budget.ui.CurrencyPicker
 import app.mizan.budget.ui.HeroCard
@@ -73,16 +77,18 @@ import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
-import app.mizan.core.math.BudgetLevel
+import app.mizan.core.domain.Account
+import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.Starter
 import app.mizan.core.domain.StarterTemplate
 import app.mizan.core.math.BudgetCycle
+import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.SmallNotes
 import kotlinx.coroutines.launch
 
 /** The first start, one thing per page: log in or not, what the app does, then one choice at a time. */
-private enum class FirstPage { WELCOME, ENTRIES, BUDGETS, GOALS, CURRENCY, MODE, CATEGORIES, PAYDAY }
+private enum class FirstPage { WELCOME, ENTRIES, BUDGETS, GOALS, CURRENCY, ACCOUNTS, MODE, CATEGORIES, PAYDAY }
 
 private val introduction = setOf(FirstPage.ENTRIES, FirstPage.BUDGETS, FirstPage.GOALS)
 
@@ -100,6 +106,7 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
     var skipped by rememberSaveable { mutableStateOf(Starter.setup(template).optional.toList()) }
     var added by rememberSaveable { mutableStateOf(listOf<String>()) }
     var typed by rememberSaveable { mutableStateOf("") }
+    var wallets by rememberSaveable(stateSaver = StartingAccounts) { mutableStateOf(listOf<Account>()) }
     var starting by rememberSaveable { mutableStateOf(false) }
     val loggedIn = settings.accountReady
 
@@ -130,12 +137,15 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
                 }
                 HorizontalPager(pager, Modifier.weight(1f).testTag("onboarding_pages")) { index ->
                     when (val page = pages[index]) {
-                        FirstPage.WELCOME -> Welcome(settings, app, { next(page) }, onAccount, onRestore)
+                        FirstPage.WELCOME -> Welcome(settings, app, { next(page) }, onAccount, onRestore) { starting = true; app.startDemo(f.strings, currency) { starting = false } }
                         FirstPage.ENTRIES -> Page(page, t("Write down an expense in seconds"), t("Type the amount and tap a category, say it out loud, or scan the receipt. It all works without internet."), ::next) { EntriesExample(settings.baseCurrency) }
                         FirstPage.BUDGETS -> Page(page, t("See what you can still spend"), t("Set a limit for a category and Mizan shows how much is left until your next payday."), ::next) { BudgetsExample(settings.baseCurrency) }
                         FirstPage.GOALS -> Page(page, t("Save for what matters"), t("Goals show how much to put aside each month. Debts, investments, shopping lists and a family budget are there when you need them."), ::next) { GoalsExample(settings.baseCurrency) }
                         FirstPage.CURRENCY -> Page(page, t("Which currency do you use?"), t("Totals are shown in it. Accounts and entries can still use any other currency."), ::next) {
                             CurrencyPicker(t("Main currency"), Currencies.of(currency)) { currency = it.code }
+                        }
+                        FirstPage.ACCOUNTS -> Page(page, t("Where is your money now?"), t("Add your wallet, bank and cards with what is in them. You can skip this and add them later."), ::next) {
+                            AccountRows(wallets, currency) { wallets = it }
                         }
                         FirstPage.MODE -> Page(page, t("Choose your saving mode"), t("You can change this later in Settings, under Starting setup."), ::next) {
                             TemplateChoice(template) { x -> template = x; skipped = Starter.setup(x).optional.toList() }
@@ -153,7 +163,7 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
                         FirstPage.PAYDAY -> Page(page, t("When do you get paid?"), t("Your budgets start again on that day."), {
                             if (pager.settledPage == page.ordinal) {
                                 add(); starting = true
-                                app.finishOnboarding(template, currency, BudgetCycle.decode(payday), settings.language, f.strings, skipped.toSet(), added) { starting = false }
+                                app.finishOnboarding(template, currency, BudgetCycle.decode(payday), settings.language, f.strings, skipped.toSet(), added, wallets.map { a -> a.copy(id = 0, name = a.name.trim().ifEmpty { f.t(startName(a.type)) }) }) { starting = false }
                             }
                         }, enabled = !starting) { CycleEditor(BudgetCycle.decode(payday), Clock.today()) { payday = it.encode() } }
                     }
@@ -187,7 +197,7 @@ private fun Page(page: FirstPage, title: String, body: String, onNext: (FirstPag
 }
 
 @Composable
-private fun Welcome(settings: AppSettings, app: AppViewModel, onNext: () -> Unit, onAccount: () -> Unit, onRestore: () -> Unit) {
+private fun Welcome(settings: AppSettings, app: AppViewModel, onNext: () -> Unit, onAccount: () -> Unit, onRestore: () -> Unit, onDemo: () -> Unit) {
     val f = fmt
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
@@ -210,9 +220,57 @@ private fun Welcome(settings: AppSettings, app: AppViewModel, onNext: () -> Unit
                 Chip(t("Logged in as %1", settings.accountEmail), true, Icons.Rounded.AccountCircle, Modifier.testTag("onboarding_account")) { onAccount() }
                 Button(onNext, Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("onboarding_next")) { Text(t("Continue")) }
             }
-            TextButton(onRestore, Modifier.heightIn(min = 48.dp)) { Text(t("I have a backup")) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onDemo, Modifier.heightIn(min = 48.dp).testTag("onboarding_demo")) { Text(t("Try the demo household")) }
+                TextButton(onRestore, Modifier.heightIn(min = 48.dp)) { Text(t("I have a backup")) }
+            }
         }
     }
+}
+
+private fun startName(x: AccountType) = when (x) { AccountType.CASH -> "Cash"; AccountType.BANK -> "Bank"; AccountType.CARD -> "Credit card"; AccountType.EWALLET -> "E-wallet"; else -> "Savings" }
+private val startTypes = listOf(AccountType.CASH, AccountType.BANK, AccountType.CARD, AccountType.EWALLET, AccountType.SAVINGS)
+
+/** Survives turning the phone or a look at the account page. */
+private val StartingAccounts = androidx.compose.runtime.saveable.listSaver<List<Account>, String>(
+    { l -> l.flatMap { listOf(it.type.name, it.name, it.currency, "${it.openingBalance}", "${it.color}", "${it.id}") } },
+    { l -> l.chunked(6).map { x -> val (type, name, currency, opening, color) = x; Account(id = x[5].toLong(), name = name, type = AccountType.valueOf(type), currency = currency, openingBalance = opening.toLong(), color = color.toInt(), savings = type == "SAVINGS") } },
+)
+
+/** What somebody owns on the first day, one card for each place. A credit card starts with what is owed on it. */
+@Composable
+private fun AccountRows(list: List<Account>, currency: String, onChange: (List<Account>) -> Unit) {
+    val f = fmt
+    fun change(i: Int, a: Account) = onChange(list.mapIndexed { k, x -> if (k == i) a else x })
+    // The boxes remember what is typed, so each stays with its own card when another one goes.
+    list.forEachIndexed { i, a -> androidx.compose.runtime.key(a.id) {
+        SectionCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(a.name.ifBlank { f.t(startName(a.type)) }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                IconButton({ onChange(list.filterIndexed { k, _ -> k != i }) }, Modifier.testTag("start_remove_$i")) { Icon(Icons.Rounded.Close, t("Remove")) }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                startTypes.forEach { x -> Chip(f.t(startName(x)), a.type == x, CategoryIcons.account(x), Modifier.testTag("start_type_${i}_${x.name.lowercase()}")) {
+                    val v = app.mizan.core.math.MoneyMath.abs(a.openingBalance)
+                    change(i, a.copy(type = x, savings = x == AccountType.SAVINGS, openingBalance = if (x == AccountType.CARD) -v else v))
+                } }
+            }
+            VSpace(8.dp)
+            TextBox(a.name, { change(i, a.copy(name = it.take(40))) }, t("Name, for example %1", f.t(startName(a.type))), Modifier.testTag("start_name_$i"))
+            VSpace(8.dp)
+            // The figure is kept in the smallest unit, so another currency starts the box again.
+            CurrencyPicker(t("Currency"), Currencies.of(a.currency)) { change(i, a.copy(currency = it.code, openingBalance = if (Currencies.of(a.currency).decimals == it.decimals) a.openingBalance else 0)) }
+            VSpace(8.dp)
+            androidx.compose.runtime.key(a.currency) {
+                AmountBox(app.mizan.core.math.MoneyMath.abs(a.openingBalance).takeIf { it > 0 }, { v -> change(i, a.copy(openingBalance = (v ?: 0).let { if (a.type == AccountType.CARD) -it else it })) }, if (a.type == AccountType.CARD) t("What you owe on it now") else t("What is in it now"), a.currency, Modifier.testTag("start_amount_$i"))
+            }
+        }
+    } }
+    OutlinedButton({
+        val type = startTypes.firstOrNull { x -> list.none { it.type == x } } ?: AccountType.BANK
+        onChange(list + Account(id = (list.maxOfOrNull { it.id } ?: 0) + 1, name = "", type = type, currency = currency, color = AccountColors[list.size % AccountColors.size], savings = type == AccountType.SAVINGS))
+    }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("start_add_account")) { Icon(Icons.Rounded.Add, null, Modifier.padding(end = 8.dp)); Text(if (list.isEmpty()) t("Add an account") else t("Add another account")) }
+    if (list.isEmpty()) Hint(t("Without any, you start with an empty cash account."))
 }
 
 /** Round figures that look right in dollars and in dinars. */

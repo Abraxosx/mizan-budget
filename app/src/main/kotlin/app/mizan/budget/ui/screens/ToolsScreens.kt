@@ -214,7 +214,7 @@ class ToolsViewModel(
 
     fun restoreFrom(uri: Uri, password: String) = busyWork {
         val rows = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { backup.restore(it, password) } ?: throw LedgerException("That file could not be read. Try again, or choose another file.") }
-        settings.update { it.copy(onboarded = true, seenVersion = BuildConfig.VERSION_CODE) }
+        settings.update { it.copy(onboarded = true, demo = false, seenVersion = BuildConfig.VERSION_CODE) }
         matchBaseCurrency(db, settings)
         Diagnostics.event(TelemetryEvent.RESTORED)
         Messages.show("Backup restored. Items: %1", "$rows")
@@ -251,7 +251,7 @@ class ToolsViewModel(
         withDrive(consent) { 
             val file = java.io.File(context.cacheDir, BackupManager.DOWNLOAD)
             try { drive.download(b.id, file); withContext(Dispatchers.IO) { file.inputStream().buffered() }.use { backup.restore(it, password) } } finally { file.delete() }
-            settings.update { it.copy(onboarded = true, seenVersion = BuildConfig.VERSION_CODE) }; matchBaseCurrency(db, settings); Messages.show("Backup restored") }
+            settings.update { it.copy(onboarded = true, demo = false, seenVersion = BuildConfig.VERSION_CODE) }; matchBaseCurrency(db, settings); Messages.show("Backup restored") }
     }
 
     fun check() = busyWork { report.value = ledger.checkIntegrity() }
@@ -728,9 +728,11 @@ fun AlertsScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack:
                     Picker(t("From"), (0..23).toList(), c.quietStart, { f.digits("$it:00") }, Modifier.weight(1f)) { v -> v?.let { h -> app.update { it.copy(quietStart = h) } } }
                     Picker(t("To"), (0..23).toList(), c.quietEnd, { f.digits("$it:00") }, Modifier.weight(1f)) { v -> v?.let { h -> app.update { it.copy(quietEnd = h) } } }
                 }
-                ChoiceChips(Digest.entries.toList(), c.digest, { f.t(when (it) { Digest.OFF -> "No summary"; Digest.DAILY -> "Daily summary"; Digest.WEEKLY -> "Weekly summary" }) }) { v -> app.update { it.copy(digest = v) }; if (v != Digest.OFF) allowNotifications() }
-                if (c.digest != Digest.OFF) { VSpace(8.dp); ChoiceChips(listOf(8, 12, 18, 20, 22), c.digestHour, { f.t("After %1", f.digits("$it:00")) }) { v -> app.update { it.copy(digestHour = v) } } }
+                ChoiceChips(Digest.entries.toList(), c.digest, { f.t(when (it) { Digest.OFF -> "No summary"; Digest.DAILY -> "Daily summary"; Digest.WEEKLY -> "Weekly summary" }) }) { v -> app.update { it.copy(digest = v, digestHour = if (v == Digest.DAILY && it.digest != v) 20 else if (v == Digest.WEEKLY && it.digest != v) 9 else it.digestHour) }; if (v != Digest.OFF) allowNotifications() }
+                if (c.digest == Digest.WEEKLY) { VSpace(8.dp); Hint(t("What the week cost, where most of it went, and how it compares with the week before.")); ChoiceChips((0..6).map { app.mizan.core.math.Weekday.entries[(c.firstWeekday.ordinal + it) % 7] }, c.digestDay, { f.t(f.weekdayName(it)) }) { v -> app.update { it.copy(digestDay = v) } } }
+                if (c.digest != Digest.OFF) { VSpace(8.dp); ChoiceChips(listOf(8, 9, 12, 18, 20), c.digestHour, { f.t("After %1", f.digits("$it:00")) }) { v -> app.update { it.copy(digestHour = v) } } }
                 SwitchRow(t("Alerts about budgets and prices"), c.nudges, t("Tells you once when a budget runs low, a price goes up or something is charged twice. Turn it off to get only the summary.")) { v -> app.update { it.copy(nudges = v) }; if (v) allowNotifications() }
+                SwitchRow(t("A friendly word"), c.conscience, t("On Home and as a notification, when spending runs ahead or something was unusually large")) { v -> app.update { it.copy(conscience = v) } }
                 SwitchRow(t("Weekly cash check"), c.cashCheck, t("Asks you once a week to count your wallet")) { v -> app.update { it.copy(cashCheck = v) }; if (v) allowNotifications() }
                 SwitchRow(t("Remind me to back up"), c.backupReminder) { v -> app.update { it.copy(backupReminder = v) } }
             } }

@@ -10,6 +10,7 @@ import app.mizan.budget.backup.BackupException
 import app.mizan.budget.backup.BackupManager
 import app.mizan.budget.data.AppSettings
 import app.mizan.budget.data.Clock
+import app.mizan.budget.data.DemoHousehold
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.RoomLedgerRepository
@@ -150,6 +151,7 @@ class AppViewModel(
     private val ledger: RoomLedgerRepository,
     private val planning: RoomPlanningRepository,
     private val backup: BackupManager,
+    private val household: DemoHousehold,
 ) : MizanViewModel() {
     private var loaded: Strings? = null
 
@@ -161,6 +163,9 @@ class AppViewModel(
 
     init {
         work {
+            val now = settings.now()
+            // Cut short on the way out, or simply opened again: the pretended household starts fresh.
+            if (now.demo) { if (now.onboarded) Strings.load(context, now.language).let { l -> household.again { l.get(it) } } else household.leave(); return@work }
             // A restored or brand-new ledger has nothing "new" to announce.
             if (settings.now().onboarded) planning.postDueItems(Clock.today(), Clock.now())
         }
@@ -168,22 +173,27 @@ class AppViewModel(
 
     fun update(change: (AppSettings) -> AppSettings) = work { settings.update(change) }
 
-    fun finishOnboarding(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String> = emptySet(), added: List<String> = emptyList(), failed: () -> Unit = {}) = viewModelScope.launch {
-        if (!attempt { applyTemplate(template, currency, cycle, language, strings, skipped, added) }) failed()
+    fun finishOnboarding(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String> = emptySet(), added: List<String> = emptyList(), accounts: List<Account> = emptyList(), failed: () -> Unit = {}) = viewModelScope.launch {
+        if (!attempt { applyTemplate(template, currency, cycle, language, strings, skipped, added, accounts) }) failed()
     }
 
     /** Runs again safely after it was cut short: what is already there is not added twice. */
-    private suspend fun applyTemplate(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String>, added: List<String>) {
+    private suspend fun applyTemplate(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String>, added: List<String>, accounts: List<Account>) {
         val setup = Starter.setup(template)
         settings.update { it.copy(template = template.name, baseCurrency = currency, language = language, savingsBps = if (setup.savingsGoalBps > 0) setup.savingsGoalBps else it.savingsBps, cycle = cycle, seenVersion = app.mizan.budget.BuildConfig.VERSION_CODE) }
         if (ledger.accounts().first().isEmpty()) {
-            ledger.saveAccount(Account(name = strings.get("Cash"), type = AccountType.CASH, currency = currency, color = 0xFF2E7D6B.toInt()))
-            if (setup.extraUsdAccount && currency != "USD") ledger.saveAccount(Account(name = strings.get("Dollar account"), type = AccountType.BANK, currency = "USD", color = 0xFF3F7CAC.toInt()))
+            // One lock for the whole list, so that a start cut short does not leave half of the accounts.
+            ledger.saveAccounts(accounts.ifEmpty { listOf(Account(name = strings.get("Cash"), type = AccountType.CASH, currency = currency, color = 0xFF2E7D6B.toInt())) })
+            if (setup.extraUsdAccount && currency != "USD" && accounts.none { it.currency == "USD" }) ledger.saveAccount(Account(name = strings.get("Dollar account"), type = AccountType.BANK, currency = "USD", color = 0xFF3F7CAC.toInt()))
         }
         val own = added.map { StarterCategory(it, CategoryKind.EXPENSE, Bucket.WANTS, "category", OWN_COLOR) }
         ledger.addCategories(setup.categories.filter { it.name !in skipped }.map { c -> c.copy(children = c.children.filter { c.name + "/" + it.name !in skipped }) } + own)
         settings.update { it.copy(onboarded = true) }
     }
+
+    /** Looks around in a pretended household. The real setup is one tap away, and nothing of the pretence stays. */
+    fun startDemo(strings: Strings, currency: String, done: () -> Unit = {}) = work(done) { if (!household.start({ strings.get(it) }, currency)) throw LedgerException("The demo only opens before your own entries are there.") }
+    fun leaveDemo() = work { household.leave() }
 
     fun setupEffect(s: FinanceState, template: StarterTemplate, hide: Boolean): SetupEffect = SetupChange.plan(template, s.categories, inUse(s), hide, s.activeAccounts.any { it.currency == "USD" })
 

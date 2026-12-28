@@ -24,22 +24,27 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
 enum class Digest { OFF, DAILY, WEEKLY }
 
 enum class HomeCard {
-    SAFE, ACTIONS, SPEED, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, SAVINGS, GOALS, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, TIP, NARRATIVE, SHORTCUTS, RECENT;
+    SAFE, CONSCIENCE, ACTIONS, ACCOUNTS, SPEED, PILLS, ALERTS, CASH, RATE, TEMPLATES, DISCOVER, BUDGETS, UPCOMING, SAVINGS, GOALS, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, TIP, NARRATIVE, SHORTCUTS, RECENT;
 
     companion object {
         /** What a new person sees. A few calm cards; notices show up only when there is something to say. */
-        val SHOWN = setOf(SAFE, ACTIONS, SPEED, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, RECENT)
+        val SHOWN = setOf(SAFE, CONSCIENCE, ACTIONS, SPEED, PILLS, ALERTS, CASH, RATE, TEMPLATES, DISCOVER, BUDGETS, UPCOMING, ACCOUNTS, RECENT)
         /** Everything else waits in the catalog. */
         val HIDDEN: Set<HomeCard> = entries.toSet() - SHOWN
-        val COMPACT = setOf(ACCOUNTS, UPCOMING)
+        val COMPACT = setOf(UPCOMING)
 
         /** The order before Home could be edited, and what was hidden then. Whoever never changed it gets the new default. */
         private val before = listOf(SAFE, SHORTCUTS, ALERTS, CASH, TEMPLATES, ACCOUNTS, RATE, BUDGETS, PACE, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT)
         /** The default of version 1.4 and 1.5. */
         private val second = listOf(SAFE, ACTIONS, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, SAVINGS, GOALS, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, SPEED, TIP, NARRATIVE, SHORTCUTS, RECENT)
+        /** The default of version 1.6. The accounts were a small card near the end. */
+        private val third = listOf(SAFE, ACTIONS, SPEED, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, SAVINGS, GOALS, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, TIP, NARRATIVE, SHORTCUTS, RECENT)
+        /** Whoever never arranged Home finds the accounts further up, and everybody sees all of them unless the card was hidden. */
+        fun withAccounts(order: List<HomeCard>, hidden: Set<HomeCard>): List<HomeCard> = if (order.filter { it in third } == third && hidden.filter { it in third }.toSet() == third.toSet() - SHOWN) entries.toList() else order
+
         /** The shortcuts used to be chips among the pinned favorites. Whoever changed Home keeps their order and finds them in that place. */
         fun withShortcuts(order: List<HomeCard>, hidden: Set<HomeCard>): Pair<List<HomeCard>, Set<HomeCard>> = when {
-            order == second && hidden == entries.toSet() - (SHOWN - SPEED) -> entries.toList() to HIDDEN
+            order.filter { it in second } == second && hidden == second.toSet() - (SHOWN - SPEED) -> entries.toList() to HIDDEN
             SPEED !in hidden || TEMPLATES in hidden -> order to hidden
             else -> (order - SPEED).let { l -> l.toMutableList().apply { add(l.indexOf(TEMPLATES).coerceAtLeast(0), SPEED) } } to hidden - SPEED
         }
@@ -89,7 +94,9 @@ data class AppSettings(
     val alertsEnabled: Boolean = false,
     val quietHours: Boolean = true,
     val digest: Digest = Digest.WEEKLY,
-    val digestHour: Int = 20,
+    val digestHour: Int = 9,
+    /** The day of the weekly summary. */
+    val digestDay: Weekday = Weekday.FRIDAY,
     val fxAuto: Boolean = false,
     val driveBackup: Boolean = false,
     val monthlyReport: Boolean = false,
@@ -129,6 +136,13 @@ data class AppSettings(
     val lastUpdateCheckAt: Long = 0,
     /** Alerts about budgets, prices and double charges as they happen, not only in the summary. */
     val nudges: Boolean = true,
+    /** The friendly word on Home when spending runs ahead, and the last one that was put away. */
+    val conscience: Boolean = true,
+    val conscienceDone: String = "",
+    /** Cards about parts of the app not used yet that were put away. */
+    val discovered: Set<String> = emptySet(),
+    /** A pretend household is shown. Nothing in it is kept, and nothing leaves the phone. */
+    val demo: Boolean = false,
     val notifiedNudges: Set<String> = emptySet(),
     val cashCheck: Boolean = false,
     val lastCashCheckAt: Long = 0,
@@ -232,6 +246,11 @@ class SettingsStore(private val context: Context) {
             p[LATEST] = s.latestVersion
             p[LAST_UPDATE_CHECK] = s.lastUpdateCheckAt
             p[NUDGES] = s.nudges
+            p[CONSCIENCE] = s.conscience
+            p[CONSCIENCE_DONE] = s.conscienceDone
+            p[DISCOVERED] = s.discovered
+            p[DEMO] = s.demo
+            p[DIGEST_DAY] = s.digestDay.name
             p[NOTIFIED_NUDGES] = s.notifiedNudges
             p[CASH_CHECK] = s.cashCheck
             p[LAST_CASH] = s.lastCashCheckAt
@@ -383,6 +402,11 @@ class SettingsStore(private val context: Context) {
             lastUpdateCheckAt = p[LAST_UPDATE_CHECK] ?: d.lastUpdateCheckAt,
             nudges = p[NUDGES] ?: d.nudges,
             notifiedNudges = p[NOTIFIED_NUDGES] ?: d.notifiedNudges,
+            conscience = p[CONSCIENCE] ?: d.conscience,
+            conscienceDone = p[CONSCIENCE_DONE] ?: d.conscienceDone,
+            discovered = p[DISCOVERED] ?: d.discovered,
+            demo = p[DEMO] ?: d.demo,
+            digestDay = p[DIGEST_DAY].toEnum(d.digestDay),
             cashCheck = p[CASH_CHECK] ?: d.cashCheck,
             lastCashCheckAt = p[LAST_CASH] ?: d.lastCashCheckAt,
             lastCashNoticeAt = p[LAST_CASH_NOTICE] ?: d.lastCashNoticeAt,
@@ -514,6 +538,11 @@ class SettingsStore(private val context: Context) {
         val LATEST = string("latest_version")
         val LAST_UPDATE_CHECK = long("last_update_check")
         val NUDGES = boolean("nudges")
+        val CONSCIENCE = boolean("conscience")
+        val CONSCIENCE_DONE = string("conscience_done")
+        val DISCOVERED = stringSet("discovered")
+        val DEMO = boolean("demo")
+        val DIGEST_DAY = string("digest_day")
         val NOTIFIED_NUDGES = stringSet("notified_nudges")
         val CASH_CHECK = boolean("cash_check")
         val LAST_CASH = long("last_cash")
@@ -552,7 +581,7 @@ class SettingsStore(private val context: Context) {
         val FAILURES = int("failures")
         val FAILURE_BOOT = int("failure_boot")
         val LOCAL_ONLY = setOf(
-            "onboarded", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
+            "onboarded", "demo", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
             "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "crash_asked", "sms", "last_digest",
             "failures", "failure_boot", "last_failure", "pending_base", "last_report", "last_reminder", "notified_planned", "voice_notice",
             "last_fx", "phone_id", "account_email", "account_ready", "account_separate", "account_problem", "account_backup", "account_server", "last_account", "last_street", "last_assets", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",

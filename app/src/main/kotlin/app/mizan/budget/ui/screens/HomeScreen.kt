@@ -5,6 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -16,6 +17,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddCard
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.DashboardCustomize
@@ -29,10 +32,12 @@ import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.ShoppingCartCheckout
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -87,6 +93,7 @@ import app.mizan.budget.ui.reorderItem
 import app.mizan.budget.ui.t
 import app.mizan.budget.ui.upTo
 import app.mizan.budget.ui.withShownOrder
+import app.mizan.core.domain.Conscience
 import app.mizan.core.domain.Copilot
 import app.mizan.core.domain.ScheduleBuilder
 import app.mizan.core.math.BudgetLevel
@@ -104,6 +111,7 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
     val waiting by plan.suggestions.collectAsStateWithLifecycle()
     val habits = rememberHabits(s)
     val start = wantsStart(s)
+    val word = remember(s) { if (s.settings.conscience) Conscience.speak(s.context)?.takeIf { it.key != s.settings.conscienceDone } else null }
     // Notices only show up when there is something to say. A new person gets the first steps instead of empty cards.
     // Whatever somebody added on purpose stays, and says how to fill it.
     val cards = s.settings.homeCards.filter { card ->
@@ -118,6 +126,8 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
             HomeCard.UPCOMING -> !start || s.context.recurring.any { it.active }
             HomeCard.RECENT -> !start || s.transactions.isNotEmpty()
             HomeCard.NARRATIVE -> s.analytics.earliest != null
+            HomeCard.CONSCIENCE -> word != null
+            HomeCard.DISCOVER -> !start && discoveryFor(s) != null
             else -> true
         }
     }
@@ -173,13 +183,15 @@ private fun HomeCardContent(card: HomeCard, s: FinanceState, app: AppViewModel, 
     Box {
         when (card) {
             HomeCard.SAFE -> SafeCard(s, compact, go)
+            HomeCard.CONSCIENCE -> remember(s) { Conscience.speak(s.context) }?.let { ConscienceCard(it, app, go) }
+            HomeCard.DISCOVER -> DiscoverCard(s, app, go)
             HomeCard.ACTIONS -> ActionsCard(quick, go)
             HomeCard.PILLS -> PillsCard(s, quick, compact, go)
             HomeCard.SHORTCUTS -> Shortcuts(homeShortcuts, all = true, go)
             HomeCard.ALERTS -> AlertsCard(plan, go)
             HomeCard.TEMPLATES -> PinnedBar(s, go)
             HomeCard.SPEED -> SpeedWidget(s, habits, plan, quick, compact, go)
-            HomeCard.ACCOUNTS -> AccountsCard(s, compact, go)
+            HomeCard.ACCOUNTS -> AccountsCard(s, plan, quick, compact, go)
             HomeCard.PACE -> PaceCard(s, compact, go)
             HomeCard.CASH -> CashCard(go)
             HomeCard.RATE -> DollarGlance(s, plan, go)
@@ -315,16 +327,18 @@ private fun PinnedBar(s: FinanceState, go: (String) -> Unit) {
 }
 
 /** Net worth and every account as a tile, side by side, so ten accounts take no more room than two. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun AccountsCard(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
+private fun AccountsCard(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
     val f = fmt
     var math by rememberSaveable { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     val shown = s.balances.filter { !it.account.archived }.sortedByDescending { it.account.pinned }
     SectionCard {
         CardTitle(if (compact) t("Net worth") else t("Accounts"), action = t("Accounts").takeIf { compact } ?: t("See all"), onAction = { go("accounts") })
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable(onClickLabel = t("Show the math")) { math = true }) {
-                if (!compact) Hint(t("Net worth"))
+                if (!compact) Hint(t("Everything together"))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BigMoney(s.context.netWorth, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineMedium)
                     // Against the end of last month.
@@ -335,7 +349,17 @@ private fun AccountsCard(s: FinanceState, compact: Boolean, go: (String) -> Unit
             InfoButton({ math = true }, t("Show the math"))
         }
         if (!compact) VSpace(10.dp)
-        if (!compact) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Small, the accounts are a row to swipe through. Otherwise every one has its line.
+        if (!compact) shown.forEach { b ->
+            ListRow(b.account.name, Modifier.testTag("home_account_${b.account.name}"), subtitle = t(accountTypeName(b.account.type)), onClick = { go("accountpage/${b.account.id}") }, leading = { app.mizan.budget.ui.IconTile(CategoryIcons.account(b.account.type), chartColor(b.account.color, 0).toArgb().toLong() and 0xFFFFFFFFL) }, trailing = {
+                MoneyText(b.current, currency = b.account.currency, style = MaterialTheme.typography.titleMedium, color = if (b.current < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
+            })
+        }
+        if (!compact) FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton({ quick.openDeposit() }, Modifier.testTag("home_deposit")) { Icon(Icons.Rounded.AddCard, null, Modifier.padding(end = 8.dp).size(18.dp)); Text(t("Deposit to account")) }
+            OutlinedButton({ adding = true }, Modifier.testTag("home_add_account")) { Icon(Icons.Rounded.Add, null, Modifier.padding(end = 6.dp).size(18.dp)); Text(t("Add account")) }
+        }
+        if (compact) Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             shown.forEach { b ->
                 val tint = chartColor(b.account.color, 0)
                 Surface({ go("accountpage/${b.account.id}") }, shape = MaterialTheme.shapes.medium, color = tint.copy(alpha = 0.12f)) {
@@ -349,6 +373,7 @@ private fun AccountsCard(s: FinanceState, compact: Boolean, go: (String) -> Unit
             }
         }
     }
+    if (adding) AccountForm(app.mizan.core.domain.Account(name = "", type = app.mizan.core.domain.AccountType.BANK, currency = s.settings.baseCurrency, color = AccountColors[s.accounts.size % AccountColors.size]), plan) { adding = false }
     if (math) MathDialog(
         t("Net worth"), s.balances.filter { it.account.includeInNetWorth }.map { MathLine(it.account.name, f.money(it.base)) } + MathLine(t("Net worth"), f.money(s.context.netWorth), strong = true),
         t("Accounts in other currencies are converted at the newest saved rate."),

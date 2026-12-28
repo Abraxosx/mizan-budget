@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -28,8 +29,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -57,16 +60,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.mizan.budget.data.FinanceState
+import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.ui.CategoryDot
+import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.Hint
+import app.mizan.budget.ui.Messages
+import app.mizan.budget.ui.MizanViewModel
 import app.mizan.budget.ui.Motion
 import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.fullName
 import app.mizan.budget.ui.t
 import app.mizan.core.domain.Category
+import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.KnowledgeBase
 import app.mizan.core.domain.StarterCategory
+import app.mizan.core.math.Bucket
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.koin.androidx.compose.koinViewModel
 
 /** One field that drops down every category; a category in turn drops down its subcategories. [none] is offered as the first row. */
 @Composable
@@ -87,6 +99,44 @@ fun CategoryBox(s: FinanceState, options: List<Category>, selected: Category?, m
     if (open) CategorySheet(s, options, selected, label, none, { open = false }) { open = false; onSelect(it) }
 }
 
+/** Changes to the list of categories from wherever one is being chosen. */
+class CategoryViewModel(private val ledger: RoomLedgerRepository) : MizanViewModel() {
+    fun create(name: String, parent: Category?, kind: CategoryKind, place: Int, done: (Category) -> Unit) = work {
+        val c = Category(parentId = parent?.id, name = name.trim(), kind = parent?.kind ?: kind, bucket = parent?.bucket ?: Bucket.WANTS, icon = parent?.icon ?: "category", color = parent?.color ?: AccountColors[place % AccountColors.size], sortOrder = place)
+        val id = ledger.saveCategory(c)
+        withContext(Dispatchers.Main) { done(c.copy(id = id)) }
+    }
+
+    fun show(changes: Map<Long, Boolean>, done: () -> Unit) = work(done) {
+        changes.forEach { (id, visible) -> ledger.setCategoryArchived(id, !visible) }
+        if (changes.isNotEmpty()) Messages.show("Categories changed", undo = { changes.forEach { (id, visible) -> ledger.setCategoryArchived(id, visible) } })
+    }
+}
+
+/** The main categories with a tick. What is unticked stays in old entries and is out of the way everywhere else. */
+@Composable
+private fun HideCategories(s: FinanceState, kinds: Set<CategoryKind>, vm: CategoryViewModel, onDismiss: () -> Unit) {
+    val f = fmt
+    val tops = remember(s.categories) { s.categories.filter { it.parentId == null && it.kind in kinds }.sortedBy { it.sortOrder } }
+    val used = remember(s.transactions, s.context.budgets) {
+        buildSet { s.transactions.forEach { x -> (listOf(x.categoryId) + x.splits.map { it.categoryId }).forEach { id -> s.category(id)?.let { add(it.parentId ?: it.id) } } }; s.context.budgets.forEach { b -> b.budget.categoryIds.forEach { id -> s.category(id)?.let { add(it.parentId ?: it.id) } } }; s.context.recurring.forEach { r -> s.category(r.categoryId)?.let { add(it.parentId ?: it.id) } } }
+    }
+    var off by remember { mutableStateOf(tops.filter { it.archived }.map { it.id }.toSet()) }
+    val before = remember { tops.filter { it.archived }.map { it.id }.toSet() }
+    FormSheet(t("Choose what you see"), onDismiss, t("Save"), off.size < tops.size, { vm.show(tops.filter { (it.id in off) != (it.id in before) }.associate { it.id to (it.id !in off) }, onDismiss) }) {
+        Hint(t("Hidden categories keep their old entries, and you can bring them back here."))
+        val idle = tops.filter { it.id !in used && it.id !in off }
+        if (idle.isNotEmpty() && idle.size < tops.size) OutlinedButton({ off = off + idle.map { it.id } }, Modifier.testTag("hide_unused")) { Text(t("Hide all %1 without entries", f.digits("${idle.size}"))) }
+        tops.forEach { c ->
+            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).testTag("show_${c.name}").toggleable(c.id !in off, role = Role.Checkbox) { off = if (it) off - c.id else off + c.id }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.Checkbox(c.id !in off, null)
+                CategoryDot(c.icon, c.color, size = 32.dp)
+                Text(f.t(c.name), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategorySheet(s: FinanceState, options: List<Category>, selected: Category?, label: String, none: String?, onDismiss: () -> Unit, onSelect: (Category?) -> Unit) {
@@ -100,6 +150,10 @@ private fun CategorySheet(s: FinanceState, options: List<Category>, selected: Ca
     var word by rememberSaveable { mutableStateOf("") }
     val wanted = KnowledgeBase.fold(word.trim().lowercase())
     val found = remember(wanted, options) { if (wanted.isEmpty()) emptyList() else options.filter { KnowledgeBase.fold(f.t(it.name).lowercase()).contains(wanted) || it.name.lowercase().contains(wanted) } }
+    val vm = koinViewModel<CategoryViewModel>()
+    var hiding by rememberSaveable { mutableStateOf(false) }
+    val kind = options.firstOrNull()?.kind ?: CategoryKind.EXPENSE
+    fun create(parent: Category?) = vm.create(word, parent, kind, s.categories.size, onSelect)
     val list = rememberLazyListState(maxOf(0, tops.indexOfFirst { it.id == opened }))
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface, contentWindowInsets = { WindowInsets.statusBars }) {
         // As tall as it can be from the start, so nothing jumps when a category opens.
@@ -109,11 +163,15 @@ private fun CategorySheet(s: FinanceState, options: List<Category>, selected: Ca
                     Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     IconButton(onDismiss) { Icon(Icons.Rounded.Close, t("Close")) }
                 }
-                TextBox(word, { word = it }, t("Search a category"), Modifier.padding(horizontal = 16.dp).testTag("category_search"))
+                TextBox(word, { word = it }, t("Search or type a new category"), Modifier.padding(horizontal = 16.dp).testTag("category_search"))
                 LazyColumn(Modifier.weight(1f).testTag("category_list"), list, PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 40.dp)) {
                     if (wanted.isNotEmpty()) {
                         items(found, { "found${it.id}" }) { c -> PickRow(s, c, s.fullName(c, f), c.id == selected?.id, Modifier.testTag("pick_${c.name}")) { onSelect(c) } }
-                        if (found.isEmpty()) item(key = "nothing") { Hint(t("Nothing found"), Modifier.padding(12.dp)) }
+                        // What is not there yet is one tap away, on its own or inside the category that fits.
+                        if (found.none { f.t(it.name).equals(word.trim(), true) }) {
+                            item(key = "create") { NewRow(t("Add “%1” as a category", word.trim()), Modifier.testTag("create_category")) { create(null) } }
+                            (found.map { s.category(it.parentId) ?: it } + listOfNotNull(tops.firstOrNull { it.id == opened })).distinctBy { it.id }.take(3).forEach { p -> item(key = "in${p.id}") { NewRow(t("Add “%1” under %2", word.trim(), f.t(p.name)), Modifier.testTag("create_in_${p.name}")) { create(p) } } }
+                        }
                     } else {
                         if (none != null) item(key = "none") { PickRow(s, null, none, selected == null, Modifier.testTag("pick_none")) { onSelect(null) } }
                         for (c in tops) {
@@ -130,11 +188,21 @@ private fun CategorySheet(s: FinanceState, options: List<Category>, selected: Ca
                                 }
                             }
                         }
+                        item(key = "hide") { TextButton({ hiding = true }, Modifier.padding(top = 8.dp).testTag("hide_categories")) { Text(t("Hide categories you do not use")) } }
                     }
                 }
             }
         }
     }
+    if (hiding) HideCategories(s, options.map { it.kind }.toSet(), vm) { hiding = false }
+}
+
+@Composable
+private fun NewRow(text: String, modifier: Modifier, onClick: () -> Unit) = Row(
+    modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.primary) }
+    Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
 }
 
 private val INSET = 20.dp

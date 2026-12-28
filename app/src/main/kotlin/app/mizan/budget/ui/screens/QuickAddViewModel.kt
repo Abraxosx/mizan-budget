@@ -138,6 +138,10 @@ data class QuickAddUi(
     val goalId: Long? = null,
     /** What that first savings account is called, in the language of the app. */
     val savingsName: String = "Savings",
+    /** Money that arrives in one of the accounts, asked for by that name. */
+    val deposit: Boolean = false,
+    /** Several entries understood from one sentence. They are looked over and saved together. */
+    val batch: List<EntryDraft> = emptyList(),
 ) {
     enum class AskFor { NOTHING, VOICE, PHOTO }
 
@@ -185,10 +189,32 @@ class QuickAddViewModel(
     }
     private fun reset() { stopWork(); state.value = QuickAddUi() }
 
+    /** "Deposit to account": an income whose place matters more than its source. */
+    fun openDeposit(accountId: Long? = null) = work { val s = store.current(); show(QuickAddUi(open = true, type = TxType.INCOME, accountId = accountId ?: spendingAccount(s, TxType.INCOME), date = s.today, deposit = true)) }
+
+    fun changeInBatch(i: Int, change: (EntryDraft) -> EntryDraft) = state.update { u -> u.copy(batch = u.batch.mapIndexed { k, d -> if (k == i) change(d) else d }) }
+    fun dropFromBatch(i: Int) = state.update { u -> u.copy(batch = u.batch.filterIndexed { k, _ -> k != i }) }
+
+    /** All of them or none, and one tap takes all of them back. */
+    fun saveBatch(onDone: () -> Unit = {}) {
+        if (!saving.compareAndSet(false, true)) return
+        state.update { it.copy(saving = true) }
+        viewModelScope.launch {
+            val ok = withContext(NonCancellable) { attempt {
+                val ids = ledger.saveEntries(state.value.batch)
+                Diagnostics.event(TelemetryEvent.ENTRY_SAVED)
+                Messages.show("%1 entries saved", "${ids.size}", undo = { ledger.trashTransactions(ids.toSet()) })
+            } }
+            saving.set(false)
+            state.update { it.copy(saving = false) }
+            if (ok) { reset(); onDone() }
+        }
+    }
+
     /** Tapping the kind that is already chosen changes nothing. */
     fun mode(mode: EntryMode, s: FinanceState) = state.update {
         if (it.mode == mode) return@update it
-        val next = it.copy(type = mode.type, savings = false, goalId = null, categoryId = null, splits = emptyList(), shareWays = 1, toAccountId = null, toAmount = null, rate = "", coverFrom = null, pending = false)
+        val next = it.copy(type = mode.type, savings = false, deposit = false, goalId = null, categoryId = null, splits = emptyList(), shareWays = 1, toAccountId = null, toAmount = null, rate = "", coverFrom = null, pending = false)
         if (mode == EntryMode.SAVINGS) aside(next, s, null) else next
     }
 
@@ -378,6 +404,11 @@ class QuickAddViewModel(
         val s = store.current()
         if (state.value.editId == 0L || fresh) shoppingFrom(text)?.let { return }
         val currency = currencyOf(s, state.value.accountId ?: defaultAccount(s))
+        // "50 coffee and 120 gas" is two entries. A bank message is one, however many figures it holds.
+        if (state.value.editId == 0L && (source == TxSource.VOICE || BankAlertParser.parse(text, currency, s.today) == null)) {
+            val many = QuickAddParser.parseMany(text, currency, s.today, s.activeAccounts.map { it.name })
+            if (many.size > 1) { batch(many, s, source); return }
+        }
         val spoken = QuickAddParser.parse(text, currency, s.today, s.activeAccounts.map { it.name })
         // A person who speaks means what the sentence says; a bank message is for the bank parser unless a person clearly wrote it.
         val sentence = source == TxSource.VOICE || (spoken != null && (spoken.splitWays > 1 || spoken.toAccountHint != null || (spoken.date != null && spoken.date != s.today)))
@@ -411,6 +442,24 @@ class QuickAddViewModel(
     }
 
     /** Puts what was understood into the form. Unless [fresh], everything the person already entered stays. */
+    private suspend fun batch(many: List<ParsedEntry>, s: FinanceState, source: TxSource) {
+        val rules = planning.rulesNow()
+        val now = Clock.now()
+        val drafts = many.mapIndexed { i, e ->
+            val type = when (e.kind) { EntryKind.INCOME -> TxType.INCOME; else -> TxType.EXPENSE }
+            val account = e.accountHint?.let { h -> s.activeAccounts.firstOrNull { it.name.equals(h, true) || it.cardTail == h } } ?: s.account(spendingAccount(s, type)?.takeIf { s.account(it)?.currency == e.currency })
+                ?: s.activeAccounts.firstOrNull { it.currency == e.currency && !it.savings } ?: s.account(defaultAccount(s)) ?: throw LedgerException("Choose an account.")
+            val amount = if (account.currency == e.currency) e.amount else Fx.convert(e.amount, Currencies.of(e.currency), Currencies.of(account.currency), fx.rate(e.currency, account.currency) ?: throw LedgerException("Add an exchange rate for this currency first."))
+            val date = e.date ?: s.today
+            val plain = EntryDraft(type = type, accountId = account.id, amount = amount, date = date, utcMillis = now - (s.today.epochDay - date.epochDay) * DAY + i, categoryId = categoryFor(e.categoryHint, type, s), payee = e.merchant.orEmpty(), source = source)
+            // Rules that split an entry need the whole form.
+            RulesEngine.apply(rules, plain, s.context.toBase(account.id, amount)).let { d -> if (d.type == type && d.splits.isEmpty()) d else plain }
+        }
+        val receipt = state.value.receipt
+        stopWork(); started = true
+        state.value = QuickAddUi(open = true, accountId = drafts[0].accountId, date = s.today, source = source, batch = drafts, receipt = receipt)
+    }
+
     private suspend fun fill(e: ParsedEntry, s: FinanceState, source: TxSource, account: Long?, suggestionId: Long?, fresh: Boolean) {
         val old = state.value.takeIf { !fresh && it.open }
         val editing = old != null && old.editId != 0L
