@@ -284,7 +284,7 @@ private fun Welcome(s: FinanceState, vm: FamilyViewModel, busy: Boolean, onBack:
         var name by rememberSaveable { mutableStateOf("") }
         var me by rememberSaveable { mutableStateOf("") }
         var currency by rememberSaveable { mutableStateOf(s.settings.baseCurrency) }
-        val myself = t("Me"); val ours = t("Our family")
+        val myself = t("Owner"); val ours = t("Our family")
         FormSheet(t("Create family"), { creating = false }, t("Create family"), !busy, { vm.create(name.ifBlank { ours }, me.ifBlank { myself }, currency) { creating = false } }) {
             TextBox(name, { name = it }, t("Family name"), Modifier.testTag("family_name"))
             TextBox(me, { me = it }, t("Your name in the family"), Modifier.testTag("family_me"))
@@ -299,9 +299,10 @@ private fun Welcome(s: FinanceState, vm: FamilyViewModel, busy: Boolean, onBack:
         }
     }
     if (code.isNotEmpty()) {
+        val newcomer = t("New member")
         var me by rememberSaveable { mutableStateOf("") }
-        FormSheet(t("Join a family"), { code = "" }, t("Join"), me.isNotBlank() && !busy, { vm.join(code, me) { code = "" } }) {
-            Hint(t("The invitation is good. How should the family call you?"))
+        FormSheet(t("Join a family"), { code = "" }, t("Join"), !busy, { vm.join(code, me.ifBlank { newcomer }) { code = "" } }) {
+            Hint(t("One tap and you are in. The name is what the others see."))
             TextBox(me, { me = it }, t("Your name in the family"), Modifier.testTag("join_name"))
             if (busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Text(t("Fetching everything the family has…")) }
         }
@@ -319,7 +320,7 @@ private fun SyncLine(x: FamilySpace, vm: FamilyViewModel) {
     val last = maxOf(x.lastSync, (s as? SyncStatus.Synced)?.at ?: 0)
     fun ago(): String = ((now - last) / 60_000).let { m -> when { last == 0L -> f.t("Not synced yet"); m < 1 -> f.t("Synced just now"); m < 60 -> f.t("Synced %1 min ago", f.digits("$m")); else -> f.t("Synced %1", java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(last))) } }
     val (icon, text) = when {
-        s is SyncStatus.Offline -> Icons.Rounded.CloudOff to if (x.waiting > 0) t("Offline, %1 changes queued", f.digits("${x.waiting}")) else t("Offline")
+        s is SyncStatus.Offline -> Icons.Rounded.CloudOff to if (x.waiting > 0) t("Offline, changes queued: %1", f.digits("${x.waiting}")) else t("Offline")
         s is SyncStatus.Problem -> Icons.Rounded.ErrorOutline to t("Not synced")
         s is SyncStatus.Syncing || x.waiting > 0 -> Icons.Rounded.Sync to t("Syncing…")
         else -> Icons.Rounded.CloudDone to ago()
@@ -487,7 +488,7 @@ private fun InviteSheet(x: FamilySpace, p: InvitePage, vm: FamilyViewModel) {
     val context = LocalContext.current
     val link = p.link
     val message = link?.let { t("Join our family budget \"%1\" in Mizan. Copy this whole message, then open Mizan, Family budget, Paste invite code.", x.state.name) + "\n\n" + it.text }
-    FormSheet(t("Invite someone"), vm::hideInvite, t("Share"), message != null, { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message), null)) }) {
+    FormSheet(t("Invite someone"), vm::hideInvite, if (p.joined != null) t("Done") else t("Share"), message != null || p.joined != null, { if (p.joined != null) vm.hideInvite() else context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message), null)) }) {
         ChoiceChips(listOf(FamilyRole.ADULT, FamilyRole.CHILD), p.role, { f.t(roleName(it)) }) { vm.invite(it) }
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             // White in every theme. A camera needs the light margin as much as the squares.

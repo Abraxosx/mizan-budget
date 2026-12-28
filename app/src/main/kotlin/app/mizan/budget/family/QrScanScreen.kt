@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FlashOff
@@ -92,14 +93,17 @@ fun QrScanScreen(onClose: () -> Unit, onPicture: (Uri, (String) -> Unit) -> Unit
             TextButton({ runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) } }) { Text(t("Open settings")) }
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            IconButton(onClose) { Icon(Icons.Rounded.Close, t("Close"), tint = Color.White) }
+            IconButton(onClose, Modifier.background(Shade, CircleShape)) { Icon(Icons.Rounded.Close, t("Close"), tint = Color.White) }
             if (allowed) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(t("Point the camera at the code on the other phone."), color = Color.White, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+                Text(t("Point the camera at the code on the other phone."), Modifier.background(Shade, MaterialTheme.shapes.medium).padding(horizontal = 14.dp, vertical = 8.dp), color = Color.White, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                 Button(::pick, Modifier.testTag("qr_gallery")) { Icon(Icons.Rounded.PhotoLibrary, null, Modifier.padding(end = 8.dp)); Text(t("Scan from gallery")) }
             }
         }
     }
 }
+
+/** Behind white signs, because the picture of the camera can be white too. */
+private val Shade = Color.Black.copy(alpha = 0.55f)
 
 @Composable
 private fun Viewfinder(onCode: (String) -> Unit) {
@@ -138,7 +142,7 @@ private fun Viewfinder(onCode: (String) -> Unit) {
             false -> Text(t("The camera did not open. Choose a photo instead."), Modifier.padding(32.dp), color = Color.White, textAlign = TextAlign.Center)
             true -> Box(Modifier.size(250.dp).border(3.dp, Color.White, MaterialTheme.shapes.large))
         }
-        if (works == true) Row(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) { IconButton({ lit = !lit; camera.enableTorch(lit) }) { Icon(if (lit) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, if (lit) t("Turn the light off") else t("Turn the light on"), tint = Color.White) } }
+        if (works == true) Row(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) { IconButton({ lit = !lit; camera.enableTorch(lit) }, Modifier.background(Shade, CircleShape)) { Icon(if (lit) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, if (lit) t("Turn the light off") else t("Turn the light on"), tint = Color.White) } }
     }
 }
 
