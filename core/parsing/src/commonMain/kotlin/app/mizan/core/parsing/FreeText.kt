@@ -379,7 +379,7 @@ object ReceiptParser {
         var total: Long? = null
         val found = ArrayList<ReceiptLine>()
         lines.forEachIndexed { i, line ->
-            val low = line.lowercase()
+            val low = mended(line.lowercase())
             val excluded = notItems.any { Lexicon.wordAt(low, it) >= 0 }
             if (!excluded && totalWords.any { Lexicon.wordAt(low, it) >= 0 }) {
                 // OCR often puts the figure on the next line.
@@ -389,10 +389,17 @@ object ReceiptParser {
             }
             if (excluded) return@forEachIndexed
             val m = trailing.find(line) ?: return@forEachIndexed
+            if (torn(m.groupValues[2], decimals)) return@forEachIndexed
             val amount = AmountParser.parse(m.groupValues[2], decimals) ?: return@forEachIndexed
             val name = m.groupValues[1].trim().trimEnd(':', '-', '.', 'x').trim()
             if (amount <= 0 || name.length < 2 || DateParser.parse(line) != null) return@forEachIndexed
             found += ReceiptLine(name, amount, categoryOf(name))
+        }
+        // The word for the total could not be read, but one of the figures is exactly what the things above it add up to.
+        if (total == null && found.size >= 2) {
+            val sum = found.sumOf { it.amount }
+            val last = found.last().amount
+            if (last * 2 == sum && found.size >= 3) { total = last; found.removeAt(found.lastIndex) }
         }
         val cap = total
         val kept = if (cap == null) found else found.filter { it.amount <= cap }
@@ -405,11 +412,35 @@ object ReceiptParser {
         )
     }
 
+    private val known: List<String> = (totalWords + notItems).filter { it.length >= 5 && ' ' !in it }
+
+    /** Print that is read from a photo has a wrong letter now and then: "T0TAL", "المحموع". Only the words that decide what a line means are mended. */
+    private fun mended(line: String): String = words.replace(line) { m ->
+        val w = m.value
+        if (w.length < 5 || w in known) w else known.firstOrNull { slips(it, w) <= if (it.length >= 7) 2 else 1 } ?: w
+    }
+
+    /** How many letters are wrong, missing or too many. */
+    private fun slips(a: String, b: String): Int {
+        if (kotlin.math.abs(a.length - b.length) > 1) return 9
+        var row = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val next = IntArray(b.length + 1); next[0] = i
+            for (j in 1..b.length) next[j] = minOf(row[j] + 1, next[j - 1] + 1, row[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            row = next
+        }
+        return row[b.length]
+    }
+    private val words = Regex("""[\p{L}0]+""")
+
     private fun categoryOf(name: String): String? {
         val low = name.lowercase()
         return items.firstOrNull { (_, w) -> w.any { it in low } }?.first ?: Lexicon.categoryFor(low)
     }
 
+    /** "15,5" in a currency without small coins is a 15,500 that lost its last figures. A price that is not there is better than a wrong one. */
+    private fun torn(amount: String, decimals: Int): Boolean = decimals == 0 && Regex("""\d{1,3}[,.]\d{1,2}""").matches(amount.trimEnd('.', ','))
+
     private fun lastAmount(line: String, decimals: Int): Long? =
-        Regex("""\d[\d,.]*""").findAll(line).lastOrNull()?.value?.trimEnd('.', ',')?.let { AmountParser.parse(it, decimals) }
+        Regex("""\d[\d,.]*""").findAll(line).lastOrNull()?.value?.trimEnd('.', ',')?.takeIf { !torn(it, decimals) }?.let { AmountParser.parse(it, decimals) }
 }

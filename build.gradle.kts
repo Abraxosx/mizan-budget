@@ -17,6 +17,7 @@ tasks.register("coreTest") {
     description = "Runs the unit tests of all shared core modules."
     dependsOn(
         ":core:math:jvmTest",
+        ":core:scan:jvmTest",
         ":core:domain:jvmTest",
         ":core:parsing:jvmTest",
         ":core:data:jvmTest",

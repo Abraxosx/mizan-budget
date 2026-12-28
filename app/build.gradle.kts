@@ -128,6 +128,7 @@ room { schemaDirectory("$projectDir/schemas") }
 
 dependencies {
     implementation(project(":core:math"))
+    implementation(project(":core:scan"))
     implementation(project(":core:domain"))
     implementation(project(":core:parsing"))
     implementation(project(":core:data"))
