@@ -362,4 +362,20 @@ class StreetRateTest {
         for (x in listOf("", "https://example.com/PMCgroup", "t.me/+AbCdEf", "a b", "https://t.me.evil.com/x")) assertNull(StreetChannel.name(x), x)
         assertEquals("https://t.me/s/PMCgroup", StreetChannel.url("PMCgroup"))
     }
+
+    @Test
+    fun severalExpensesInOneSentence() {
+        val today = CalendarDate.parse("2026-12-28")
+        fun read(s: String, vararg accounts: String) = QuickAddParser.parseMany(s, "IQD", today, accounts.toList()).map { Triple(it.amount, it.merchant, it.categoryHint) }
+        assertEquals(listOf(Triple(50L, "Coffee", "Coffee"), Triple(120L, "Gas", "Fuel")), read("50 coffee and 120 gas"))
+        assertEquals(listOf(5_000L, 12_500L, 30_000L), read("paid 5,000 for coffee, 12,500 lunch and 30k fuel").map { it.first })
+        assertEquals(listOf(5_000L, 10_000L), read("5000 taxi\n10000 groceries").map { it.first })
+        assertEquals(listOf(5_000L, 7_000L), read("قهوة 5000 و 7000 باص").map { it.first })
+        // What is said once counts for both.
+        val both = QuickAddParser.parseMany("yesterday 5,000 coffee and 8,000 taxi from Cash", "IQD", today, listOf("Cash"))
+        assertEquals(listOf("2026-12-27", "2026-12-27"), both.map { it.date.toString() }); assertEquals(listOf("Cash", "Cash"), both.map { it.accountHint })
+        // One amount, or amounts that belong together, stay one entry.
+        for (x in listOf("paid 18,000 for dinner with Ali and Omar", "paid 18,000 for dinner, split 3 ways", "1,250,000 rent", "salt and pepper 2,000", "bread and milk and 3,000 for the shop")) assertEquals(1, read(x).size, x)
+        assertEquals(emptyList(), read("coffee and gas"))
+    }
 }

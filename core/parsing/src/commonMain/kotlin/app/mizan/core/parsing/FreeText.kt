@@ -79,7 +79,7 @@ internal object Lexicon {
         "Groceries" to listOf("grocery", "groceries", "supermarket", "market", "بقالة", "سوبرماركت", "سوپەرمارکێت", "کەلوپەلی ماڵ", "خضار"),
         "Dining" to listOf("dinner", "lunch", "breakfast", "restaurant", "pizza", "burger", "food", "عشاء", "غداء", "فطور", "مطعم", "نانی ئێوارە", "نانی نیوەڕۆ", "چێشتخانە", "ڕێستۆران", "نان"),
         "Coffee" to listOf("coffee", "cafe", "café", "tea", "قهوة", "مقهى", "شاي", "قاوە", "کافێ", "چا"),
-        "Fuel" to listOf("fuel", "petrol", "gas station", "gasoline", "benzine", "بنزين", "وقود", "محطة", "بەنزین", "سووتەمەنی"),
+        "Fuel" to listOf("fuel", "petrol", "gas", "gas station", "gasoline", "benzine", "بنزين", "وقود", "محطة", "بەنزین", "سووتەمەنی"),
         "Transport" to listOf("bus", "transport", "باص", "مواصلات", "پاس"),
         "Rent" to listOf("rent", "إيجار", "ايجار", "کرێ", "کرێی خانوو"),
         "Utilities" to listOf("utilities", "utility bill", "ئاو"),
@@ -237,6 +237,36 @@ object QuickAddParser {
             accountHint = account,
             toAccountHint = to,
         )
+    }
+
+    private val between = Regex("""\s*(?:[;\n+]|،|,(?!\d{3}(?!\d))|\b(?:and then|and|then|plus|also)\b|(?:^|\s)(?:ثم|و(?=\s?\d))|(?<=\s)و(?=(?:دفعت|اشتريت)))\s*""")
+
+    /**
+     * "50 coffee and 120 gas" as two entries. What is said once for all of them, such as yesterday or an account, counts for each.
+     * One entry when only one amount is named, or when the amounts belong together ("split 3 ways", "between 20 and 30").
+     */
+    fun parseMany(raw: String, defaultCurrency: String, today: CalendarDate, accountNames: List<String> = emptyList()): List<ParsedEntry> {
+        val text = Numerals.clean(raw)
+        val one = listOfNotNull(parse(text, defaultCurrency, today, accountNames))
+        val low = text.lowercase()
+        if (splitWays.any { it.containsMatchIn(low) } || Regex("""\b(?:between|from)\s+[\d,.]+\s*k?\s+(?:and|to)\s+\d""").containsMatchIn(low)) return one
+        val pieces = ArrayList<String>()
+        for (piece in low.split(between)) {
+            if (piece.isBlank()) continue
+            val priced = MoneyFinder.find(piece, defaultCurrency).any { it.amount > 0 }
+            // "Lunch with Ali and Omar 500": words without an amount belong to what stands beside them.
+            if (!priced && pieces.isNotEmpty()) pieces[pieces.lastIndex] += " $piece" else if (pieces.isNotEmpty() && MoneyFinder.find(pieces.last(), defaultCurrency).none { it.amount > 0 }) pieces[pieces.lastIndex] += " $piece" else pieces += piece
+        }
+        if (pieces.size < 2) return one
+        val read = pieces.mapNotNull { p -> parse(p, defaultCurrency, today, accountNames)?.let { p to it } }
+        if (read.size < 2) return one
+        val day = read.map { it.second.date }.firstOrNull { it != null && it != today }
+        val account = read.firstNotNullOfOrNull { it.second.accountHint }
+        val income = read.first().second.kind == EntryKind.INCOME
+        return read.map { (p, e) ->
+            val saysToday = listOf("today", "اليوم").any { Lexicon.wordAt(p, it) >= 0 }
+            e.copy(date = if (e.date == today && !saysToday && day != null) day else e.date, accountHint = e.accountHint ?: account, kind = if (e.kind == EntryKind.EXPENSE && income && Lexicon.paidWords.none { Lexicon.wordAt(p, it) >= 0 }) EntryKind.INCOME else e.kind)
+        }
     }
 
     private val filler = Regex("""\b(?:paid|spent|bought|pay|cost|i|a|the|my|yesterday|today|received|got|for|with|via|iqd|usd|eur)\b|دفعت|اشتريت|دام|کڕیم|أمس|دوێنێ|دينار|دینار|دولار|دۆلار|[$€£,.]""")
