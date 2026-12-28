@@ -266,6 +266,11 @@ private fun BatchForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, on
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(t("%1 entries", f.digits("${ui.batch.size}")), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             Hint(t("This is what Mizan understood. Correct a category or remove a line, then save all of them."))
+            // "50 coffee and 120 gas" in dinars is nearly always 50,000 and 120,000.
+            val thousands = ui.batch.map { d -> SmallNotes.thousands(d.amount, s.account(d.accountId)?.currency ?: s.settings.baseCurrency) }
+            if (thousands.isNotEmpty() && thousands.all { it != null }) Chip(thousands.take(3).mapIndexed { i, v -> f.money(v!!, s.account(ui.batch[i].accountId)?.currency ?: s.settings.baseCurrency, reveal = true) }.joinToString(" · "), selected = true, icon = Icons.Rounded.Bolt, modifier = Modifier.testTag("batch_thousands")) {
+                thousands.forEachIndexed { i, v -> vm.changeInBatch(i) { it.copy(amount = v!!) } }
+            }
             ui.batch.forEachIndexed { i, d ->
                 val account = s.account(d.accountId)
                 Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth().testTag("batch_$i")) {

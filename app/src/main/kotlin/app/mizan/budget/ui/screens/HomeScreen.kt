@@ -31,7 +31,7 @@ import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.RemoveCircle
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -90,6 +90,7 @@ import app.mizan.budget.ui.PaceChart
 import app.mizan.budget.ui.RankedBar
 import app.mizan.budget.ui.Screen
 import app.mizan.budget.ui.ScreenList
+import app.mizan.budget.ui.ScreenPadding
 import app.mizan.budget.ui.SectionCard
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.chartColor
@@ -100,6 +101,7 @@ import app.mizan.budget.ui.moved
 import app.mizan.budget.ui.rememberReorderState
 import app.mizan.budget.ui.reorderItem
 import app.mizan.budget.ui.t
+import app.mizan.budget.ui.toScreenEdges
 import app.mizan.budget.ui.upTo
 import app.mizan.budget.ui.withShownOrder
 import app.mizan.core.domain.Conscience
@@ -284,7 +286,7 @@ private fun SafeCard(s: FinanceState, period: Period, compact: Boolean) {
             style = if (compact) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge, color = LocalContentColor.current,
         )
         HeroText(
-            when { !running -> t("%1 spent", f.money(s.analytics.spend(period))); left < 0 -> t("Over by this amount for the period ending %1", f.date(period.end)); else -> t("About %1 left a day", f.money(safe.dailyAllowance)) },
+            when { !running -> t("%1 spent", f.money(s.analytics.spend(period))); safe.input.income == 0L && safe.input.spent == 0L && left == 0L -> t("Add your salary to begin"); left < 0 -> t("Over by this amount for the period ending %1", f.date(period.end)); else -> t("About %1 left a day", f.money(safe.dailyAllowance)) },
             Modifier.testTag("safe_daily"),
         )
         // How much of the money is gone, against how much of the time.
@@ -311,7 +313,7 @@ private fun SafeCard(s: FinanceState, period: Period, compact: Boolean) {
 @Composable
 private fun ActionsRow(quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ActionPill(Icons.Rounded.Remove, t("Expense"), "act_expense", compact) { quick.openNew() }
+        ActionPill(Icons.Rounded.RemoveCircle, t("Expense"), "act_expense", compact) { quick.openNew() }
         ActionPill(Icons.Rounded.Payments, t("Salary"), "act_income", compact) { quick.openSalary() }
         ActionPill(Icons.Rounded.Savings, t("Savings"), "act_savings", compact) { quick.openSavings() }
         ActionPill(Icons.Rounded.Category, t("Categories"), "act_categories", compact) { go("categories") }
@@ -394,7 +396,7 @@ private fun AccountsRail(s: FinanceState, plan: PlanViewModel, quick: QuickAddVi
     Column {
         RailTitle(t("Accounts"), t("See all")) { go("accounts") }
         VSpace(8.dp)
-        LazyRow(Modifier.fillMaxWidth().testTag("accounts_rail"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(Modifier.toScreenEdges().fillMaxWidth().testTag("accounts_rail"), contentPadding = PaddingValues(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (shown.size > 1) item(key = "total") { MiniAccount(t("Total"), null, s.context.netWorth, s.settings.baseCurrency, compact, Modifier.testTag("accounts_total"), strong = true) { math = true } }
             items(shown, { it.account.id }) { b -> MiniAccount(b.account.name, CategoryIcons.account(b.account.type), b.current, b.account.currency, compact, Modifier.testTag("home_account_${b.account.name}")) { go("accountpage/${b.account.id}") } }
             item(key = "deposit") { EndChip(Icons.Rounded.AddCard, t("Deposit"), compact, "home_deposit") { quick.openDeposit() } }

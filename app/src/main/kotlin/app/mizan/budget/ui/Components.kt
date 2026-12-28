@@ -115,6 +115,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -173,6 +175,13 @@ fun CardTitle(text: String, modifier: Modifier = Modifier, action: String? = nul
             if (quiet) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp))
         }
     }
+}
+
+/** Lets a row that scrolls sideways run to the edges of the screen, although the page around it has a margin. */
+fun Modifier.toScreenEdges(): Modifier = layout { m, c ->
+    val side = ScreenPadding.roundToPx()
+    val p = m.measure(c.copy(minWidth = c.minWidth + 2 * side, maxWidth = c.maxWidth + 2 * side))
+    layout(p.width - 2 * side, p.height) { p.place(-side, 0) }
 }
 
 /** Separates rows inside one card, instead of a box around each. */
@@ -439,8 +448,16 @@ fun HueSlider(selected: Int, onSelect: (Int) -> Unit) {
 /** Horizontally scrolling single choice. */
 @Composable
 fun <T> ChoiceChips(options: List<T>, selected: T?, label: @Composable (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { o -> Chip(label(o), o == selected) { onSelect(o) } }
+    val scroll = rememberScrollState()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // Where the chosen one stands, counted from the side one starts reading. A choice far down the row is in sight from the start.
+    var at by remember { mutableStateOf<Int?>(null) }
+    androidx.compose.runtime.LaunchedEffect(at != null, scroll.maxValue) { at?.let { if (it > scroll.viewportSize && scroll.value == 0) scroll.scrollTo((it - scroll.viewportSize).coerceIn(0, scroll.maxValue)) } }
+    Row(modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { o ->
+            val on = o == selected
+            Chip(label(o), on, modifier = if (on) Modifier.onPlaced { c -> if (at == null) at = c.parentLayoutCoordinates?.size?.width?.let { w -> val x = c.positionInParent().x.toInt(); (if (rtl) w - x else x + c.size.width) + 48 } } else Modifier) { onSelect(o) }
+        }
     }
 }
 

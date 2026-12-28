@@ -282,7 +282,7 @@ class ScreensTest {
         // What is folded away opens with one tap and stays open.
         rule.onNodeWithTag("home_cards").performScrollToKey("more")
         rule.onNodeWithTag("home_more").performClick()
-        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { settings.now().moreOpen } }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.settings?.moreOpen == true }
         rule.onNodeWithTag("home_cards").performScrollToKey(HomeCard.HEATMAP.name)
         rule.saveScreenshot("home_more_open")
         // Another month, and back.
@@ -1038,6 +1038,8 @@ class ScreensTest {
         waitFor(hasTestTag("batch_1"))
         rule.saveScreenshot("quick_add_several")
         assertEquals(listOf(9L, 25L), quick.ui.value.batch.map { it.amount })
+        rule.onNodeWithTag("batch_thousands").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); quick.ui.value.batch.map { it.amount } == listOf(9_000L, 25_000L) }
         rule.onNodeWithTag("batch_save").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.transactions.size == before + 2 }
     }
@@ -1070,7 +1072,7 @@ class ScreensTest {
         rule.onNodeWithTag("part_${top.name}").performScrollTo().performClick()
         waitFor(hasTestTag("records_total"))
         // The entries of the page add up to the figure that was tapped.
-        fun written() = rule.onNodeWithTag("records_total", useUnmergedTree = true).fetchSemanticsNode().let { n -> (listOf(n) + n.children).firstNotNullOfOrNull { x -> x.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text } } }.orEmpty().filter { it.isDigit() }
+        fun written() = rule.onNodeWithTag("records_total").fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("").orEmpty().filter { it.isDigit() }
         val expected = app.ui.value!!.formatter.money(top.amount).filter { it.isDigit() }
         runCatching { rule.waitUntil(WAIT) { rule.waitForIdle(); written() == expected } }
         assertEquals(expected, written(), "${top.name}: $route")
@@ -1570,7 +1572,8 @@ class ScreensTest {
     }
 
     private fun scrollTo(text: String) {
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
+        // Home also has rows that scroll sideways.
+        rule.onNode(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(hasText(text))
     }
 
     private fun inBothThemes(name: String) {

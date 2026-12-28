@@ -4,6 +4,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -58,6 +59,7 @@ import app.mizan.budget.ui.NavRow
 import app.mizan.budget.ui.Picker
 import app.mizan.budget.ui.Screen
 import app.mizan.budget.ui.ScreenList
+import app.mizan.budget.ui.ScreenPadding
 import app.mizan.budget.ui.SectionCard
 import app.mizan.budget.ui.SectionLabel
 import app.mizan.budget.ui.SwitchRow
@@ -69,6 +71,7 @@ import app.mizan.budget.ui.rememberReorderState
 import app.mizan.budget.ui.reorderHandle
 import app.mizan.budget.ui.reorderItem
 import app.mizan.budget.ui.t
+import app.mizan.budget.ui.toScreenEdges
 import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.TxType
 import kotlinx.coroutines.Dispatchers
@@ -129,7 +132,7 @@ internal fun SpeedWidget(s: FinanceState, habits: List<QuickShortcut>, plan: Pla
     Column {
         RailTitle(t("1-tap shortcuts"), t("Edit")) { go("shortcuts") }
         VSpace(8.dp)
-        LazyRow(Modifier.fillMaxWidth().testTag("shortcut_rail"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(Modifier.toScreenEdges().fillMaxWidth().testTag("shortcut_rail"), contentPadding = PaddingValues(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(own + habits.take(MANY), { "${it.id}/" + app.mizan.core.domain.Shortcuts.key(it) }) { x -> ShortcutChip(x, s, compact, { more = x }) { quick.logNow(x) } }
         }
     }
