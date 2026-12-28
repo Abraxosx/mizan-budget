@@ -12,11 +12,15 @@ import app.mizan.core.domain.AssetSum
 import app.mizan.core.domain.Budget
 import app.mizan.core.domain.BudgetPlanner
 import app.mizan.core.domain.Category
+import app.mizan.core.domain.Commitments
 import app.mizan.core.domain.Debt
 import app.mizan.core.domain.FinanceContext
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalContribution
 import app.mizan.core.domain.Holding
+import app.mizan.core.domain.Installment
+import app.mizan.core.domain.Outing
+import app.mizan.core.domain.SavingsCircle
 import app.mizan.core.domain.Iou
 import app.mizan.core.domain.NetWorth
 import app.mizan.core.domain.QuickShortcut
@@ -86,6 +90,9 @@ data class FinanceState(
     val movedDays: Map<CalendarDate, Long> = emptyMap(),
     /** Every stored shortcut, also the guesses that were dismissed. */
     val allShortcuts: List<QuickShortcut> = emptyList(),
+    val installments: List<Installment> = emptyList(),
+    val circles: List<SavingsCircle> = emptyList(),
+    val outings: List<Outing> = emptyList(),
 ) {
     /** What the person made or kept, in their order. */
     val shortcuts: List<QuickShortcut> = Shortcuts.own(allShortcuts)
@@ -166,6 +173,7 @@ class FinanceStore(
     private val divided: BucketRepository,
     private val fx: FxRepository,
     wealth: RoomWealthRepository,
+    together: RoomTogetherRepository,
     settings: SettingsStore,
     scope: CoroutineScope,
 ) {
@@ -179,13 +187,16 @@ class FinanceStore(
 
     private val ledgerFlow = combine(ledger.accounts(), ledger.balances(), ledger.categories(), ledger.tags(), ledger.transactions(), ::Ledger)
     private val plans = combine(planning.goals(), planning.debts(), planning.recurring(), planning.ious(), planning.shortcuts(), ::Plans)
+    private val promised = combine(together.installments, together.circles, together.outings, ::Triple)
     private val money = combine(divided.allocations(), divided.goalContributions(), wealth.holdings(), wealth.days(), ::Divided)
 
     val state: StateFlow<FinanceState?> = combine(settings.settings, today) { s, d -> s to d }
         .distinctUntilChanged()
         .flatMapLatest { (s, day) ->
             val period = s.cycle.periodContaining(day)
-            combine(ledgerFlow, plans, combine(planning.budgets(), planning.budgetAdjustments(), ::Pair), money, fx.quotes()) { ledgerNow, p, (budgets, adjustments), m, quotes ->
+            combine(ledgerFlow, plans, combine(planning.budgets(), planning.budgetAdjustments(), promised, ::Triple), money, fx.quotes()) { ledgerNow, own, (budgets, adjustments, shared), m, quotes ->
+                val (installments, circles, outings) = shared
+                val p = own.copy(recurring = own.recurring + Commitments.scheduled(installments, circles, SavingsAnalytics.category(ledgerNow.categories)?.id, day))
                 val pairs = (ledgerNow.accounts.map { it.currency } + m.holdings.map { it.priceCurrency } + s.baseCurrency).distinct()
                 val cross = if (m.holdings.isEmpty()) emptyMap() else pairs.flatMap { a -> pairs.filter { it != a }.map { b -> (a to b) to fx.rate(a, b) } }.toMap()
                 val assets = Wealth.value(m.holdings, ledgerNow.accounts, s.baseCurrency) { a, b -> cross[a to b] }
@@ -222,7 +233,7 @@ class FinanceStore(
                         SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, savingsPlan, movedDays.inside(period), toBase),
                         l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filterValues { it == null }.keys.toList(), p.ious.filter { it.settledOn == null }, assets, Clock.offset(),
                     ),
-                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } }, adjustments, movedDays, p.shortcuts,
+                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } }, adjustments, movedDays, p.shortcuts, installments, circles, outings,
                 )
             }
         }

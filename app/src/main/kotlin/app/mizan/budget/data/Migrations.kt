@@ -82,3 +82,24 @@ object ShortcutsMigration : Migration(5, 6) {
         "CREATE INDEX IF NOT EXISTS `index_change_log_atUtcMillis` ON `change_log` (`atUtcMillis`)",
     )
 }
+
+/** Version 7 adds installments, savings circles and shared bills. Nothing existing is touched. */
+object TogetherMigration : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS.forEach(db::execSQL)
+
+    private val STATEMENTS = listOf(
+        "CREATE TABLE IF NOT EXISTS `installments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `total` INTEGER NOT NULL, `count` INTEGER NOT NULL, `paid` INTEGER NOT NULL, `frequency` TEXT NOT NULL, `every` INTEGER NOT NULL, " +
+            "`firstDue` TEXT NOT NULL, `accountId` INTEGER NOT NULL, `categoryId` INTEGER, `note` TEXT NOT NULL, `remind` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `savings_circles` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `share` INTEGER NOT NULL, `members` INTEGER NOT NULL, `turn` INTEGER NOT NULL, `paid` INTEGER NOT NULL, `received` INTEGER NOT NULL, " +
+            "`frequency` TEXT NOT NULL, `every` INTEGER NOT NULL, `firstDue` TEXT NOT NULL, `accountId` INTEGER NOT NULL, `note` TEXT NOT NULL, `remind` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `outings` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `date` TEXT NOT NULL, `currency` TEXT NOT NULL, `tax` INTEGER NOT NULL, `service` INTEGER NOT NULL, `payer` INTEGER NOT NULL, `note` TEXT NOT NULL, " +
+            "`transactionId` INTEGER, `createdAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_outings_date` ON `outings` (`date`)",
+        "CREATE TABLE IF NOT EXISTS `outing_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `outingId` INTEGER NOT NULL, `place` INTEGER NOT NULL, `name` TEXT NOT NULL, `quantity` INTEGER NOT NULL, `price` INTEGER NOT NULL, `eaters` TEXT NOT NULL, " +
+            "FOREIGN KEY(`outingId`) REFERENCES `outings`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_outing_items_outingId` ON `outing_items` (`outingId`)",
+        "CREATE TABLE IF NOT EXISTS `outing_participants` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `outingId` INTEGER NOT NULL, `place` INTEGER NOT NULL, `name` TEXT NOT NULL, `paid` INTEGER NOT NULL, `paidEntry` INTEGER, " +
+            "FOREIGN KEY(`outingId`) REFERENCES `outings`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_outing_participants_outingId` ON `outing_participants` (`outingId`)",
+    )
+}

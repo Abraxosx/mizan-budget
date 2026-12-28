@@ -129,14 +129,16 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     var generator by rememberSaveable { mutableStateOf(false) }
     val account = s.activeAccounts.firstOrNull()
     fun fresh() = account?.let { RecurringItem(name = "", type = TxType.EXPENSE, amount = 0, accountId = it.id, recurrence = Recurrence(Frequency.MONTHLY, 1, s.today), nextDate = s.today) }
-    val active = s.context.recurring.filter { it.active }
+    // Installments and circles have a page of their own.
+    val bills = s.context.recurring.filter { it.id > 0 }
+    val active = bills.filter { it.active }
     val monthly = active.filter { it.type == TxType.EXPENSE }.sumOf { s.context.toBase(it.accountId, it.recurrence.monthlyEquivalent(it.amount)) }
     Screen(t("Bills and subscriptions"), onBack, help = HelpPage.BILLS, add = AddAction("Add bill") { editing = fresh() }) { inner ->
         ScreenList(inner) {
-            if (s.context.recurring.isEmpty()) item { EmptyState(Icons.Rounded.EventRepeat, t("No bills yet"), t("Add rent, subscriptions or your salary. They count in Safe to spend before they are due.")) }
+            if (bills.isEmpty()) item { EmptyState(Icons.Rounded.EventRepeat, t("No bills yet"), t("Add rent, subscriptions or your salary. They count in Safe to spend before they are due.")) }
             else item { SectionCard { Hint(t("Bills cost about")); app.mizan.budget.ui.BigMoney(monthly, style = MaterialTheme.typography.headlineMedium); Hint(t("a month · %1 a year", f.money(monthly * 12))) } }
-            if (account != null && s.context.recurring.none { it.id == s.settings.generatorItem }) item(key = "generator") { SectionCard { app.mizan.budget.ui.NavRow(t("Generator bill"), Icons.Rounded.Bolt, t("Amperes times the price of one")) { generator = true } } }
-            s.context.recurring.forEach { r ->
+            if (account != null && bills.none { it.id == s.settings.generatorItem }) item(key = "generator") { SectionCard { app.mizan.budget.ui.NavRow(t("Generator bill"), Icons.Rounded.Bolt, t("Amperes times the price of one")) { generator = true } } }
+            bills.forEach { r ->
                 item(key = r.id) {
                     SectionCard(onClick = { if (r.id == s.settings.generatorItem) generator = true else editing = r }) {
                         ListRow(r.name, subtitle = listOfNotNull(f.t(frequencyName(r.recurrence.frequency, r.recurrence.interval), f.digits("${r.recurrence.interval}")), if (r.active) t("next %1", f.date(r.nextDate)) else t("Paused"), if (r.autoPost) t("added automatically") else t("asks first")).joinToString(" · "), trailing = { MoneyText(if (r.type == TxType.INCOME) r.amount else -r.amount, currency = s.account(r.accountId)?.currency ?: s.settings.baseCurrency, signed = true) })

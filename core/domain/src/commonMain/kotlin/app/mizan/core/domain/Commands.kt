@@ -105,7 +105,7 @@ class Commands(private val book: Copilot) {
         }
         private fun goal(said: String): Goal? = best(words(said), c.goals) { it.name }.firstOrNull()
         private fun shortcut(said: String): QuickShortcut? = best(words(said), r.shortcuts.filter { !it.dismissed }) { it.name }.firstOrNull()
-        private fun bill(said: String): RecurringItem? = best(words(said), c.recurring) { it.name }.let { l -> l.firstOrNull { it.active } ?: l.firstOrNull() }
+        private fun bill(said: String): RecurringItem? = best(words(said), c.recurring.filter { it.id > 0 }) { it.name }.let { l -> l.firstOrNull { it.active } ?: l.firstOrNull() }
         private fun debt(said: String): Debt? = best(words(said), c.debts) { it.name }.firstOrNull()
 
         /** Entries that fit the words, the newest first. */

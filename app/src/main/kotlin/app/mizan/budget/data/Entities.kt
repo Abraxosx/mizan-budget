@@ -532,3 +532,28 @@ data class SplitCostEntity(
 /** The number behind a shop's card, shown as a barcode at the till. */
 @Entity(tableName = "loyalty_cards")
 data class LoyaltyCardEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val code: String, val format: String, val color: Int, val note: String, val createdAt: Long)
+
+/** Something paid in parts. The rhythm is stored like that of a bill. */
+@Entity(tableName = "installments")
+data class InstallmentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val total: Long, val count: Int, val paid: Int, val frequency: Frequency, val every: Int, val firstDue: CalendarDate, val accountId: Long, val categoryId: Long?,
+    val note: String, val remind: Boolean,
+)
+
+@Entity(tableName = "savings_circles")
+data class SavingsCircleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val share: Long, val members: Int, val turn: Int, val paid: Int, val received: Boolean, val frequency: Frequency, val every: Int, val firstDue: CalendarDate,
+    val accountId: Long, val note: String, val remind: Boolean,
+)
+
+@Entity(tableName = "outings", indices = [Index("date")])
+data class OutingEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val date: CalendarDate, val currency: String, val tax: Long, val service: Long, val payer: Int, val note: String, val transactionId: Long?, val createdAt: Long,
+)
+
+/** [eaters] are the places of the people who had it, with commas. */
+@Entity(tableName = "outing_items", indices = [Index("outingId")], foreignKeys = [ForeignKey(entity = OutingEntity::class, parentColumns = ["id"], childColumns = ["outingId"], onDelete = ForeignKey.CASCADE)])
+data class OutingItemEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val outingId: Long, val place: Int, val name: String, val quantity: Int, val price: Long, val eaters: String)
+
+@Entity(tableName = "outing_participants", indices = [Index("outingId")], foreignKeys = [ForeignKey(entity = OutingEntity::class, parentColumns = ["id"], childColumns = ["outingId"], onDelete = ForeignKey.CASCADE)])
+data class OutingParticipantEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val outingId: Long, val place: Int, val name: String, val paid: Boolean, val paidEntry: Long?)

@@ -23,6 +23,7 @@ import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.RoomShoppingRepository
+import app.mizan.budget.data.RoomTogetherRepository
 import app.mizan.budget.data.RoomWealthRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.StartupGate
@@ -49,6 +50,7 @@ import app.mizan.budget.ui.screens.ImportViewModel
 import app.mizan.budget.ui.screens.PlanViewModel
 import app.mizan.budget.ui.screens.QuickAddViewModel
 import app.mizan.budget.ui.screens.ShoppingViewModel
+import app.mizan.budget.ui.screens.TogetherViewModel
 import app.mizan.budget.ui.screens.ToolsViewModel
 import app.mizan.budget.ui.screens.TransactionsViewModel
 import app.mizan.budget.ui.screens.WealthViewModel
@@ -100,7 +102,8 @@ val appModule: Module = module {
     single { RoomShoppingRepository(get(), get()) { get() } } bind ShoppingRepository::class
     single { RoomWealthRepository(get(), get()) }
     single { AssetUpdater(get(), get(), get(), get(), get()) }
-    single { FinanceStore(get(), get(), get(), get(), get(), get(), get()) }
+    single { RoomTogetherRepository(get(), get()) }
+    single { FinanceStore(get(), get(), get(), get(), get(), get(), get(), get()) }
     single { BackupManager(get(), get(), get(), get()) }
     single { DriveBlobStore(get()) }
     single { AccountRepository(get(), get(), get()) }
@@ -123,6 +126,7 @@ val appModule: Module = module {
     viewModel { WealthViewModel(get(), get(), get(), get(), get()) }
     viewModel { ShoppingViewModel(get(), get(), get(), get()) }
     viewModel { BucketsViewModel(get(), get()) }
+    viewModel { TogetherViewModel(get(), get(), get(), get(), get()) }
     viewModel { FamilyViewModel(get(), get(), get()) }
     viewModel { ImportViewModel(get(), get(), get(), get(), get()) }
     viewModel { ToolsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.CreditScore
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Delete
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sell
@@ -112,6 +114,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
         Place("Divide money", "divide", Icons.Rounded.CallSplit, 0xFF0F766E, "assign income limits zero-based 50/30/20 تقسيم"),
         Place("Accounts", "accounts", Icons.Rounded.AccountBalance, 0xFF3F7CAC, "wallet bank card balance net worth محفظة رصيد"),
         Place("Bills and subscriptions", "recurring", Icons.Rounded.EventRepeat, 0xFF2B6CB0, "rent salary income planned recurring فاتورة راتب إيجار"),
+        Place("Installments and circles", "commitments", Icons.Rounded.CreditScore, 0xFF4B6FA5, "commitments installment plan gam'eya gameya savings circle rosca أقساط قسط جمعية سلفة التزامات"),
         Place("Debts", "debts", Icons.Rounded.MoneyOff, 0xFFB5483A, "loan calculator installment payoff قرض قسط دين"),
         Place("Goals and saving for bills", "goals", Icons.Rounded.Flag, 0xFF0F766E, "target sinking fund هدف"),
     ),
@@ -133,6 +136,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
         Place("Exchange rates", "rates", Icons.Rounded.CurrencyExchange, 0xFF0F766E, "dollar street market telegram دولار صرف"),
     ),
     "With others" to listOf(
+        Place("My outings", "outings", Icons.Rounded.Restaurant, 0xFFC4683C, "split bill restaurant dinner friends tax service who owes فاتورة مطعم تقسيم الحساب طلعة"),
         Place("Group costs", "groups", Icons.Rounded.Diversity3, 0xFF2F8F5B, "split trip share friends settle رحلة تقاسم"),
         Place("Shared bills and IOUs", "ious", Icons.Rounded.Group, 0xFF577590, "friends owe split"),
         Place("Business and tax", "business", Icons.Rounded.Storefront, 0xFF546E7A, "invoice mileage freelance"),

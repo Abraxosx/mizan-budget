@@ -82,6 +82,7 @@ import app.mizan.budget.ui.screens.CardsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
 import app.mizan.budget.ui.screens.ChangelogDialog
 import app.mizan.budget.ui.screens.ChangesScreen
+import app.mizan.budget.ui.screens.CommitmentsScreen
 import app.mizan.budget.ui.screens.CopilotScreen
 import app.mizan.budget.ui.screens.CopilotViewModel
 import app.mizan.budget.ui.screens.DebtsScreen
@@ -104,6 +105,8 @@ import app.mizan.budget.ui.screens.IousScreen
 import app.mizan.budget.ui.screens.LicensesScreen
 import app.mizan.budget.ui.screens.MonthCostScreen
 import app.mizan.budget.ui.screens.OnboardingScreen
+import app.mizan.budget.ui.screens.OutingScreen
+import app.mizan.budget.ui.screens.OutingsScreen
 import app.mizan.budget.ui.screens.OutlookScreen
 import app.mizan.budget.ui.screens.PlanViewModel
 import app.mizan.budget.ui.screens.PlannedScreen
@@ -127,6 +130,7 @@ import app.mizan.budget.ui.screens.ShortcutsScreen
 import app.mizan.budget.ui.screens.SplitGroupScreen
 import app.mizan.budget.ui.screens.SplitGroupsScreen
 import app.mizan.budget.ui.screens.TagsScreen
+import app.mizan.budget.ui.screens.TogetherViewModel
 import app.mizan.budget.ui.screens.ToolsHubScreen
 import app.mizan.budget.ui.screens.ToolsViewModel
 import app.mizan.budget.ui.screens.TransactionScreen
@@ -336,6 +340,9 @@ private fun Graph(
         composable("business") { BusinessScreen(s, plan, back, go) }
         composable("receipts") { ReceiptsScreen(s, plan, back, { quick.openNew(ask = QuickAddUi.AskFor.PHOTO) }, go) }
         composable("trash") { TrashScreen(plan, back) }
+        composable("outings") { OutingsScreen(s, koinViewModel<TogetherViewModel>(), back, go) }
+        composable("outing/{id}") { e -> OutingScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<TogetherViewModel>(), back, go) }
+        composable("commitments") { CommitmentsScreen(s, koinViewModel<TogetherViewModel>(), back, go) }
         composable("changes") { ChangesScreen(plan, back) }
         composable("copilot") { CopilotScreen(s, koinViewModel<CopilotViewModel>(), plan, back, go) }
         composable("whatif") { WhatIfScreen(s, plan, back) }

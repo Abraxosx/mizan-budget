@@ -208,7 +208,7 @@ class MainActivity : MizanActivity() {
 
     companion object {
         const val ROUTE = "route"
-        private val ROUTES = setOf("home", "review", "planned", "backup", "family", "lists", "budgets", "insights", "accounts", "recurring", "settings", "cash", "account", "export", "shortcuts")
+        private val ROUTES = setOf("home", "review", "planned", "backup", "family", "lists", "budgets", "insights", "accounts", "recurring", "settings", "cash", "account", "export", "shortcuts", "commitments", "outings", "reports")
         private val ENTRY = Regex("tx/[0-9]{1,18}")
         private fun known(route: String) = route in ROUTES || ENTRY.matches(route)
     }

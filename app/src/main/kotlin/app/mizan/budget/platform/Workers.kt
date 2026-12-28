@@ -34,6 +34,7 @@ import app.mizan.budget.ui.Strings
 import app.mizan.core.data.FxRepository
 import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.AnomalyDetector
+import app.mizan.core.domain.Commitments
 import app.mizan.core.domain.ErrorKind
 import app.mizan.core.domain.Nudges
 import app.mizan.core.domain.PlannedStatus
@@ -158,7 +159,7 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
         val due = planning.planned().first().filter { it.status == PlannedStatus.WAITING && it.decideAt <= now }
         for (p in due) if ("${p.id}" !in s.notifiedPlanned) notices.reminder(1_000 + p.id.toInt(), f.t("Still want it?"), f.t("The waiting time for %1 is over.", p.name), "planned")
         val shown = due.map { "${it.id}" }.toSet()
-        if (shown != s.notifiedPlanned) settings.update { it.copy(notifiedPlanned = shown) }
+        if (shown != s.notifiedPlanned.filterNot { it.startsWith("m") }.toSet()) settings.update { it.copy(notifiedPlanned = shown + it.notifiedPlanned.filter { k -> k.startsWith("m") }) }
         if (s.nudges) {
             val found = Nudges.find(state.context, state.buckets.values, AnomalyDetector.scan(state.analytics, state.transactions, state.context.period, state.context.cycle, state.today, state.context.recurring))
             val fresh = found.filter { it.key !in s.notifiedNudges }
@@ -167,6 +168,14 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
             val keep = s.notifiedNudges.filter { k -> k.endsWith(state.context.period.start.toString()) || found.any { it.key == k } }.toSet() + fresh.map { it.key }
             if (keep != s.notifiedNudges) settings.update { it.copy(notifiedNudges = keep) }
         }
+        // Payments and payouts of installments and circles, each round once.
+        val promised = Commitments.reminders(state.installments, state.circles, state.today)
+        for (r in promised) if ("m${r.key}" !in s.notifiedPlanned) {
+            val amount = f.money(r.amount, state.account(r.accountId)?.currency ?: s.baseCurrency)
+            notices.reminder(3_000 + (r.key.hashCode() and 0xFFF), r.name, if (r.payout) f.t("It is your turn: %1 on %2.", amount, f.date(r.on)) else f.t("%1 is due on %2.", amount, f.date(r.on)), "commitments")
+        }
+        val rounds = promised.map { "m${it.key}" }.toSet()
+        if (s.notifiedPlanned.filter { it.startsWith("m") }.toSet() != rounds) settings.update { it.copy(notifiedPlanned = it.notifiedPlanned.filterNot { k -> k.startsWith("m") }.toSet() + rounds) }
         if (s.cashCheck && state.balances.any { it.account.type == AccountType.CASH && !it.account.archived } && now - maxOf(s.lastCashCheckAt, s.lastCashNoticeAt) > 7 * DAY) {
             notices.reminder(6, f.t("Time to count your cash"), f.t("Compare your wallet with Mizan and find what was forgotten."), "cash")
             settings.update { it.copy(lastCashNoticeAt = now) }
