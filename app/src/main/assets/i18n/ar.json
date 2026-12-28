@@ -1,4 +1,5 @@
 {
+"%1 a day on average, in %2 categories": "%1 يوميًا في المعدل، في %2 فئات",
 "%1 a day until %2": "%1 يومياً حتى %2",
 "%1 a month": "%1 شهرياً",
 "%1 a month adds up quickly.": "%1 في الشهر تتراكم بسرعة.",
@@ -1555,6 +1556,7 @@
 "Nothing is left on your shopping lists.": "لم يبقَ شيء في قوائم التسوق.",
 "Nothing is shared with anyone. If you turn on Google Drive backup, saved payments are part of the encrypted backup.": "لا يُشارك شيء مع أحد. وإذا شغّلت نسخ Google Drive الاحتياطي فتكون الدفعات المحفوظة ضمن النسخة المشفّرة.",
 "Nothing is ticked, so everything on the list counts as bought.": "لم يُؤشَّر شيء، لذلك يُعد كل ما في القائمة مشترى.",
+"Nothing left until %1": "لا يبقى شيء حتى %1",
 "Nothing on this day.": "لا شيء في هذا اليوم.",
 "Nothing put aside yet. Even a small amount counts.": "لم تدخر شيئًا بعد. حتى المبلغ الصغير مهم.",
 "Nothing recorded for this period yet.": "لم يُسجل شيء لهذه الفترة بعد.",
@@ -2668,6 +2670,7 @@
 "You own %1 and owe %2.": "تملك %1 وعليك %2.",
 "You paid": "دفعت",
 "You paid %1. Of that, %2 is your spending; the rest comes back.": "دفعت %1. منها %2 مصروفك، والباقي يعود إليك.",
+"You paid at the till": "دفعتَ عند الصندوق",
 "You receive %1 a month on average.": "تستلم %1 في الشهر بالمتوسط.",
 "You received %1.": "استلمت %1.",
 "You see a pretend family with two parents and a child.": "سترى عائلة تجريبية من والدين وطفل.",

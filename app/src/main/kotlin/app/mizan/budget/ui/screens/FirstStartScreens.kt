@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -242,9 +243,14 @@ private val StartingAccounts = androidx.compose.runtime.saveable.listSaver<List<
 private fun AccountRows(list: List<Account>, currency: String, onChange: (List<Account>) -> Unit) {
     val f = fmt
     fun change(i: Int, a: Account) = onChange(list.mapIndexed { k, x -> if (k == i) a else x })
+    val focus = LocalFocusManager.current
+    // A new card comes into sight by itself, with the keyboard out of the way.
+    val fresh = androidx.compose.runtime.remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    var last by androidx.compose.runtime.remember { mutableStateOf(list.size) }
+    LaunchedEffect(list.size) { if (list.size > last) { kotlinx.coroutines.delay(350); fresh.bringIntoView() }; last = list.size }
     // The boxes remember what is typed, so each stays with its own card when another one goes.
     list.forEachIndexed { i, a -> androidx.compose.runtime.key(a.id) {
-        SectionCard {
+        SectionCard(if (i == list.lastIndex) Modifier.bringIntoViewRequester(fresh) else Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(a.name.ifBlank { f.t(startName(a.type)) }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 IconButton({ onChange(list.filterIndexed { k, _ -> k != i }) }, Modifier.testTag("start_remove_$i")) { Icon(Icons.Rounded.Close, t("Remove")) }
@@ -267,6 +273,7 @@ private fun AccountRows(list: List<Account>, currency: String, onChange: (List<A
         }
     } }
     OutlinedButton({
+        focus.clearFocus()
         val type = startTypes.firstOrNull { x -> list.none { it.type == x } } ?: AccountType.BANK
         onChange(list + Account(id = (list.maxOfOrNull { it.id } ?: 0) + 1, name = "", type = type, currency = currency, color = AccountColors[list.size % AccountColors.size], savings = type == AccountType.SAVINGS))
     }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("start_add_account")) { Icon(Icons.Rounded.Add, null, Modifier.padding(end = 8.dp)); Text(if (list.isEmpty()) t("Add an account") else t("Add another account")) }

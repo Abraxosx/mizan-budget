@@ -641,10 +641,11 @@ def home():
     tap("#tab_home")
 
 
-TOOLS = {
-    "Bills and subscriptions": "recurring", "Goals and saving for bills": "goals", "Debts": "debts", "Savings": "savings", "Outlook": "outlook", "Wait-first list": "planned", "Accounts": "accounts", "Investments": "assets",
-    "What a month costs": "monthcost", "Exchange rates": "rates", "Cash check": "cash", "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Family budget": "family", "Group costs": "groups", "Shared bills and IOUs": "ious",
-    "Business and tax": "business", "Shopping lists": "lists", "Shop cards": "cards", "1-tap shortcuts": "shortcuts", "Ask Mizan": "copilot", "My outings": "outings", "Installments and circles": "commitments",
+TOOLS = {  # in the order of the page, so that one way down passes all of them
+    "Shopping lists": "lists", "Savings": "savings", "Family budget": "family", "Accounts": "accounts", "Bills and subscriptions": "recurring", "Installments and circles": "commitments", "Debts": "debts", "Goals and saving for bills": "goals",
+    "Outlook": "outlook", "What a month costs": "monthcost", "Wait-first list": "planned", "1-tap shortcuts": "shortcuts", "Cash check": "cash",
+    "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Investments": "assets", "Exchange rates": "rates",
+    "My outings": "outings", "Group costs": "groups", "Shared bills and IOUs": "ious", "Business and tax": "business", "Shop cards": "cards", "Ask Mizan": "copilot",
 }
 
 
@@ -1132,8 +1133,11 @@ def together():
     tool("Reports", "reports")
     shot("demo_reports")
     for text, name in (("Last 30 days", "30"), ("All time", "all")):
-        if find(text) is None:
-            shell("input swipe 950 520 150 520 200")
+        for sweep in ("150 {y} 950 {y}", "150 {y} 950 {y}", "950 {y} 150 {y}", "950 {y} 150 {y}", "950 {y} 150 {y}", "950 {y} 150 {y}"):
+            if find(text) is not None:
+                break
+            x1, y1, x2, y2 = box(find("#report_spending"))
+            shell("input swipe " + sweep.format(y=y2 + 120) + " 200")
             time.sleep(0.6)
         if find(text) is not None:
             tap(text)
@@ -1158,9 +1162,10 @@ def together():
     back()
     tool("Installments and circles", "commitments")
     shot("demo_commitments")
+    paid = next((int(m.group(1)) for n in nodes() if (m := re.match(r"(\d+) of 12 paid", plain(n.get("text", ""))))), -1)
     tap("#pay_Phone", scroll=2)
     time.sleep(1.5)
-    expect("5 of 12 paid", "the installment was not counted")
+    expect(f"{paid + 1} of 12 paid", "the installment was not counted")
     tool("My outings", "outings")
     shot("demo_outings")
     home()
@@ -1178,9 +1183,13 @@ def together():
         time.sleep(1)
     for i, (kind, amount) in enumerate((("cash", "250000"), ("bank", "1000000"), ("card", "120000"))):
         tap("#start_add_account", scroll=4)
-        time.sleep(0.8)
+        time.sleep(1.5)
         tap(f"#start_type_{i}_{kind}", scroll=2)
-        fill(f"#start_amount_{i}", amount) if find(f"#start_amount_{i}") is not None else (swipe_up(), fill(f"#start_amount_{i}", amount))
+        for _ in range(3):
+            if find(f"#start_amount_{i}") is not None:
+                break
+            swipe_up()
+        type_in(f"#start_amount_{i}", amount)
         if i == 0:
             shot("start_accounts")
     shot("start_accounts_all")

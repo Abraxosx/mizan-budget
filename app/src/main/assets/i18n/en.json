@@ -1,4 +1,5 @@
 {
+"%1 a day on average, in %2 categories": "%1 a day on average, in %2 categories",
 "%1 a day until %2": "%1 a day until %2",
 "%1 a month": "%1 a month",
 "%1 a month adds up quickly.": "%1 a month adds up quickly.",
@@ -1555,6 +1556,7 @@
 "Nothing is left on your shopping lists.": "Nothing is left on your shopping lists.",
 "Nothing is shared with anyone. If you turn on Google Drive backup, saved payments are part of the encrypted backup.": "Nothing is shared with anyone. If you turn on Google Drive backup, saved payments are part of the encrypted backup.",
 "Nothing is ticked, so everything on the list counts as bought.": "Nothing is ticked, so everything on the list counts as bought.",
+"Nothing left until %1": "Nothing left until %1",
 "Nothing on this day.": "Nothing on this day.",
 "Nothing put aside yet. Even a small amount counts.": "Nothing put aside yet. Even a small amount counts.",
 "Nothing recorded for this period yet.": "Nothing recorded for this period yet.",
@@ -2668,6 +2670,7 @@
 "You own %1 and owe %2.": "You own %1 and owe %2.",
 "You paid": "You paid",
 "You paid %1. Of that, %2 is your spending; the rest comes back.": "You paid %1. Of that, %2 is your spending; the rest comes back.",
+"You paid at the till": "You paid at the till",
 "You receive %1 a month on average.": "You receive %1 a month on average.",
 "You received %1.": "You received %1.",
 "You see a pretend family with two parents and a child.": "You see a pretend family with two parents and a child.",

@@ -129,12 +129,14 @@ class DemoHousehold(
         bill("Rent", 650, bank, "Rent", 1); bill("Internet", 45, bank, "Internet", 4); bill("Electricity", 75, bank, "Electricity", 6); bill("Video streaming", 12, card, "Video streaming", 8, true); bill("Gym", 35, card, "Gym", 2, true)
         listOf("Groceries" to 520L, "Dining" to 260L, "Vehicle" to 200L, "Shopping" to 150L).forEach { (name, limit) -> c(name)?.let { planning.saveBudget(Budget(name = name, categoryIds = listOf(it), limit = limit * unit, startDate = first)) } }
         val goal = planning.saveGoal(Goal(name = text("Vacation"), kind = GoalKind.SAVINGS, target = 1_800 * unit, monthly = 150 * unit, due = today.plusMonths(8), color = 0xFF3B8EA5.toInt()))
-        planning.contribute(goal, 650 * unit, month)
+        for (i in 0..3) planning.contribute(goal, 160 * unit, first.plusMonths(i).plusDays(3))
         planning.saveShortcut(QuickShortcut(name = text("Coffee"), type = TxType.EXPENSE, amount = 4 * unit, accountId = cash, categoryId = c("Coffee")))
         planning.saveShortcut(QuickShortcut(name = text("Fuel"), type = TxType.EXPENSE, amount = 45 * unit, accountId = card, categoryId = c("Fuel")))
 
-        together.saveInstallment(Installment(name = text("Phone"), total = 960 * unit, count = 12, paid = 4, every = Recurrence(Frequency.MONTHLY, 1, first.plusDays(14)), accountId = bank, categoryId = c("Phones and gadgets")))
-        together.saveCircle(SavingsCircle(name = text("Circle at work"), share = 100 * unit, members = 10, turn = 7, paid = 4, every = Recurrence(Frequency.MONTHLY, 1, first.plusDays(9)), accountId = bank))
+        // Everything due so far is paid, whatever day the demo is opened on.
+        fun rounds(from: CalendarDate) = generateSequence(from) { it.plusMonths(1) }.takeWhile { it <= today }.count()
+        together.saveInstallment(Installment(name = text("Phone"), total = 960 * unit, count = 12, paid = rounds(first.plusDays(14)), every = Recurrence(Frequency.MONTHLY, 1, first.plusDays(14)), accountId = bank, categoryId = c("Phones and gadgets")))
+        together.saveCircle(SavingsCircle(name = text("Circle at work"), share = 100 * unit, members = 10, turn = 7, paid = rounds(first.plusDays(9)), every = Recurrence(Frequency.MONTHLY, 1, first.plusDays(9)), accountId = bank))
         val friends = listOf("Me", "Sara", "Omar").map { OutingPerson(text(it)) }
         together.saveOuting(Outing(name = text("Dinner with friends"), date = today.plusDays(-2), currency = currency, people = friends, tax = 0, service = 6 * unit, createdAt = now, items = listOf(
             BillItem(text("Grilled chicken"), 2, 12 * unit, setOf(0, 1)), BillItem(text("Pizza"), 1, 15 * unit, setOf(2)), BillItem(text("Salad"), 1, 6 * unit, setOf(0, 1, 2)), BillItem(text("Juice"), 3, 5 * unit, setOf(0, 1, 2)),

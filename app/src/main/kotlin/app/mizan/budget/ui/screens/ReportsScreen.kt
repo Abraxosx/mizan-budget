@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -138,7 +139,12 @@ fun ReportsScreen(s: FinanceState, onBack: () -> Unit, first: String? = null, go
                 HeroCard {
                     HeroText(f.date(period.start) + " – " + f.date(minOf(period.end, maxOf(s.today, period.start))))
                     BigMoney(r.total, Modifier.testTag("report_total"), color = LocalContentColor.current)
-                    HeroText(if (r.months.size > 1) t("%1 a month on average, in %2 categories", f.money(r.average), f.digits("${r.parts.size}")) else t("In %1 categories", f.digits("${r.parts.size}")))
+                    HeroText(when {
+                        // Cut months would make a wrong monthly average.
+                        range == ReportRange.LAST_30 || range == ReportRange.LAST_90 || range == ReportRange.CUSTOM -> t("%1 a day on average, in %2 categories", f.money(r.total / maxOf(1, Period(period.start, maxOf(period.start, minOf(period.end, s.today))).days)), f.digits("${r.parts.size}"))
+                        r.months.size > 1 -> t("%1 a month on average, in %2 categories", f.money(r.average), f.digits("${r.parts.size}"))
+                        else -> t("In %1 categories", f.digits("${r.parts.size}"))
+                    })
                 }
             }
             if (r.months.size > 1) item(key = "bars") {
@@ -265,7 +271,7 @@ fun RecordsScreen(s: FinanceState, period: Period, income: Boolean, categoryId: 
                     ListRow(x.payee.ifBlank { c?.let { s.fullName(it, f) } ?: t("Uncategorized") }, Modifier.testTag("record_${x.id}"), subtitle = listOfNotNull(f.date(x.date), s.account(x.accountId)?.name, c?.takeIf { it.id != categoryId }?.let { f.t(it.name) }).joinToString(" · "), leading = { CategoryDot(c?.icon, c?.color ?: 0) }, trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(f.money(amounts[x.id] ?: 0), style = MaterialTheme.typography.titleSmall)
-                            IconButton({ onEdit(x.id) }, Modifier.testTag("edit_${x.id}")) { Icon(Icons.Rounded.Edit, t("Edit")) }
+                            IconButton({ onEdit(x.id) }, Modifier.testTag("edit_${x.id}")) { Icon(Icons.Rounded.Edit, t("Edit"), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     })
                     if (x.note.isNotBlank()) Hint(x.note)

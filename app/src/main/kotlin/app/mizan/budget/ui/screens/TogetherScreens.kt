@@ -212,7 +212,7 @@ fun OutingScreen(id: Long, s: FinanceState, vm: TogetherViewModel, onBack: () ->
                     HeroText(t("The whole bill"))
                     BigMoney(bill.total, currency = x.currency, color = LocalContentColor.current)
                     HeroText(t("Your share: %1", f.money(x.mine, x.currency)))
-                    HeroText(t("Paid at the till by %1", x.people[x.payer].name))
+                    HeroText(if (x.payer == 0) t("You paid at the till") else t("Paid at the till by %1", x.people[x.payer].name))
                 }
             }
             item(key = "scan") {
