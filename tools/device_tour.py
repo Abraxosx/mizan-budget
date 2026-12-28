@@ -950,7 +950,7 @@ def random_taps():
     add("1500000", "Salary", income=True)
     add("25000", "Groceries")
     add("8000", "Dining")
-    pages = ["home", "budgets", "insights", "accounts", "recurring", "settings", "lists", "family", "planned", "cash", "backup", "export", "review", "account"]
+    pages = ["home", "customize", "tools", "budgets", "insights", "accounts", "recurring", "settings", "lists", "family", "planned", "cash", "backup", "export", "review", "account"]
     first = int(time.time()) % 100_000
     events = rounds = 0
     while time.time() - START < 13 * 60:
