@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -78,6 +79,7 @@ import app.mizan.budget.ui.screens.CardCode
 import app.mizan.budget.ui.screens.CardsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
 import app.mizan.budget.ui.screens.ChangesScreen
+import app.mizan.budget.ui.screens.CommitmentsScreen
 import app.mizan.budget.ui.screens.CopilotScreen
 import app.mizan.budget.ui.screens.CopilotViewModel
 import app.mizan.budget.ui.screens.CrashQuestion
@@ -91,10 +93,13 @@ import app.mizan.budget.ui.screens.InsightsScreen
 import app.mizan.budget.ui.screens.InvestmentsScreen
 import app.mizan.budget.ui.screens.MonthCostScreen
 import app.mizan.budget.ui.screens.OnboardingScreen
+import app.mizan.budget.ui.screens.OutingScreen
+import app.mizan.budget.ui.screens.OutingsScreen
 import app.mizan.budget.ui.screens.OutlookScreen
 import app.mizan.budget.ui.screens.PlanViewModel
 import app.mizan.budget.ui.screens.QuickAddHost
 import app.mizan.budget.ui.screens.QuickAddViewModel
+import app.mizan.budget.ui.screens.RecordsScreen
 import app.mizan.budget.ui.screens.RecurringScreen
 import app.mizan.budget.ui.screens.ReportsScreen
 import app.mizan.budget.ui.screens.SavingsScreen
@@ -103,16 +108,18 @@ import app.mizan.budget.ui.screens.SetupScreen
 import app.mizan.budget.ui.screens.ShoppingListScreen
 import app.mizan.budget.ui.screens.ShoppingViewModel
 import app.mizan.budget.ui.screens.ShortcutsScreen
-import app.mizan.budget.ui.screens.TransactionScreen
 import app.mizan.budget.ui.screens.SplitGroupScreen
+import app.mizan.budget.ui.screens.TogetherViewModel
 import app.mizan.budget.ui.screens.ToolsHubScreen
 import app.mizan.budget.ui.screens.ToolsViewModel
+import app.mizan.budget.ui.screens.TransactionScreen
 import app.mizan.budget.ui.screens.TransactionsScreen
 import app.mizan.budget.ui.screens.TransactionsViewModel
 import app.mizan.budget.ui.screens.WealthViewModel
 import app.mizan.budget.ui.screens.YearPicture
 import app.mizan.budget.ui.screens.YearScreen
 import app.mizan.budget.ui.screens.homeWidgets
+import app.mizan.budget.ui.screens.outingText
 import app.mizan.core.data.FxRepository
 import app.mizan.core.data.TrashKind
 import app.mizan.core.domain.Account
@@ -124,6 +131,7 @@ import app.mizan.core.domain.EntryDraft
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.MonthCost
+import app.mizan.core.domain.Outing
 import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.ReportTable
@@ -895,6 +903,12 @@ class ScreensTest {
         sees("Which currency do you use?")
         rule.waitForIdle()
         rule.saveScreenshot("start_5_currency")
+        next("Where is your money now?")
+        rule.onNodeWithTag("start_add_account").performScrollTo().performClick()
+        rule.onNodeWithTag("start_amount_0").performScrollTo().performTextInput("150000")
+        rule.onNodeWithTag("start_add_account").performScrollTo().performClick()
+        rule.onNodeWithTag("start_type_1_card").performScrollTo().performClick()
+        rule.saveScreenshot("start_5_accounts")
         next("Choose your saving mode")
         sees("You can change this later in Settings, under Starting setup.")
         tap("Freelancer or multi-currency")
@@ -915,6 +929,101 @@ class ScreensTest {
         val business = all.single { it.name == "Business" && it.parentId == null }
         assertEquals(listOf("Advertising"), all.filter { it.parentId == business.id }.map { it.name })
         assertEquals(1, all.count { it.name == "Vehicle" })
+    }
+
+    @Test
+    fun aBillIsSplitAndSent() {
+        val vm = application.koin.get<TogetherViewModel>()
+        var opened by mutableStateOf(0L)
+        show { s -> if (opened == 0L) OutingsScreen(s, vm, {}) { opened = it.substringAfterLast('/').toLong() } else OutingScreen(opened, s, vm, {}) {} }
+        sees("No shared bills yet")
+        rule.onNodeWithTag("add_outing").performClick()
+        rule.onNodeWithTag("outing_name").performTextInput("Dinner at Noori")
+        for (n in listOf("Sara", "Omar")) { rule.onNodeWithTag("outing_person").performScrollTo().performTextInput(n); rule.onNodeWithTag("outing_add_person").performClick() }
+        rule.onNodeWithTag("outing_service").performScrollTo().performTextInput("5000")
+        rule.onNodeWithTag("form_save").performClick()
+        waitFor(hasTestTag("add_item"))
+        fun item(name: String, price: String, count: String) {
+            rule.onNodeWithTag("add_item").performClick()
+            waitFor(hasTestTag("item_name"))
+            rule.onNodeWithTag("item_name").performTextInput(name); rule.onNodeWithTag("item_price").performTextInput(price)
+            rule.onNodeWithTag("item_count").performTextClearance(); rule.onNodeWithTag("item_count").performTextInput(count)
+            rule.onNodeWithTag("form_save").performClick()
+            rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.outings.single().items.any { it.name == name } }
+        }
+        item("Rice", "10000", "3"); item("Fish", "20000", "1")
+        fun tap(tag: String, done: (Outing) -> Boolean) { rule.onNodeWithTag(tag).performScrollTo().performClick(); rule.waitUntil(WAIT) { rule.waitForIdle(); done(app.ui.value!!.finance!!.outings.single()) } }
+        tap("eats_0_all") { it.items[0].eaters.size == 3 }
+        tap("eats_1_1") { it.items[1].eaters == setOf(1) }
+        inBothThemes("outing")
+        val x = app.ui.value!!.finance!!.outings.single()
+        assertEquals(listOf(11_000L, 33_000L, 11_000L), x.bill.shares.map { it.total })
+        val text = outingText(x, app.ui.value!!.formatter)
+        assertEquals(true, "Sara" in text && "33,000" in text && "3 × Rice" in text, text)
+    }
+
+    @Test
+    fun commitmentsShowWhatIsLeft() {
+        val vm = application.koin.get<TogetherViewModel>()
+        val together = application.koin.get<app.mizan.budget.data.RoomTogetherRepository>()
+        runBlocking {
+            val cash = ledger.accounts().first().first().id
+            val first = Clock.today().withDayClamped(1).plusMonths(-2)
+            together.saveInstallment(app.mizan.core.domain.Installment(name = "Phone", total = 1_200_000, count = 12, paid = 2, every = Recurrence(Frequency.MONTHLY, 1, first), accountId = cash))
+            together.saveCircle(app.mizan.core.domain.SavingsCircle(name = "Work", share = 100_000, members = 10, turn = 3, paid = 2, every = Recurrence(Frequency.MONTHLY, 1, first), accountId = cash))
+        }
+        show { s -> CommitmentsScreen(s, vm, {}) {} }
+        waitFor(hasTestTag("pay_Phone"))
+        inBothThemes("commitments")
+        rule.onNodeWithTag("pay_Phone").performScrollTo().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.installments.single().paid == 3 }
+        rule.onNodeWithTag("receive_Work").performScrollTo().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.circles.single().received }
+        rule.onNodeWithTag("add_commitment").performClick()
+        sees("An installment plan")
+    }
+
+    @Test
+    fun oneSentenceMakesSeveralEntries() {
+        show { s -> QuickAddHost(quick, s) }
+        val before = app.ui.value!!.finance!!.transactions.size
+        quick.openText("9 coffee and 25 fuel", app.mizan.core.domain.TxSource.VOICE)
+        waitFor(hasTestTag("batch_1"))
+        rule.saveScreenshot("quick_add_several")
+        assertEquals(listOf(9L, 25L), quick.ui.value.batch.map { it.amount })
+        rule.onNodeWithTag("batch_save").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.transactions.size == before + 2 }
+    }
+
+    @Test
+    fun aMissingCategoryIsMadeOnTheSpot() {
+        show { s -> QuickAddHost(quick, s) }
+        quick.openNew()
+        waitFor(hasTestTag("category_box"))
+        rule.onNodeWithTag("category_box").performScrollTo().performClick()
+        waitFor(hasTestTag("category_search"))
+        rule.onNodeWithTag("category_search").performTextInput("Beekeeping")
+        waitFor(hasTestTag("create_category"))
+        rule.saveScreenshot("category_create")
+        rule.onNodeWithTag("create_category").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); val id = quick.ui.value.categoryId; id != null && app.ui.value!!.finance!!.category(id)?.name == "Beekeeping" }
+    }
+
+    @Test
+    fun aReportLeadsToItsEntries() {
+        var route by mutableStateOf("")
+        show { s ->
+            if (route.isEmpty()) ReportsScreen(s, {}, "LAST_12_MONTHS") { route = it }
+            else android.net.Uri.parse("mizan://x/$route").let { u -> RecordsScreen(s, app.mizan.core.math.Period(app.mizan.core.math.CalendarDate.parse(u.getQueryParameter("from")!!), app.mizan.core.math.CalendarDate.parse(u.getQueryParameter("to")!!)), false, u.getQueryParameter("category")!!.toLong().takeIf { it > 0 }, u.getQueryParameter("all") == "true", u.getQueryParameter("exact") == "true", {}, {}) {} }
+        }
+        waitFor(hasTestTag("report_total"))
+        val s = app.ui.value!!.finance!!
+        val top = app.mizan.core.domain.SpendingReport.build(s.analytics, app.mizan.core.math.ReportRange.LAST_12_MONTHS.period(s.today), false, s.today).parts.first { it.parts.isEmpty() }
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasTestTag("part_${top.name}"))
+        rule.onNodeWithTag("part_${top.name}").performScrollTo().performClick()
+        waitFor(hasTestTag("records_total"))
+        rule.waitUntil(WAIT) { rule.waitForIdle(); rule.onAllNodesWithText(app.ui.value!!.formatter.money(top.amount)).fetchSemanticsNodes().isNotEmpty() }
+        inBothThemes("records")
     }
 
     @Test

@@ -1,6 +1,5 @@
 package app.mizan.budget.ui.screens
 
-import androidx.compose.material3.AlertDialog
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -49,6 +48,7 @@ import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -729,7 +729,7 @@ fun AlertsScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack:
                     Picker(t("To"), (0..23).toList(), c.quietEnd, { f.digits("$it:00") }, Modifier.weight(1f)) { v -> v?.let { h -> app.update { it.copy(quietEnd = h) } } }
                 }
                 ChoiceChips(Digest.entries.toList(), c.digest, { f.t(when (it) { Digest.OFF -> "No summary"; Digest.DAILY -> "Daily summary"; Digest.WEEKLY -> "Weekly summary" }) }) { v -> app.update { it.copy(digest = v, digestHour = if (v == Digest.DAILY && it.digest != v) 20 else if (v == Digest.WEEKLY && it.digest != v) 9 else it.digestHour) }; if (v != Digest.OFF) allowNotifications() }
-                if (c.digest == Digest.WEEKLY) { VSpace(8.dp); Hint(t("What the week cost, where most of it went, and how it compares with the week before.")); ChoiceChips((0..6).map { app.mizan.core.math.Weekday.entries[(c.firstWeekday.ordinal + it) % 7] }, c.digestDay, { f.t(f.weekdayName(it)) }) { v -> app.update { it.copy(digestDay = v) } } }
+                if (c.digest == Digest.WEEKLY) { VSpace(8.dp); Hint(t("What the week cost, where most of it went, and how it compares with the week before.")); ChoiceChips((0..6).map { Weekday.entries[(c.firstWeekday.ordinal + it) % 7] }, c.digestDay, { f.t(f.weekdayName(it)) }) { v -> app.update { it.copy(digestDay = v) } } }
                 if (c.digest != Digest.OFF) { VSpace(8.dp); ChoiceChips(listOf(8, 9, 12, 18, 20), c.digestHour, { f.t("After %1", f.digits("$it:00")) }) { v -> app.update { it.copy(digestHour = v) } } }
                 SwitchRow(t("Alerts about budgets and prices"), c.nudges, t("Tells you once when a budget runs low, a price goes up or something is charged twice. Turn it off to get only the summary.")) { v -> app.update { it.copy(nudges = v) }; if (v) allowNotifications() }
                 SwitchRow(t("A friendly word"), c.conscience, t("On Home and as a notification, when spending runs ahead or something was unusually large")) { v -> app.update { it.copy(conscience = v) } }

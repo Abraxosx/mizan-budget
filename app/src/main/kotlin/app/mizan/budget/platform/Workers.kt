@@ -135,7 +135,7 @@ object DigestTime {
         return when (s.digest) {
             Digest.OFF -> false
             Digest.DAILY -> since >= 20 * 3_600_000L
-            Digest.WEEKLY -> if (today.weekday == s.digestDay) since >= DAY else since >= 7 * DAY + DAY / 2
+            Digest.WEEKLY -> if (today.weekday == s.digestDay) since >= DAY else s.lastDigestAt > 0 && since >= 7 * DAY + DAY / 2
         }
     }
 }

@@ -67,6 +67,7 @@ import app.mizan.budget.ui.CategoryIcons
 import app.mizan.budget.ui.FlowChart
 import app.mizan.budget.ui.HSpace
 import app.mizan.budget.ui.Hint
+import app.mizan.budget.ui.IconTile
 import app.mizan.budget.ui.LegendDot
 import app.mizan.budget.ui.ListRow
 import app.mizan.budget.ui.MonthGrid
@@ -331,7 +332,7 @@ internal fun DiscoverCard(s: FinanceState, app: AppViewModel, go: (String) -> Un
     val x = discoveries.firstOrNull { it.key == discoveryFor(s) } ?: return
     fun done() = app.update { it.copy(discovered = it.discovered + x.key) }
     SectionCard(onClick = { done(); go(x.route) }) {
-        ListRow(t(x.title), Modifier.testTag("discover_${x.key}"), subtitle = t(x.text), leading = { app.mizan.budget.ui.IconTile(x.icon, 0xFF0F766E) }, trailing = {
+        ListRow(t(x.title), Modifier.testTag("discover_${x.key}"), subtitle = t(x.text), leading = { IconTile(x.icon, 0xFF0F766E) }, trailing = {
             androidx.compose.material3.IconButton({ done() }, Modifier.testTag("discover_away")) { androidx.compose.material3.Icon(Icons.Rounded.Close, t("Not interested")) }
         })
     }

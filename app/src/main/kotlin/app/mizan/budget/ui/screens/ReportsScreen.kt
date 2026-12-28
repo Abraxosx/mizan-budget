@@ -77,6 +77,7 @@ import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.chartColor
 import app.mizan.budget.ui.fmt
+import app.mizan.budget.ui.fullName
 import app.mizan.budget.ui.t
 import app.mizan.core.domain.KnowledgeBase
 import app.mizan.core.domain.ReportRow
