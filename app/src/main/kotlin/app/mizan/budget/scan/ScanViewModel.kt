@@ -71,7 +71,7 @@ class ScanViewModel(private val kept: SavedStateHandle, private val scanner: Rec
         work {
             try {
                 order.lock()
-                val l = try { make() } catch (e: java.io.IOException) { Messages.show("That picture could not be opened."); emptyList() } finally { order.unlock() }
+                val l = try { make() } catch (e: java.io.IOException) { Messages.show("That picture could not be opened."); emptyList() } catch (e: SecurityException) { Messages.show("That picture could not be opened."); emptyList() } finally { order.unlock() }
                 // Without a clear outline the corners are shown at once, because they are probably wrong.
                 if (l.isNotEmpty()) change { it.copy(pages = (it.pages + l).take(ScanPage.MAX), current = it.pages.size, corners = l.size == 1 && l[0].let { p -> !p.finished && p.quad == Quad.FULL && p.filter != ScanFilter.ORIGINAL }) }
             } finally { state.update { it.copy(busy = it.busy - 1) } }

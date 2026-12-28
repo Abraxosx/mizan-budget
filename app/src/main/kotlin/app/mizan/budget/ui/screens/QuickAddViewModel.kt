@@ -605,7 +605,8 @@ class QuickAddViewModel(
         val s = store.current()
         state.update { it.copy(open = true, scanning = true, accountId = it.accountId ?: defaultAccount(s), askFor = QuickAddUi.AskFor.NOTHING) }
         try {
-            val pages = try { take() } catch (e: java.io.IOException) { throw LedgerException("That picture could not be opened.") }
+            // The other app may have taken its permission back.
+            val pages = try { take() } catch (e: java.io.IOException) { throw LedgerException("That picture could not be opened.") } catch (e: SecurityException) { throw LedgerException("That picture could not be opened.") }
             if (pages.isEmpty()) throw LedgerException("That picture could not be opened.")
             state.update { it.copy(pages = pages) }
             // While editing, a photo is only attached. The figures are already right.

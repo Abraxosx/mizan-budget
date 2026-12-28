@@ -1413,7 +1413,11 @@ def wait_for(want, seconds=30, exact=True):
 
 def scan():
     """What was added in 1.9: the document scanner, from a tilted photo to an encrypted page with the entry."""
-    share = f"am start -W -a android.intent.action.SEND -t image/jpeg -n {PKG}/.QuickAddActivity --grant-read-uri-permission --eu android.intent.extra.STREAM "
+    def share(address):
+        # The permission to read goes with the address of the intent, so the picture stands there as well.
+        print(shell(f"am start -W -a android.intent.action.SEND -t image/jpeg -d '{address}' -n {PKG}/.QuickAddActivity --grant-read-uri-permission --eu android.intent.extra.STREAM '{address}'"))
+        time.sleep(1.5)
+        shot("scan_reading")
 
     def read():
         wait_for("#scan_page_0", 40)
@@ -1424,7 +1428,7 @@ def scan():
         time.sleep(1)
 
     # A tilted photo from another app.
-    print(shell(share + f"'{picture('page1.jpg')}'"))
+    share(picture("page1.jpg"))
     read()
     shot("scan_shared")
     expect("CORNER SHOP", "the shop was not read")
@@ -1501,7 +1505,7 @@ def scan():
     back()
 
     # Arabic print with Eastern digits.
-    print(shell(share + f"'{picture('arabic.jpg')}'"))
+    share(picture("arabic.jpg"))
     read()
     shot("scan_arabic")
     expect("45,750", "the total of the Arabic receipt was not read")
