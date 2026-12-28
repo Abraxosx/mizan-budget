@@ -175,6 +175,60 @@ data class BarSegment(val key: Long?, val amount: Long, val color: Color)
 @Immutable
 data class BarColumn(val label: String, val segments: List<BarSegment>, val spoken: String) { val total: Long get() = segments.sumOf { it.amount } }
 
+/** The future as a line inside a band that opens up: how low and how high it may go. */
+@Composable
+fun BandChart(middle: ImmutableList<Long>, low: ImmutableList<Long>, high: ImmutableList<Long>, startLabel: String, endLabel: String, spoken: String, modifier: Modifier = Modifier, height: Dp = 170.dp, picked: Int = -1, onPick: (Int) -> Unit = {}) {
+    if (middle.size < 2) return
+    val shown = reveal(middle)
+    val accent = MaterialTheme.colorScheme.primary
+    val colors = moneyColors
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val top = maxOf(high.max(), 0L)
+    val bottom = minOf(low.min(), 0L).let { if (low.min() > top / 2) low.min() - (top - low.min()) / 4 - 1 else it }
+    Column(modifier) {
+        Canvas(
+            Modifier.fillMaxWidth().height(height).semantics { contentDescription = spoken }.pointerInput(middle, rtl) {
+                detectTapGestures { at -> onPick((((if (rtl) size.width - at.x else at.x) / size.width * (middle.size - 1)) + 0.5f).toInt().coerceIn(0, middle.lastIndex)) }
+            },
+        ) {
+            val span = (top - bottom).coerceAtLeast(1)
+            val pad = 8.dp.toPx()
+            fun x(i: Int) = (size.width * i / (middle.size - 1)).let { if (rtl) size.width - it else it }
+            fun y(v: Long) = size.height - pad - (size.height - 2 * pad) * ratio(v - bottom, span)
+            fun line(l: List<Long>) = Path().apply { l.forEachIndexed { i, v -> if (i == 0) moveTo(x(0), y(v)) else lineTo(x(i), y(v)) } }
+            drawLine((if (bottom < 0) colors.expense else colors.track).copy(alpha = 0.6f), Offset(0f, y(maxOf(0L, bottom))), Offset(size.width, y(maxOf(0L, bottom))), 1.dp.toPx())
+            val band = line(high).apply { for (i in low.indices.reversed()) lineTo(x(i), y(low[i])); close() }
+            val w = size.width * shown.value
+            clipRect(left = if (rtl) size.width - w else 0f, right = if (rtl) size.width else w) {
+                drawPath(band, accent.copy(alpha = 0.16f))
+                for (l in listOf(low, high)) drawPath(line(l), accent.copy(alpha = 0.55f), style = Stroke(1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))))
+                drawPath(line(middle), accent, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            if (picked in middle.indices) {
+                drawLine(accent.copy(alpha = 0.4f), Offset(x(picked), y(high[picked])), Offset(x(picked), y(low[picked])), 1.5.dp.toPx())
+                drawCircle(accent, 5.dp.toPx(), Offset(x(picked), y(middle[picked])))
+            }
+        }
+        AxisLabels(startLabel, endLabel)
+    }
+}
+
+/** One thing at two times: a strong bar for now and a pale one for before. */
+@Composable
+fun CompareBar(label: String, now: String, before: String, a: Long, b: Long, max: Long, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).heightIn(min = 48.dp).padding(vertical = 6.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        for ((value, text, tone) in listOf(Triple(a, now, color), Triple(b, before, color.copy(alpha = 0.38f)))) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Canvas(Modifier.weight(1f).height(10.dp).padding(vertical = 1.dp)) {
+                val w = maxOf(size.width * ratio(value, max), if (value > 0) 3.dp.toPx() else 0f)
+                if (w > 0) drawRoundRect(tone, Offset(if (rtl) size.width - w else 0f, 0f), Size(w, size.height), CornerRadius(size.height / 2))
+            }
+            Text(text, style = if (value == a && tone == color) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall, maxLines = 1)
+        }
+    }
+}
+
 /** Stacked columns; tapping a segment reports its column and key. */
 @Composable
 fun StackedBars(columns: ImmutableList<BarColumn>, modifier: Modifier = Modifier, height: Dp = 170.dp, onTap: (Int, Long?) -> Unit = { _, _ -> }) {

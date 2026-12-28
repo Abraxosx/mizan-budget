@@ -41,6 +41,7 @@ class MigrationTest {
             old.execSQL("INSERT INTO goals (id, name, kind, target, saved, monthly, color) VALUES (1, 'Car', 'SAVINGS', 100, 5, 0, 0)")
             old.execSQL("INSERT INTO debts (id, name, balance, aprBps, minimum) VALUES (1, 'Car', 900, 0, 50)")
             old.execSQL("INSERT INTO goal_contributions (id, goalId, amount, date) VALUES (1, 1, 5, '2026-12-01')")
+            old.execSQL("INSERT INTO templates (id, name, type, amount, accountId, categoryId, payee, pinned) VALUES (4, 'Lunch', 'EXPENSE', 7000, 2, NULL, 'Noori Food', 1)")
         }
         // Validation compares every table, column, key and index with what Room expects.
         helper.runMigrationsAndValidate("migration-test", MizanDatabase.VERSION, true, *MizanDatabase.MIGRATIONS).use { new ->
@@ -48,6 +49,10 @@ class MigrationTest {
                 c.moveToNext(); assertEquals(listOf("Box", "1", "5"), List(3, c::getString))
                 c.moveToNext(); assertEquals(listOf("Cash", "0", "7"), List(3, c::getString))
             }
+            // Templates live on as shortcuts, and every kind of record has room for a note.
+            new.query("SELECT id, name, amount, payee, pinned, note, dismissed, uses FROM quick_shortcuts").use { c -> assertEquals(1, c.count); c.moveToNext(); assertEquals(listOf("4", "Lunch", "7000", "Noori Food", "1", "", "0", "0"), List(8, c::getString)) }
+            new.query("SELECT note FROM goal_contributions").use { c -> c.moveToNext(); assertEquals("", c.getString(0)) }
+            new.query("SELECT COUNT(note) FROM recurring").use { c -> c.moveToNext(); assertEquals(0, c.getInt(0)) }
             new.query("SELECT saved, accountId FROM goals").use { c -> c.moveToNext(); assertEquals(5, c.getInt(0)); assertTrue(c.isNull(1)) }
             new.query("SELECT balance, original FROM debts").use { c -> c.moveToNext(); assertEquals(900 to 900, c.getInt(0) to c.getInt(1)) }
             new.query("SELECT amount, transferGroup FROM goal_contributions").use { c -> c.moveToNext(); assertEquals(5, c.getInt(0)); assertTrue(c.isNull(1)) }

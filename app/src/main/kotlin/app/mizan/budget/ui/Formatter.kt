@@ -190,7 +190,10 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
     /** Same sentence with real figures, for the language model. */
     fun plainMessage(m: Msg): String = strings.get(m.key, *m.args.map { if (it is Arg.Money) money(it.minor, it.currency ?: s.baseCurrency, reveal = true) else arg(it) }.toTypedArray())
 
-    private fun arg(a: Arg): String = when (a) {
+    /** One figure or name with its real value, for the list of changes. */
+    fun plain(a: Arg): String = if (a is Arg.Money) money(a.minor, a.currency ?: s.baseCurrency, reveal = true) else arg(a)
+
+    fun arg(a: Arg): String = when (a) {
         is Arg.Money -> money(a.minor, a.currency ?: s.baseCurrency)
         is Arg.Percent -> percent(a.bps)
         is Arg.Day -> date(a.date)

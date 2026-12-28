@@ -100,6 +100,26 @@ class LocalLlm(private val context: Context) {
         }
     }
 
+    /**
+     * Puts a request in other words, in the plain form that [app.mizan.core.domain.Commands] understands. The model may not bring
+     * in a figure of its own: what is not in [request] is thrown away with the whole sentence.
+     */
+    suspend fun command(request: String, names: List<String>): String? {
+        if (!installed) return null
+        val prompt = """
+            Rewrite the request as one short English command for a budgeting app. Copy names, numbers and quoted text exactly. Use only these forms:
+            change NAME shortcut to NUMBER | change the note of the last SHOP to "TEXT" | move the last SHOP to CATEGORY | set the CATEGORY limit to NUMBER
+            | move NUMBER from CATEGORY to CATEGORY | rename category NAME to "NEW NAME" | change my NAME bill to NUMBER | check off ITEM | delete the last SHOP
+            Several commands are joined with "and". Write NONE when nothing should be changed.
+            Known names: ${names.joinToString(", ").take(500)}
+            Request: ${request.take(300)}
+            Command:
+        """.trimIndent()
+        return withContext(Dispatchers.Default) {
+            lock.withLock { runCatching { open().generateResponse(prompt).trim().lineSequence().first().trim().take(300) }.getOrNull() }
+        }?.takeIf { it.isNotEmpty() && !it.startsWith("NONE", true) && NumberGuard.isGrounded(it, request) }
+    }
+
     private fun open(): LlmInference = engine ?: LlmInference.createFromOptions(
         context, LlmInference.LlmInferenceOptions.builder().setModelPath(file.path).setMaxTokens(CONTEXT).build(),
     ).also { engine = it }

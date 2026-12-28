@@ -89,10 +89,16 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
 
     /** A category and its monthly limit in one step. A limit that carries the old name of the category takes the new one. */
     suspend fun saveCategory(c: Category, limit: Long, rollover: RolloverMode, start: CalendarDate): Long = db.withTransaction {
+        val id = changeCategory(c)
+        if (c.kind == CategoryKind.EXPENSE) setLimits(mapOf(id to limit), start, rollover)
+        id
+    }
+
+    /** The category alone; its limit stays as it is, under the new name. */
+    suspend fun changeCategory(c: Category): Long = db.withTransaction {
         val before = db.ledger().categoriesNow().firstOrNull { it.id == c.id && c.id != 0L }?.name
         val id = ledger.saveCategory(c)
         if (before != null && before != c.name) dao.budgetsNow().filter { it.categoryIds == "$id" && it.name == before }.forEach { dao.upsertBudget(it.copy(name = c.name)) }
-        if (c.kind == CategoryKind.EXPENSE) setLimits(mapOf(id to limit), start, rollover)
         id
     }
 

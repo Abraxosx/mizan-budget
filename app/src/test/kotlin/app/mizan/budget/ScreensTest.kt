@@ -458,10 +458,10 @@ class ScreensTest {
         val account = runBlocking { ledger.accounts().first().first { it.name == "Cash" }.id }
         val items = runBlocking { repository.items().first() }
         var done = false
-        rule.runOnIdle { lists.finish(ShoppingList(id, "Weekly bazaar", food), items.filter { it.checked }, account, 13_000, lines = false, shareWithFamily = false) { done = true } }
+        rule.runOnIdle { lists.finish(ShoppingList(id, "Weekly bazaar", food), items.filter { it.checked }, account, 13_000, lines = false, shareWithFamily = false, note = "for the guests") { done = true } }
         rule.waitUntil(WAIT) { rule.waitForIdle(); done }
         runBlocking {
-            assertEquals(-13_000L, ledger.transactions().first().first { it.payee == "Weekly bazaar" }.amount)
+            ledger.transactions().first().first { it.payee == "Weekly bazaar" }.let { assertEquals(-13_000L, it.amount); assertEquals("for the guests", it.note) }
             assertEquals(listOf("Tomatoes", "Bread"), repository.items().first().map { it.name })
         }
         lists.viewModelScope.cancel()

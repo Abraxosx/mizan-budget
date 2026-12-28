@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoneyOff
@@ -157,6 +158,7 @@ val settingPlaces: List<Pair<String, List<Place>>> = listOf(
     "Alerts and assistant" to listOf(
         Place("Bank alerts", "alerts", Icons.Rounded.NotificationsActive, 0xFFC4683C, "notification reminder sms quiet"),
         Place("Assistant", "assistant", Icons.Rounded.Psychology, 0xFF7A6BC4, "ai model"),
+        Place("Changes by the assistant", "changes", Icons.Rounded.History, 0xFF7A6BC4, "undo log audit edited history سجل"),
     ),
     "App" to listOf(
         Place("Appearance and formats", "appearance", Icons.Rounded.Palette, 0xFFAD5389, "language arabic theme dark currency لغة عربي"),

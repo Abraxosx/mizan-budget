@@ -98,7 +98,7 @@ interface LedgerDao {
         AND (:type IS NULL OR type = :type)
         AND (:status IS NULL OR status = :status)
         AND (:from IS NULL OR date >= :from) AND (:to IS NULL OR date <= :to)
-        AND (:payee IS NULL OR payee = :payee)
+        AND (:payee IS NULL OR trim(payee) = trim(:payee) COLLATE NOCASE)
         AND (:taxOnly = 0 OR taxDeductible = 1) AND (:scope IS NULL OR scope = :scope) AND (:billsOnly = 0 OR recurringId IS NOT NULL)
         AND (:tagId IS NULL OR EXISTS (SELECT 1 FROM transaction_tags g WHERE g.transactionId = transactions.id AND g.tagId = :tagId))
         AND (:weekday IS NULL OR CAST(strftime('%w', date) AS INTEGER) = :weekday)

@@ -11,6 +11,7 @@ import app.mizan.budget.ai.ReceiptScanner
 import app.mizan.budget.ai.VoiceInput
 import app.mizan.budget.backup.BackupManager
 import app.mizan.budget.backup.DriveBlobStore
+import app.mizan.budget.data.ChangeExecutor
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FamilyRepository
 import app.mizan.budget.data.FinanceStore
@@ -109,6 +110,7 @@ val appModule: Module = module {
     single { VoiceInput(get()) }
     single { PinHasher() }
     single { OneTap(get(), get()) }
+    single { ChangeExecutor(get(), get(), get(), get(), get(), get(), get()) }
     single { AppLock(get(), get(), get(), get()) }
     single { Copilot(knowledge(get(), Strings.resolve(""))).also { it.talk = smallTalk(get(), Strings.resolve("")) } }
     viewModel { AccountViewModel(get(), get(), get(), get(), get()) }
@@ -116,7 +118,7 @@ val appModule: Module = module {
     viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get()) }
     viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get()) }
-    viewModel { CopilotViewModel(get(), get(), get(), get(), get()) }
+    viewModel { CopilotViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { WealthViewModel(get(), get(), get(), get(), get()) }
     viewModel { ShoppingViewModel(get(), get(), get(), get()) }
     viewModel { BucketsViewModel(get(), get()) }

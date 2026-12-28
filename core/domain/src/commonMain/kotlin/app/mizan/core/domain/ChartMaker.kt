@@ -14,9 +14,9 @@ import app.mizan.core.math.TimeRanges
 internal class ChartMaker(private val book: Copilot) {
     private enum class Measure { SPENDING, INCOME, KEPT, COUNT, AVERAGE }
     private enum class By { CATEGORY, SUBCATEGORY, SHOP, ACCOUNT, BUCKET, HOUR, WEEKDAY, MONTHDAY, DAY, WEEK, MONTH, YEAR; val time: Boolean get() = this >= DAY }
-    private enum class Shape { PIE, LINE, BARS }
+    private enum class Shape { PIE, LINE, LYING, STANDING, BARS }
 
-    private class Row(val label: String, val lines: List<Line>, val color: Int = 0, val period: Period? = null, val name: Arg = Arg.Term(label))
+    private class Row(val label: String, val lines: List<Line>, val color: Int = 0, val period: Period? = null, val name: Arg = Arg.Term(label), val look: ((Look) -> Look)? = null)
 
     private fun by(q: String): By? = BY.firstOrNull { (_, w) -> w.any { Copilot.hits(q, it) } }?.first
     private fun shape(q: String): Shape? = SHAPES.firstOrNull { (_, w) -> w.any { Copilot.hits(q, it, whole = true) } }?.first
@@ -28,7 +28,7 @@ internal class ChartMaker(private val book: Copilot) {
         val drawn = shape(q) != null || DRAW.any { Copilot.hits(q, it, whole = it.length < 5) }
         val divided = by(q)
         // "Graph my spending" is the month by month view, which also looks ahead.
-        return drawn && (shape(q) != null || divided != null && divided != By.MONTH || measure(q) !in setOf(Measure.SPENDING, Measure.INCOME) || book.categoriesIn(q, c.categories).size > 1 || STACK.any { Copilot.hits(q, it) }) ||
+        return drawn && (shape(q) != null || divided != null && divided != By.MONTH || measure(q) !in setOf(Measure.SPENDING, Measure.INCOME) || book.categoriesIn(book.withoutShop(q, c), c.categories).size > 1 || STACK.any { Copilot.hits(q, it) }) ||
             divided != null && !divided.time && SHOW.containsMatchIn(q) && divided !in setOf(By.CATEGORY, By.ACCOUNT)
     }
 
@@ -37,7 +37,7 @@ internal class ChartMaker(private val book: Copilot) {
         val measure = measure(q)
         val income = measure == Measure.INCOME
         val shape = shape(q)
-        val subjects = if (income) emptyList() else book.categoriesIn(q, c.categories)
+        val subjects = if (income) emptyList() else book.categoriesIn(book.withoutShop(q, c), c.categories)
         val shop = if (subjects.isEmpty()) book.payeeIn(q, c) else null
         val parts = STACK.any { Copilot.hits(q, it) }
         var by = by(q) ?: when {
@@ -62,6 +62,7 @@ internal class ChartMaker(private val book: Copilot) {
             Measure.AVERAGE -> l.map { it.transactionId }.distinct().size.let { n -> if (n == 0) 0L else l.sumOf { it.spend } / n }
         }
 
+        val base = Look(range, subjects.map { it.id }, shop, type = if (measure == Measure.KEPT) null else if (income) TxType.INCOME else TxType.EXPENSE)
         val rows = rows(by, range, lines, c)
         val stacked: List<Pair<Category, Set<Long>>> = when {
             measure == Measure.AVERAGE || measure == Measure.KEPT || by == By.CATEGORY || by == By.SUBCATEGORY -> emptyList()
@@ -72,7 +73,7 @@ internal class ChartMaker(private val book: Copilot) {
         fun partsOf(r: Row): List<Long> = stacked.map { (_, ids) -> value(r.lines.filter { it.categoryId in ids || a.topLevel(it.categoryId) in ids }) }
             .let { p -> if (parts && subjects.size < 2) p + maxOf(0L, value(r.lines) - p.sum()) else p }
 
-        var points = rows.map { r -> ChartPoint(value(r.lines), r.period?.start?.takeIf { by == By.MONTH }, r.label, color = r.color, day = r.period?.start?.takeIf { by == By.DAY || by == By.WEEK }, parts = if (stacked.isEmpty()) emptyList() else partsOf(r)) }
+        var points = rows.map { r -> ChartPoint(value(r.lines), r.period?.start?.takeIf { by == By.MONTH }, r.label, color = r.color, day = r.period?.start?.takeIf { by == By.DAY || by == By.WEEK }, parts = if (stacked.isEmpty()) emptyList() else partsOf(r), look = if (r.period != null) base.copy(period = Period(maxOf(r.period.start, range.start), minOf(r.period.end, range.end))) else r.look?.invoke(base)) }
         if (SUMMED.any { Copilot.hits(q, it) } && by.time) { var sum = 0L; points = points.map { p -> sum += p.value; p.copy(value = sum) } }
         val unit = if (measure == Measure.COUNT) AnswerChart.Unit.COUNT else AnswerChart.Unit.MONEY
         val negative = points.any { it.value < 0 }
@@ -81,6 +82,8 @@ internal class ChartMaker(private val book: Copilot) {
             shape == Shape.PIE && !negative && !by.time -> AnswerChart.Kind.RING
             shape == Shape.PIE && !negative && points.size <= 8 -> AnswerChart.Kind.RING
             shape == Shape.LINE && points.size > 1 || negative && points.size > 1 || points.size > MOST_BARS -> AnswerChart.Kind.LINE
+            shape == Shape.LYING -> AnswerChart.Kind.RANKED
+            shape == Shape.STANDING -> AnswerChart.Kind.BARS
             by == By.CATEGORY || by == By.SUBCATEGORY || by == By.SHOP || by == By.ACCOUNT -> AnswerChart.Kind.RANKED
             else -> AnswerChart.Kind.BARS
         }
@@ -98,7 +101,7 @@ internal class ChartMaker(private val book: Copilot) {
         messages += book.span(range)
         val names = stacked.map { (x, _) -> x.name } + if (parts && stacked.isNotEmpty() && subjects.size < 2) listOf(Analytics.OTHER) else emptyList()
         return CopilotAnswer(
-            messages, chart = AnswerChart(kind, points, unit, names, stacked.map { (x, _) -> x.color } + if (names.size > stacked.size) listOf(0) else emptyList()), made = true,
+            messages, chart = AnswerChart(kind, points, unit, names, stacked.map { (x, _) -> x.color } + if (names.size > stacked.size) listOf(0) else emptyList(), keys = stacked.map { (x, _) -> x.id }), made = true,
             next = listOfNotNull(if (kind == AnswerChart.Kind.RING) "As bars" else if (!by.time && !negative) "As a pie" else if (kind == AnswerChart.Kind.LINE) "As bars" else if (stacked.isEmpty()) "As a line" else null, if (by != By.WEEKDAY) "By weekday" else "By month", if (by != By.SHOP && !income) "By shop" else null),
         )
     }
@@ -110,15 +113,16 @@ internal class ChartMaker(private val book: Copilot) {
             return if (all.size <= most) all else all.take(most - 1) + Row(Analytics.OTHER, all.drop(most - 1).flatMap { it.lines })
         }
         fun times(list: List<Period>, make: (Period) -> Row): List<Row> = list.map(make)
+        fun category(k: Any?): (Look) -> Look = { if (k == null) it.copy(categories = emptyList(), uncategorized = true) else it.copy(categories = listOf(k as Long)) }
         fun during(x: Period) = lines.filter { it.date in x }
         return when (by) {
-            By.CATEGORY -> ranked(lines.groupBy { a.topLevel(it.categoryId) }, MOST_ROWS) { k, v -> a.category(k as Long?).let { Row(it?.name ?: Analytics.UNCATEGORIZED, v, it?.color ?: 0) } }
-            By.SUBCATEGORY -> ranked(lines.groupBy { it.categoryId }, MOST_ROWS) { k, v -> a.category(k as Long?).let { Row(it?.name ?: Analytics.UNCATEGORIZED, v) } }
-            By.SHOP -> ranked(lines.groupBy { it.payee.trim().lowercase() }, MOST_ROWS) { _, v -> v[0].payee.trim().let { n -> if (n.isEmpty()) Row("No name", v) else Row(n, v, name = Arg.Text(n)) } }
-            By.ACCOUNT -> ranked(lines.groupBy { it.accountId }, MOST_ROWS) { k, v -> c.balances.firstOrNull { it.account.id == k }?.account.let { x -> Row(x?.name.orEmpty(), v, x?.color ?: 0, name = Arg.Text(x?.name.orEmpty())) } }
-            By.BUCKET -> Bucket.entries.map { b -> Row(b.name.lowercase().replaceFirstChar { it.uppercase() }, lines.filter { (a.category(it.categoryId)?.bucket ?: Bucket.WANTS) == b }) }
-            By.HOUR -> (0 until 8).map { h -> val name = "${(h * 3).toString().padStart(2, '0')}–${(h * 3 + 3).toString().padStart(2, '0')}"; Row((h * 3).toString().padStart(2, '0'), lines.filter { ((it.utcMillis + c.offsetMillis).mod(86_400_000L) / 10_800_000L).toInt() == h }, name = Arg.Text(name)) }
-            By.WEEKDAY -> (0 until 7).map { i -> TimeRanges.weekOf(c.today, c.firstWeekday).start.plusDays(i).weekday }.map { d -> d.name.lowercase().replaceFirstChar { it.uppercase() }.let { n -> Row(n.take(3), lines.filter { it.date.weekday == d }, name = Arg.Term(n)) } }
+            By.CATEGORY -> ranked(lines.groupBy { a.topLevel(it.categoryId) }, MOST_ROWS) { k, v -> a.category(k as Long?).let { Row(it?.name ?: Analytics.UNCATEGORIZED, v, it?.color ?: 0, look = category(k)) } }
+            By.SUBCATEGORY -> ranked(lines.groupBy { it.categoryId }, MOST_ROWS) { k, v -> a.category(k as Long?).let { Row(it?.name ?: Analytics.UNCATEGORIZED, v, look = category(k)) } }
+            By.SHOP -> ranked(lines.groupBy { it.payee.trim().lowercase() }, MOST_ROWS) { _, v -> v[0].payee.trim().let { n -> if (n.isEmpty()) Row("No name", v) else Row(n, v, name = Arg.Text(n), look = { it.copy(payee = n) }) } }
+            By.ACCOUNT -> ranked(lines.groupBy { it.accountId }, MOST_ROWS) { k, v -> c.balances.firstOrNull { it.account.id == k }?.account.let { x -> Row(x?.name.orEmpty(), v, x?.color ?: 0, name = Arg.Text(x?.name.orEmpty()), look = { it.copy(accountId = k as Long?) }) } }
+            By.BUCKET -> Bucket.entries.map { b -> Row(b.name.lowercase().replaceFirstChar { it.uppercase() }, lines.filter { (a.category(it.categoryId)?.bucket ?: Bucket.WANTS) == b }, look = { it.copy(bucket = b) }) }
+            By.HOUR -> (0 until 8).map { h -> val name = "${(h * 3).toString().padStart(2, '0')}–${(h * 3 + 3).toString().padStart(2, '0')}"; Row((h * 3).toString().padStart(2, '0'), lines.filter { ((it.utcMillis + c.offsetMillis).mod(86_400_000L) / 10_800_000L).toInt() == h }, name = Arg.Text(name), look = { it.copy(hours = h) }) }
+            By.WEEKDAY -> (0 until 7).map { i -> TimeRanges.weekOf(c.today, c.firstWeekday).start.plusDays(i).weekday }.map { d -> d.name.lowercase().replaceFirstChar { it.uppercase() }.let { n -> Row(n.take(3), lines.filter { it.date.weekday == d }, name = Arg.Term(n), look = { it.copy(weekday = d) }) } }
             By.MONTHDAY -> (1..31).map { d -> Row("$d", lines.filter { it.date.day == d }) }
             By.DAY -> times(p.dates().map { Period(it, it) }) { Row("${it.start.day}", during(it), period = it, name = Arg.Day(it.start)) }
             By.WEEK -> times(generateSequence(TimeRanges.weekOf(p.start, c.firstWeekday)) { w -> TimeRanges.weekOf(w.end.plusDays(1), c.firstWeekday) }.takeWhile { it.start <= p.end }.toList()) { Row("${it.start.day}", during(it), period = it, name = Arg.Day(it.start)) }
@@ -158,6 +162,8 @@ internal class ChartMaker(private val book: Copilot) {
         private val SHAPES = listOf(
             Shape.PIE to listOf("pie", "donut", "doughnut", "ring chart", "ring", "دائري", "دائرة"),
             Shape.LINE to listOf("line", "line chart", "line graph", "curve", "خطي", "كخط", "منحنى"),
+            Shape.LYING to listOf("horizontal", "أفقي", "أفقية"),
+            Shape.STANDING to listOf("vertical", "standing bars", "عمودي", "عمودية"),
             Shape.BARS to listOf("bar", "bars", "bar chart", "columns", "histogram", "أعمدة", "اعمدة"),
         )
         private val STACK = listOf("stacked", "categories by month", "categories per month", "each category", "every category", "category by month", "categories over time", "categories by week", "كل فئة")
@@ -169,7 +175,7 @@ internal class ChartMaker(private val book: Copilot) {
             By.HOUR to listOf("time of day", "by hour", "per hour", "hours of the day", "وقت اليوم", "ساعات اليوم"),
             By.WEEKDAY to listOf("weekday", "day of the week", "days of the week", "day of week", "which day", "أيام الأسبوع", "يوم من الأسبوع"),
             By.MONTHDAY to listOf("day of the month", "day of month", "days of the month"),
-            By.BUCKET to listOf("needs and wants", "needs vs wants", "wants and needs", "needs or wants", "by bucket", "الحاجات والرغبات"),
+            By.BUCKET to listOf("needs and wants", "needs vs wants", "wants and needs", "needs or wants", "needs/wants", "needs, wants", "50/30/20", "50 30 20", "by bucket", "الحاجات والرغبات"),
             By.SUBCATEGORY to listOf("subcategor", "sub categor", "sub-categor", "الفرعية"),
             By.SHOP to listOf("by shop", "per shop", "each shop", "by store", "per store", "each store", "shops", "stores", "by merchant", "merchants", "by payee", "المتاجر", "المحلات", "حسب المتجر"),
             By.ACCOUNT to listOf("by account", "per account", "each account", "by wallet", "حسب الحساب", "الحسابات"),
@@ -188,6 +194,12 @@ internal class ChartMaker(private val book: Copilot) {
         private val VIEW = Regex("""^(?:and\s+|now\s+|make it\s+|show it\s+|draw it\s+|show that\s+|change it to\s+)*(?:as\s+|in\s+|by\s+|per\s+|كـ?|حسب\s+|بشكل\s+)?(?:an?\s+)?""")
 
         private fun without(text: String, words: List<String>) = words.sortedByDescending { it.length }.fold(text) { t, w -> t.replace(Regex("(?<![a-z])" + Regex.escape(w) + "(?![a-z])"), " ") }
+
+        /** True when the words ask for a picture. */
+        fun drawing(q: String): Boolean = DRAW.any { Copilot.hits(q, it, whole = it.length < 5) } || SHAPES.any { (_, w) -> w.any { Copilot.hits(q, it, whole = true) } }
+
+        /** True when the words name a way to divide the figures. */
+        fun divided(q: String): Boolean = BY.any { (_, w) -> w.any { Copilot.hits(q, it) } }
 
         /** Words the spelling correction has to know. */
         val WORDS: Set<String> = (DRAW + SHAPES.flatMap { it.second } + STACK + SUMMED + BY.flatMap { it.second } + MEASURES.flatMap { it.second }).flatMapTo(HashSet()) { it.split(' ') }

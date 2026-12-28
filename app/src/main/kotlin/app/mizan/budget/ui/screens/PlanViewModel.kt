@@ -265,7 +265,8 @@ class PlanViewModel(
                 is ActionProposal.CreateGoal -> planning.saveGoal(p.goal).let { id -> Messages.show("Goal created", undo = { ledger.moveToTrash(TrashKind.GOAL, id) }) }
                 is ActionProposal.CreateRecurring -> planning.saveRecurring(p.item).let { id -> Messages.show("Now tracked as a subscription", undo = { planning.deleteRecurring(id) }) }
                 is ActionProposal.QueuePurchase -> queuePurchase(p.name.ifBlank { "?" }, p.amount)
-                is ActionProposal.Open, is ActionProposal.LogEntry -> Unit
+                // The assistant carries these out itself, because it also takes them back.
+                is ActionProposal.Open, is ActionProposal.LogEntry, is ActionProposal.Apply -> Unit
             }
         }
     }

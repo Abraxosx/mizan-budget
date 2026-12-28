@@ -80,6 +80,7 @@ import app.mizan.budget.ui.screens.BusinessScreen
 import app.mizan.budget.ui.screens.CardsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
 import app.mizan.budget.ui.screens.ChangelogDialog
+import app.mizan.budget.ui.screens.ChangesScreen
 import app.mizan.budget.ui.screens.CopilotScreen
 import app.mizan.budget.ui.screens.CopilotViewModel
 import app.mizan.budget.ui.screens.DebtsScreen
@@ -121,10 +122,10 @@ import app.mizan.budget.ui.screens.SetupScreen
 import app.mizan.budget.ui.screens.ShoppingListScreen
 import app.mizan.budget.ui.screens.ShoppingListsScreen
 import app.mizan.budget.ui.screens.ShoppingViewModel
+import app.mizan.budget.ui.screens.ShortcutsScreen
 import app.mizan.budget.ui.screens.SplitGroupScreen
 import app.mizan.budget.ui.screens.SplitGroupsScreen
 import app.mizan.budget.ui.screens.TagsScreen
-import app.mizan.budget.ui.screens.ShortcutsScreen
 import app.mizan.budget.ui.screens.ToolsHubScreen
 import app.mizan.budget.ui.screens.ToolsViewModel
 import app.mizan.budget.ui.screens.TransactionScreen
@@ -135,6 +136,7 @@ import app.mizan.budget.ui.screens.WealthViewModel
 import app.mizan.budget.ui.screens.WhatIfScreen
 import app.mizan.budget.ui.screens.YearScreen
 import app.mizan.core.domain.Copilot
+import app.mizan.core.domain.Look
 import app.mizan.core.domain.TxScope
 import app.mizan.core.domain.TxSource
 import app.mizan.core.domain.TxStatus
@@ -173,6 +175,14 @@ object MizanNavigation {
             weekday = Weekday.entries.firstOrNull { it.name == q("weekday") }, hours = q("hours")?.toIntOrNull()?.takeIf { it in 0..7 }, bucket = Bucket.entries.firstOrNull { it.name == q("bucket") },
         )
     }
+
+    /** The page with exactly the entries behind a figure of the assistant. */
+    fun routeFor(x: Look): String = routeFor(
+        TransactionFilter(
+            text = x.text, accountId = x.accountId, categoryId = x.categories.singleOrNull(), categoryIds = if (x.categories.size > 1) x.categories.toSet() else emptySet(), type = x.type, period = x.period,
+            payee = x.payee, uncategorized = x.uncategorized, weekday = x.weekday, hours = x.hours, bucket = x.bucket,
+        ),
+    )
 
     /** The reverse of [filterFrom], used to keep a filter for the pinned bar. */
     fun routeFor(f: TransactionFilter): String {
@@ -324,6 +334,7 @@ private fun Graph(
         composable("business") { BusinessScreen(s, plan, back, go) }
         composable("receipts") { ReceiptsScreen(s, plan, back, { quick.openNew(ask = QuickAddUi.AskFor.PHOTO) }, go) }
         composable("trash") { TrashScreen(plan, back) }
+        composable("changes") { ChangesScreen(plan, back) }
         composable("copilot") { CopilotScreen(s, koinViewModel<CopilotViewModel>(), plan, back, go) }
         composable("whatif") { WhatIfScreen(s, plan, back) }
         composable("blueprints") { BlueprintsScreen(s, app, copilot, plan, back, go) }

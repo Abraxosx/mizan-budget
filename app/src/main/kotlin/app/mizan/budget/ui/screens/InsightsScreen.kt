@@ -213,7 +213,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
             if (trends) item(key = "trend", contentType = "trend") { CategoryTrend(s, f, go) }
             if (trends) item(key = "months", contentType = "months") { Months(r, f) { p, id -> go("transactions?from=${p.start}&to=${p.end}" + (id?.let { "&category=$it" } ?: "") + (scope?.let { "&scope=${it.name}" } ?: "")) } }
             if (view == InsightView.OVERVIEW) s.settings.savedCharts.forEach { q ->
-                item(key = "chart:$q", contentType = "chart") { KeptChart(q, s, { work.launch { settings.update { it.copy(savedCharts = it.savedCharts - q) } } }) { go("copilot") } }
+                item(key = "chart:$q", contentType = "chart") { KeptChart(q, s, { work.launch { settings.update { it.copy(savedCharts = it.savedCharts - q) } } }, go) } }
             }
             if (view == InsightView.OVERVIEW) item(key = "draw", contentType = "link") { SectionCard(onClick = { go("copilot") }) { CardTitle(t("Another chart?")); Hint(t("Ask Mizan for it, such as: groceries and fuel per month, or a pie of my shops. Keep it, and it stays on this page.")) } }
             if (habits) item(key = "heat", contentType = "heat") {

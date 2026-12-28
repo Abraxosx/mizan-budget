@@ -5,6 +5,7 @@ import app.mizan.budget.backup.BackupCrypto
 import app.mizan.budget.backup.BackupException
 import app.mizan.budget.backup.TableDump
 import app.mizan.budget.data.Clock
+import app.mizan.budget.data.ChangeLogEntity
 import app.mizan.budget.data.MizanDatabase
 import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
@@ -211,6 +212,7 @@ class BackupTest {
         planning.moveBudgetToGoal(budget, goal, 10_000, day)
         planning.saveDebt(Debt(name = "Car", balance = 4_000_000, aprBps = 1_250, minimum = 200_000))
         planning.saveRecurring(RecurringItem(name = "Internet", type = TxType.EXPENSE, amount = 45_000, accountId = cash, recurrence = Recurrence(Frequency.MONTHLY, 1, day), nextDate = day))
+        db.planning().insertChanges(listOf(ChangeLogEntity(batch = "a", atUtcMillis = 9, title = "قهوة", field = "Note", oldValue = "", newValue = "x")))
         planning.saveShortcut(QuickShortcut(name = "قهوة ☕", type = TxType.EXPENSE, amount = null, accountId = null, categoryId = food))
         planning.saveIou(Iou(person = "سارة", amount = -3_000, currency = "IQD", date = day))
         planning.saveRule(Rule(name = "Restaurants", payeeContains = "مطعم", setCategoryId = food))

@@ -19,15 +19,16 @@ LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 TOKENS = re.compile(r'"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|//[^\n]*|/\*[\s\S]*?\*/')
 # Files whose strings are labels or sentences shown through t(), Msg(), Messages.show() or an exception key.
 FILES = [*sorted((APP / "ui").rglob("*.kt")), *sorted((APP / "platform").glob("*.kt")), *sorted((APP / "backup").glob("*.kt")), *sorted((APP / "account").glob("*.kt")),
-         *sorted((APP / "data").glob("Room*.kt")), APP / "ai/Capture.kt", *(DOMAIN / f for f in ("Copilot.kt", "ChartMaker.kt", "Analytics.kt", "Starter.kt", "Everyday.kt", "Outlook.kt"))]
+         *sorted((APP / "data").glob("Room*.kt")), APP / "data/ChangeExecutor.kt", APP / "ai/Capture.kt", *(DOMAIN / f for f in ("Copilot.kt", "Commands.kt", "Explorer.kt", "ChartMaker.kt", "Analytics.kt", "Starter.kt", "Everyday.kt", "Outlook.kt"))]
 CALLS = re.compile(r'(?:\bt|\.t|Msg|show|Exception|Failed|get|MathLine|chip|named|subtitle)\(\s*(?:if \([^"]*\)\s*)?$')
 NOT_TEXT = re.compile(r'^(?:0x[0-9a-fA-F]+|X-[A-Z-]+|OK-ACCESS-[A-Z]+|[A-Z]+_[0-9]+|[A-Za-z0-9]{30,}|[a-z_/{}$.:?&=0-9%-]+|https?:.*|.*\$\{?.*|SELECT .*|PRAGMA .*|DELETE .*|[A-Z_]+|[A-Z]{3}|\W*)$')
 SKIP = {
+    "50 30 20",
     "UNCHECKED_CAST", "UTF-8", "DEPRECATION", "StartActivityAndCollapseDeprecated", "Alerts", "Summary and reminders", "Helvetica", "Rates By Exchange Rate API",
     "Mizan ", "Date", "HmacSha256", "Authorization", "Content-Type", "Bearer ", "Drive access has to be approved first", "Color.", "Range", "Location",
     "Only HTTPS is allowed", "HmacSHA256", "SHA-256", "Accept", "User-Agent", "Excel", "PDF", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "YYYY", "DD", "MM", "HH:mm", "TLSv1.3", "no file", "Arabic", "Central Kurdish", "Tax deductible", "Amount in main currency", "Google Drive", "Google", "Binance", "Bybit", "GBp", "price", "value", "usd", "regularMarketPrice",
 }
-EXTRA = ["Sulaymaniyah", "Baghdad", "Erbil", "K", "M", "B", "km", "pcs", "kg", "g", "L", "pack", "box", "bunch", "dozen", "New bank alerts to review", "Open Mizan to confirm them.", "OK", "Undo", "Date", "Mizan", "Amount", "Category", "Account", "Payee", "Note", "Status"]
+EXTRA = ["For your safety, locks and passwords are only changed in Settings.", "Sulaymaniyah", "Baghdad", "Erbil", "K", "M", "B", "km", "pcs", "kg", "g", "L", "pack", "box", "bunch", "dozen", "New bank alerts to review", "Open Mizan to confirm them.", "OK", "Undo", "Date", "Mizan", "Amount", "Category", "Account", "Payee", "Note", "Status"]
 
 
 def domain_queries(text):
@@ -36,10 +37,25 @@ def domain_queries(text):
     return text[:start] + text[end:] if start >= 0 else text
 
 
+def commands(text):
+    """The words of requests are matched, not shown. What a step is called is shown."""
+    start, end = text.find("    companion object {"), text.find("/** What each step means")
+    return "\n".join(l if "Msg(" in l else re.sub(r"(?:has|hits|listOf|setOf|any)\([^)]*\)", "", l) for l in text[:start].split("\n")) + text[end:]
+
+
+def explorer(text):
+    text = text[:text.find("    internal companion object {")]
+    return re.sub(r"(?:has\(q, listOf|&& !?has|setOf)\([^)]*\)", "", text)
+
+
 def main():
     keys = set(EXTRA)
     for path in FILES:
         text = path.read_text(encoding="utf-8")
+        if path.name == "Commands.kt":
+            text = commands(text)
+        if path.name == "Explorer.kt":
+            text = explorer(text)
         if path.name == "Copilot.kt":
             text = domain_queries(text)
             text = re.sub(r"fun any\(vararg.*?else -> c\.period", "", text, flags=re.S)
