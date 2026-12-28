@@ -7,7 +7,7 @@ Mizan works offline. There are no ads and no paid version, and an account is opt
 LOG YOUR MONEY
 • Expenses, income and transfers in a few taps, with a built-in calculator
 • Type or say a sentence, such as "paid 18,000 for dinner, split 3 ways"
-• Scan a receipt. Reading happens on the phone and works with Latin letters and digits
+• Scan a receipt like a document: edges found, straightened, crisp print, several pages. It is read on the phone, in Latin and Arabic print
 • Import bank statements as CSV, OFX or QIF. Entries you already have are skipped
 • Share a bank message to Mizan, or let it read bank notifications if you choose to. You confirm every suggestion
 • Split one purchase across categories, or share a bill with friends

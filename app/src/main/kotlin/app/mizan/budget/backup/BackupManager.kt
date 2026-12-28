@@ -166,7 +166,8 @@ class BackupManager(
 
     /** Copies that were being unpacked when the app was stopped hold readable data, so they go first. */
     fun removeLeftovers() {
-        File(context.cacheDir, "capture").deleteRecursively()
+        // The scanner's pages of today may belong to an entry that is still being written.
+        File(context.cacheDir, "capture").listFiles { f -> System.currentTimeMillis() - f.lastModified() > 86_400_000L }?.forEach { it.delete() }
         context.cacheDir.listFiles { f -> f.name.startsWith(UPLOAD) && System.currentTimeMillis() - f.lastModified() > 86_400_000L }?.forEach { it.delete() }
         for (name in listOf(RESTORE, ROLLBACK, EXPORT, DOWNLOAD, "shared.pdf")) File(context.cacheDir, name).delete()
     }

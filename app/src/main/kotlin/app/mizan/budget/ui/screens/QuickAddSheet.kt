@@ -180,6 +180,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             if (ui.typing) SentenceBox(vm::sentence)
             if (ui.listening) ListeningCard(ui.heard) { vm.stopListening() }
             if (ui.scanning) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(Modifier.size(22.dp)); Text(t("Reading the receipt on this phone…")) }
+            if (ui.pages.isNotEmpty()) ScanStrip(ui.pages, { capture.edit(ui.pages, it) }, { vm.set { it.copy(pages = emptyList()) } })
 
             val pinned = s.shortcuts
             if (!ui.started && pinned.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -489,12 +490,6 @@ private fun MoreOptions(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
             val typed = AmountParser.parse(ui.rate, 9)
             Hint(if (typed != null && typed > 0) t("1 %1 = %2 %3. The rate is locked to this entry.", foreign, f.digits(Fx.formatRate(typed)), s.settings.baseCurrency) else t("Leave empty to use the saved rate. This entry keeps its rate, even if rates change later."))
         }
-        ui.receipt?.let { bitmap ->
-            Box {
-                Image(bitmap.asImageBitmap(), t("Receipt photo"), Modifier.fillMaxWidth().height(180.dp).clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Crop)
-                IconButton({ vm.set { it.copy(receipt = null) } }, Modifier.align(Alignment.TopEnd)) { Icon(Icons.Rounded.Close, t("Remove photo")) }
-            }
-        }
         if (naming) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextBox(templateName, { templateName = it }, t("Name of the shortcut"), Modifier.weight(1f))
             TextButton({ vm.saveAsShortcut(templateName); naming = false }, enabled = templateName.isNotBlank()) { Text(t("Save")) }
@@ -579,28 +574,14 @@ internal fun Keypad(onKey: (String) -> Unit) {
     }
 }
 
-private class Capture(val voice: () -> Unit, val camera: () -> Unit, val gallery: () -> Unit)
+private class Capture(val voice: () -> Unit, val camera: () -> Unit, val edit: (List<app.mizan.budget.scan.ScanPage>, Int) -> Unit)
 
 @Composable
 private fun rememberCapture(vm: QuickAddViewModel, voiceAccepted: Boolean): Capture {
     val context = LocalContext.current
     val language = fmt.strings.language
-    var choosing by remember { mutableStateOf(false) }
-    var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val scanner = rememberScanner(vm::scanned)
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.listen(language) else Messages.show("Microphone access is off. You can turn it on in the phone's settings.") }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) photo?.let(vm::scan) }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::scan) }
-    if (choosing) androidx.compose.material3.AlertDialog(
-        { choosing = false }, title = { Text(t("Scan receipt")) }, text = { Text(t("The photo is read on this phone. It is uploaded only if you turn on Google Drive backup, and then it is encrypted. Only Latin letters and digits can be read.")) },
-        confirmButton = {
-            TextButton({
-                choosing = false
-                val file = File(File(context.cacheDir, "capture").apply { mkdirs() }, "receipt.jpg")
-                photo = FileProvider.getUriForFile(context, "${context.packageName}.files", file).also { uri -> runCatching { camera.launch(uri) }.onFailure { Messages.show("No camera app was found. Choose a photo from the gallery instead.") } }
-            }) { Icon(Icons.Rounded.PhotoCamera, null); Text(t("Camera")) }
-        },
-        dismissButton = { TextButton({ choosing = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Icon(Icons.Rounded.PhotoLibrary, null); Text(t("Gallery")) } },
-    )
     val listen = {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.listen(language) else microphone.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -616,7 +597,6 @@ private fun rememberCapture(vm: QuickAddViewModel, voiceAccepted: Boolean): Capt
                 else -> listen()
             }
         },
-        camera = { choosing = true },
-        gallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        camera = scanner.camera, edit = scanner.edit,
     )
 }

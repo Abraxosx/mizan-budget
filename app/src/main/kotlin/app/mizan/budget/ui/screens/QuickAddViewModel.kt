@@ -1,10 +1,8 @@
 package app.mizan.budget.ui.screens
 
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.viewModelScope
-import app.mizan.budget.ai.ReceiptScanner
 import app.mizan.budget.ai.VoiceEvent
 import app.mizan.budget.ai.VoiceInput
 import app.mizan.budget.data.Clock
@@ -12,12 +10,13 @@ import app.mizan.budget.data.EntryExtras
 import app.mizan.budget.data.FamilyRepository
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
-import app.mizan.budget.data.ReceiptVault
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.SuggestionEntity
 import app.mizan.budget.platform.Diagnostics
+import app.mizan.budget.scan.ReceiptScannerManager
+import app.mizan.budget.scan.ScanPage
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanViewModel
 import app.mizan.core.data.FamilySpace
@@ -112,7 +111,8 @@ data class QuickAddUi(
     val shareWays: Int = 1,
     val sharePeople: String = "",
     val source: TxSource = TxSource.MANUAL,
-    val receipt: Bitmap? = null,
+    /** The scanned pages, as they can still be changed. */
+    val pages: List<ScanPage> = emptyList(),
     val suggestions: List<Transaction> = emptyList(),
     val listening: Boolean = false,
     val heard: String = "",
@@ -148,7 +148,7 @@ data class QuickAddUi(
     val mode: EntryMode get() = when { savings -> EntryMode.SAVINGS; type == TxType.INCOME -> EntryMode.INCOME; type == TxType.TRANSFER -> EntryMode.TRANSFER; else -> EntryMode.EXPENSE }
 
     /** Something the person entered that a scan or a sentence must not wipe. */
-    val started: Boolean get() = editId != 0L || note.isNotBlank() || tagIds.isNotEmpty() || receipt != null || pending || payee.isNotBlank() || expression.isNotEmpty()
+    val started: Boolean get() = editId != 0L || note.isNotBlank() || tagIds.isNotEmpty() || pages.isNotEmpty() || pending || payee.isNotBlank() || expression.isNotEmpty()
 }
 
 /** The calculator line [e] after the key [k]. */
@@ -169,8 +169,7 @@ class QuickAddViewModel(
     private val ledger: RoomLedgerRepository,
     private val planning: RoomPlanningRepository,
     private val store: FinanceStore,
-    private val vault: ReceiptVault,
-    private val scanner: ReceiptScanner,
+    private val scanner: ReceiptScannerManager,
     private val voice: VoiceInput,
     private val fx: FxRepository,
     private val shopping: ShoppingRepository,
@@ -199,7 +198,7 @@ class QuickAddViewModel(
         if (last.saving) return
         reset()
         // Swiped away by accident: what was typed is one tap away.
-        if (last.open && last.editId == 0L && (last.expression.isNotEmpty() || last.note.isNotBlank() || last.receipt != null)) Messages.show("Not saved", undo = { started = true; state.value = last.copy(listening = false, scanning = false) })
+        if (last.open && last.editId == 0L && (last.expression.isNotEmpty() || last.note.isNotBlank() || last.pages.isNotEmpty())) Messages.show("Not saved", undo = { started = true; state.value = last.copy(listening = false, scanning = false) })
     }
     private fun reset() { stopWork(); state.value = QuickAddUi() }
 
@@ -487,9 +486,9 @@ class QuickAddViewModel(
             // Rules that split an entry need the whole form.
             RulesEngine.apply(rules, plain, s.context.toBase(account.id, amount)).let { d -> if (d.type == type && d.splits.isEmpty()) d else plain }
         }
-        val receipt = state.value.receipt
+        val pages = state.value.pages
         stopWork(); started = true
-        state.value = QuickAddUi(open = true, accountId = drafts[0].accountId, date = s.today, source = source, batch = drafts, receipt = receipt)
+        state.value = QuickAddUi(open = true, accountId = drafts[0].accountId, date = s.today, source = source, batch = drafts, pages = pages)
     }
 
     private suspend fun fill(e: ParsedEntry, s: FinanceState, source: TxSource, account: Long?, suggestionId: Long?, fresh: Boolean) {
@@ -577,22 +576,42 @@ class QuickAddViewModel(
     fun stopListening() { voiceJob?.cancel(); state.update { it.copy(listening = false) } }
     val voiceAvailable: Boolean get() = voice.available
 
-    /** A photo, a screenshot or a PDF. Bank screenshots go through the alert parser first. */
-    fun scan(uri: Uri) {
+    /** Photos, screenshots or PDFs from other apps. The paper in them is found and straightened without asking; a tap on the pages opens them for changes. */
+    fun share(uris: List<Uri>) {
         scanJob?.cancel()
         started = true
-        scanJob = viewModelScope.launch { attempt { read(uri) } }
+        scanJob = viewModelScope.launch { attempt { read { uris.take(ScanPage.MAX).flatMap { scanner.bring(it) }.take(ScanPage.MAX) } } }
     }
 
-    private suspend fun read(uri: Uri) {
+    /** What the scanner gave back: new pages, or the ones from before with other corners, filters or order. */
+    fun scanned(pages: List<ScanPage>) {
+        scanJob?.cancel()
+        started = true
+        val u = state.value
+        val same = u.pages.map { it.file to it.quad } == pages.map { it.file to it.quad }
+        // What was typed or corrected since the last reading is worth more than reading again.
+        if (u.pages.isNotEmpty() && (same || u.expression.isNotEmpty() && u.expression != readAmount)) { state.update { it.copy(pages = pages) }; keepSoon(pages); return }
+        if (u.pages.isNotEmpty() && u.splits == readSplits) state.update { it.copy(splits = emptyList()) }
+        scanJob = viewModelScope.launch { attempt { read { pages } } }
+    }
+
+    private var readAmount = ""
+    private var readSplits: List<SplitRow> = emptyList()
+
+    /** The pages go into the vault while the form is looked over, so that Save is instant. */
+    private fun keepSoon(pages: List<ScanPage>) { viewModelScope.launch { runCatching { scanner.keep(pages) } } }
+
+    private suspend fun read(take: suspend () -> List<ScanPage>) {
         val s = store.current()
         state.update { it.copy(open = true, scanning = true, accountId = it.accountId ?: defaultAccount(s), askFor = QuickAddUi.AskFor.NOTHING) }
         try {
-            val bitmap = withContext(Dispatchers.IO) { vault.load(uri) }
-            state.update { it.copy(receipt = bitmap) }
+            val pages = try { take() } catch (e: java.io.IOException) { throw LedgerException("That picture could not be opened.") }
+            if (pages.isEmpty()) throw LedgerException("That picture could not be opened.")
+            state.update { it.copy(pages = pages) }
             // While editing, a photo is only attached. The figures are already right.
-            if (state.value.editId != 0L) { state.update { it.copy(more = true) }; return }
-            val lines = try { scanner.lines(bitmap) } catch (e: Exception) { Diagnostics.error(ErrorKind.OCR, e); throw e }
+            if (state.value.editId != 0L) { state.update { it.copy(more = true) }; keepSoon(pages); return }
+            val lines = try { scanner.lines(pages) } catch (e: java.io.IOException) { Diagnostics.error(ErrorKind.OCR, e); throw LedgerException("That picture could not be opened.") }
+            keepSoon(pages)
             Diagnostics.event(TelemetryEvent.RECEIPT_READ)
             val currency = currencyOf(s, state.value.accountId)
             val alert = BankAlertParser.parse(lines.joinToString(" "), currency, s.today)
@@ -616,8 +635,7 @@ class QuickAddViewModel(
             }
         } finally {
             state.update { it.copy(scanning = false) }
-            // The camera wrote an unencrypted picture for us. The encrypted copy is made when the entry is saved.
-            withContext(NonCancellable + Dispatchers.IO) { vault.forgetCapture(uri) }
+            readAmount = state.value.expression; readSplits = state.value.splits
         }
     }
 
@@ -696,13 +714,9 @@ class QuickAddViewModel(
         )
         val ious = shares.drop(1).mapIndexed { i, share -> Iou(person = people.getOrNull(i) ?: "?", amount = share, currency = account.currency, date = u.date, note = u.payee) }
         val rule = u.parsed?.let { RulesEngine.learn(planning.rulesNow(), it, draft) }
-        val photo = u.receipt?.let { withContext(Dispatchers.IO) { vault.store(it) } }
-        val id = try {
-            ledger.saveEntry(draft, EntryExtras(if (u.rebuildShares) ious else null, photo?.let { Receipt(transactionId = null, fileName = it, createdAt = now) }, u.suggestionId, rule, cover(u, s)))
-        } catch (e: Exception) {
-            photo?.let(vault::delete)
-            throw e
-        }
+        val photos = if (u.pages.isEmpty()) emptyList() else try { scanner.keep(u.pages) } catch (e: java.io.IOException) { throw LedgerException("The photo is no longer there. Remove it or scan the receipt again.") }
+        val id = ledger.saveEntry(draft, EntryExtras(if (u.rebuildShares) ious else null, photos.mapIndexed { i, n -> Receipt(transactionId = null, fileName = n, createdAt = now, page = i) }, u.suggestionId, rule, cover(u, s)))
+        scanner.forget(u.pages)
         val shared = shareWithFamily(u, s, id, account.currency, shares.firstOrNull() ?: amount)
         Diagnostics.event(TelemetryEvent.ENTRY_SAVED)
         if (u.editId == 0L) Messages.show("Saved", undo = { ledger.trashTransactions(setOf(id)); shared?.let { family.record(FamilyOp.ENTRY_DELETE, it) } }) else Messages.show("Changes saved")

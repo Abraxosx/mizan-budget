@@ -103,8 +103,8 @@ tags: rule, automatic, categorize, merchant, learn
 Rules set the category, tag, name or a split when a payee or amount matches. When you correct a suggested category, Mizan remembers it as a learned rule. Hand-written rules go before learned ones. Edit them in Settings, Automatic rules.
 
 ## scan | Scan a receipt
-tags: receipt, scan, ocr, photo, camera, warranty
-Tap the scan button in Quick Add and take a photo or choose one. Reading happens on this phone. Flat, well-lit paper works best, and only Latin letters and digits are recognized. The photo is stored encrypted with the entry, where you can also note a warranty date.
+tags: receipt, scan, scanner, ocr, photo, camera, warranty, crop, corners, straighten, filter, black and white, pages, long receipt, document
+Tap the scan button in Quick Add. The scanner finds the edges of the paper, takes the picture, straightens it and makes the print crisp. Under Corners you can drag the four corners yourself, and under Filters choose Crisp text, Original, Grayscale or Black and white. A long receipt can have up to 12 pages, which you can sort and remove. Photos from the gallery, screenshots and PDFs shared from other apps go the same way. The text is read on this phone, in Latin and in Arabic letters, with both kinds of digits. Lay the receipt flat on something darker, and check the amounts before you save. The pages are stored encrypted with the entry, together with a warranty date. You can also add a receipt later: open the entry and tap Scan receipt. If the scanner of Google does not suit you, turn on Scan with Mizan's own camera in Settings, Security and privacy.
 
 ## voice | Add by voice or sentence
 tags: voice, speak, microphone, sentence, natural language
@@ -260,7 +260,7 @@ Open Settings, Bank alerts and find Reminders. Quiet hours hold messages back at
 
 ## capture-problems | Scanning or voice does not work
 tags: scan not working, receipt not read, camera not working, voice not working, microphone not working, wrong scan, blurry
-For scanning, use a flat, bright, printed receipt and hold the phone still. Only Latin letters and digits are read, so type Arabic or handwritten receipts yourself. For voice, allow the microphone for Mizan in the phone's settings. Voice uses the phone's own speech service; if the phone has none, or your language is not installed there, type the entry instead. Always check the form before saving.
+For scanning, lay the receipt flat on something darker, in even light, and hold the phone still. If the edges are wrong, open Corners and drag them, or tap Find the paper. If the scanner of Google does not open, turn on Scan with Mizan's own camera in Settings, Security and privacy, and allow the camera. Handwriting and very faded print cannot be read; type those yourself. For voice, allow the microphone for Mizan in the phone's settings. Voice uses the phone's own speech service; if the phone has none, or your language is not installed there, type the entry instead. Always check the form before saving.
 
 ## widget-problems | Widget problems
 tags: widget not updating, widget dots, widget old, widget missing, widget empty

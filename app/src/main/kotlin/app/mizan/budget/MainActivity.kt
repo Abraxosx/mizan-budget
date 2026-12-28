@@ -106,7 +106,7 @@ abstract class MizanActivity : FragmentActivity() {
 
 /** Theme, language, lock and window flags shared by both windows. */
 @Composable
-private fun FragmentActivity.Shell(app: AppViewModel, lock: AppLock, floating: Boolean, content: @Composable (AppUi) -> Unit) {
+internal fun FragmentActivity.Shell(app: AppViewModel, lock: AppLock, floating: Boolean, content: @Composable (AppUi) -> Unit) {
     val ui by app.ui.collectAsStateWithLifecycle()
     val state = ui ?: return
     val kept = rememberSaveableStateHolder()
@@ -137,7 +137,7 @@ private fun FragmentActivity.Shell(app: AppViewModel, lock: AppLock, floating: B
 }
 
 @Composable
-private fun MessageHost(host: SnackbarHostState, f: Formatter, app: AppViewModel) {
+internal fun MessageHost(host: SnackbarHostState, f: Formatter, app: AppViewModel) {
     val formatter by rememberUpdatedState(f)
     val accessibility = LocalAccessibilityManager.current ?: return
     LaunchedEffect(Unit) {
@@ -246,13 +246,20 @@ class QuickAddActivity : MizanActivity() {
         handle(intent)
     }
 
+    /** A foreign app must not be able to point us at our own private files. */
+    private fun foreign(u: Uri) = u.scheme == "content" && u.authority?.startsWith(packageName) != true
+
     private fun handle(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            val streams = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)).orEmpty().filter(::foreign)
+            if (streams.isNotEmpty()) quick.share(streams) else quick.openNew()
+            return
+        }
         if (intent.action == Intent.ACTION_SEND) {
             val stream = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
             when {
-                // A foreign app must not be able to point us at our own private files.
-                stream != null && stream.scheme == "content" && stream.authority?.startsWith(packageName) != true -> quick.scan(stream)
+                stream != null && foreign(stream) -> quick.share(listOf(stream))
                 !text.isNullOrBlank() -> quick.openText(text)
                 else -> quick.openNew()
             }

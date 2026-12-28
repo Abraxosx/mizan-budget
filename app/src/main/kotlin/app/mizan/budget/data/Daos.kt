@@ -264,8 +264,13 @@ interface PlanningDao {
     @Query("SELECT * FROM planned_purchases ORDER BY status = 'WAITING' DESC, decideAt") fun planned(): Flow<List<PlannedPurchaseEntity>>
     @Upsert suspend fun upsertPlanned(p: PlannedPurchaseEntity): Long
 
-    @Query("SELECT * FROM receipts WHERE (:transactionId IS NULL OR transactionId = :transactionId) ORDER BY createdAt DESC")
+    @Query("SELECT * FROM receipts WHERE (:transactionId IS NULL OR transactionId = :transactionId) ORDER BY createdAt DESC, page, id")
     fun receipts(transactionId: Long?): Flow<List<ReceiptEntity>>
+    @Query("SELECT * FROM receipts WHERE outingId = :id ORDER BY createdAt, page, id") fun receiptsOfOuting(id: Long): Flow<List<ReceiptEntity>>
+    @Query("SELECT * FROM receipts WHERE outingId = :id ORDER BY createdAt, page, id") suspend fun receiptsOfOutingNow(id: Long): List<ReceiptEntity>
+    @Query("UPDATE receipts SET transactionId = :entry WHERE outingId = :id") suspend fun bookReceipts(id: Long, entry: Long?)
+    @Query("DELETE FROM receipts WHERE outingId = :id AND transactionId IS NULL") suspend fun dropReceiptsOfOuting(id: Long)
+    @Query("UPDATE receipts SET outingId = NULL WHERE outingId = :id") suspend fun freeReceiptsOfOuting(id: Long)
     @Query("SELECT * FROM receipts WHERE id = :id") suspend fun receipt(id: Long): ReceiptEntity?
     @Upsert suspend fun upsertReceipt(r: ReceiptEntity): Long
     @Delete suspend fun deleteReceipt(r: ReceiptEntity)

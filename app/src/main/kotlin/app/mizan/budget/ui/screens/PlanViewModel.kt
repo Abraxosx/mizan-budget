@@ -250,7 +250,7 @@ class PlanViewModel(
     }
     fun decide(p: PlannedPurchase, status: PlannedStatus) = work { planning.savePlanned(p.copy(status = status)) }
 
-    fun deleteReceipt(r: Receipt) = work { planning.deleteReceipt(r.id); vault.delete(r.fileName); Messages.show("Photo deleted") }
+    fun deleteReceipt(r: Receipt) = work { planning.deleteReceipt(r.id); Messages.show("Photo deleted", undo = { planning.saveReceipt(r) }) }
 
     fun dismissSuggestion(s: SuggestionEntity) = work { planning.removeSuggestion(s.id); Messages.show("Dismissed", undo = { planning.addSuggestion(s) }) }
 

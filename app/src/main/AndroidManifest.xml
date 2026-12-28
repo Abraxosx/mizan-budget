@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- For the app's own scanner, asked for when it is opened. Pictures stay on the phone. -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- Opt-in, requested only after the in-app disclosure. Google Play needs a declaration for it. -->
     <uses-permission android:name="android.permission.READ_SMS" />
 
@@ -91,12 +93,20 @@
             </intent-filter>
             <intent-filter android:label="@string/share_label">
                 <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
+
+        <!-- The document scanner. Only the app itself opens it. -->
+        <activity
+            android:name=".scan.ScanActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:theme="@style/Theme.Mizan" />
 
         <service
             android:name=".platform.BankNotificationListener"

@@ -3,11 +3,10 @@ package app.mizan.budget.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.graphics.Matrix
-import android.graphics.pdf.PdfRenderer
 import android.net.Uri
-import android.os.ParcelFileDescriptor
+import android.os.Build
+import android.util.LruCache
 import androidx.exifinterface.media.ExifInterface
 import app.mizan.budget.security.KeystoreCipher
 import app.mizan.budget.security.Sealer
@@ -16,33 +15,38 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 
-/** Receipt photos: shrunk, compressed and encrypted with a Keystore key. */
+/** Receipt photos: compressed and encrypted with a Keystore key. What is stored is always drawn anew, so no place, time or phone model is in the file. */
 class ReceiptVault(private val context: Context, private val cipher: Sealer = KeystoreCipher(KeystoreCipher.FILES)) {
     private val directory = File(context.filesDir, "receipts")
-    private val safeName = Regex("[A-Za-z0-9-]{1,64}\\.jpg")
+    private val safeName = Regex("[A-Za-z0-9-]{1,64}\\.(?:jpg|webp)")
 
     fun names(): List<String> = directory.list().orEmpty().filter(safeName::matches)
     fun newestFirst(): List<String> = names().sortedByDescending { file(it).lastModified() }
     fun size(name: String): Long = file(name).length()
     fun read(name: String): ByteArray = cipher.decrypt(file(name).readBytes())
-    fun delete(name: String) { file(name).delete() }
+    fun delete(name: String) { file(name).delete(); thumbs.remove(name) }
     /** Deletes photos nothing refers to any more and returns how many there were. */
     fun sweep(known: Set<String>, olderThan: Long): Int = names().filter { it !in known && file(it).lastModified() < olderThan }.onEach(::delete).size
 
-    /** Deletes a camera picture from the cache. Pictures of other apps are never touched. */
-    fun forgetCapture(uri: Uri) { if (uri.authority == "${context.packageName}.files") File(File(context.cacheDir, "capture"), uri.lastPathSegment?.substringAfterLast('/') ?: return).delete() }
-
     fun sizeBytes(): Long = directory.listFiles().orEmpty().sumOf { it.length() }
 
-    fun restore(name: String, jpeg: ByteArray) {
-        if (safeName.matches(name)) write(name, jpeg)
+    fun restore(name: String, picture: ByteArray) {
+        if (safeName.matches(name)) write(name, picture)
     }
 
-    fun store(bitmap: Bitmap): String {
+    /** [twoColours] is for black and white scans, which are smaller and sharper without loss. */
+    fun store(bitmap: Bitmap, twoColours: Boolean = false): String {
         val out = ByteArrayOutputStream()
-        shrink(bitmap, MAX_SIDE).compress(Bitmap.CompressFormat.JPEG, 78, out)
-        return "${UUID.randomUUID()}.jpg".also { write(it, out.toByteArray()) }
+        if (Build.VERSION.SDK_INT >= 30) bitmap.compress(if (twoColours) Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.WEBP_LOSSY, if (twoColours) 50 else QUALITY, out)
+        else @Suppress("DEPRECATION") bitmap.compress(Bitmap.CompressFormat.WEBP, QUALITY, out)
+        return "${UUID.randomUUID()}.webp".also { write(it, out.toByteArray()) }
     }
+
+    private val thumbs = object : LruCache<String, Bitmap>(12_000) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1_024 }
+
+    /** A small version for lists. It is kept in memory, so scrolling does not decrypt the photo again. */
+    fun thumb(name: String): Bitmap? = thumbs.get(name) ?: bitmap(name, THUMB)?.also { thumbs.put(name, it) }
+    fun thumbNow(name: String): Bitmap? = thumbs.get(name)
 
     fun bitmap(name: String, maxSide: Int = MAX_SIDE): Bitmap? = runCatching {
         val bytes = read(name)
@@ -51,10 +55,9 @@ class ReceiptVault(private val context: Context, private val cipher: Sealer = Ke
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample(bounds, maxSide) })
     }.getOrNull()
 
-    /** Opens a photo, screenshot or the first page of a PDF, upright and at a workable size. */
+    /** Opens a photo or screenshot, upright and at a workable size. */
     fun load(uri: Uri): Bitmap {
         val resolver = context.contentResolver
-        if (resolver.getType(uri) == "application/pdf") return pdfPage(uri)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         val options = BitmapFactory.Options().apply { inSampleSize = sample(bounds, MAX_SIDE) }
@@ -63,30 +66,9 @@ class ReceiptVault(private val context: Context, private val cipher: Sealer = Ke
         return if (degrees == 0) bitmap else Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
     }
 
-    private fun pdfPage(uri: Uri): Bitmap {
-        // PdfRenderer needs a seekable file, which a shared stream is not always.
-        val copy = File(context.cacheDir, "shared.pdf")
-        try {
-            context.contentResolver.openInputStream(uri)?.use { input -> copy.outputStream().use { input.copyTo(it) } } ?: throw IOException("unreadable file")
-            ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                PdfRenderer(fd).use { pdf ->
-                    pdf.openPage(0).use { page ->
-                        val scale = MAX_SIDE.toFloat() / maxOf(page.width, page.height)
-                        val bitmap = Bitmap.createBitmap((page.width * scale).toInt(), (page.height * scale).toInt(), Bitmap.Config.ARGB_8888)
-                        bitmap.eraseColor(Color.WHITE)
-                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                        return bitmap
-                    }
-                }
-            }
-        } finally {
-            copy.delete()
-        }
-    }
-
-    private fun write(name: String, jpeg: ByteArray) {
+    private fun write(name: String, picture: ByteArray) {
         directory.mkdirs()
-        file(name).writeBytes(cipher.encrypt(jpeg))
+        file(name).writeBytes(cipher.encrypt(picture))
     }
 
     private fun file(name: String): File {
@@ -100,11 +82,5 @@ class ReceiptVault(private val context: Context, private val cipher: Sealer = Ke
         return s
     }
 
-    private fun shrink(b: Bitmap, max: Int): Bitmap {
-        val side = maxOf(b.width, b.height)
-        if (side <= max) return b
-        return Bitmap.createScaledBitmap(b, b.width * max / side, b.height * max / side, true)
-    }
-
-    private companion object { const val MAX_SIDE = 1_800 }
+    private companion object { const val MAX_SIDE = 1_800; const val THUMB = 480; const val QUALITY = 82 }
 }

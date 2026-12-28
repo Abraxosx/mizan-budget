@@ -11,6 +11,10 @@
 -dontwarn javax.lang.model.**
 -dontwarn autovalue.shaded.**
 
+# Tesseract calls back into these classes from native code.
+-keep class com.googlecode.tesseract.android.** { *; }
+-keep class com.googlecode.leptonica.android.** { *; }
+
 # Tink refers to optional annotation and HTTP libraries that Android does not need.
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn com.google.api.client.http.**

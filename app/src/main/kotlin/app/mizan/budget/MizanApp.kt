@@ -6,8 +6,10 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import app.mizan.budget.account.AccountRepository
+import app.mizan.budget.ai.ArabicPrint
+import app.mizan.budget.ai.LatinPrint
 import app.mizan.budget.ai.LocalLlm
-import app.mizan.budget.ai.ReceiptScanner
+import app.mizan.budget.ai.ReceiptReader
 import app.mizan.budget.ai.VoiceInput
 import app.mizan.budget.backup.BackupManager
 import app.mizan.budget.backup.DriveBlobStore
@@ -38,6 +40,8 @@ import app.mizan.budget.platform.OneTap
 import app.mizan.budget.platform.Schedule
 import app.mizan.budget.platform.ShoppingWidget
 import app.mizan.budget.platform.SmsScanner
+import app.mizan.budget.scan.ReceiptScannerManager
+import app.mizan.budget.scan.ScanViewModel
 import app.mizan.budget.security.DatabaseKey
 import app.mizan.budget.security.PinHasher
 import app.mizan.budget.ui.AppLock
@@ -65,6 +69,7 @@ import app.mizan.core.data.ShoppingRepository
 import app.mizan.core.domain.Copilot
 import app.mizan.core.domain.KnowledgeBase
 import app.mizan.core.domain.SmallTalk
+import app.mizan.core.scan.EasternDigits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -112,7 +117,8 @@ val appModule: Module = module {
     single { AlertIntake(get(), get()) }
     single { SmsScanner(get(), get(), get()) }
     single { LocalLlm(get()) }
-    single { ReceiptScanner() }
+    single { val context = androidContext(); ReceiptReader(LatinPrint(), ArabicPrint(context)) { EasternDigits(context.assets.open("digits.bin").use { it.readBytes() }) } }
+    single { val settings = get<SettingsStore>(); ReceiptScannerManager(get(), get(), get()) { Strings.resolve(settings.now().language) } }
     single { VoiceInput(get()) }
     single { PinHasher() }
     single { DemoHousehold(get(), get(), get(), get(), get(), get(), get()) }
@@ -120,10 +126,11 @@ val appModule: Module = module {
     single { ChangeExecutor(get(), get(), get(), get(), get(), get(), get()) }
     single { AppLock(get(), get(), get(), get()) }
     single { Copilot(knowledge(get(), Strings.resolve(""))).also { it.talk = smallTalk(get(), Strings.resolve("")) } }
+    viewModel { ScanViewModel(get(), get(), get()) }
     viewModel { AccountViewModel(get(), get(), get(), get(), get()) }
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get(), get()) }
-    viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
-    viewModel { TransactionsViewModel(get(), get(), get(), get()) }
+    viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { TransactionsViewModel(get(), get(), get(), get(), get()) }
     viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { CopilotViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { WealthViewModel(get(), get(), get(), get(), get()) }

@@ -73,8 +73,8 @@ fun Invoice.toEntity() = InvoiceEntity(id, number, client, amount, currency, iss
 fun PlannedPurchaseEntity.toDomain() = PlannedPurchase(id, name, amount, createdAt, decideAt, status)
 fun PlannedPurchase.toEntity() = PlannedPurchaseEntity(id, name, amount, createdAt, decideAt, status)
 
-fun ReceiptEntity.toDomain() = Receipt(id, transactionId, fileName, createdAt, warrantyUntil)
-fun Receipt.toEntity() = ReceiptEntity(id, transactionId, fileName, createdAt, warrantyUntil)
+fun ReceiptEntity.toDomain() = Receipt(id, transactionId, fileName, createdAt, warrantyUntil, page, outingId)
+fun Receipt.toEntity() = ReceiptEntity(id, transactionId, fileName, createdAt, warrantyUntil, page, outingId)
 
 fun ShoppingListEntity.toDomain() = ShoppingList(id, name, categoryId, sort, familyId, archived, createdAt)
 fun ShoppingItemEntity.toDomain() = ShoppingItem(id, listId ?: 0, name, quantity, unit, price, categoryId, urgent, note, checked, favorite, boughtOn, sharedId)

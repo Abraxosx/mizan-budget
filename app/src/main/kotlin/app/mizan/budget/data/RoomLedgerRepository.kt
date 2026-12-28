@@ -70,7 +70,7 @@ data class TransactionFilter(
 }
 
 /** What Quick Add stores next to an entry. [shares] null means "leave the IOUs alone". */
-class EntryExtras(val shares: List<Iou>? = null, val receipt: Receipt? = null, val suggestionId: Long? = null, val rule: Rule? = null, val moves: List<Allocation> = emptyList())
+class EntryExtras(val shares: List<Iou>? = null, val receipts: List<Receipt> = emptyList(), val suggestionId: Long? = null, val rule: Rule? = null, val moves: List<Allocation> = emptyList())
 
 class RoomLedgerRepository(
     private val db: MizanDatabase,
@@ -373,7 +373,7 @@ class RoomLedgerRepository(
             plans.deleteOpenIousOf(id)
             for (s in shares) plans.upsertIou(s.copy(transactionId = id).toEntity())
         }
-        extras.receipt?.let { plans.upsertReceipt(it.copy(transactionId = id).toEntity()) }
+        for (r in extras.receipts) plans.upsertReceipt(r.copy(transactionId = id).toEntity())
         extras.suggestionId?.let { plans.deleteSuggestion(it) }
         if (extras.moves.isNotEmpty()) db.modules().upsertAllocations(extras.moves.map { it.toEntity() })
         extras.rule?.let { plans.upsertRule(it.toEntity()) }

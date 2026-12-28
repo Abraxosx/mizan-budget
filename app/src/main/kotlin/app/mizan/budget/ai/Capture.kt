@@ -2,48 +2,14 @@ package app.mizan.budget.ai
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import app.mizan.core.math.CalendarDate
-import app.mizan.core.parsing.ParsedReceipt
-import app.mizan.core.parsing.ReceiptParser
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.Text
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.tasks.await
-
-/**
- * Offline receipt reading with the bundled ML Kit model. That model reads Latin script and
- * digits; item names printed only in Arabic are not recognised by ML Kit.
- */
-class ReceiptScanner {
-    suspend fun lines(bitmap: Bitmap): List<String> {
-        val client = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        return client.use { rows(it.process(InputImage.fromBitmap(bitmap, 0)).await()) }
-    }
-
-    suspend fun scan(bitmap: Bitmap, currency: String, today: CalendarDate): ParsedReceipt = ReceiptParser.parse(lines(bitmap), currency, today)
-
-    /** Names and prices come back as separate blocks, so fragments on the same height are joined again. */
-    private fun rows(text: Text): List<String> {
-        val parts = text.textBlocks.flatMap { it.lines }.mapNotNull { l -> l.boundingBox?.let { it to l.text } }.sortedBy { it.first.centerY() }
-        val rows = ArrayList<MutableList<Pair<android.graphics.Rect, String>>>()
-        for (p in parts) {
-            val row = rows.lastOrNull()
-            val reference = row?.first()?.first
-            if (reference != null && kotlin.math.abs(reference.centerY() - p.first.centerY()) < reference.height() * 6 / 10) row.add(p) else rows.add(mutableListOf(p))
-        }
-        return rows.map { r -> r.sortedBy { it.first.left }.joinToString("   ") { it.second } }
-    }
-}
 
 sealed interface VoiceEvent {
     data object Listening : VoiceEvent

@@ -45,13 +45,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.mizan.budget.ai.ReceiptScanner
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FamilyRepository
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
-import app.mizan.budget.data.ReceiptVault
+import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.RoomTogetherRepository
+import app.mizan.budget.scan.ReceiptScannerManager
+import app.mizan.budget.scan.ScanPage
 import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.BigMoney
@@ -89,6 +90,7 @@ import app.mizan.core.domain.FamilyPrivacy
 import app.mizan.core.domain.Installment
 import app.mizan.core.domain.Outing
 import app.mizan.core.domain.OutingPerson
+import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.SavingsCircle
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.BillItem
@@ -101,7 +103,6 @@ import app.mizan.core.math.Period
 import app.mizan.core.math.Recurrence
 import app.mizan.core.math.TimeRanges
 import app.mizan.core.parsing.Numerals
-import app.mizan.core.parsing.ReceiptParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -111,7 +112,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** Bills shared with others, things paid in parts, and savings circles. */
-class TogetherViewModel(private val together: RoomTogetherRepository, private val store: FinanceStore, private val scanner: ReceiptScanner, private val vault: ReceiptVault, private val family: FamilyRepository) : MizanViewModel() {
+class TogetherViewModel(private val together: RoomTogetherRepository, private val store: FinanceStore, private val scanner: ReceiptScannerManager, private val planning: RoomPlanningRepository, private val family: FamilyRepository) : MizanViewModel() {
     private val reading = MutableStateFlow(false)
     /** True while a receipt is being read. */
     val scanning: StateFlow<Boolean> = reading.asStateFlow()
@@ -126,7 +127,7 @@ class TogetherViewModel(private val together: RoomTogetherRepository, private va
     fun receive(x: SavingsCircle) = work { val e = together.receiveCircle(x.id, Clock.today(), Clock.now()); Messages.show("The payout is in your account", undo = { together.undoCircle(x.id, e, payout = true) }) }
 
     fun save(x: Outing, done: (Long) -> Unit) = work { val id = together.saveOuting(x); withContext(Dispatchers.Main) { done(id) } }
-    fun delete(x: Outing, done: () -> Unit) = work(done) { together.deleteOuting(x.id); Messages.show("Deleted", undo = { together.saveOuting(x) }) }
+    fun delete(x: Outing, done: () -> Unit) = work(done) { val photos = together.deleteOuting(x.id); Messages.show("Deleted", undo = { together.restoreOuting(x, photos) }) }
     fun paid(x: Outing, place: Int, paid: Boolean) = work { together.paidBack(x, place, paid, Clock.now()) }
 
     /** Writes the bill into the ledger, and one's own share into the family budget if that was chosen. */
@@ -140,18 +141,21 @@ class TogetherViewModel(private val together: RoomTogetherRepository, private va
         Messages.show("Your share is in your entries", undo = { together.unbook(x, entry); event?.let { family.record(FamilyOp.ENTRY_DELETE, it, emptyMap()) } })
     }
 
-    /** The lines of a paper bill. Reading happens on this phone, and the photo is not kept. */
-    fun scan(uri: Uri, currency: String, found: (List<BillItem>, Long, String?) -> Unit) = work {
+    fun photos(id: Long) = planning.receiptsOfOuting(id)
+    fun deletePhoto(r: Receipt) = work { planning.deleteReceipt(r.id); Messages.show("Photo deleted", undo = { planning.saveReceipt(r) }) }
+
+    /** The lines of a paper bill. Reading happens on this phone. The photo stays with the bill, encrypted. */
+    fun scan(pages: List<ScanPage>, id: Long, currency: String, found: (List<BillItem>, Long, String?) -> Unit) = work {
         reading.value = true
         try {
-            val r = ReceiptParser.parse(scanner.lines(withContext(Dispatchers.IO) { vault.load(uri) }), currency, Clock.today())
+            val r = scanner.read(pages, currency, Clock.today())
+            val now = Clock.now()
+            planning.saveReceipts(scanner.keep(pages).mapIndexed { i, n -> Receipt(transactionId = null, fileName = n, createdAt = now, page = i, outingId = id) })
+            scanner.forget(pages)
             if (r.lines.isEmpty()) throw LedgerException("No items could be read. Take the photo from straight above, or type them.")
             // What the lines do not explain is tax or service.
             withContext(Dispatchers.Main) { found(r.lines.map { BillItem(it.name.take(60), 1, it.amount, emptySet()) }, maxOf(0L, r.unallocated ?: 0L), r.merchant) }
-        } finally {
-            reading.value = false
-            withContext(NonCancellable + Dispatchers.IO) { vault.forgetCapture(uri) }
-        }
+        } catch (e: java.io.IOException) { throw LedgerException("That picture could not be opened.") } finally { reading.value = false }
     }
 }
 
@@ -196,12 +200,9 @@ fun OutingScreen(id: Long, s: FinanceState, vm: TogetherViewModel, onBack: () ->
     val scanning by vm.scanning.collectAsStateWithLifecycle()
     val entry = s.transactions.firstOrNull { it.id == x.transactionId }
     fun change(y: Outing) { if (entry != null) Messages.show("This bill is in your entries already. Delete that entry to change it.") else vm.save(y) {} }
-    fun read(uri: Uri) = vm.scan(uri, x.currency) { items, rest, _ -> change(x.copy(items = x.items + items, tax = if (x.tax == 0L) rest else x.tax)) }
-    val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        uri?.let(::read)
-    }
-    var picture by rememberSaveable { mutableStateOf<Uri?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> if (taken) picture?.let(::read) }
+    val latest by androidx.compose.runtime.rememberUpdatedState(x)
+    val scanner = rememberScanner { pages -> vm.scan(pages, id, x.currency) { items, rest, _ -> latest.let { o -> change(o.copy(items = o.items + items, tax = if (o.tax == 0L) rest else o.tax)) } } }
+    val photos by remember(id) { vm.photos(id) }.collectAsStateWithLifecycle(emptyList())
     Screen(x.name, onBack, help = HelpPage.OUTINGS, add = AddAction("Add an item", "add_item") { line = -1 }, actions = {
         if (x.items.isNotEmpty()) IconButton({ send(context, x.name, outingText(x, f)) }, Modifier.testTag("share_outing")) { Icon(Icons.Rounded.Share, t("Send everyone their part")) }
         IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, t("Edit")) }
@@ -216,15 +217,9 @@ fun OutingScreen(id: Long, s: FinanceState, vm: TogetherViewModel, onBack: () ->
                 }
             }
             item(key = "scan") {
-                if (entry == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton({
-                        val file = java.io.File(java.io.File(context.cacheDir, "capture").apply { mkdirs() }, "bill-${System.currentTimeMillis()}.jpg")
-                        picture = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", file).also { uri -> runCatching { camera.launch(uri) }.onFailure { Messages.show("No camera app was found. Choose a photo from the gallery instead.") } }
-                    }, Modifier.weight(1f), enabled = !scanning) {
-                        if (scanning) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.DocumentScanner, null, Modifier.size(18.dp))
-                        Text(t("Photograph the bill"), Modifier.padding(start = 8.dp))
-                    }
-                    OutlinedButton({ photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !scanning) { Text(t("Gallery")) }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (entry == null) ScanButtons(scanner, t("Photograph the bill"), scanning)
+                    if (photos.isNotEmpty()) ReceiptPages(photos, vm::deletePhoto)
                 }
             }
             item(key = "items") {

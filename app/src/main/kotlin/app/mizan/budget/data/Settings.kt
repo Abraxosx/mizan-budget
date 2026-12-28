@@ -95,6 +95,10 @@ data class AppSettings(
     val biometric: Boolean = false,
     val lockTimeoutSeconds: Int = 30,
     val secureScreen: Boolean = false,
+    /** Takes receipt photos with the app's own camera screen instead of the scanner of Google Play services. */
+    val ownScanner: Boolean = false,
+    /** The camera takes the picture by itself once the paper is still. */
+    val scanAuto: Boolean = true,
     val alertsEnabled: Boolean = false,
     val quietHours: Boolean = true,
     val digest: Digest = Digest.WEEKLY,
@@ -293,6 +297,8 @@ class SettingsStore(private val context: Context) {
             p[BIOMETRIC] = s.biometric
             p[TIMEOUT] = s.lockTimeoutSeconds
             p[SECURE] = s.secureScreen
+            p[OWN_SCANNER] = s.ownScanner
+            p[SCAN_AUTO] = s.scanAuto
             p[ALERTS] = s.alertsEnabled
             p[QUIET] = s.quietHours
             p[DIGEST] = s.digest.name
@@ -450,6 +456,8 @@ class SettingsStore(private val context: Context) {
             biometric = p[BIOMETRIC] ?: d.biometric,
             lockTimeoutSeconds = p[TIMEOUT] ?: d.lockTimeoutSeconds,
             secureScreen = p[SECURE] ?: d.secureScreen,
+            ownScanner = p[OWN_SCANNER] ?: d.ownScanner,
+            scanAuto = p[SCAN_AUTO] ?: d.scanAuto,
             alertsEnabled = p[ALERTS] ?: d.alertsEnabled,
             quietHours = p[QUIET] ?: d.quietHours,
             digest = p[DIGEST].toEnum(d.digest),
@@ -565,6 +573,8 @@ class SettingsStore(private val context: Context) {
         val BIOMETRIC = boolean("biometric")
         val TIMEOUT = int("timeout")
         val SECURE = boolean("secure")
+        val OWN_SCANNER = boolean("own_scanner")
+        val SCAN_AUTO = boolean("scan_auto")
         val ALERTS = boolean("alerts")
         val QUIET = boolean("quiet")
         val DIGEST = string("digest")

@@ -534,7 +534,7 @@ class LedgerRepositoryTest {
         val cash = account("Cash", opening = 100_000)
         val food = category("Food"); val fuel = category("Fuel")
         val share = Iou(person = "Sara", amount = 5_000, currency = "IQD", date = day)
-        val broken = EntryExtras(listOf(share), Receipt(transactionId = null, fileName = "a.jpg", createdAt = 1), moves = listOf(Allocation(999, day, 5)))
+        val broken = EntryExtras(listOf(share), listOf(Receipt(transactionId = null, fileName = "a.jpg", createdAt = 1)), moves = listOf(Allocation(999, day, 5)))
         assertFailsWith<Exception> { ledger.saveEntry(draft(cash, 10_000), broken) }
         assertTrue(entries().isEmpty() && planning.ious().first().isEmpty() && planning.receipts(null).first().isEmpty())
 

@@ -260,6 +260,8 @@ Check the result before you upload: `bundletool dump manifest --bundle=app-relea
 
 ### Notification access
 
+`CAMERA` needs no form. It is asked for only when the app's own scanner or the barcode camera opens, and the photo stays on the phone.
+
 The [permissions policy](https://support.google.com/googleplay/android-developer/answer/16558241) and the declaration pages that we checked do not name a form for notification access. The general rule for sensitive data still applies: explain it in the app first, and get a clear yes. Mizan does that before it opens the phone's settings.
 
 If a reviewer asks, use this text:

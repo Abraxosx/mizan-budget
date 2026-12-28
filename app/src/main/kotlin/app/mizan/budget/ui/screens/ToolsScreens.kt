@@ -383,6 +383,7 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
 fun ChangelogDialog(onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
     onDismiss, title = { Text(t("What is new")) }, confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
     text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(
+        "A real scanner for receipts: it finds the paper, straightens it and makes the print crisp. Long receipts can have several pages.", "Arabic receipts are read too, with their digits.", "Add a receipt to any entry afterwards, and look at it on the whole screen.",
         "Save a percentage of your income: set a goal, see your rate, and what each percentage brings in 1 and 5 years.", "Monthly limits can be a percentage, and they follow your income.", "You can skip the account and the backup password, and choose one later.", "Your month in four colors, and every account in its own color and in the order you choose.", "A calculator that knows your income, a net worth widget, and a list of expenses out of the ordinary.",
         "A calmer Home: one figure, four buttons, your month, and rows for shortcuts and accounts. Everything else is in Edit Home.", "Reports for any span: every month, category and subcategory, down to the entries behind each figure.", "All your accounts on Home with their balances, and a button to deposit.", "My outings: photograph a bill, tap who had what, and send everyone their part.",
         "Installment plans and savings circles, with a reminder before every round.", "Say 50 coffee and 120 gas, and save both with one tap. A missing category is made on the spot.", "A recap of your week, and a friendly word when spending runs ahead. Both can be switched off.",
@@ -489,6 +490,7 @@ fun SecurityScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBac
             item { SectionCard {
                 CardTitle(t("Privacy"))
                 SwitchRow(t("Block screenshots"), c.secureScreen, t("Also hides what Mizan shows in the list of recent apps")) { v -> app.update { it.copy(secureScreen = v) } }
+                Box(Modifier.testTag("own_scanner")) { SwitchRow(t("Scan with Mizan's own camera"), c.ownScanner, t("Instead of the scanner of Google Play services. Both straighten the photo on the phone.")) { v -> app.update { it.copy(ownScanner = v) } } }
                 SwitchRow(t("Hide balances"), c.hideBalances) { v -> app.update { it.copy(hideBalances = v) } }
                 Box(Modifier.testTag("diagnostics")) { SwitchRow(t("Share anonymous crash and usage diagnostics"), c.crashReports, t("Sends the type of error, the lines of code, the last screens, and the model of the phone. Never amounts, names, notes or accounts.")) { v -> app.update { it.copy(crashReports = v, crashAsked = true) } } }
                 TextButton({ scope.launch { shareLog(context) } }, Modifier.testTag("export_log")) { Text(t("Export debug log")) }

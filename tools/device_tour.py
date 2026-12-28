@@ -1387,7 +1387,161 @@ def random_taps():
     print(f"{events} random events in {rounds} rounds")
 
 
+def picture(name):
+    """Puts a photo into the gallery of the phone and returns its address."""
+    here = pathlib.Path(__file__).parent / "scan" / name
+    shell("mkdir -p /sdcard/Pictures")
+    adb("push", str(here), f"/sdcard/Pictures/{name}")
+    print(shell(f"content call --uri content://media --method scan_volume --arg external_primary")[:200])
+    for _ in range(15):
+        row = shell(f"content query --uri content://media/external/images/media --projection _id --where \"_display_name='{name}'\"")
+        if (m := re.search(r"_id=(\d+)", row)) is not None:
+            return f"content://media/external/images/media/{m.group(1)}"
+        time.sleep(1)
+    problems.append(f"{name} did not reach the gallery")
+    return ""
+
+
+def wait_for(want, seconds=30, exact=True):
+    end = time.time() + seconds
+    while time.time() < end:
+        if (n := find(want, exact)) is not None:
+            return n
+        time.sleep(0.5)
+    return None
+
+
+def scan():
+    """What was added in 1.9: the document scanner, from a tilted photo to an encrypted page with the entry."""
+    share = f"am start -W -a android.intent.action.SEND -t image/jpeg -n {PKG}/.QuickAddActivity --grant-read-uri-permission --eu android.intent.extra.STREAM "
+
+    def read():
+        wait_for("#scan_page_0", 40)
+        for _ in range(60):
+            if find("Reading the receipt on this phone…") is None:
+                break
+            time.sleep(1)
+        time.sleep(1)
+
+    # A tilted photo from another app.
+    print(shell(share + f"'{picture('page1.jpg')}'"))
+    read()
+    shot("scan_shared")
+    expect("CORNER SHOP", "the shop was not read")
+    tap("#scan_edit")
+    if wait_for("#scan_result", 25) is None:
+        problems.append("the pages did not open for changes")
+    time.sleep(1)
+    shot("scan_review")
+    for f in ("ORIGINAL", "GRAY", "BLACK_WHITE"):
+        tap(f"#filter_{f}")
+        time.sleep(1.5)
+        shot("scan_" + f.lower())
+    tap("#filter_ENHANCE")
+    tap("#scan_corners")
+    if (n := wait_for("#corner_0", 15)) is not None:
+        x1, y1, x2, y2 = box(n)
+        x, y = (x1 + x2) // 2, (y1 + y2) // 2
+        shell(f"input motionevent DOWN {x} {y}; input motionevent MOVE {x + 30} {y + 30}; input motionevent MOVE {x + 60} {y + 50}")
+        time.sleep(0.5)
+        shot("scan_corner_held")
+        shell(f"input motionevent UP {x + 60} {y + 50}")
+        time.sleep(0.5)
+        tap("#scan_find")
+        time.sleep(1.5)
+    shot("scan_corners")
+    tap("#scan_look")
+    # The second page comes from the gallery. The total stands on it.
+    picture("page2.jpg")
+    tap("Add from the gallery")
+    time.sleep(4)
+    shot("scan_gallery")
+    photo = wait_for("Photo taken", 15, exact=False)
+    if photo is None:
+        problems.append("the gallery showed no photo")
+    else:
+        x1, y1, x2, y2 = box(photo)
+        shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        time.sleep(1.5)
+        if find("#page_0") is None:
+            tap("Add (", exact=False)
+    if wait_for("#page_1", 30) is None:
+        problems.append("the second page did not arrive")
+    time.sleep(2)
+    shot("scan_two_pages")
+    tap("#scan_done")
+    time.sleep(1)
+    wait_for("#quick_save", 20)
+    read()
+    shot("scan_read")
+    expect("57,000", "the total of the two pages was not read")
+    if find("Food") is not None or find("Groceries") is not None:
+        tap("Groceries")
+    tap("#quick_save")
+    time.sleep(2)
+
+    # The entry has both pages, also after the app was stopped and started again.
+    shell(f"am force-stop {PKG}")
+    shell(f"am start -W -n {PKG}/.MainActivity")
+    home()
+    tap("#tab_transactions")
+    time.sleep(1)
+    tap("CORNER SHOP", exact=False)
+    time.sleep(1)
+    for _ in range(6):
+        if find("#receipt_0") is not None:
+            break
+        swipe_up()
+    if find("#receipt_1") is None:
+        problems.append("the entry does not have both pages after a restart")
+    shot("scan_in_details")
+    tap("#receipt_0")
+    time.sleep(2)
+    shot("scan_viewer")
+    back()
+
+    # Arabic print with Eastern digits.
+    print(shell(share + f"'{picture('arabic.jpg')}'"))
+    read()
+    shot("scan_arabic")
+    expect("45,750", "the total of the Arabic receipt was not read")
+    back()
+    home()
+
+    # The camera button: Google's scanner where the phone has it, and Mizan's own camera otherwise.
+    tap("#add")
+    time.sleep(1)
+    tap("Scan receipt")
+    time.sleep(12)
+    shot("scan_google_or_own")
+    print("in front:", shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'").strip())
+    for _ in range(3):
+        if find("#quick_save") is not None:
+            break
+        back()
+        time.sleep(1)
+    setting("Security and privacy")
+    down_to("#own_scanner")
+    time.sleep(0.5)
+    shell(f"pm grant {PKG} android.permission.CAMERA")
+    home()
+    tap("#add")
+    time.sleep(1)
+    tap("Scan receipt")
+    if wait_for("#scan_shutter", 20) is None:
+        problems.append("the app's own camera did not open")
+    time.sleep(4)
+    shot("scan_own_camera")
+    tap("#scan_shutter")
+    if wait_for("#scan_turn", 30) is None:
+        problems.append("the picture of the camera did not arrive")
+    time.sleep(2)
+    shot("scan_own_result")
+
+
 prepare()
+if "scan" in PARTS:
+    scan()
 if "random" in PARTS:
     random_taps()
 if "modules" in PARTS:

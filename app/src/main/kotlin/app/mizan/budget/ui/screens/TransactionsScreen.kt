@@ -142,6 +142,7 @@ class TransactionsViewModel(
     private val planning: RoomPlanningRepository,
     private val store: FinanceStore,
     private val backup: app.mizan.budget.backup.BackupManager,
+    private val scanner: app.mizan.budget.scan.ReceiptScannerManager,
 ) : MizanViewModel() {
     private val current = MutableStateFlow(TransactionFilter())
     val filter: StateFlow<TransactionFilter> = current.asStateFlow()
@@ -181,7 +182,20 @@ class TransactionsViewModel(
     fun note(x: Transaction, note: String) = work { ledger.setNote(x.id, note); Messages.show("Note saved", undo = { ledger.setNote(x.id, x.note) }) }
     fun splitNote(id: Long, before: String, note: String) = work { ledger.setSplitNote(id, note); Messages.show("Note saved", undo = { ledger.setSplitNote(id, before) }) }
     fun receipts(id: Long) = planning.receipts(id)
-    fun setWarranty(r: app.mizan.core.domain.Receipt, until: CalendarDate?) = work { planning.saveReceipt(r.copy(warrantyUntil = until)) }
+    /** One warranty for the whole receipt, however many pages it has. */
+    fun setWarranty(l: List<app.mizan.core.domain.Receipt>, until: CalendarDate?) = work { planning.saveReceipts(l.map { it.copy(warrantyUntil = until) }) }
+    private val busy = MutableStateFlow(false)
+    val attaching: StateFlow<Boolean> = busy
+    fun attach(id: Long, pages: List<app.mizan.budget.scan.ScanPage>) = work {
+        busy.value = true
+        try {
+            val now = app.mizan.budget.data.Clock.now()
+            planning.saveReceipts(scanner.keep(pages).mapIndexed { i, n -> app.mizan.core.domain.Receipt(transactionId = id, fileName = n, createdAt = now, page = i) })
+            scanner.forget(pages)
+            Messages.show("Receipt added")
+        } catch (e: java.io.IOException) { throw app.mizan.core.data.LedgerException("That picture could not be opened.") } finally { busy.value = false }
+    }
+    fun deletePhoto(r: app.mizan.core.domain.Receipt) = work { planning.deleteReceipt(r.id); Messages.show("Photo deleted", undo = { planning.saveReceipt(r) }) }
     fun toggleStatus(t: Transaction) = edit(setOf(t.id), BulkEdit(status = if (t.status == TxStatus.PENDING) TxStatus.CLEARED else TxStatus.PENDING))
 
     private companion object { const val SNAPSHOT_FROM = 1 }
@@ -488,6 +502,8 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
     val f = fmt
     val history by remember(x.id) { vm.history(x.id) }.collectAsStateWithLifecycle(emptyList())
     val receipts by remember(x.id) { vm.receipts(x.id) }.collectAsStateWithLifecycle(emptyList())
+    val attaching by vm.attaching.collectAsStateWithLifecycle()
+    val scanner = rememberScanner { vm.attach(x.id, it) }
     val other = x.transferGroup?.let { g -> s.transactions.firstOrNull { it.transferGroup == g && it.id != x.id } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         item {
@@ -529,10 +545,12 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
                 }
             }
         }
-        if (receipts.isNotEmpty()) item {
+        if (x.type != TxType.ADJUSTMENT) item(key = "receipts") {
             SectionCard(Modifier.widthIn(max = 720.dp)) {
                 CardTitle(t("Receipts"))
-                receipts.forEach { r -> ReceiptImage(r); DateBox(t("Warranty until"), r.warrantyUntil, Modifier.padding(top = 8.dp), clearable = true) { d -> vm.setWarranty(r, d) } }
+                // One scan after the other, each with its pages and its own warranty.
+                receipts.groupBy { it.createdAt }.values.forEach { l -> ReceiptPages(l, vm::deletePhoto); DateBox(t("Warranty until"), l.firstNotNullOfOrNull { it.warrantyUntil }, Modifier.padding(vertical = 8.dp), clearable = true) { d -> vm.setWarranty(l, d) } }
+                ScanButtons(scanner, t("Scan receipt"), attaching)
             }
         }
         if (history.isNotEmpty()) item {

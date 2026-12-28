@@ -261,7 +261,7 @@ data class PlannedPurchase(
     val status: PlannedStatus = PlannedStatus.WAITING,
 )
 
-data class Receipt(val id: Long = 0, val transactionId: Long?, val fileName: String, val createdAt: Long, val warrantyUntil: CalendarDate? = null)
+data class Receipt(val id: Long = 0, val transactionId: Long?, val fileName: String, val createdAt: Long, val warrantyUntil: CalendarDate? = null, val page: Int = 0, val outingId: Long? = null)
 
 data class Rule(
     val id: Long = 0,

@@ -278,6 +278,9 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
     override suspend fun savePlanned(p: PlannedPurchase): Long { named(p.name); return dao.upsertPlanned(p.toEntity()) }
 
     override fun receipts(transactionId: Long?): Flow<List<Receipt>> = dao.receipts(transactionId).each { it.toDomain() }
+    fun receiptsOfOuting(id: Long): Flow<List<Receipt>> = dao.receiptsOfOuting(id).each { it.toDomain() }
+    /** All pages of one scan, or none of them. */
+    suspend fun saveReceipts(l: List<Receipt>) = db.withTransaction { l.forEach { dao.upsertReceipt(it.toEntity()) } }
     override suspend fun saveReceipt(r: Receipt): Long = dao.upsertReceipt(r.toEntity())
     override suspend fun deleteReceipt(id: Long) { dao.receipt(id)?.let { dao.deleteReceipt(it) } }
 

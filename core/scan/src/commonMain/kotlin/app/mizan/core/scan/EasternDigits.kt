@@ -28,7 +28,9 @@ class EasternDigits(weights: ByteArray) {
         var east = 0f; var west = 0f
         for ((_, l) in runs) for (p in l) { if (p[OTHER] > 0.5f) continue; for (d in CLEAR) { east += p[d]; west += p[10 + d] } }
         if (east < 1.5f || east < west * 0.15f) return emptyList()
-        return runs.flatMap { (r, l) -> words(r, l, east > west) }
+        val out = runs.flatMap { (r, l) -> words(r, l, east > west) }
+        // One or two finds on a page full of Western figures are misread ones.
+        return if (out.size < 3 && east < west * 0.6f) emptyList() else out
     }
 
     /** Looks at every glyph, and cuts wide ones where that turns something unreadable into figures. */

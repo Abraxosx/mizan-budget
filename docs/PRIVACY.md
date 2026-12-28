@@ -22,7 +22,7 @@ This privacy policy covers the Android app **Mizan** (package `app.mizan.budget`
 | Coins, gold, shares and their daily worth, group costs with the names you type, shop cards | The same database | The same |
 | Shopping lists, category buckets and the family space, with its keys | The same database | The same |
 | Suggestions from bank alerts that wait for your review | The same database | The same |
-| Receipt photos | The app's private folder | Each photo is made smaller, then encrypted (AES-256) with a Keystore key |
+| Receipt photos | The app's private folder | Only the paper is cut out of the photo and drawn anew, so the place, the time and the phone model in the photo are gone. Then it is encrypted (AES-256) with a Keystore key |
 | Safety copies, saved before imports, bulk changes, restores and currency changes | The app's private folder | Encrypted. The newest five are kept. Receipt photos are not included. |
 | Settings, such as theme, main currency, impulse limit, saved filters and the folder you chose for reports | The app's private folder | Not encrypted by Mizan. Other apps cannot read this folder. A saved filter can contain a shop name. |
 | Your PIN, if you set one | Settings | Only a salted, slow hash that is tied to this phone. The PIN itself is never stored. |
@@ -30,7 +30,7 @@ This privacy policy covers the Android app **Mizan** (package `app.mizan.budget`
 | Keys of exchanges, if you link one | A file outside Android's own backups | Encrypted with a Keystore key. Never part of a backup. |
 | Your Drive backup password, if you connect Drive | A file outside Android's own backups | Encrypted with a Keystore key |
 
-If you scan a receipt with the camera, the last photo stays as an unencrypted temporary file in the app's private cache. The next photo replaces it. While you restore a backup, an unencrypted temporary copy exists in the same cache. It is deleted when the restore ends.
+While an entry with a scanned receipt is not saved yet, its photos lie as unencrypted temporary files in the app's private cache. They are deleted when you save, and after a day at the latest. While you restore a backup, an unencrypted temporary copy exists in the same cache. It is deleted when the restore ends.
 
 Android's own cloud backup and phone-to-phone copy are switched off for Mizan. To move to a new phone, use a Mizan backup file.
 
@@ -58,7 +58,7 @@ You can also share one message to Mizan from another app. If Mizan cannot find a
 
 ## Receipts, photos and PDFs
 
-Text on a receipt is read on the phone. The picture is saved with the entry when you save it. Mizan never sends pictures to the developer or to Google for reading. If you turn on Drive backup, the photos are part of the encrypted backup.
+The paper is found, straightened and read on the phone. Where Google Play services are installed, their document scanner takes the picture; it works on the phone too. Under Settings, Security and privacy you can choose Mizan's own camera instead, which asks for the camera permission. The picture is saved with the entry when you save it. Mizan never sends pictures to the developer or to Google for reading. If you turn on Drive backup, the photos are part of the encrypted backup.
 
 ## Voice
 

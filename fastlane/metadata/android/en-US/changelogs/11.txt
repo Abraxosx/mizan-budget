@@ -1,0 +1,6 @@
+- A document scanner for receipts: it finds the edges, straightens the paper and makes the print crisp
+- Four filters, corners you can drag, and up to 12 pages in one receipt
+- Arabic receipts are read too, with the digits ٠ to ٩
+- Add a receipt to any entry afterwards and zoom into it
+- Shared bills keep their photo
+- The scanner also works without Google services

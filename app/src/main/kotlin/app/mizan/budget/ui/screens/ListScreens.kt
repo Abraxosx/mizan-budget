@@ -582,31 +582,22 @@ fun TrashScreen(plan: PlanViewModel, onBack: () -> Unit) {
 @Composable
 fun ReceiptsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onScan: () -> Unit = {}, go: (String) -> Unit) {
     val all by plan.receipts.collectAsStateWithLifecycle()
-    var deleting by remember { mutableStateOf<Receipt?>(null) }
+    val scans = remember(all) { all.groupBy { Triple(it.transactionId, it.outingId, it.createdAt) }.values.toList() }
     val f = fmt
     Screen(t("Receipts and warranties"), onBack, help = HelpPage.RECEIPTS, add = AddAction("Scan receipt", onClick = onScan)) { inner ->
         ScreenList(inner) {
             if (all.isEmpty()) item { EmptyState(Icons.Rounded.ReceiptLong, t("No receipts yet"), t("Photograph a receipt. Mizan reads the total, and the photo stays encrypted on this phone.")) }
-            items(all.size, key = { all[it].id }) { i ->
-                val r = all[i]
+            items(scans.size, key = { scans[it][0].id }) { i ->
+                val l = scans[i]; val r = l[0]
                 val x = s.transactions.firstOrNull { it.id == r.transactionId }
-                SectionCard(onClick = x?.let { { go("tx/${it.id}") } }) {
-                    ReceiptImage(r)
-                    TextButton({ deleting = r }) { Text(t("Delete photo")) }
-                    ListRow(x?.payee?.ifBlank { null } ?: t("Receipt"), subtitle = listOfNotNull(x?.date?.let(f::date), r.warrantyUntil?.let { t("Warranty until %1", f.date(it)) }).joinToString(" · "), trailing = { x?.let { MoneyText(it.amount, currency = it.currency) } })
+                val bill = s.outings.firstOrNull { it.id == r.outingId }
+                SectionCard(onClick = x?.let { { go("tx/${it.id}") } } ?: bill?.let { { go("outing/${it.id}") } }) {
+                    ReceiptPages(l) { plan.deleteReceipt(it) }
+                    ListRow(x?.payee?.ifBlank { null } ?: bill?.name ?: t("Receipt"), subtitle = listOfNotNull(x?.date?.let(f::date), l.firstNotNullOfOrNull { it.warrantyUntil }?.let { t("Warranty until %1", f.date(it)) }).joinToString(" · "), trailing = { x?.let { MoneyText(it.amount, currency = it.currency) } })
                 }
             }
         }
     }
-    deleting?.let { r -> app.mizan.budget.ui.ConfirmDialog(t("Delete this photo?"), t("The entry itself stays."), t("Delete photo"), { deleting = null }, danger = true) { plan.deleteReceipt(r) } }
-}
-
-@Composable
-fun ReceiptImage(r: Receipt) {
-    val vault = koinInject<ReceiptVault>()
-    var full by rememberSaveable(r.id) { mutableStateOf(false) }
-    val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, r.fileName) { value = withContext(Dispatchers.IO) { vault.bitmap(r.fileName)?.asImageBitmap() } }
-    image?.let { Image(it, t("Receipt photo"), Modifier.fillMaxWidth().heightIn(max = if (full) 1_200.dp else 200.dp).clip(MaterialTheme.shapes.medium).clickable { full = !full }, contentScale = if (full) ContentScale.FillWidth else ContentScale.Crop) }
 }
 
 @Composable

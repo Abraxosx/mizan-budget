@@ -156,7 +156,7 @@ data class AuditEntity(
 @Entity(
     tableName = "receipts",
     foreignKeys = [ForeignKey(entity = TransactionEntity::class, parentColumns = ["id"], childColumns = ["transactionId"], onDelete = ForeignKey.SET_NULL)],
-    indices = [Index("transactionId")],
+    indices = [Index("transactionId"), Index("outingId")],
 )
 data class ReceiptEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -164,6 +164,10 @@ data class ReceiptEntity(
     val fileName: String,
     val createdAt: Long,
     val warrantyUntil: CalendarDate?,
+    /** The order of the pages of a long receipt. */
+    @ColumnInfo(defaultValue = "0") val page: Int = 0,
+    /** The shared bill this was scanned for. It has no entry until the bill is booked. */
+    val outingId: Long? = null,
 )
 
 data class TransactionWithParts(

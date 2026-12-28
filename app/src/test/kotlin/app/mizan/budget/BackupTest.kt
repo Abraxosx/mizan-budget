@@ -205,7 +205,7 @@ class BackupTest {
         ledger.save(dinner.copy(id = id, amount = 50_000, splits = listOf(TxSplit(categoryId = sweets, amount = 42_000), TxSplit(categoryId = null, amount = 8_000, excluded = true))))
         ledger.save(EntryDraft(type = TxType.TRANSFER, accountId = dollars, toAccountId = cash, amount = 10_00, date = day, utcMillis = 5, fingerprint = "row-1"))
         planning.saveReceipt(Receipt(transactionId = id, fileName = "a.jpg", createdAt = 7, warrantyUntil = day))
-        planning.saveReceipt(Receipt(transactionId = null, fileName = "b.jpg", createdAt = 8))
+        planning.saveReceipt(Receipt(transactionId = null, fileName = "b.webp", createdAt = 8, page = 2, outingId = 1))
 
         val budget = planning.saveBudget(Budget(name = "طعام", categoryIds = listOf(food, sweets), limit = 300_000, startDate = day))
         val goal = planning.saveGoal(Goal(name = "Trip ✈️", kind = GoalKind.SAVINGS, target = 2_000_000))

@@ -174,15 +174,18 @@ private fun CardForm(c: LoyaltyCardEntity, vm: WealthViewModel, onDismiss: () ->
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) photo?.let(::look) }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(::look) }
+    fun snap() {
+        val file = File(File(context.cacheDir, "capture").apply { mkdirs() }, "card.jpg")
+        photo = FileProvider.getUriForFile(context, "${context.packageName}.files", file).also { uri -> runCatching { camera.launch(uri) }.onFailure { Messages.show("No camera app was found. Choose a photo from the gallery instead.") } }
+    }
+    // Android asks for this because the app has a scanner of its own.
+    val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) snap() else Messages.show("Camera access is off. You can choose a photo instead, or turn the camera on in the phone's settings.") }
     val fits = code.isBlank() || CardCode.draw(code.trim(), format, 200) != null
     FormSheet(if (c.id == 0L) t("Add a card") else t("Edit"), onDismiss, t("Save"), name.isNotBlank() && code.isNotBlank() && fits, { vm.saveCard(c.copy(name = name, code = code, format = format, note = note.trim(), color = color), onDismiss) }, if (c.id == 0L) null else ({ vm.deleteCard(c.id); onDismiss() })) {
         TextBox(name, { name = it.take(40) }, t("Shop"), Modifier.testTag("card_name"))
         TextBox(code, { code = it.trim().take(200); format = CardCode.guess(code) }, t("Number on the card"), Modifier.testTag("card_number"), error = if (fits) null else t("This cannot be drawn as a barcode."))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({
-                val file = File(File(context.cacheDir, "capture").apply { mkdirs() }, "card.jpg")
-                photo = FileProvider.getUriForFile(context, "${context.packageName}.files", file).also { uri -> runCatching { camera.launch(uri) }.onFailure { Messages.show("No camera app was found. Choose a photo from the gallery instead.") } }
-            }) { Text(t("Scan with the camera")) }
+            OutlinedButton({ if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) snap() else allow.launch(android.Manifest.permission.CAMERA) }) { Text(t("Scan with the camera")) }
             OutlinedButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(t("From a photo")) }
         }
         TextBox(note, { note = it.take(200) }, t("Note (optional)"))

@@ -463,3 +463,24 @@ This license becomes null and void if any of the above conditions are not met.
 DISCLAIMER
 
 THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.
+
+## Tesseract4Android
+
+Apache License 2.0
+
+Copyright 2019 Adaptech s.r.o., Robert Pösel
+Copyright 2011 Robert Theis, 2006 Google Inc. (Tesseract Tools for Android)
+
+https://github.com/adaptech-cz/Tesseract4Android
+
+Reads Arabic print on receipts. It contains Tesseract OCR and the Arabic model of tessdata_fast (both Apache License 2.0, https://github.com/tesseract-ocr), Leptonica (Copyright (C) 2001-2020 Leptonica, BSD 2-Clause License), libjpeg (this software is based in part on the work of the Independent JPEG Group) and libpng (PNG Reference Library License version 2).
+
+## CameraX
+
+Apache License 2.0
+
+Copyright The Android Open Source Project
+
+https://developer.android.com/jetpack/androidx/releases/camera
+
+The app's own scanner camera.

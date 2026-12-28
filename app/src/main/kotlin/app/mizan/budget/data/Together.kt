@@ -12,6 +12,7 @@ import app.mizan.core.domain.EntryDraft
 import app.mizan.core.domain.Installment
 import app.mizan.core.domain.Outing
 import app.mizan.core.domain.OutingPerson
+import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.SavingsAnalytics
 import app.mizan.core.domain.SavingsCircle
 import app.mizan.core.domain.TxSplit
@@ -141,7 +142,14 @@ class RoomTogetherRepository(private val db: MizanDatabase, private val ledger: 
         dao.insertPeople(x.people.mapIndexed { i, p -> OutingParticipantEntity(outingId = id, place = i, name = p.name.trim(), paid = p.paid, paidEntry = p.paidEntry) })
         id
     }
-    suspend fun deleteOuting(id: Long) = dao.deleteOuting(id)
+    /** Photos that are part of an entry stay with it. The others go, and are returned so that Undo can bring them back. */
+    suspend fun deleteOuting(id: Long): List<Receipt> = db.withTransaction {
+        val photos = db.planning().receiptsOfOutingNow(id).map { it.toDomain() }
+        db.planning().dropReceiptsOfOuting(id); db.planning().freeReceiptsOfOuting(id)
+        dao.deleteOuting(id)
+        photos
+    }
+    suspend fun restoreOuting(x: Outing, photos: List<Receipt>) = db.withTransaction { val id = saveOuting(x); photos.forEach { db.planning().upsertReceipt(it.copy(outingId = id).toEntity()) } }
 
     /**
      * Writes the bill into the ledger. Whoever paid for everybody has spent the whole amount, but only their own share counts as
@@ -157,10 +165,11 @@ class RoomTogetherRepository(private val db: MizanDatabase, private val ledger: 
         val splits = if (x.payer == 0 && whole != mine) listOfNotNull(if (mine > 0) TxSplit(categoryId = categoryId, amount = mine) else null, TxSplit(categoryId = null, amount = MoneyMath.sub(whole, mine), excluded = true)) else emptyList()
         val entry = ledger.save(EntryDraft(type = TxType.EXPENSE, accountId = accountId, amount = out, date = x.date, utcMillis = now - x.date.daysUntil(Clock.today()) * 86_400_000L, categoryId = categoryId, payee = x.name, note = x.note, splits = splits))
         dao.setEntry(x.id, entry)
+        db.planning().bookReceipts(x.id, entry)
         if (x.payer != 0) dao.setPaid(x.id, 0, true, entry)
         entry
     }
-    suspend fun unbook(x: Outing, entry: Long) = db.withTransaction { ledger.trashTransactions(setOf(entry)); dao.setEntry(x.id, null); if (x.payer != 0) dao.setPaid(x.id, 0, false, null) }
+    suspend fun unbook(x: Outing, entry: Long) = db.withTransaction { ledger.trashTransactions(setOf(entry)); dao.setEntry(x.id, null); db.planning().bookReceipts(x.id, null); if (x.payer != 0) dao.setPaid(x.id, 0, false, null) }
 
     /** Somebody paid back. If the bill is in the ledger, the money arrives in the account it was paid from. It is not an income. */
     suspend fun paidBack(x: Outing, place: Int, paid: Boolean, now: Long) = db.withTransaction {

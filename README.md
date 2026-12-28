@@ -26,7 +26,7 @@ Five tabs: Home, Transactions, Budgets, Insights and Tools. Tools opens every fe
 - **Languages:** English and Arabic, with the layout from right to left.
 - **Savings:** the total, what was saved each month, which part of the income that is, a goal as a percentage or an amount, and where it leads in 1 and 5 years, with a what-if slider.
 - **Family budget:** a separate, end-to-end encrypted space with roles, contributions, shared budgets and goals. Personal data never enters it unless its owner shares it.
-- **Getting data in:** Quick Add, one typed or spoken sentence with one or several entries ("50 coffee and 120 gas"), receipt scan, CSV/OFX/QIF import, text shared from other apps, and optional reading of bank notifications or SMS on the phone.
+- **Getting data in:** Quick Add, one typed or spoken sentence with one or several entries ("50 coffee and 120 gas"), a document scanner for receipts (edges found and straightened, four filters, several pages, Latin and Arabic print), CSV/OFX/QIF import, text shared from other apps, and optional reading of bank notifications or SMS on the phone.
 - **Account (optional):** log in with Google, a phone number or an email address. The phone encrypts a copy of everything before it is uploaded, and another phone gets it back after logging in.
 - **Getting data out:** Excel, CSV, PDF and an encrypted backup file. Google Drive is optional.
 - **Assistant:** draws charts, answers what-if questions and follow-ups, works offline from exact calculations and a built-in help library. It changes anything you ask for, from the note of an entry to a monthly limit: it shows before and after, does it only when you agree, keeps a list and takes it back with one tap. A language model can be downloaded, but it never supplies a figure.
@@ -66,7 +66,7 @@ Signing uses four repository secrets: `MIZAN_KEYSTORE_BASE64`, `MIZAN_KEYSTORE_P
 
 ## Good to know
 
-- Receipt scanning reads Latin letters and digits only. Google's free on-device scanner has no Arabic.
+- Receipts are read in Latin and Arabic print with both kinds of digits. Handwriting is not read, and names in Arabic print have a wrong letter now and then.
 - Google Play allows `READ_SMS` only after a declaration, and often refuses it. For a Play build, remove that permission; notification reading and sharing still work.
 - F-Droid's main repository does not accept ML Kit, Play Services or Firebase, so it would need a separate build without them.
 - A forgotten PIN or backup password cannot be recovered.
@@ -76,6 +76,7 @@ Signing uses four repository secrets: `MIZAN_KEYSTORE_BASE64`, `MIZAN_KEYSTORE_P
 | Module | Holds |
 | --- | --- |
 | `core/math` | Money, currencies, dates, budget cycles, recurrence, debt and budget formulas |
+| `core/scan` | Finding the paper in a photo, its real shape, scan filters, Eastern Arabic digits |
 | `core/parsing` | Amounts, dates, sentences, CSV/OFX/QIF, receipts, bank messages, Excel writer |
 | `core/domain` | Models, rules, analytics, assistant |
 | `core/data` | Repository contracts and import planning |

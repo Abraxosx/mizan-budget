@@ -108,3 +108,12 @@ object TogetherMigration : Migration(6, 7) {
 object ShareMigration : Migration(7, 8) {
     override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE `budgets` ADD COLUMN `shareBps` INTEGER")
 }
+
+/** Version 9 gives receipts several pages and lets a shared bill keep its photo. */
+object PagesMigration : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `receipts` ADD COLUMN `page` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `receipts` ADD COLUMN `outingId` INTEGER")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_receipts_outingId` ON `receipts` (`outingId`)")
+    }
+}

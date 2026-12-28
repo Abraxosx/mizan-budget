@@ -5,6 +5,7 @@
 ```
 core/math      money, currencies, dates, budget periods, formulas
    ^
+core/scan      paper edges, perspective, scan filters, Eastern Arabic digits
 core/parsing   amounts, dates, sentences, bank messages, receipts, CSV/OFX/QIF, Excel
 core/domain    models, analytics, safe to spend, rules, assistant
    ^
@@ -25,7 +26,8 @@ Inside `app`:
 | `backup` | `.bak` files, safety copies, Drive, exports |
 | `platform` | Notifications and SMS, background work, widget, tile, network, private log and crash reports |
 | `family` | Keys, signatures, invitations, QR codes, the sync service |
-| `ai` | Receipt scan, voice, optional language model |
+| `ai` | `ReceiptReader` (ML Kit, Tesseract and the digit network), voice, optional language model |
+| `scan` | `ReceiptScannerManager`, `ScanActivity` with the camera and the review page. Google's document scanner first, CameraX when it is missing or not wanted |
 | `ui`, `ui/screens` | Theme, components, charts, navigation, one or more screens per file |
 
 `MizanApp.kt` connects everything with Koin.
