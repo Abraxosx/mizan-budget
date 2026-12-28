@@ -229,7 +229,7 @@ fun IconTile(icon: ImageVector, color: Long, modifier: Modifier = Modifier, size
 /** The one card of a page that carries its most important figure. Bars and text inside take their colors from it. */
 @Composable
 fun HeroCard(modifier: Modifier = Modifier, alarm: Boolean = false, tint: Color? = null, content: @Composable ColumnScope.() -> Unit) {
-    if (tint != null && !alarm) return ColorCard(tint, modifier, content = content)
+    if (tint != null && !alarm) return ColorCard(tint, modifier.fillMaxWidth(), content = content)
     val c = MaterialTheme.colorScheme
     val money = moneyColors
     val base = if (alarm) c.error else c.primary

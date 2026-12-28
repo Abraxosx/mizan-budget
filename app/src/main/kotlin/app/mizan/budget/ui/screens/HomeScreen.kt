@@ -459,7 +459,7 @@ private fun MiniAccount(name: String, icon: androidx.compose.ui.graphics.vector.
             MoneyText(amount, currency = currency, style = MaterialTheme.typography.titleMedium, color = LocalContentColor.current)
         }
     }
-    if (color == null) Surface(onClick, modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, content = body)
+    if (color == null) Surface(onClick, modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface, content = body)
     else ColorCard(color, modifier, 0.dp, onClick) { body() }
 }
 

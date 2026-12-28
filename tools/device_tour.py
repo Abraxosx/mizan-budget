@@ -230,12 +230,14 @@ def prepare():
                 break
             time.sleep(0.5)
         shot("onboarding_account")
-        if find("#onboarding_account") is None:
-            back()
+        if find("#onboarding_account") is None:  # the account is optional, and skipping it goes on with the next page
+            tap("#account_skip", scroll=2)
         for _ in range(20):
-            if find("#onboarding_account") is not None:
+            if find("#onboarding_next") is not None:
                 break
             time.sleep(0.5)
+        else:
+            problems.append("skipping the account did not lead on")
         first_start(pictures=True)
     time.sleep(1)
 
@@ -1323,6 +1325,36 @@ def together():
     time.sleep(1.5)
     expect("0 of 12 paid", "the installment plan was not saved")
     shot("commitments")
+
+    # Percentages: a savings goal out of the income, the same share in one tap, a limit in percent, and the calculator.
+    home()
+    add("1000000", "Salary", income=True)
+    tool("Savings", "savings")
+    shot("savings_rate")
+    tap("#rate_15", scroll=8)
+    time.sleep(1.5)
+    shot("savings_goal")
+    home()
+    tap("#act_savings")
+    time.sleep(1.5)
+    tap("#save_share_10")
+    time.sleep(1)
+    expect("10% of income", "the share did not become an amount")
+    shot("savings_share")
+    tap("#quick_save")
+    time.sleep(1.5)
+    home()
+    up()
+    shot("home_colors")
+    tool("Calculator", "calculator")
+    for k in ("5", "0", "000", "+", "2", "000"):
+        tap(f"#key_{k}")
+    expect("52,000", "the calculator is wrong")
+    shot("calculator")
+    tool("Accounts", "accounts")
+    tap("#account_order", scroll=6)
+    time.sleep(1.5)
+    shot("account_order")
 
 
 def random_taps():
