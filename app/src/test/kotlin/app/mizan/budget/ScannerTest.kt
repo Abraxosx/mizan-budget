@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.work.Configuration
@@ -75,6 +76,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -135,8 +137,17 @@ class ScannerTest {
         runBlocking { koin.koin.get<SettingsStore>().run { clear(); update { it.copy(onboarded = true, seenVersion = BuildConfig.VERSION_CODE) } } }
     }
 
+    private val models = ArrayList<ViewModel>()
+    private inline fun <reified T : ViewModel> model(): T = koin.koin.get<T>().also { models += it }
+
+    /** The database closes only after everything that reads it has stopped. */
     @After
-    fun stop() { koin.koin.get<CoroutineScope>().cancel(); koin.close(); db.close() }
+    fun stop() {
+        val scopes = models.map { it.viewModelScope } + koin.koin.get<CoroutineScope>()
+        scopes.forEach { it.cancel() }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); scopes.all { it.coroutineContext.job.isCompleted } }
+        koin.close(); db.close()
+    }
 
     // ---- pictures
 
@@ -254,8 +265,8 @@ class ScannerTest {
     @Test
     fun twoSharedPagesBecomeOneEntryWithBothInOrder() {
         account()
-        val quick = koin.koin.get<QuickAddViewModel>(); val planning = koin.koin.get<RoomPlanningRepository>()
-        val app = koin.koin.get<AppViewModel>()
+        val quick = model<QuickAddViewModel>(); val planning = koin.koin.get<RoomPlanningRepository>()
+        val app = model<AppViewModel>()
         val uris = listOf(saved(photo(askew, 1_500, 2_000), "one.jpg"), saved(photo(short, 1_500, 2_000, receipt(600, 1_000)), "two.jpg"))
         // Each page is first looked at once to see which way up it is.
         print += emptyList<String>(); print += emptyList<String>()
@@ -279,7 +290,6 @@ class ScannerTest {
         assertTrue(File(testContext().cacheDir, "capture").listFiles().orEmpty().isEmpty(), "the photos of the camera are still there")
         // The same names are found again after the app was closed: they lie in the files, not in memory.
         assertEquals(l.map { it.fileName }.toSet(), ReceiptVault(testContext(), Turned).names().toSet())
-        quick.viewModelScope.cancel(); app.viewModelScope.cancel()
     }
 
     /** What happens on a new phone after a login: the copy comes back with every page, and the pages can still be opened. */
@@ -319,8 +329,8 @@ class ScannerTest {
 
     @Test
     fun pagesAreCorrectedSortedAndRemoved() {
-        val vm = ScanViewModel(SavedStateHandle(), scanner, koin.koin.get())
-        val app = koin.koin.get<AppViewModel>()
+        val vm = ScanViewModel(SavedStateHandle(), scanner, koin.koin.get()).also { models += it }
+        val app = model<AppViewModel>()
         var used: List<ScanPage>? = null
         rule.setContent { KoinIsolatedContext(koin) { val ui by app.ui.collectAsStateWithLifecycle(); ui?.let { s -> MizanTheme(s.settings, s.formatter) { val scan by vm.ui.collectAsStateWithLifecycle(); ReviewScreen(scan, vm, {}, {}, {}) { used = scan.pages } } } } }
         vm.bring(listOf(saved(photo(askew, 1_200, 1_600), "one.jpg"), saved(photo(askew, 1_200, 1_600, receipt(600, 1_000)), "two.jpg")))
@@ -346,13 +356,12 @@ class ScannerTest {
         rule.onNodeWithTag("scan_done").assertIsEnabled().performClick()
         assertEquals(listOf(first.file), used?.map { it.file })
         assertEquals(used!!.map { it.encode() }, ScanPage.decodeAll(used!!.map { it.encode() }).map { it.encode() })
-        vm.viewModelScope.cancel(); app.viewModelScope.cancel()
     }
 
     @Test
     fun aCornerThatCrossesTheOthersGoesBack() {
         var moved: Quad? = null
-        val app = koin.koin.get<AppViewModel>()
+        val app = model<AppViewModel>()
         rule.setContent { KoinIsolatedContext(koin) { val ui by app.ui.collectAsStateWithLifecycle(); ui?.let { s -> MizanTheme(s.settings, s.formatter) { CornerCanvas(photo(askew, 300, 400), askew, 1) { moved = it } } } } }
         rule.waitUntil(WAIT) { rule.waitForIdle(); rule.onAllNodes(hasTestTag("corner_editor")).fetchSemanticsNodes().isNotEmpty() }
         val shown = askew.turned(1)
@@ -362,12 +371,11 @@ class ScannerTest {
         rule.waitForIdle()
         // It comes back in the coordinates of the stored photo.
         assertTrue(assertNotNull(moved).usable && moved!!.distance(askew) in 0.01f..0.2f)
-        app.viewModelScope.cancel()
     }
 
     @Test
     fun aReceiptIsLookedAtInTheDetails() {
-        val wallet = account(); val vm = koin.koin.get<TransactionsViewModel>(); val quick = koin.koin.get<QuickAddViewModel>(); val app = koin.koin.get<AppViewModel>()
+        val wallet = account(); val vm = model<TransactionsViewModel>(); val quick = model<QuickAddViewModel>(); val app = model<AppViewModel>()
         val id = runBlocking { koin.koin.get<RoomLedgerRepository>().save(EntryDraft(type = TxType.EXPENSE, accountId = wallet, amount = 10_000, date = Clock.today(), utcMillis = Clock.now(), payee = "Corner Shop")) }
         rule.setContent { KoinIsolatedContext(koin) { val ui by app.ui.collectAsStateWithLifecycle(); val s = ui; val finance = s?.finance; if (finance != null) MizanTheme(s.settings, s.formatter) { TransactionScreen(id, finance, vm, quick) {} } } }
         val pages = runBlocking { scanner.bring(saved(photo(askew, 1_500, 2_000))) }
@@ -377,6 +385,5 @@ class ScannerTest {
         rule.onNodeWithTag("receipt_0").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); rule.onAllNodes(hasTestTag("receipt_viewer")).fetchSemanticsNodes().isNotEmpty() }
         rule.mainClock.advanceTimeBy(500); rule.saveScreenshot("receipt_viewer")
-        listOf(vm, quick, app).forEach { it.viewModelScope.cancel() }
     }
 }
