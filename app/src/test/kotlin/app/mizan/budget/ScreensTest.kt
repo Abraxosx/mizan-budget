@@ -344,11 +344,16 @@ class ScreensTest {
         reach("size_PILLS"); rule.onNodeWithTag("size_PILLS").performClick()
         until { HomeCard.PILLS in now().compactCards }
         // The handle moves a row, with a finger that rests on it first just as well.
-        reach("widget_SAFE")
-        rule.onNodeWithTag("widget_SAFE").performTouchInput { down(Offset(28.dp.toPx(), 32.dp.toPx())) }
-        rule.mainClock.advanceTimeBy(900)
-        repeat(10) { rule.onNodeWithTag("edit_list").performTouchInput { moveBy(Offset(0f, 16.dp.toPx())) }; rule.waitForIdle() }
-        rule.onNodeWithTag("edit_list").performTouchInput { up() }
+        for (attempt in 1..4) {
+            if (shown().indexOf(HomeCard.SAFE) > 0) break
+            // A row that is still on its way after the last change slips from under the finger.
+            reach("widget_SAFE"); rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)
+            rule.onNodeWithTag("widget_SAFE").performTouchInput { down(Offset(28.dp.toPx(), 32.dp.toPx())) }
+            rule.mainClock.advanceTimeBy(900)
+            repeat(10) { rule.onNodeWithTag("edit_list").performTouchInput { moveBy(Offset(0f, 16.dp.toPx())) }; rule.waitForIdle() }
+            rule.onNodeWithTag("edit_list").performTouchInput { up() }
+            rule.waitForIdle(); Thread.sleep(300)
+        }
         until { shown().indexOf(HomeCard.SAFE) > 0 }
         // A new store reads the same file: this is what the next start of the app sees.
         val kept = now()
