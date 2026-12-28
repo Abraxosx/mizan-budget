@@ -1,18 +1,18 @@
 package app.mizan.budget.ui.screens
 
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
@@ -38,26 +38,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.AmountBox
-import app.mizan.budget.ui.CardTitle
-import app.mizan.budget.ui.CategoryDot
 import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.HelpPage
 import app.mizan.budget.ui.Hint
-import app.mizan.budget.ui.IconTile
 import app.mizan.budget.ui.ListRow
 import app.mizan.budget.ui.NavRow
 import app.mizan.budget.ui.Picker
@@ -69,7 +64,6 @@ import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
-import app.mizan.budget.ui.largeText
 import app.mizan.budget.ui.moved
 import app.mizan.budget.ui.rememberReorderState
 import app.mizan.budget.ui.reorderHandle
@@ -108,62 +102,38 @@ private fun amountOf(x: QuickShortcut, s: FinanceState): String? = x.amount?.let
 
 /** One tap writes it down, holding it shows what else can be done. */
 @Composable
-private fun ShortcutTile(x: QuickShortcut, s: FinanceState, modifier: Modifier, onMore: () -> Unit, onTap: () -> Unit) {
+private fun ShortcutChip(x: QuickShortcut, s: FinanceState, compact: Boolean, onMore: () -> Unit, onTap: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val amount = amountOf(x, s)
-    Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(
             Modifier.combinedClickable(onLongClickLabel = t("More"), onLongClick = onMore, onClickLabel = t("Save")) { haptics.performHapticFeedback(HapticFeedbackType.Confirm); onTap() }
-                .testTag("shortcut_${x.name}").heightIn(min = 56.dp).padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .testTag("shortcut_${x.name}").heightIn(min = 48.dp).padding(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 6.dp else 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val c = s.category(x.categoryId)
-            if (x.type == TxType.TRANSFER) IconTile(Icons.Rounded.Savings, 0xFF7A6BC4, size = 34.dp) else CategoryDot(c?.icon, c?.color ?: 0, size = 34.dp)
-            Column(Modifier.weight(1f, fill = false)) {
-                Text(amount ?: t("Ask for the amount"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (x.suggested) Icon(Icons.Rounded.AutoAwesome, t("Suggested"), Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
-                    Text(x.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (largeText) 2 else 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            Icon(if (x.type == TxType.TRANSFER) Icons.Rounded.Savings else app.mizan.budget.ui.CategoryIcons.of(s.category(x.categoryId)?.icon), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            if (amount != null) Text(amount, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            Text(x.name, Modifier.widthIn(max = 180.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Found by the app, not made by the person.
+            if (x.suggested) Icon(Icons.Rounded.AutoAwesome, t("Suggested"), Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-/** Home: what the person kept, and below it what the habits of this hour suggest. Small, it is one row to swipe through. */
+/** Home: one row to swipe through, first what the person kept, then what the habits of this hour suggest. */
 @Composable
 internal fun SpeedWidget(s: FinanceState, habits: List<QuickShortcut>, plan: PlanViewModel, quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
     val own = s.shortcuts.filter { it.pinned }
     var more by remember { mutableStateOf<QuickShortcut?>(null) }
     if (own.isEmpty() && habits.isEmpty()) return PromptCard(t("1-tap shortcuts"), t("Keep what you buy often, such as lunch or fuel, and save it with one tap. Mizan also learns from what you write down."), t("Add shortcut")) { go("shortcuts") }
-    SectionCard {
-        CardTitle(t("1-tap shortcuts"), action = t("Edit"), onAction = { go("shortcuts") })
+    Column {
+        RailTitle(t("1-tap shortcuts"), t("Edit")) { go("shortcuts") }
         VSpace(8.dp)
-        if (compact) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            (own + habits.take(MANY)).forEach { x -> ShortcutTile(x, s, Modifier, { more = x }) { quick.logNow(x) } }
-        } else {
-            Tiles(own, s, { more = it }, quick::logNow)
-            if (habits.isNotEmpty()) {
-                if (own.isNotEmpty()) VSpace(12.dp)
-                Text(t("From your habits"), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Tiles(habits.take(MANY), s, { more = it }, quick::logNow)
-            }
+        LazyRow(Modifier.fillMaxWidth().testTag("shortcut_rail"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(own + habits.take(MANY), { "${it.id}/" + app.mizan.core.domain.Shortcuts.key(it) }) { x -> ShortcutChip(x, s, compact, { more = x }) { quick.logNow(x) } }
         }
     }
     more?.let { x -> ShortcutMenu(x, s, plan, quick, go) { more = null } }
-}
-
-@Composable
-private fun Tiles(l: List<QuickShortcut>, s: FinanceState, onMore: (QuickShortcut) -> Unit, onTap: (QuickShortcut) -> Unit) {
-    val across = if (largeText) 1 else 2
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        l.chunked(across).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { x -> ShortcutTile(x, s, Modifier.weight(1f), { onMore(x) }) { onTap(x) } }
-                repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
 }
 
 @Composable

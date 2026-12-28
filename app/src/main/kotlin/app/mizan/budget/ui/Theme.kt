@@ -48,7 +48,7 @@ data class Density(val cardPadding: Dp, val gap: Dp, val rowHeight: Dp)
 
 val LocalMoneyColors = staticCompositionLocalOf { MoneyColors(Color(0xFF1C7C54), Color(0xFFB5483A), Color(0xFFA86A00), Color(0xFFE6EAE8), false) }
 val LocalFormatter = staticCompositionLocalOf { Formatter.Preview }
-val LocalDensityMode = staticCompositionLocalOf { Density(18.dp, 12.dp, 64.dp) }
+val LocalDensityMode = staticCompositionLocalOf { Density(16.dp, 12.dp, 64.dp) }
 
 /** Interruptible, never bouncy, 180 to 300 ms: every animation in the app uses one of these. */
 object Motion {
@@ -146,7 +146,7 @@ fun MizanTheme(settings: AppSettings, formatter: Formatter, content: @Composable
     val money = remember(dark) {
         moneyScheme(dark)
     }
-    val density = remember(settings.compact) { if (settings.compact) Density(13.dp, 8.dp, 54.dp) else Density(18.dp, 12.dp, 64.dp) }
+    val density = remember(settings.compact) { if (settings.compact) Density(13.dp, 8.dp, 54.dp) else Density(16.dp, 12.dp, 64.dp) }
     CompositionLocalProvider(
         LocalMoneyColors provides money,
         LocalFormatter provides formatter,

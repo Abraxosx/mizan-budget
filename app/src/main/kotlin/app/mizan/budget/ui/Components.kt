@@ -156,16 +156,27 @@ fun SectionCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, co
     else Surface(onClick, modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, content = inner)
 }
 
+/** On Home the titles step back behind the figures. */
+val LocalQuietTitles = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** [delta] is the change of the figure the card is about, against the period before. */
 @Composable
 fun CardTitle(text: String, modifier: Modifier = Modifier, action: String? = null, delta: Long? = null, goodWhenUp: Boolean = false, onAction: () -> Unit = {}) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        val quiet = LocalQuietTitles.current
+        Text(text, Modifier.weight(1f).semantics { heading() }, style = if (quiet) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium, color = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified)
         DeltaChip(delta, goodWhenUp)
         // The button keeps its full touch height but takes no more room than the title, so all cards start at the same line.
-        if (action != null) TextButton(onAction, Modifier.layout { m, c -> val p = m.measure(c); val cut = 12.dp.roundToPx(); layout(p.width, maxOf(p.height - 2 * cut, 0)) { p.placeRelative(0, -cut) } }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action) }
+        if (action != null) TextButton(onAction, Modifier.layout { m, c -> val p = m.measure(c); val cut = 12.dp.roundToPx(); layout(p.width, maxOf(p.height - 2 * cut, 0)) { p.placeRelative(0, -cut) } }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+            Text(action)
+            if (quiet) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp))
+        }
     }
 }
+
+/** Separates rows inside one card, instead of a box around each. */
+@Composable
+fun Hairline(modifier: Modifier = Modifier) = androidx.compose.material3.HorizontalDivider(modifier, 1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
 /** True when the phone shows text so large that two things no longer fit next to each other. */
 val largeText: Boolean @Composable get() = LocalDensity.current.fontScale > 1.3f
@@ -186,8 +197,11 @@ fun PageOutline() {
     androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(160); shown = true }
     if (!shown) return
     val tone = MaterialTheme.colorScheme.surfaceContainerHigh
-    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding).padding(top = 96.dp).semantics { contentDescription = "…" }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOf(190, 110, 130, 220).forEach { h -> Box(Modifier.fillMaxWidth().height(h.dp).clip(MaterialTheme.shapes.large).background(tone)) }
+    // Breathes slowly on the draw layer only, so it costs no layout while the database opens.
+    val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "outline").animateFloat(0.55f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "pulse")
+    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding).padding(top = 112.dp).semantics { contentDescription = "…" }.graphicsLayer { alpha = pulse }, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        // The same shapes as Home: the figure, the buttons, the month, a row of accounts, a list.
+        listOf(150, 76, 132, 72, 240).forEach { h -> Box(Modifier.fillMaxWidth().height(h.dp).clip(MaterialTheme.shapes.large).background(tone)) }
     }
 }
 
@@ -331,12 +345,12 @@ fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifie
 }
 
 @Composable
-fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, help: HelpPage? = null, add: AddAction? = null, content: @Composable (PaddingValues) -> Unit) {
+fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, help: HelpPage? = null, add: AddAction? = null, titleContent: (@Composable () -> Unit)? = null, content: @Composable (PaddingValues) -> Unit) {
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = titleContent ?: { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("Back")) } },
                 actions = { if (help != null) HelpButton(help); actions() }, scrollBehavior = scroll,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -360,12 +374,12 @@ class AddAction(val label: String, val tag: String = "page_add", val onClick: ()
 
 /** Scrollable screen body that stays readable on tablets. */
 @Composable
-fun ScreenList(padding: PaddingValues, modifier: Modifier = Modifier, bottom: Dp = 32.dp, state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), listModifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
+fun ScreenList(padding: PaddingValues, modifier: Modifier = Modifier, bottom: Dp = 32.dp, state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), listModifier: Modifier = Modifier, gap: Dp = LocalDensityMode.current.gap, content: LazyListScope.() -> Unit) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             listModifier.widthIn(max = 720.dp).fillMaxHeight(), state,
             contentPadding = PaddingValues(ScreenPadding, padding.calculateTopPadding() + 4.dp, ScreenPadding, padding.calculateBottomPadding() + bottom),
-            verticalArrangement = Arrangement.spacedBy(LocalDensityMode.current.gap), content = content,
+            verticalArrangement = Arrangement.spacedBy(gap), content = content,
         )
     }
 }

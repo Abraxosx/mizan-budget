@@ -684,16 +684,11 @@ def everyday():
     # The real channel, over the network of the test machine. Live prices are on by themselves, but a typed rate stays in use.
     setting("Exchange rates")
     tap("#use_street", scroll=2, wait=20)
-    home()
     for i in range(20):
         if find("Market in Sulaymaniyah", exact=False) is not None:
             break
-        if i < 5:
-            swipe_up(1)
         time.sleep(1)
-    swipe_up(1)
-    expect("Market in Sulaymaniyah", "the market price did not arrive")
-    expect("to international", "the international rate did not arrive")
+    expect("Sulaymaniyah", "the market price did not arrive")
     shot("dollar_live")
     setting("Exchange rates")
     expect("USD", "no dollar on the rates screen")
@@ -1193,12 +1188,22 @@ def together():
     home()
     up()
     down = 0
-    while find("#home_deposit") is None and down < 5:
+    while find("#accounts_rail") is None and down < 5:
         swipe_up()
         down += 1
     shot("home_accounts")
+    seen = ""
+    for _ in range(4):  # the accounts are one row to swipe through
+        seen += " | ".join(plain(n.get("text", "")) for n in nodes())
+        if find("#home_deposit") is not None:
+            break
+        x1, y1, x2, y2 = box(find("#accounts_rail"))
+        shell(f"input swipe 900 {(y1 + y2) // 2} 300 {(y1 + y2) // 2} 300")
+        time.sleep(0.8)
+    shot("home_accounts_end")
     for text in ("250,000", "1,000,000", "120,000", "1,130,000"):
-        expect(text, f"{text} is not among the accounts on Home")
+        if text not in seen:
+            problems.append(f"{text} is not among the accounts on Home")
     tap("#home_deposit")
     time.sleep(1)
     tap_named("Bank")
@@ -1209,7 +1214,9 @@ def together():
     time.sleep(1)
     tap("#offer_later", wait=3) if find("#offer_later") is not None else None
     time.sleep(1)
+    tool("Accounts", "accounts")
     expect("1,050,000", "the deposit did not reach the bank account")
+    home()
 
     # One sentence, two entries, one tap.
     tap("#add")

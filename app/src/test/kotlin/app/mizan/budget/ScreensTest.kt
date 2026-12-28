@@ -44,6 +44,7 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import app.mizan.budget.account.AccountRepository
 import app.mizan.budget.data.ChangeLogEntity
+import app.mizan.budget.data.AppSettings
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
@@ -250,10 +251,46 @@ class ScreensTest {
         waitFor(hasTestTag("act_savings"))
         inBothThemes("home")
         // The default is short. What is below comes from the catalog and is not there by itself.
-        for (title in listOf("Morning coffee", "Monthly limits", "Coming up", "Phone plan", "Accounts", "Recent")) scrollTo(title)
+        for (title in listOf("1-tap shortcuts", "Accounts", "Budgets", "Recent")) scrollTo(title)
         rule.saveScreenshot("home_end_dark")
         rule.onNodeWithText("Spending pace").assertDoesNotExist()
         rule.onNodeWithText("Speed dial").assertDoesNotExist()
+        rule.onNodeWithText("Coming up").assertDoesNotExist()
+    }
+
+    /** Ten accounts, large figures and a dozen widgets, in every look the app has. */
+    @Test
+    fun aFullHomeStaysReadable() {
+        runBlocking {
+            repeat(6) { ledger.saveAccount(Account(name = "Account number ${it + 1}", type = AccountType.BANK, currency = "IQD", openingBalance = 1_234_567_890L * (it + 1))) }
+            settings.update { it.copy(hiddenCards = emptySet(), moreCards = setOf(HomeCard.HEATMAP, HomeCard.DEBTS, HomeCard.FLOW)) }
+        }
+        show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {} }
+        sees("Safe to spend")
+        fun look(name: String, change: (AppSettings) -> AppSettings) {
+            runBlocking { settings.update(change) }
+            rule.waitForIdle()
+            rule.onNodeWithTag("home_cards").performScrollToIndex(0)
+            rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.settings == runBlocking { settings.now() } }
+            rule.saveScreenshot(name)
+        }
+        for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.OLED)) for (small in listOf(false, true)) look("home_full_${mode.name.lowercase()}${if (small) "_compact" else ""}") { it.copy(theme = mode, compact = small) }
+        look("home_full_hidden") { it.copy(theme = ThemeMode.LIGHT, compact = false, hideBalances = true) }
+        look("home_full_arabic") { it.copy(hideBalances = false, language = "ar") }
+        look("home_full_plain") { it.copy(language = "en") }
+        // What is folded away opens with one tap and stays open.
+        rule.onNodeWithTag("home_cards").performScrollToKey("more")
+        rule.onNodeWithTag("home_more").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { settings.now().moreOpen } }
+        rule.onNodeWithTag("home_cards").performScrollToKey(HomeCard.HEATMAP.name)
+        rule.saveScreenshot("home_more_open")
+        // Another month, and back.
+        rule.onNodeWithTag("home_cards").performScrollToIndex(0)
+        rule.onNodeWithTag("home_period").performClick()
+        waitFor(hasTestTag("period_1"))
+        rule.onNodeWithTag("period_1").performClick()
+        sees("What remained")
+        rule.saveScreenshot("home_earlier_period")
     }
 
     @Test
@@ -298,7 +335,7 @@ class ScreensTest {
         waitFor(hasTestTag("up_PILLS"))
         rule.saveScreenshot("edit_home_row")
         rule.onNodeWithTag("up_PILLS").performClick()
-        until { shown().indexOf(HomeCard.PILLS) == 3 }
+        until { shown().indexOf(HomeCard.PILLS) == 1 }
         reach("size_PILLS"); rule.onNodeWithTag("size_PILLS").performClick()
         until { HomeCard.PILLS in now().compactCards }
         // The handle moves a row, with a finger that rests on it first just as well.

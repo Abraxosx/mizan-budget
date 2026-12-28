@@ -63,7 +63,6 @@ import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.BudgetBar
 import app.mizan.budget.ui.CardTitle
-import app.mizan.budget.ui.CategoryIcons
 import app.mizan.budget.ui.FlowChart
 import app.mizan.budget.ui.HSpace
 import app.mizan.budget.ui.Hint
@@ -110,18 +109,18 @@ private const val MORE = "Shopping, family and more"
 val homeWidgets: List<HomeWidget> = listOf(
     HomeWidget(HomeCard.SAFE, "Safe to spend", "What is left for this month and for today", Icons.Rounded.Shield, 0xFF0F766E, NOW),
     HomeWidget(HomeCard.CONSCIENCE, "A friendly word", "Shows up when spending runs ahead or something was unusually large", Icons.Rounded.Psychology, 0xFF7A6BC4, NOW, sizes = false),
-    HomeWidget(HomeCard.ACCOUNTS, "Accounts", "Every account with its balance, and the total", Icons.Rounded.AccountBalance, 0xFF3F7CAC, NOW),
+    HomeWidget(HomeCard.ACCOUNTS, "Accounts", "Every account with its balance in one row, and the total", Icons.Rounded.AccountBalance, 0xFF3F7CAC, NOW),
     HomeWidget(HomeCard.ACTIONS, "Quick buttons", "Add an expense, your salary or savings, and open categories", Icons.Rounded.TouchApp, 0xFFB5483A, NOW, sizes = false),
-    HomeWidget(HomeCard.PILLS, "This month in four figures", "Income, expenses, savings and what remains", Icons.Rounded.GridView, 0xFF2F8F5B, NOW),
+    HomeWidget(HomeCard.PILLS, "This month in four figures", "Income, expenses, savings and what remains, with the change", Icons.Rounded.GridView, 0xFF2F8F5B, NOW),
     HomeWidget(HomeCard.RECENT, "Recent entries", "What you wrote down last", Icons.Rounded.ReceiptLong, 0xFF577590, NOW),
     HomeWidget(HomeCard.SPEED, "1-tap shortcuts", "What you buy often. One tap saves it, and new ones come from your habits", Icons.Rounded.Bolt, 0xFFB0892F, NOW),
     HomeWidget(HomeCard.TEMPLATES, "Pinned favorites", "Accounts, categories and filters you pinned", Icons.Rounded.PushPin, 0xFFAD5389, NOW, sizes = false),
     HomeWidget(HomeCard.SHORTCUTS, "Shortcuts", "Bills, debts, investments and shopping", Icons.Rounded.Apps, 0xFF5F6F79, NOW, sizes = false),
     HomeWidget(HomeCard.ALERTS, "Bank alerts", "Shows up when a bank message waits for you", Icons.Rounded.NotificationsActive, 0xFFC4683C, NOW, sizes = false),
     HomeWidget(HomeCard.CASH, "Cash check", "Reminds you once a week to count your cash", Icons.Rounded.Payments, 0xFF2F8F5B, NOW, sizes = false),
-    HomeWidget(HomeCard.BUDGETS, "Monthly limits", "The limits that need a look, with the mark of today", Icons.Rounded.PieChart, 0xFF0F766E, PLAN),
+    HomeWidget(HomeCard.BUDGETS, "Budgets", "The three limits that need a look", Icons.Rounded.PieChart, 0xFF0F766E, PLAN),
     HomeWidget(HomeCard.UPCOMING, "Coming bills", "What is due in the next 7 or 30 days", Icons.Rounded.EventRepeat, 0xFF2B6CB0, PLAN),
-    HomeWidget(HomeCard.SAVINGS, "Savings", "What you put aside, and where it leads in 1 and 5 years", Icons.Rounded.Savings, 0xFF7A6BC4, PLAN),
+    HomeWidget(HomeCard.SAVINGS, "Savings", "What you put aside, and where it leads in 5 years", Icons.Rounded.Savings, 0xFF7A6BC4, PLAN),
     HomeWidget(HomeCard.GOALS, "Goals", "How far each savings goal is", Icons.Rounded.Flag, 0xFF0F766E, PLAN),
     HomeWidget(HomeCard.DEBTS, "Debts", "What you owe and when you are free of it", Icons.Rounded.MoneyOff, 0xFFB5483A, PLAN),
     HomeWidget(HomeCard.RULE, "Needs, wants, savings", "Your month next to the 50/30/20 rule", Icons.Rounded.DonutLarge, 0xFF4B6FA5, BACK),
@@ -157,18 +156,13 @@ internal fun SavingsWidget(s: FinanceState, quick: QuickAddViewModel, compact: B
         CardTitle(t("Savings"), action = t("Put in savings"), onAction = { quick.openSavings() })
         BigMoney(total, style = MaterialTheme.typography.headlineMedium)
         Hint(if (plan != null) t("This month: %1 of %2", f.money(now), f.money(plan)) else t("This month: %1", f.money(now, signed = true)))
-        if (plan != null) { VSpace(6.dp); BudgetBar(maxOf(0L, MoneyMath.ratioBps(now, plan) ?: 0L), null, BudgetLevel.OK, height = 10.dp) }
         if (compact) return@SectionCard
         // The same figures as on the savings page: the average of the last finished months.
         val ahead = remember(s) {
             val done = SavingsAnalytics.months(SavingsBasis.MOVED, s.today, 13, s.analytics, s.accounts, s.transactions, s.context.goals, s.goalContributions).dropLast(1)
-            if (done.all { it.saved == 0L }) null else SavingsMath.averageMonthly(done, 3).let { pace -> listOf(12, 60).map { n -> runCatching { SavingsMath.project(total, pace, n, 0) }.getOrNull()?.total } }
+            if (done.all { it.saved == 0L }) null else runCatching { SavingsMath.project(total, SavingsMath.averageMonthly(done, 3), 60, 0) }.getOrNull()?.total
         }
-        VSpace(10.dp)
-        if (ahead == null || ahead.any { it == null }) Hint(t("After your first complete month you see here where this leads in 1 and 5 years."))
-        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(t("In 1 year"), t("In 5 years")).forEachIndexed { i, name -> Column(Modifier.weight(1f)) { Hint(name); Text(f.money(ahead[i]!!), style = MaterialTheme.typography.titleMedium) } }
-        }
+        if (ahead != null) Hint(t("In 5 years: %1", f.money(ahead)))
     }
 }
 
@@ -300,15 +294,12 @@ internal fun DebtsWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit
 @Composable
 internal fun ConscienceCard(x: Conscience, app: AppViewModel, go: (String) -> Unit) {
     val f = fmt
-    SectionCard(color = MaterialTheme.colorScheme.tertiaryContainer) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            androidx.compose.material3.Icon(Icons.Rounded.Psychology, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
-            Text(f.message(x.text), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
+    SectionCard {
+        Row(verticalAlignment = Alignment.Top) {
+            Text(f.message(x.text), Modifier.weight(1f).padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.material3.IconButton({ app.update { it.copy(conscienceDone = x.key) } }, Modifier.offset(x = 12.dp, y = (-8).dp).testTag("conscience_done")) { androidx.compose.material3.Icon(Icons.Rounded.Close, t("All good"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        Row(Modifier.offset(x = (-12).dp)) {
-            TextButton({ go("reports/THIS_MONTH") }, Modifier.testTag("where_did_it_go")) { Text(t("Where did my money go?")) }
-            TextButton({ app.update { it.copy(conscienceDone = x.key) } }, Modifier.testTag("conscience_done")) { Text(t("All good")) }
-        }
+        TextButton({ go("reports/THIS_MONTH") }, Modifier.offset(x = (-12).dp).testTag("where_did_it_go")) { Text(t("Where did my money go?")) }
     }
 }
 
@@ -358,11 +349,10 @@ private val general = listOf(
 internal fun TipWidget(s: FinanceState, go: (String) -> Unit) {
     val f = fmt
     val (text, route) = remember(s, f) { tipFor(s, f) }
-    SectionCard(onClick = { go(route) }, color = MaterialTheme.colorScheme.secondaryContainer) {
+    SectionCard(onClick = { go(route) }) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            androidx.compose.material3.Icon(Icons.Rounded.Lightbulb, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            androidx.compose.material3.Icon(Icons.Rounded.Lightbulb, null, tint = MaterialTheme.colorScheme.primary)
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         }
-        TextButton({ go("copilot") }, Modifier.offset(x = (-12).dp)) { Text(t("Ask the assistant")) }
     }
 }

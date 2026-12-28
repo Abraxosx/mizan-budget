@@ -171,7 +171,7 @@ class MizanApp : Application() {
             else it.copy(homeLayout = 2, homeTidied = true)
         }
         if (settings.now().homeLayout < 3) settings.update { val (order, hidden) = HomeCard.withShortcuts(it.homeCards, it.hiddenCards); it.copy(homeLayout = 3, homeCards = order, hiddenCards = hidden) }
-        if (settings.now().homeLayout < 4) settings.update { it.copy(homeLayout = 4, homeCards = HomeCard.withAccounts(it.homeCards, it.hiddenCards), compactCards = it.compactCards - HomeCard.ACCOUNTS) }
+        if (settings.now().homeLayout < 4) settings.update { if (HomeCard.isDefault16(it.homeCards, it.hiddenCards)) it.copy(homeLayout = 4, homeCards = HomeCard.entries.toList(), hiddenCards = HomeCard.HIDDEN, compactCards = HomeCard.COMPACT) else it.copy(homeLayout = 4) }
         if (!s.liveChosen) {
             val local = s.baseCurrency == s.streetCurrency
             val own = !s.streetOn && fx.quotes().first().any { it.manual && it.base == "USD" && it.quote == s.streetCurrency }

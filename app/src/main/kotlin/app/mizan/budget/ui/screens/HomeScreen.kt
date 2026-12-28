@@ -5,7 +5,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -13,36 +12,38 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCard
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.RemoveCircle
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Savings
-import androidx.compose.material.icons.rounded.ShoppingCartCheckout
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,11 +51,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mizan.budget.data.FinanceState
@@ -67,13 +73,15 @@ import app.mizan.budget.ui.CategoryIcons
 import app.mizan.budget.ui.Chip
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FitMoney
+import app.mizan.budget.ui.Formatter
+import app.mizan.budget.ui.Hairline
+import app.mizan.budget.ui.HelpButton
 import app.mizan.budget.ui.HelpPage
-import app.mizan.budget.ui.HeroButton
 import app.mizan.budget.ui.HeroCard
 import app.mizan.budget.ui.HeroText
 import app.mizan.budget.ui.Hint
-import app.mizan.budget.ui.InfoButton
 import app.mizan.budget.ui.ListRow
+import app.mizan.budget.ui.LocalQuietTitles
 import app.mizan.budget.ui.MathDialog
 import app.mizan.budget.ui.MathLine
 import app.mizan.budget.ui.MoneyText
@@ -97,14 +105,13 @@ import app.mizan.core.domain.Conscience
 import app.mizan.core.domain.Copilot
 import app.mizan.core.domain.ScheduleBuilder
 import app.mizan.core.math.BudgetLevel
+import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Period
 import app.mizan.core.math.StatsMath
+import app.mizan.core.math.TimeRanges
 import kotlinx.collections.immutable.toImmutableList
 import org.koin.compose.koinInject
-
-/** With so many entries the app knows enough about somebody to offer shortcuts. */
-private const val ENOUGH = 8
 
 @Composable
 fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: QuickAddViewModel, padding: PaddingValues, go: (String) -> Unit) {
@@ -113,16 +120,15 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
     val start = wantsStart(s)
     val word = remember(s) { if (s.settings.conscience) Conscience.speak(s.context)?.takeIf { it.key != s.settings.conscienceDone } else null }
     // Notices only show up when there is something to say. A new person gets the first steps instead of empty cards.
-    // Whatever somebody added on purpose stays, and says how to fill it.
+    // The cards of the default stay away while they are empty; what somebody added on purpose stays, and says how to fill it.
     val cards = s.settings.homeCards.filter { card ->
         card !in s.settings.hiddenCards && when (card) {
             HomeCard.ALERTS -> waiting.isNotEmpty()
             HomeCard.TEMPLATES -> s.activeAccounts.any { it.pinned } || s.activeCategories.any { it.pinned } || s.settings.savedFilters.isNotEmpty()
             HomeCard.CASH -> cashCheckDue(s)
-            // Nothing to show on the first days; after that an empty one says how to fill it.
-            HomeCard.SPEED -> s.shortcuts.isNotEmpty() || habits.isNotEmpty() || s.transactions.size >= ENOUGH
+            HomeCard.SPEED -> s.shortcuts.any { it.pinned } || habits.isNotEmpty()
             HomeCard.RATE -> wantsDollarRate(s)
-            HomeCard.BUDGETS -> !start || s.context.budgets.isNotEmpty()
+            HomeCard.BUDGETS -> s.context.budgets.isNotEmpty()
             HomeCard.UPCOMING -> !start || s.context.recurring.any { it.active }
             HomeCard.RECENT -> !start || s.transactions.isNotEmpty()
             HomeCard.NARRATIVE -> s.analytics.earliest != null
@@ -131,25 +137,30 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
             else -> true
         }
     }
+    val (folded, front) = cards.partition { it in s.settings.moreCards }
+    // An earlier period, chosen at the top. The hero, the four figures, the limits and the entries follow it.
+    var back by rememberSaveable { mutableStateOf(0) }
+    val period = remember(s, back) { generateSequence(s.context.period) { s.context.cycle.previous(it) }.elementAt(back) }
     // While a card is in hand its new place is only known here; it is saved when the card is dropped.
     var draft by remember { mutableStateOf<List<HomeCard>?>(null) }
-    val order = draft?.filter { it in cards } ?: cards
-    androidx.compose.runtime.LaunchedEffect(cards) { draft = null }
+    val order = draft?.filter { it in front } ?: front
+    androidx.compose.runtime.LaunchedEffect(front) { draft = null }
     val reorder = rememberReorderState(
-        rememberLazyListState(), canMove = { key -> cards.any { it.name == key } },
+        rememberLazyListState(), canMove = { key -> front.any { it.name == key } },
         onMove = { from, to -> draft = order.moved(HomeCard.valueOf(from as String), HomeCard.valueOf(to as String)) },
-        onDrop = { draft?.let { shown -> if (shown != cards) app.update { it.copy(homeCards = it.homeCards.withShownOrder(shown)) } } },
+        onDrop = { draft?.let { shown -> if (shown != front) app.update { it.copy(homeCards = it.homeCards.withShownOrder(shown)) } } },
     )
     Screen(
-        t("Mizan"), null, help = HelpPage.HOME,
+        t("Mizan"), null, titleContent = { PeriodSwitch(s, period) { back = it } },
         actions = {
             IconButton({ app.update { it.copy(hideBalances = !it.hideBalances) } }, Modifier.testTag("hide_balances")) {
                 Icon(if (s.settings.hideBalances) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (s.settings.hideBalances) t("Show balances") else t("Hide balances"))
             }
-            IconButton({ go("customize") }, Modifier.testTag("edit_home")) { Icon(Icons.Rounded.DashboardCustomize, t("Edit Home")) }
+            HelpButton(HelpPage.HOME)
+            IconButton({ go("customize") }, Modifier.testTag("edit_home")) { Icon(Icons.Rounded.Edit, t("Edit Home")) }
         },
     ) { inner ->
-        ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp, state = reorder.list, listModifier = Modifier.testTag("home_cards")) {
+        ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp, state = reorder.list, listModifier = Modifier.testTag("home_cards"), gap = if (s.settings.compact) 12.dp else 20.dp) {
             if (s.missingRates.isNotEmpty()) item(key = "rates", contentType = "notice") {
                 SectionCard(onClick = { go("rates") }, color = MaterialTheme.colorScheme.errorContainer) {
                     Text(t("Add a rate for %1 so its balance counts in your totals.", s.missingRates.joinToString()), color = MaterialTheme.colorScheme.onErrorContainer)
@@ -164,38 +175,39 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
                 item(key = card.name, contentType = card.name) {
                     val held = reorder.dragged == card.name
                     val corners = MaterialTheme.shapes.large
-                    // The row of pinned chips has no surface that could cast a shadow.
-                    val raised = card != HomeCard.TEMPLATES
+                    // Rails and rows of buttons have no surface that could cast a shadow.
+                    val raised = card !in bare
                     // The card in hand follows the finger; the others glide out of its way.
                     val place = if (held) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift; scaleX = 1.02f; scaleY = 1.02f; if (raised) { shadowElevation = 10.dp.toPx(); shape = corners } } else Modifier.animateItem()
-                    Box(Modifier.reorderItem(reorder, card.name).then(place)) { HomeCardContent(card, s, app, plan, quick, habits, go) }
+                    Box(Modifier.reorderItem(reorder, card.name).then(place)) { HomeCardContent(card, s, period, app, plan, quick, habits, go) }
                 }
                 if (start && card == anchor) first()
             }
-            item(key = "arrange", contentType = "arrange") { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextButton({ go("customize") }, Modifier.testTag("edit_home_end")) { Icon(Icons.Rounded.DashboardCustomize, null, Modifier.padding(end = 8.dp).size(18.dp)); Text(t("Edit Home")) } } }
+if (folded.isNotEmpty()) item(key = "more", contentType = "more") { MoreRow(folded.size, s.settings.moreOpen) { app.update { it.copy(moreOpen = !it.moreOpen) } } }
+            if (s.settings.moreOpen) folded.forEach { card -> item(key = card.name, contentType = card.name) { Box(Modifier.animateItem()) { HomeCardContent(card, s, period, app, plan, quick, habits, go) } } }
         }
     }
 }
 
 @Composable
-private fun HomeCardContent(card: HomeCard, s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: QuickAddViewModel, habits: List<app.mizan.core.domain.QuickShortcut>, go: (String) -> Unit) {
-    val compact = card in s.settings.compactCards
-    Box {
+private fun HomeCardContent(card: HomeCard, s: FinanceState, period: Period, app: AppViewModel, plan: PlanViewModel, quick: QuickAddViewModel, habits: List<app.mizan.core.domain.QuickShortcut>, go: (String) -> Unit) {
+    val compact = s.settings.compact || card in s.settings.compactCards
+    CompositionLocalProvider(LocalQuietTitles provides true) {
         when (card) {
-            HomeCard.SAFE -> SafeCard(s, compact, go)
+            HomeCard.SAFE -> SafeCard(s, period, compact)
             HomeCard.CONSCIENCE -> remember(s) { Conscience.speak(s.context) }?.let { ConscienceCard(it, app, go) }
             HomeCard.DISCOVER -> DiscoverCard(s, app, go)
-            HomeCard.ACTIONS -> ActionsCard(quick, go)
-            HomeCard.PILLS -> PillsCard(s, quick, compact, go)
+            HomeCard.ACTIONS -> ActionsRow(quick, compact, go)
+            HomeCard.PILLS -> MonthCard(s, period, quick, compact, go)
             HomeCard.SHORTCUTS -> Shortcuts(homeShortcuts, all = true, go)
             HomeCard.ALERTS -> AlertsCard(plan, go)
             HomeCard.TEMPLATES -> PinnedBar(s, go)
             HomeCard.SPEED -> SpeedWidget(s, habits, plan, quick, compact, go)
-            HomeCard.ACCOUNTS -> AccountsCard(s, plan, quick, compact, go)
+            HomeCard.ACCOUNTS -> AccountsRail(s, plan, quick, compact, go)
             HomeCard.PACE -> PaceCard(s, compact, go)
             HomeCard.CASH -> CashCard(go)
             HomeCard.RATE -> DollarGlance(s, plan, go)
-            HomeCard.BUDGETS -> BudgetsCard(s, compact, go)
+            HomeCard.BUDGETS -> WatchCard(s, period, compact, go)
             HomeCard.UPCOMING -> UpcomingCard(s, compact, go)
             HomeCard.CATEGORIES -> CategoriesCard(s, compact, go)
             HomeCard.GOALS -> GoalsCard(s, quick, compact, go)
@@ -209,39 +221,79 @@ private fun HomeCardContent(card: HomeCard, s: FinanceState, app: AppViewModel, 
             HomeCard.TIP -> TipWidget(s, go)
             HomeCard.NARRATIVE -> NarrativeCard(s, go)
             HomeCard.STREAK -> StreakCard(s)
-            HomeCard.RECENT -> RecentCard(s, quick, compact, go)
+            HomeCard.RECENT -> RecentCard(s, period, quick, compact, go)
+        }
+    }
+}
+
+/** Widgets without a surface of their own. */
+private val bare = setOf(HomeCard.TEMPLATES, HomeCard.ACTIONS, HomeCard.SPEED, HomeCard.ACCOUNTS)
+
+/** "Dec 2026", or the two days between which a period from payday to payday runs. */
+internal fun periodName(p: Period, f: Formatter): String {
+    fun month(d: CalendarDate) = if (f.strings.language == "en") f.monthShort(d.month) else f.monthName(d.month)
+    return if (p.start.day == 1 && p == TimeRanges.monthOf(p.start)) month(p.start) + " " + f.digits("${p.start.year}")
+    else f.digits("${p.start.day} ") + month(p.start) + " – " + f.digits("${p.end.day} ") + month(p.end)
+}
+
+/** The title of Home is the period it shows. A tap leads to the ones before. */
+@Composable
+private fun PeriodSwitch(s: FinanceState, shown: Period, onPick: (Int) -> Unit) {
+    val f = fmt
+    var open by rememberSaveable { mutableStateOf(false) }
+    val first = s.analytics.earliest ?: s.today
+    val choices = remember(s) { generateSequence(s.context.period) { s.context.cycle.previous(it) }.take(12).takeWhile { it == s.context.period || it.end >= first }.toList() }
+    Box {
+        Row(Modifier.clip(MaterialTheme.shapes.small).clickable(enabled = choices.size > 1, onClickLabel = t("Choose a period"), role = Role.Button) { open = true }.testTag("home_period").heightIn(min = 48.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(periodName(shown, f), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (choices.size > 1) Icon(Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(open, { open = false }) {
+            choices.forEachIndexed { i, p -> DropdownMenuItem({ Text(periodName(p, f), color = if (p == shown) MaterialTheme.colorScheme.primary else Color.Unspecified) }, { open = false; onPick(i) }, Modifier.testTag("period_$i")) }
         }
     }
 }
 
 @Composable
-private fun SafeCard(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
+private fun MoreRow(count: Int, open: Boolean, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onClick).testTag("home_more").heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(t("More on Home"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (!open) Text(fmt.digits("$count"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) t("Close") else t("Open"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** The title above a rail, which has no card around it. */
+@Composable
+internal fun RailTitle(text: String, action: String, onAction: () -> Unit) = Box(Modifier.padding(horizontal = 4.dp)) { CardTitle(text, action = action, onAction = onAction) }
+
+/** The one figure that matters: what can still be spent, how much of that a day, and whether that is more than an even pace. */
+@Composable
+private fun SafeCard(s: FinanceState, period: Period, compact: Boolean) {
     val f = fmt
     val safe = s.context.safe
+    val running = period == s.context.period
     var math by rememberSaveable { mutableStateOf(false) }
-    val negative = safe.total < 0
-    HeroCard(alarm = negative) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            HeroText(t("Safe to spend"), Modifier.weight(1f), MaterialTheme.typography.titleMedium)
-            IconButton({ math = true }, Modifier.size(32.dp)) { Icon(Icons.Rounded.Info, t("Show the math"), Modifier.size(20.dp)) }
-        }
-        BigMoney(safe.total, Modifier.fillMaxWidth().clickable(onClickLabel = t("Show the math")) { math = true }.testTag("safe_total"), style = if (compact) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge, color = LocalContentColor.current)
-        VSpace(4.dp)
-        HeroText(
-            if (negative) t("Over by this amount for the period ending %1", f.date(s.context.period.end)) else t("%1 a day until %2", f.money(safe.dailyAllowance), f.date(s.context.period.end)),
-            style = MaterialTheme.typography.bodyLarge,
+    val left = if (running) safe.total else s.analytics.income(period) - s.analytics.spend(period) - s.moved(period)
+    HeroCard(alarm = left < 0) {
+        HeroText(if (running) t("Safe to spend") else t("What remained"), style = MaterialTheme.typography.titleSmall)
+        VSpace(2.dp)
+        BigMoney(
+            left, Modifier.fillMaxWidth().let { if (running) it.clickable(onClickLabel = t("Show the math")) { math = true } else it }.testTag("safe_total"),
+            style = if (compact) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge, color = LocalContentColor.current,
         )
-        if (!compact && !negative && safe.dailyAllowance > 0) {
-            VSpace(14.dp)
-            val used = MoneyMath.ratioBps(safe.input.spentToday, safe.dailyAllowance) ?: 0L
-            BudgetBar(used, null, if (safe.leftToday < 0) BudgetLevel.OVER else if (used >= 7_500) BudgetLevel.WARNING else BudgetLevel.OK, height = 10.dp)
-            VSpace(4.dp)
-            HeroText(if (safe.leftToday >= 0) t("Left today: %1", f.money(safe.leftToday)) else t("Over today by %1", f.money(-safe.leftToday)))
-        }
-        if (!compact) VSpace(14.dp)
-        if (!compact) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HeroButton(t("Can I buy it?"), Icons.Rounded.ShoppingCartCheckout) { go("whatif") }
-            HeroButton(t("Ask"), Icons.Rounded.AutoAwesome) { go("copilot") }
+        HeroText(
+            when { !running -> t("%1 spent", f.money(s.analytics.spend(period))); left < 0 -> t("Over by this amount for the period ending %1", f.date(period.end)); else -> t("About %1 left a day", f.money(safe.dailyAllowance)) },
+            Modifier.testTag("safe_daily"),
+        )
+        // How much of the money is gone, against how much of the time.
+        val spent = safe.input.spent
+        val whole = MoneyMath.add(spent, maxOf(0L, safe.total))
+        if (running && whole > 0) {
+            VSpace(if (compact) 8.dp else 12.dp)
+            val used = MoneyMath.ratioBps(spent, whole) ?: 0L
+            val even = period.dayIndex(s.today) * 10_000L / period.days
+            BudgetBar(used, even, if (left < 0) BudgetLevel.OVER else if (used > even + 1_500) BudgetLevel.WARNING else BudgetLevel.OK, height = 6.dp)
         }
     }
     if (math) MathDialog(
@@ -254,48 +306,60 @@ private fun SafeCard(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
     ) { math = false }
 }
 
-/** The four things done most. */
+/** The four things done most, one word each. */
 @Composable
-private fun ActionsCard(quick: QuickAddViewModel, go: (String) -> Unit) {
-    SectionCard {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Shortcut(Icons.Rounded.RemoveCircle, 0xFFB5483A, t("Add expense"), Modifier.testTag("act_expense")) { quick.openNew() }
-            Shortcut(Icons.Rounded.Payments, 0xFF2F8F5B, t("Add salary"), Modifier.testTag("act_income")) { quick.openSalary() }
-            Shortcut(Icons.Rounded.Savings, 0xFF7A6BC4, t("Move to savings"), Modifier.testTag("act_savings")) { quick.openSavings() }
-            Shortcut(Icons.Rounded.Category, 0xFF0F766E, t("Categories"), Modifier.testTag("act_categories")) { go("categories") }
-        }
+private fun ActionsRow(quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionPill(Icons.Rounded.Remove, t("Expense"), "act_expense", compact) { quick.openNew() }
+        ActionPill(Icons.Rounded.Payments, t("Salary"), "act_income", compact) { quick.openSalary() }
+        ActionPill(Icons.Rounded.Savings, t("Savings"), "act_savings", compact) { quick.openSavings() }
+        ActionPill(Icons.Rounded.Category, t("Categories"), "act_categories", compact) { go("categories") }
     }
 }
 
-/** What this month looks like so far. Income less the other two is what remains. */
 @Composable
-private fun PillsCard(s: FinanceState, quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
-    val p = s.context.period
+private fun RowScope.ActionPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, compact: Boolean, onClick: () -> Unit) =
+    Surface(onClick, Modifier.weight(1f).testTag(tag), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.heightIn(min = if (compact) 56.dp else 72.dp).padding(horizontal = 4.dp, vertical = if (compact) 8.dp else 12.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+            BasicText(label, style = MaterialTheme.typography.labelMedium.upTo(1.3f).copy(color = MaterialTheme.colorScheme.onSurface), maxLines = 1, autoSize = TextAutoSize.StepBased(9.sp, MaterialTheme.typography.labelMedium.upTo(1.3f).fontSize, 0.5.sp))
+        }
+    }
+
+/** The period in four figures. Income less the other two is what remains. Changes are against the same days of the period before. */
+@Composable
+private fun MonthCard(s: FinanceState, p: Period, quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
     val range = "from=${p.start}&to=${p.end}"
-    val income = remember(s) { s.analytics.income(p) }
-    val spent = remember(s) { s.analytics.spend(p) }
-    val saved = remember(s) { s.moved(p) }
-    val income1: @Composable RowScope.() -> Unit = { Pill(t("Income"), income, moneyColors.income, compact, "pill_income") { if (income == 0L) quick.openSalary() else go("transactions?type=INCOME&$range") } }
-    val spent1: @Composable RowScope.() -> Unit = { Pill(t("Expenses"), spent, moneyColors.expense, compact, "pill_expenses") { if (spent == 0L) quick.openNew() else go("transactions?type=EXPENSE&$range") } }
-    val saved1: @Composable RowScope.() -> Unit = { Pill(t("Savings"), saved, chartColor(0xFF7A6BC4.toInt(), 0), compact, "pill_savings") { if (saved == 0L) quick.openSavings() else go("savings") } }
-    val left1: @Composable RowScope.() -> Unit = { Pill(t("Remaining"), income - spent - saved, MaterialTheme.colorScheme.primary, compact, "pill_remaining") { go("transactions?$range") } }
-    if (compact) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { income1(); spent1(); saved1(); left1() }
-    else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { income1(); spent1() }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { saved1(); left1() }
+    val now = remember(s, p) { listOf(s.analytics.income(p), s.analytics.spend(p), s.moved(p)) }
+    val before = remember(s, p) {
+        val b = s.context.cycle.previous(p)
+        val days = Period(p.start, maxOf(p.start, minOf(p.end, s.today))).days
+        val same = if (p.end <= s.today) b else Period(b.start, minOf(b.end, b.start.plusDays(days - 1)))
+        if (s.analytics.earliest?.let { it <= same.end } == true) listOf(s.analytics.income(same), s.analytics.spend(same), s.moved(same)) else null
+    }
+    fun change(i: Int) = before?.let { MoneyMath.deltaBps(now[i], it[i]) }
+    val (income, spent, saved) = now
+    val cells: List<@Composable RowScope.() -> Unit> = listOf(
+        { Figure(t("Income"), income, change(0), true, compact, "pill_income") { if (income == 0L) quick.openSalary() else go("transactions?type=INCOME&$range") } },
+        { Figure(t("Expenses"), spent, change(1), false, compact, "pill_expenses") { if (spent == 0L) quick.openNew() else go("transactions?type=EXPENSE&$range") } },
+        { Figure(t("Savings"), saved, change(2), true, compact, "pill_savings") { if (saved == 0L) quick.openSavings() else go("savings") } },
+        { Figure(t("Remaining"), income - spent - saved, null, true, compact, "pill_remaining") { go("transactions?$range") } },
+    )
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        if (compact && !largeText) Row(Modifier.padding(4.dp)) { cells.forEach { it() } }
+        else Column(Modifier.padding(6.dp)) { cells.chunked(2).forEachIndexed { i, row -> if (i > 0) Hairline(Modifier.padding(horizontal = 10.dp)); Row { row.forEach { it() } } } }
     }
 }
 
 @Composable
-private fun RowScope.Pill(label: String, amount: Long, color: Color, compact: Boolean, tag: String, onClick: () -> Unit) {
-    Surface(onClick, Modifier.weight(1f).testTag(tag), shape = MaterialTheme.shapes.medium, color = color.copy(alpha = 0.12f)) {
-        Row(Modifier.padding(horizontal = if (compact) 8.dp else 14.dp, vertical = if (compact) 8.dp else 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.labelMedium.upTo(if (compact) 1f else 1.3f), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                FitMoney(amount, style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium, color = if (amount < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
-            }
-            if (!largeText && !compact) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = color)
+private fun RowScope.Figure(label: String, amount: Long, change: Long?, goodWhenUp: Boolean, compact: Boolean, tag: String, onClick: () -> Unit) {
+    Column(Modifier.weight(1f).clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onClick).testTag(tag).padding(horizontal = if (compact) 6.dp else 10.dp, vertical = if (compact) 6.dp else 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium.upTo(if (compact) 1f else 1.3f), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Plain colored text: a chip in every cell would be four more boxes.
+            if (!compact && change != null && change != 0L) Text(fmt.percent(change, signed = true), style = MaterialTheme.typography.labelSmall.upTo(1.2f), color = if ((change > 0) == goodWhenUp) moneyColors.income else moneyColors.expense, maxLines = 1)
         }
+        FitMoney(amount, Modifier.padding(top = 2.dp), style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium, color = if (amount < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -303,12 +367,110 @@ private fun RowScope.Pill(label: String, amount: Long, color: Color, compact: Bo
 private fun AlertsCard(plan: PlanViewModel, go: (String) -> Unit) {
     val waiting by plan.suggestions.collectAsStateWithLifecycle()
     if (waiting.isEmpty()) return
-    SectionCard(onClick = { go("review") }, color = MaterialTheme.colorScheme.primaryContainer) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(Icons.Rounded.NotificationsActive, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text(t("Bank alerts to review: %1", fmt.digits("${waiting.size}")), Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleSmall)
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+    NoticeRow(Icons.Rounded.NotificationsActive, t("Bank alerts to review: %1", fmt.digits("${waiting.size}"))) { go("review") }
+}
+
+/** Something to look at, in one line. It is not there when there is nothing to say. */
+@Composable
+internal fun NoticeRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, tag: String = "notice", alarm: Boolean = false, onClick: () -> Unit) {
+    val tone = if (alarm) moneyColors.expense else MaterialTheme.colorScheme.primary
+    Surface(onClick, Modifier.fillMaxWidth().testTag(tag), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, null, Modifier.size(20.dp), tint = tone)
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** Every account as a small card in one row, the total in front, and what one can do with them at the end. */
+@Composable
+private fun AccountsRail(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
+    val f = fmt
+    var math by rememberSaveable { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    val shown = remember(s) { s.balances.filter { !it.account.archived }.sortedByDescending { it.account.pinned } }
+    Column {
+        RailTitle(t("Accounts"), t("See all")) { go("accounts") }
+        VSpace(8.dp)
+        LazyRow(Modifier.fillMaxWidth().testTag("accounts_rail"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (shown.size > 1) item(key = "total") { MiniAccount(t("Total"), null, s.context.netWorth, s.settings.baseCurrency, compact, Modifier.testTag("accounts_total"), strong = true) { math = true } }
+            items(shown, { it.account.id }) { b -> MiniAccount(b.account.name, CategoryIcons.account(b.account.type), b.current, b.account.currency, compact, Modifier.testTag("home_account_${b.account.name}")) { go("accountpage/${b.account.id}") } }
+            item(key = "deposit") { EndChip(Icons.Rounded.AddCard, t("Deposit"), compact, "home_deposit") { quick.openDeposit() } }
+            item(key = "add") { EndChip(Icons.Rounded.Add, t("Add"), compact, "home_add_account") { adding = true } }
+        }
+    }
+    if (adding) AccountForm(app.mizan.core.domain.Account(name = "", type = app.mizan.core.domain.AccountType.BANK, currency = s.settings.baseCurrency, color = AccountColors[s.accounts.size % AccountColors.size]), plan) { adding = false }
+    if (math) MathDialog(
+        t("Net worth"), s.balances.filter { it.account.includeInNetWorth }.map { MathLine(it.account.name, f.money(it.base)) } + MathLine(t("Net worth"), f.money(s.context.netWorth), strong = true),
+        t("Accounts in other currencies are converted at the newest saved rate."),
+    ) { math = false }
+}
+
+@Composable
+private fun MiniAccount(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, amount: Long, currency: String, compact: Boolean, modifier: Modifier, strong: Boolean = false, onClick: () -> Unit) =
+    Surface(onClick, modifier, shape = MaterialTheme.shapes.large, color = if (strong) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow) {
+        // The width does not depend on the figure, so nothing moves when balances are hidden.
+        Column(Modifier.widthIn(min = 128.dp, max = 220.dp).padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (icon != null && !compact) Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            MoneyText(amount, currency = currency, style = MaterialTheme.typography.titleMedium, color = if (amount < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
+        }
+    }
+
+@Composable
+private fun EndChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, compact: Boolean, tag: String, onClick: () -> Unit) =
+    Surface(onClick, Modifier.testTag(tag), shape = MaterialTheme.shapes.large, color = Color.Transparent, contentColor = MaterialTheme.colorScheme.primary) {
+        Column(Modifier.widthIn(min = 72.dp).padding(horizontal = 10.dp, vertical = if (compact) 8.dp else 12.dp), Arrangement.spacedBy(if (compact) 2.dp else 6.dp), Alignment.CenterHorizontally) {
+            Icon(icon, null, Modifier.size(20.dp)); Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
+
+/** The three limits that need a look: pinned categories first, then whatever is closest to its end. */
+@Composable
+private fun WatchCard(s: FinanceState, period: Period, compact: Boolean, go: (String) -> Unit) {
+    if (s.context.budgets.isEmpty()) return PromptCard(t("Budgets"), t("No monthly limit set yet. Tap to give a category one."), t("Set limit")) { go("categories") }
+    val f = fmt
+    val views = remember(s, period) {
+        val saving = listOfNotNull(s.savingsCategory?.id)
+        s.budgetsIn(period).filter { it.budget.categoryIds != saving }.sortedWith(compareByDescending<app.mizan.core.domain.BudgetPlanner.BudgetView> { v -> v.budget.categoryIds.any { s.category(it)?.pinned == true } }.thenByDescending { it.status.usedBps }).take(3)
+    }
+    SectionCard {
+        CardTitle(t("Budgets"), action = t("See all"), onAction = { go("budgets") })
+        views.forEach { v ->
+            VSpace(if (compact) 6.dp else 12.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(f.t(v.budget.name), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis); LeftText(v.status) }
+            BudgetBar(v.status.usedBps, if (period == s.context.period) v.status.paceBps else null, v.status.level, height = if (compact) 4.dp else 6.dp)
+        }
+    }
+}
+
+@Composable
+private fun UpcomingCard(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
+    val f = fmt
+    val next = remember(s, compact) { ScheduleBuilder.upcoming(s.context.recurring, Period(s.today, s.today.plusDays(if (compact) 7 else 30)), s.context.toBase).take(3) }
+    if (s.context.recurring.none { it.active }) return PromptCard(t("Coming up"), t("Add your rent, subscriptions and other bills, and nothing comes as a surprise."), t("Add bill")) { go("recurring") }
+    SectionCard {
+        CardTitle(t("Coming up"), action = t("See all"), onAction = { go("recurring") })
+        if (next.isEmpty()) Hint(if (compact) t("Nothing is due in the next 7 days.") else t("Nothing is due in the next 30 days."))
+        next.forEach { x -> ListRow(x.label, subtitle = f.dayHeading(x.date, s.today), trailing = { MoneyText(x.amount, signed = true, color = if (x.amount > 0) moneyColors.income else MaterialTheme.colorScheme.onSurface) }) }
+    }
+}
+
+@Composable
+private fun RecentCard(s: FinanceState, period: Period, quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
+    if (s.transactions.isEmpty()) {
+        EmptyState(Icons.Rounded.ReceiptLong, t("No entries yet"), t("Tap + to add your first expense. It stays on this phone unless you make a backup."), action = t("Add expense"), onAction = { quick.openNew() })
+        return
+    }
+    val f = fmt
+    val rows = remember(s, period, compact) { s.transactions.asSequence().filter { !it.arrives && (period == s.context.period || it.date in period) }.take(if (compact) 3 else 5).toList() }
+    SectionCard {
+        CardTitle(t("Recent"), action = t("View all"), onAction = { go(if (period == s.context.period) "transactions" else "transactions?from=${period.start}&to=${period.end}") })
+        if (rows.isEmpty()) Hint(t("Nothing in this range"))
+        rows.forEachIndexed { i, x -> if (i > 0) Hairline(Modifier.padding(start = 52.dp)); TransactionLine(x, s, f, Modifier, merged = true, onClick = { go("tx/${x.id}") }) }
     }
 }
 
@@ -326,60 +488,6 @@ private fun PinnedBar(s: FinanceState, go: (String) -> Unit) {
     }
 }
 
-/** Net worth and every account as a tile, side by side, so ten accounts take no more room than two. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun AccountsCard(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
-    val f = fmt
-    var math by rememberSaveable { mutableStateOf(false) }
-    var adding by rememberSaveable { mutableStateOf(false) }
-    val shown = s.balances.filter { !it.account.archived }.sortedByDescending { it.account.pinned }
-    SectionCard {
-        CardTitle(if (compact) t("Net worth") else t("Accounts"), action = t("Accounts").takeIf { compact } ?: t("See all"), onAction = { go("accounts") })
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).clickable(onClickLabel = t("Show the math")) { math = true }) {
-                if (!compact) Hint(t("Everything together"))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BigMoney(s.context.netWorth, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineMedium)
-                    // Against the end of last month.
-                    val change = remember(s) { s.worthHistory(2).let { l -> if (l.size > 1) MoneyMath.deltaBps(l.last(), l[l.size - 2]) else null } }
-                    app.mizan.budget.ui.DeltaChip(change, goodWhenUp = true)
-                }
-            }
-            InfoButton({ math = true }, t("Show the math"))
-        }
-        if (!compact) VSpace(10.dp)
-        // Small, the accounts are a row to swipe through. Otherwise every one has its line.
-        if (!compact) shown.forEach { b ->
-            ListRow(b.account.name, Modifier.testTag("home_account_${b.account.name}"), subtitle = t(accountTypeName(b.account.type)), onClick = { go("accountpage/${b.account.id}") }, leading = { app.mizan.budget.ui.IconTile(CategoryIcons.account(b.account.type), chartColor(b.account.color, 0).toArgb().toLong() and 0xFFFFFFFFL) }, trailing = {
-                MoneyText(b.current, currency = b.account.currency, style = MaterialTheme.typography.titleMedium, color = if (b.current < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
-            })
-        }
-        if (!compact) FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton({ quick.openDeposit() }, Modifier.testTag("home_deposit")) { Icon(Icons.Rounded.AddCard, null, Modifier.padding(end = 8.dp).size(18.dp)); Text(t("Deposit to account")) }
-            OutlinedButton({ adding = true }, Modifier.testTag("home_add_account")) { Icon(Icons.Rounded.Add, null, Modifier.padding(end = 6.dp).size(18.dp)); Text(t("Add account")) }
-        }
-        if (compact) Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            shown.forEach { b ->
-                val tint = chartColor(b.account.color, 0)
-                Surface({ go("accountpage/${b.account.id}") }, shape = MaterialTheme.shapes.medium, color = tint.copy(alpha = 0.12f)) {
-                    Column(Modifier.widthIn(min = 116.dp, max = 170.dp).padding(12.dp)) {
-                        Icon(CategoryIcons.account(b.account.type), null, Modifier.size(20.dp), tint = tint)
-                        VSpace(8.dp)
-                        Text(b.account.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        MoneyText(b.current, currency = b.account.currency, style = MaterialTheme.typography.titleSmall, color = if (b.current < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
-                    }
-                }
-            }
-        }
-    }
-    if (adding) AccountForm(app.mizan.core.domain.Account(name = "", type = app.mizan.core.domain.AccountType.BANK, currency = s.settings.baseCurrency, color = AccountColors[s.accounts.size % AccountColors.size]), plan) { adding = false }
-    if (math) MathDialog(
-        t("Net worth"), s.balances.filter { it.account.includeInNetWorth }.map { MathLine(it.account.name, f.money(it.base)) } + MathLine(t("Net worth"), f.money(s.context.netWorth), strong = true),
-        t("Accounts in other currencies are converted at the newest saved rate."),
-    ) { math = false }
-}
-
 @Composable
 private fun PaceCard(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
     val p = s.context.period
@@ -393,34 +501,6 @@ private fun PaceCard(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
         CardTitle(t("Spending pace"), delta = delta)
         VSpace(8.dp)
         PaceChart(actual, p.days, target, height = if (compact) 90.dp else 170.dp)
-    }
-}
-
-@Composable
-private fun BudgetsCard(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
-    if (s.context.budgets.isEmpty()) return PromptCard(t("Monthly limits"), t("No monthly limit set yet. Tap to give a category one."), t("Set limit")) { go("categories") }
-    val f = fmt
-    SectionCard {
-        CardTitle(t("Monthly limits"), action = t("See all"), onAction = { go("budgets") })
-        s.context.budgets.take(if (compact) 3 else 5).forEach { v ->
-            VSpace(if (compact) 6.dp else 10.dp)
-            Row { Text(f.t(v.budget.name), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); LeftText(v.status, saving = v.budget.categoryIds == listOfNotNull(s.savingsCategory?.id)) }
-            if (!compact) BudgetBar(v.status.usedBps, v.status.paceBps, v.status.level)
-        }
-    }
-}
-
-@Composable
-private fun UpcomingCard(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
-    val f = fmt
-    val next = remember(s, compact) { ScheduleBuilder.upcoming(s.context.recurring, Period(s.today, s.today.plusDays(if (compact) 7 else 30)), s.context.toBase).take(if (compact) 3 else 5) }
-    if (s.context.recurring.none { it.active }) return PromptCard(t("Coming up"), t("Add your rent, subscriptions and other bills, and nothing comes as a surprise."), t("Add bill")) { go("recurring") }
-    SectionCard {
-        CardTitle(t("Coming up"), action = t("See all"), onAction = { go("recurring") })
-        if (next.isEmpty()) Hint(t("Nothing is due in the next 7 days."))
-        val soon = if (compact) null else remember(s) { app.mizan.core.domain.OutlookPlanner.plan(s.context, 30).forecast }
-        next.forEach { x -> ListRow(x.label, subtitle = f.dayHeading(x.date, s.today), trailing = { MoneyText(x.amount, signed = true, color = if (x.amount > 0) moneyColors.income else MaterialTheme.colorScheme.onSurface) }) }
-        if (soon != null) ListRow(t("Balance in 30 days"), subtitle = t("If life goes on as usual"), onClick = { go("outlook") }, trailing = { Text(t("about %1", f.money(soon.end)), style = MaterialTheme.typography.titleSmall, color = if (soon.goesNegative) moneyColors.expense else MaterialTheme.colorScheme.onSurface) })
     }
 }
 
@@ -481,15 +561,3 @@ private fun StreakCard(s: FinanceState) {
     }
 }
 
-@Composable
-private fun RecentCard(s: FinanceState, quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
-    if (s.transactions.isEmpty()) {
-        EmptyState(Icons.Rounded.ReceiptLong, t("No entries yet"), t("Tap + to add your first expense. It stays on this phone unless you make a backup."), action = t("Add expense"), onAction = { quick.openNew() })
-        return
-    }
-    val f = fmt
-    SectionCard {
-        CardTitle(t("Recent"), action = t("See all"), onAction = { go("transactions") })
-        s.transactions.asSequence().filter { !it.arrives }.take(if (compact) 3 else 6).forEach { x -> TransactionLine(x, s, f, Modifier, merged = true, onClick = { go("tx/${x.id}") }) }
-    }
-}

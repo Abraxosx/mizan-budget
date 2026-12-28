@@ -220,13 +220,7 @@ fun cashAccounts(s: FinanceState) = s.balances.filter { it.account.type == Accou
 fun cashCheckDue(s: FinanceState, now: Long = Clock.now()): Boolean = s.settings.cashCheck && cashAccounts(s).isNotEmpty() && now - s.settings.lastCashCheckAt >= CASH_CHECK_DAYS * DAY
 
 @Composable
-fun CashCard(go: (String) -> Unit) {
-    SectionCard {
-        CardTitle(t("Time to count your cash"))
-        Hint(t("Compare your wallet with Mizan and find what was forgotten."))
-        Button({ go("cash") }, Modifier.padding(top = 10.dp)) { Text(t("Count now")) }
-    }
-}
+fun CashCard(go: (String) -> Unit) = NoticeRow(Icons.Rounded.Payments, t("Time to count your cash"), "cash_notice") { go("cash") }
 
 /** Counts every wallet in one go. Missing money can be booked as spending, because that is what it nearly always is. */
 @Composable

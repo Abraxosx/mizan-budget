@@ -24,14 +24,14 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
 enum class Digest { OFF, DAILY, WEEKLY }
 
 enum class HomeCard {
-    SAFE, CONSCIENCE, ACTIONS, SPEED, PILLS, ACCOUNTS, ALERTS, CASH, RATE, TEMPLATES, DISCOVER, BUDGETS, UPCOMING, SAVINGS, GOALS, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, TIP, NARRATIVE, SHORTCUTS, RECENT;
+    SAFE, ACTIONS, PILLS, CONSCIENCE, ALERTS, CASH, SPEED, ACCOUNTS, BUDGETS, RECENT, UPCOMING, TEMPLATES, RATE, DISCOVER, SAVINGS, GOALS, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, TIP, NARRATIVE, SHORTCUTS;
 
     companion object {
         /** What a new person sees. A few calm cards; notices show up only when there is something to say. */
-        val SHOWN = setOf(SAFE, CONSCIENCE, ACTIONS, SPEED, PILLS, ALERTS, CASH, RATE, TEMPLATES, DISCOVER, BUDGETS, UPCOMING, ACCOUNTS, RECENT)
+        val SHOWN = setOf(SAFE, ACTIONS, PILLS, CONSCIENCE, ALERTS, CASH, SPEED, ACCOUNTS, BUDGETS, RECENT)
         /** Everything else waits in the catalog. */
         val HIDDEN: Set<HomeCard> = entries.toSet() - SHOWN
-        val COMPACT = setOf(UPCOMING)
+        val COMPACT = emptySet<HomeCard>()
 
         /** The order before Home could be edited, and what was hidden then. Whoever never changed it gets the new default. */
         private val before = listOf(SAFE, SHORTCUTS, ALERTS, CASH, TEMPLATES, ACCOUNTS, RATE, BUDGETS, PACE, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT)
@@ -39,12 +39,13 @@ enum class HomeCard {
         private val second = listOf(SAFE, ACTIONS, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, SAVINGS, GOALS, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, SPEED, TIP, NARRATIVE, SHORTCUTS, RECENT)
         /** The default of version 1.6. The accounts were a small card near the end. */
         private val third = listOf(SAFE, ACTIONS, SPEED, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, SAVINGS, GOALS, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, TIP, NARRATIVE, SHORTCUTS, RECENT)
-        /** Whoever never arranged Home finds the accounts further up, and everybody sees all of them unless the card was hidden. */
-        fun withAccounts(order: List<HomeCard>, hidden: Set<HomeCard>): List<HomeCard> = if (order.filter { it in third } == third && hidden.filter { it in third }.toSet() == third.toSet() - SHOWN) entries.toList() else order
+        private val shown16 = setOf(SAFE, ACTIONS, SPEED, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, RECENT)
+        /** Whoever never arranged Home gets the calmer one of version 1.7. An own arrangement stays as it is. */
+        fun isDefault16(order: List<HomeCard>, hidden: Set<HomeCard>): Boolean = order == entries.toList() || order.filter { it in third } == third && hidden.filter { it in third }.toSet() == third.toSet() - shown16
 
         /** The shortcuts used to be chips among the pinned favorites. Whoever changed Home keeps their order and finds them in that place. */
         fun withShortcuts(order: List<HomeCard>, hidden: Set<HomeCard>): Pair<List<HomeCard>, Set<HomeCard>> = when {
-            order.filter { it in second } == second && hidden == second.toSet() - (SHOWN - SPEED) -> entries.toList() to HIDDEN
+            order.filter { it in second } == second && hidden == second.toSet() - (shown16 - SPEED) -> entries.toList() to HIDDEN
             SPEED !in hidden || TEMPLATES in hidden -> order to hidden
             else -> (order - SPEED).let { l -> l.toMutableList().apply { add(l.indexOf(TEMPLATES).coerceAtLeast(0), SPEED) } } to hidden - SPEED
         }
@@ -84,6 +85,9 @@ data class AppSettings(
     /** Shown small. */
     val compactCards: Set<HomeCard> = HomeCard.COMPACT,
     val hiddenCards: Set<HomeCard> = HomeCard.HIDDEN,
+    /** Folded away under "More on Home", and whether that is open. */
+    val moreCards: Set<HomeCard> = emptySet(),
+    val moreOpen: Boolean = false,
     val savedFilters: List<SavedFilter> = emptyList(),
     /** Charts the person had drawn and kept, each as the sentence that draws it. */
     val savedCharts: List<String> = emptyList(),
@@ -229,6 +233,8 @@ class SettingsStore(private val context: Context) {
             p[DATE_ORDER] = s.dateOrder.name
             p[WEEKDAY] = s.firstWeekday.name
             p[CARDS] = s.homeCards.joinToString(",") { it.name }
+            p[MORE_CARDS] = s.moreCards.joinToString(",") { it.name }
+            p[MORE_OPEN] = s.moreOpen
             p[HIDDEN_CARDS] = s.hiddenCards.joinToString(",") { it.name }
             p[CHARTS] = s.savedCharts.joinToString("\n") { it.replace('\n', ' ') }
             p[FILTERS] = s.savedFilters.joinToString("\n") { it.name.replace(Regex("[\\n\\t]"), " ") + "\t" + it.route }
@@ -385,6 +391,8 @@ class SettingsStore(private val context: Context) {
             // Widgets added in an update wait in the catalog unless they belong to the default.
             homeCards = HomeCard.complete(order),
             hiddenCards = p[HIDDEN_CARDS]?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet()?.let { hidden -> hidden + HomeCard.HIDDEN.filter { it !in order } } ?: d.hiddenCards,
+            moreCards = p[MORE_CARDS].orEmpty().split(',').mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }.toSet(),
+            moreOpen = p[MORE_OPEN] ?: d.moreOpen,
             savedCharts = p[CHARTS].orEmpty().split('\n').filter { it.isNotBlank() },
             savedFilters = p[FILTERS].orEmpty().split('\n').filter { '\t' in it }.map { SavedFilter(it.substringBefore('\t'), it.substringAfter('\t')) },
             pinHash = p[PIN] ?: d.pinHash,
@@ -497,6 +505,8 @@ class SettingsStore(private val context: Context) {
         val WEEKDAY = string("weekday")
         val CARDS = string("cards")
         val HIDDEN_CARDS = string("hidden_cards")
+        val MORE_CARDS = string("more_cards")
+        val MORE_OPEN = boolean("more_open")
         val PIN = string("pin")
         val QUIET_START = int("quiet_start")
         val QUIET_END = int("quiet_end")

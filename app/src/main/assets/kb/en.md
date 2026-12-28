@@ -212,7 +212,7 @@ Tap the eye at the top of Home. Every amount turns into dots until you tap it ag
 ## home-cards | Change the Home page
 tags: home screen, arrange cards, reorder, move card, remove card, customize, customise, dashboard, edit home, widgets, add widget, resize, compact, reset home, layout
 open: customize | Edit Home
-Tap the grid icon at the top of Home, or Edit Home at its end. There you add widgets such as your shopping list, savings, goals, debts, the family budget or your shortcuts, and take away what you do not need. Hold a row and drag it to its place, or tap it for buttons that move it up and down and make it compact. Reset to default brings the first layout back, and Undo takes that back. On Home itself you can also hold a card and drag it.
+Home starts with what you can still spend, four buttons, your month in four figures, your 1-tap shortcuts, your accounts, the three budgets that need a look, and your last entries. The month at the top opens an earlier one. Tap the pencil to change the rest. Choose Comfortable or Compact. There you add widgets such as your shopping list, savings, goals, debts, the family budget or your shortcuts, and take away what you do not need. Hold a row and drag it to its place, or tap it for buttons that move it up and down, make it compact or put it under More on Home, which opens with a tap. Reset to default brings the first layout back, and Undo takes that back. On Home itself you can also hold a card and drag it.
 
 ## forgot-pin | I forgot my PIN
 tags: forgot pin, forgotten pin, pin, change pin, locked out, unlock, reset pin, fingerprint

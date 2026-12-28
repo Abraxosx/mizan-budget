@@ -18,9 +18,11 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +58,7 @@ import app.mizan.budget.ui.Screen
 import app.mizan.budget.ui.ScreenList
 import app.mizan.budget.ui.SectionCard
 import app.mizan.budget.ui.SectionLabel
+import app.mizan.budget.ui.Segments
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moved
 import app.mizan.budget.ui.rememberReorderState
@@ -65,7 +68,7 @@ import app.mizan.budget.ui.t
 import app.mizan.budget.ui.withShownOrder
 
 /** The layout a new person gets. */
-fun AppSettings.withDefaultHome() = copy(homeCards = HomeCard.entries.toList(), hiddenCards = HomeCard.HIDDEN, compactCards = HomeCard.COMPACT)
+fun AppSettings.withDefaultHome() = copy(homeCards = HomeCard.entries.toList(), hiddenCards = HomeCard.HIDDEN, compactCards = HomeCard.COMPACT, moreCards = emptySet(), moreOpen = false)
 
 /**
  * Home as a list of its widgets: hold and drag, or move with the buttons, choose a size, take away, add. Every change is
@@ -97,6 +100,9 @@ fun EditHomeScreen(settings: AppSettings, app: AppViewModel, onBack: () -> Unit)
 
     Screen(t("Edit Home"), onBack, help = HelpPage.EDIT_HOME) { inner ->
         ScreenList(inner, state = reorder.list, listModifier = Modifier.testTag("edit_list")) {
+            item(key = "density", contentType = "density") {
+                Segments(listOf(false, true), settings.compact, { if (it) t("Compact") else t("Comfortable") }, { if (it) "density_compact" else "density_comfortable" }) { on -> app.update { it.copy(compact = on) } }
+            }
             item(key = "how", contentType = "text") { Hint(t("Hold a row and drag it, or tap it for more. Everything is kept at once.")) }
             order.forEach { card ->
                 item(key = card.name, contentType = "row") {
@@ -117,7 +123,7 @@ fun EditHomeScreen(settings: AppSettings, app: AppViewModel, onBack: () -> Unit)
                                 IconTile(w.icon, w.color)
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp)) {
                                     Text(t(w.name), style = MaterialTheme.typography.titleSmall)
-                                    if (w.sizes) Hint(if (card in settings.compactCards) t("Compact") else t("Full size"))
+                                    listOfNotNull(if (w.sizes && !settings.compact) (if (card in settings.compactCards) t("Compact") else t("Full size")) else null, if (card in settings.moreCards) t("Under More on Home") else null).takeIf { it.isNotEmpty() }?.let { Hint(it.joinToString(" · ")) }
                                 }
                                 IconButton({ remove(card) }, Modifier.testTag("remove_${card.name}")) { Icon(Icons.Rounded.Close, t("Remove %1", t(w.name))) }
                             }
@@ -125,7 +131,11 @@ fun EditHomeScreen(settings: AppSettings, app: AppViewModel, onBack: () -> Unit)
                                 FlowRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     if (order.first() != card) Chip(up, icon = Icons.Rounded.KeyboardArrowUp, modifier = Modifier.testTag("up_${card.name}")) { move(card, -1) }
                                     if (order.last() != card) Chip(down, icon = Icons.Rounded.KeyboardArrowDown, modifier = Modifier.testTag("down_${card.name}")) { move(card, 1) }
-                                    if (w.sizes) {
+                                    val folded = card in settings.moreCards
+                                    Chip(if (folded) t("Show directly") else t("Move under More"), icon = if (folded) Icons.Rounded.VerticalAlignTop else Icons.Rounded.MoreHoriz, modifier = Modifier.testTag("more_${card.name}")) {
+                                        app.update { it.copy(moreCards = if (folded) it.moreCards - card else it.moreCards + card) }
+                                    }
+                                    if (w.sizes && !settings.compact) {
                                         val small = card in settings.compactCards
                                         Chip(if (small) t("Show full size") else t("Show compact"), icon = if (small) Icons.Rounded.UnfoldMore else Icons.Rounded.UnfoldLess, modifier = Modifier.testTag("size_${card.name}")) {
                                             app.update { it.copy(compactCards = if (small) it.compactCards - card else it.compactCards + card) }
@@ -159,7 +169,7 @@ fun EditHomeScreen(settings: AppSettings, app: AppViewModel, onBack: () -> Unit)
                         val before = settings
                         app.update { it.withDefaultHome() }
                         chosen = null
-                        Messages.show("Home is back to the default", undo = { app.update { it.copy(homeCards = before.homeCards, hiddenCards = before.hiddenCards, compactCards = before.compactCards) } })
+                        Messages.show("Home is back to the default", undo = { app.update { it.copy(homeCards = before.homeCards, hiddenCards = before.hiddenCards, compactCards = before.compactCards, moreCards = before.moreCards, moreOpen = before.moreOpen) } })
                     }, Modifier.heightIn(min = 48.dp).testTag("reset_home")) { Icon(Icons.Rounded.RestartAlt, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(t("Reset to default")) }
                 }
             }

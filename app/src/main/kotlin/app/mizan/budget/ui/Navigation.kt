@@ -279,10 +279,10 @@ object MizanNavigation {
 
 /** Always in sight, so that nobody takes the pretended household for their own. */
 @Composable
-private fun DemoBanner(onLeave: () -> Unit) = androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.fillMaxWidth().testTag("demo_banner")) {
+private fun DemoBanner(onLeave: () -> Unit) = androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.fillMaxWidth().testTag("demo_banner")) {
     Row(Modifier.padding(WindowInsets.statusBars.asPaddingValues()).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(t("Demo: changes are not saved"), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 2)
-        androidx.compose.material3.TextButton(onLeave, Modifier.testTag("leave_demo")) { Text(t("Set up my own"), color = MaterialTheme.colorScheme.onTertiaryContainer) }
+        androidx.compose.material3.TextButton(onLeave, Modifier.testTag("leave_demo")) { Text(t("Set up my own"), color = MaterialTheme.colorScheme.onPrimaryContainer) }
     }
 }
 
