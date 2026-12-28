@@ -9,20 +9,24 @@ Five tabs: Home, Transactions, Budgets, Insights and Tools. Tools opens every fe
 ## What it does
 
 - **Ledger:** accounts in any currency, transfers, splits, shared bills, pending entries, receipts, tags, trash, audit log and an integrity check.
-- **Categories:** 29 ready ones with over 200 subcategories, such as fuel, leasing, parking and insurance under Vehicle. Pick what fits, rename it, or add your own.
+- **Categories:** 30 ready ones with over 200 subcategories, such as fuel, leasing, parking and insurance under Car. Pick what fits, rename it, or add your own.
 - **Budgets:** periods that follow your payday, rollover, sinking funds, goals, debts (snowball and avalanche), bills, and comparisons with 50/30/20, zero-based and pay-yourself-first.
 - **Shopping lists:** for the bazaar or the supermarket, with prices checked against the money that is left, and one tap to turn them into an expense.
 - **Buckets:** divide money across categories and subcategories. Every expense shows which bucket it comes out of, and a short one can be covered from another.
 - **Investments:** coins, gold (gram or mithqal, by karat), silver and shares with free live prices, homes and cars, gains, and read-only links to ten kinds of wallets and three exchanges.
-- **Outlook and reports:** the balance and cash flow for up to a year ahead, every category against every month, trends with an estimate, age of money and a loan calculator.
+- **Reports:** any span from this month to all time or your own dates: month by month with the change, categories, subcategories with their shares, and the exact entries behind every figure, with search, sorting and export.
+- **My outings:** a restaurant bill from a photo or typed, who had what, tax and service in proportion, a text for the group chat, and only your share as spending.
+- **Installments and savings circles:** what is paid, what is left, when the next round is due and when the pot is yours, with reminders.
+- **Outlook:** the balance and cash flow for up to a year ahead, trends with an estimate, age of money and a loan calculator.
 - **Group costs:** trips and shared flats with even, weighted or exact shares, and the fewest payments that settle them.
 - **Shop cards:** barcodes of loyalty cards, scanned or typed.
 - **Everyday in Iraq:** type 25 and get 25,000, the live market price of 100 dollars from a public channel of your city next to the international rate, a generator bill from amperes and price, and what things cost last time at the bazaar.
 - **Checks:** a weekly cash count, alerts when a budget runs low or a price goes up, and a year in review with a picture that shows no amounts.
+- **Trying it out:** a demo household with five months of entries that is wiped before your real setup. A weekly recap and a friendly word when spending runs ahead, both optional.
 - **Languages:** English and Arabic, with the layout from right to left.
 - **Savings:** the total, what was saved each month, and where that leads in 1 and 5 years, with a what-if slider.
 - **Family budget:** a separate, end-to-end encrypted space with roles, contributions, shared budgets and goals. Personal data never enters it unless its owner shares it.
-- **Getting data in:** Quick Add, one typed or spoken sentence, receipt scan, CSV/OFX/QIF import, text shared from other apps, and optional reading of bank notifications or SMS on the phone.
+- **Getting data in:** Quick Add, one typed or spoken sentence with one or several entries ("50 coffee and 120 gas"), receipt scan, CSV/OFX/QIF import, text shared from other apps, and optional reading of bank notifications or SMS on the phone.
 - **Account (optional):** log in with Google, a phone number or an email address. The phone encrypts a copy of everything before it is uploaded, and another phone gets it back after logging in.
 - **Getting data out:** Excel, CSV, PDF and an encrypted backup file. Google Drive is optional.
 - **Assistant:** draws charts, answers what-if questions and follow-ups, works offline from exact calculations and a built-in help library. It changes anything you ask for, from the note of an entry to a monthly limit: it shows before and after, does it only when you agree, keeps a list and takes it back with one tap. A language model can be downloaded, but it never supplies a figure.

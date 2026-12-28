@@ -423,6 +423,7 @@ class CopilotTest {
 
     @Test fun intentsInThreeLanguages() {
         assertEquals(Copilot.Intent.SAFE, copilot.classify("How much can I spend today?"))
+        for (said in listOf("50 coffee and 120 gas", "9,000 coffee, 25,000 fuel and 3k parking", "50 قهوة و120 بنزين")) assertEquals(Copilot.Intent.ENTRY, copilot.classify(said), said)
         assertEquals(Copilot.Intent.AFFORD, copilot.classify("Can I buy a phone for 300,000?"))
         assertEquals(Copilot.Intent.NET_WORTH, copilot.classify("ما هو صافي الثروة لدي".replace("ما هو ", "")))
         assertEquals(Copilot.Intent.SAFE, copilot.classify("ئەمڕۆ چەند خەرج بکەم؟"))

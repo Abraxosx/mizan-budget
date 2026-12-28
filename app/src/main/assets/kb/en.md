@@ -473,3 +473,41 @@ Tap Move to savings on Home, or tap + and choose Savings. Type the amount and ch
 tags: help button, question mark, tour, walkthrough, show the tour again, tutorial again, explain this page
 open: home | Home
 Every main page has a question mark at the top. It says what the page is for and answers three common questions, each with a button that starts it. From there you can also ask the assistant, or see the three cards from the beginning again with Show the short tour.
+
+## reports | Reports: any span, down to one entry
+tags: report, reports, spending report, matrix, month by month, last 30 days, last 90 days, six months, custom range, subcategory share, export report, compare months
+open: reports | Open Reports
+Open Reports from Insights, from Budgets or from Tools. Choose a span, such as Last 30 days, Last 6 months or your own dates. You see every month with its change, every category with its part of the total, and the table of both. Tap a category to see its subcategories, and tap one of those to see exactly the entries behind the figure. There you can search, sort, edit, and export them as Excel, CSV or PDF. A running month is compared with the same days of the month before.
+
+## outings | Split a restaurant bill
+tags: outing, outings, split the bill, restaurant, who had what, tax, service, tip, share bill, friends, dinner
+open: outings | Open My outings
+Tap Split a bill, say where you were and who was there. Photograph the bill or type the items, then tap the names under each one. Something shared by three is divided by three. Tax and service are added in proportion to what each person had. The share button makes a text for your group chat. Add my share to my entries counts only your part as spending, also when you paid for everybody; what friends pay back arrives in the same account. Tick off who has paid.
+
+## installments | Installment plans
+tags: installment, installments, pay in parts, phone plan, car payments, remaining payments, payment plan
+open: commitments | Open Installments and circles
+Type the total, the number of payments, how many are paid and when the first one was. Mizan works out each part, shows what is left and when the next one is due, and keeps the money out of Safe to spend. Tap Paid when you pay: it writes the entry and counts down. You are reminded two days before.
+
+## circles | Savings circles
+tags: savings circle, gameya, gam'eya, jamiya, rosca, money circle, committee, payout, my turn
+open: commitments | Open Installments and circles
+In a savings circle everybody pays the same amount each round, and one person after the other gets the whole pot. Type the amount, the number of people and your turn. Mizan reminds you of each payment and of the day the pot is yours. What you pay in is set aside, not spent, and the pot is not counted as income.
+
+## several | Several entries in one sentence
+tags: several entries, multiple expenses, two expenses, one sentence, voice, 50 coffee and 120 gas, batch
+Tap + and then Several at once, or the microphone, and say everything together: 50 coffee and 120 gas. Mizan shows one line for each entry. Correct a category or remove a line, then save all of them with one tap. Undo takes all of them back.
+
+## deposit | Put money into an account
+tags: deposit, deposit to account, add money, top up, cash in, money arrived
+open: accounts | Open Accounts
+Tap Deposit to account under your accounts on Home, or hold the + button. Type the amount and choose the account. It counts as income. To move money between your own accounts, choose Transfer instead, so that nothing is counted twice.
+
+## demo | Look around in a demo
+tags: demo, demo household, try, example data, sample, test the app
+On the first page of a new installation tap Try the demo household. You get five months of made-up entries, bills, goals and a family to play with. Nothing you change there is kept: it starts fresh each time. Set up my own at the top ends the demo, removes everything and begins your real setup. With entries of your own the demo is not offered.
+
+## recap | Your week, and a friendly word
+tags: recap, weekly, weekly summary, week, morning, conscience, nudge, warning, ahead of plan, too much
+open: alerts | Open Bank alerts and reminders
+Once a week, on Friday morning unless you choose another day and hour, Mizan sums up what the week cost, where most of it went and how it compares with the week before. With a PIN or hidden amounts the notification leaves the figures out. A friendly word appears on Home when the month runs ahead or a purchase was unusually large. Both are switched on and off under Bank alerts, Reminders.

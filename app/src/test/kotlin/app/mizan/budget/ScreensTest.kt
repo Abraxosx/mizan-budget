@@ -263,7 +263,7 @@ class ScreensTest {
         sees("Safe to spend")
         fun through(name: String) = homeWidgets.map { it.card }.sortedBy { c -> runBlocking { settings.now().homeCards }.indexOf(c) }.forEachIndexed { i, card ->
             // Notices are not on the page while there is nothing to say, and the first steps stand in for a few empty cards.
-            val silent = setOf(HomeCard.ALERTS, HomeCard.CASH, HomeCard.TEMPLATES) + if (name == "widgets_new") setOf(HomeCard.SPEED, HomeCard.BUDGETS, HomeCard.UPCOMING, HomeCard.RECENT, HomeCard.NARRATIVE, HomeCard.RATE) else emptySet()
+            val silent = setOf(HomeCard.ALERTS, HomeCard.CASH, HomeCard.TEMPLATES, HomeCard.CONSCIENCE, HomeCard.DISCOVER) + if (name == "widgets_new") setOf(HomeCard.SPEED, HomeCard.BUDGETS, HomeCard.UPCOMING, HomeCard.RECENT, HomeCard.NARRATIVE, HomeCard.RATE) else emptySet()
             if (card in silent) return@forEachIndexed
             rule.onNodeWithTag("home_cards").performScrollToKey(card.name)
             rule.waitForIdle()
@@ -298,7 +298,7 @@ class ScreensTest {
         waitFor(hasTestTag("up_PILLS"))
         rule.saveScreenshot("edit_home_row")
         rule.onNodeWithTag("up_PILLS").performClick()
-        until { shown().indexOf(HomeCard.PILLS) == 2 }
+        until { shown().indexOf(HomeCard.PILLS) == 3 }
         reach("size_PILLS"); rule.onNodeWithTag("size_PILLS").performClick()
         until { HomeCard.PILLS in now().compactCards }
         // The handle moves a row, with a finger that rests on it first just as well.
@@ -994,6 +994,7 @@ class ScreensTest {
     @Test
     fun oneSentenceMakesSeveralEntries() {
         show { s -> QuickAddHost(quick, s) }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance != null }
         val before = app.ui.value!!.finance!!.transactions.size
         quick.openText("9 coffee and 25 fuel", TxSource.VOICE)
         waitFor(hasTestTag("batch_1"))
@@ -1030,7 +1031,11 @@ class ScreensTest {
         rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(hasTestTag("part_${top.name}"))
         rule.onNodeWithTag("part_${top.name}").performScrollTo().performClick()
         waitFor(hasTestTag("records_total"))
-        rule.waitUntil(WAIT) { rule.waitForIdle(); rule.onAllNodesWithText(app.ui.value!!.formatter.money(top.amount)).fetchSemanticsNodes().isNotEmpty() }
+        // The entries of the page add up to the figure that was tapped.
+        fun written() = rule.onNodeWithTag("records_total", useUnmergedTree = true).fetchSemanticsNode().let { n -> (listOf(n) + n.children).firstNotNullOfOrNull { x -> x.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text } } }.orEmpty().filter { it.isDigit() }
+        val expected = app.ui.value!!.formatter.money(top.amount).filter { it.isDigit() }
+        runCatching { rule.waitUntil(WAIT) { rule.waitForIdle(); written() == expected } }
+        assertEquals(expected, written(), "${top.name}: $route")
         inBothThemes("records")
     }
 
@@ -1246,7 +1251,7 @@ class ScreensTest {
         row("pick_Parking")
         rule.runOnIdle { assertEquals("Parking", picked()) }
         rule.onNodeWithTag("category_list").assertDoesNotExist()
-        sees("Vehicle · Parking")
+        sees("Car · Parking")
         rule.saveScreenshot("quick_add_vehicle")
         // The category itself can be chosen as well, and the search finds a subcategory by its own name.
         rule.onNodeWithTag("category_box").performScrollTo().performClick()

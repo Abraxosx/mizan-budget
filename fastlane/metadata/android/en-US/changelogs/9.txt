@@ -1,0 +1,6 @@
+- Reports for any span: by month, category and subcategory, down to the entries, with export
+- Add your accounts at the first start; all balances on Home, with Deposit
+- Split a restaurant bill from a photo and send everyone their part
+- Installment plans and savings circles with reminders
+- Say "50 coffee and 120 gas" and save both with one tap; make a category on the spot
+- A demo household to try first, a weekly recap, and a friendly word when spending runs ahead

@@ -104,3 +104,9 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 98 | Emulator tour | One crash on purpose arrived at the server with its type, code lines and screens, and nothing else; the log on the phone held no amount, name or note | – | Checked in every build now, without sending |
 | 99 | Phone pictures | The number keys stayed on screen above the open keyboard | Both were always drawn | The number keys make room while something is typed |
 | 100 | Emulator tour | "Remove" was not found in Edit Home, once in two runs | The page is longer by one widget, and the tour did not get back to its top | It scrolls far enough |
+| 101 | Wish of the owner | Reports only knew 3, 6, 12 and 24 whole months, and a tap led to the general list | Built as one table | `SpendingReport` takes any span; a running month is compared with the same days before; every figure opens exactly the entries that add up to it; tested |
+| 102 | Wish of the owner | No accounts at the first start; Home showed one total | – | A skippable page for as many accounts as wanted, and every account with its balance on Home |
+| 103 | Wish of the owner | Bills with friends, installments and savings circles had to be worked out by hand | – | Database version 7. Tax and service follow what each person had, to the last unit; every payment is an ordinary entry, and what goes into a circle or comes back from friends is neither spending nor income; tested |
+| 104 | Review while building | An entry thrown away by hand kept its bill locked | The bill only remembered that there was an entry | It looks whether the entry still counts |
+| 105 | Review while building | A weekly recap with amounts could be read on a locked phone | – | With a PIN or hidden amounts it only names the category and the change |
+| 106 | Review while building | A backup restored during the demo would have been wiped with it | The demo starts fresh every time | Restoring ends the demo first |

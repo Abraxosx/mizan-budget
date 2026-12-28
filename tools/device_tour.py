@@ -644,7 +644,7 @@ def home():
 TOOLS = {
     "Bills and subscriptions": "recurring", "Goals and saving for bills": "goals", "Debts": "debts", "Savings": "savings", "Outlook": "outlook", "Wait-first list": "planned", "Accounts": "accounts", "Investments": "assets",
     "What a month costs": "monthcost", "Exchange rates": "rates", "Cash check": "cash", "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Family budget": "family", "Group costs": "groups", "Shared bills and IOUs": "ious",
-    "Business and tax": "business", "Shopping lists": "lists", "Shop cards": "cards", "1-tap shortcuts": "shortcuts", "Ask Mizan": "copilot",
+    "Business and tax": "business", "Shopping lists": "lists", "Shop cards": "cards", "1-tap shortcuts": "shortcuts", "Ask Mizan": "copilot", "My outings": "outings", "Installments and circles": "commitments",
 }
 
 
@@ -1098,6 +1098,198 @@ def smart():
         problems.append("a report still waits although the answer was no")
 
 
+def tap_named(text):
+    """The lowest place with this text: a chip can carry the same word as a title above it."""
+    x1, y1, x2, y2 = max((box(n) for n in nodes() if plain(n.get("text", "")) == text), key=lambda b: b[3], default=[0, 0, 0, 0])
+    if y2 == 0:
+        problems.append(f"not found: {text}")
+    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    time.sleep(0.6)
+
+
+def tool(name, tag):
+    home()
+    tap("#tab_tools")
+    time.sleep(0.6)
+    up()
+    tap("#tool_" + tag, scroll=5, wait=3)
+    time.sleep(1.2)
+
+
+def together():
+    """What was added in 1.7: the demo, accounts at the start and on Home, several entries at once, reports, bills with friends, installments."""
+    shell(f"pm clear {PKG}")
+    shell(f"am start -W -n {PKG}/.MainActivity")
+    for _ in range(30):
+        if find("#onboarding_demo") is not None:
+            break
+        time.sleep(1)
+    shot("welcome")
+    tap("#onboarding_demo")
+    for _ in range(40):
+        if find("#demo_banner") is not None:
+            break
+        time.sleep(1)
+    expect("Demo: changes are not saved", "the demo did not open")
+    shot("demo_home")
+    swipe_up()
+    shot("demo_accounts")
+    tool("Reports", "reports")
+    shot("demo_reports")
+    for text, name in (("Last 30 days", "30"), ("All time", "all")):
+        if find(text) is None:
+            shell("input swipe 950 520 150 520 200")
+            time.sleep(0.6)
+        if find(text) is not None:
+            tap(text)
+            time.sleep(1)
+        shot("demo_reports_" + name)
+    swipe_up()
+    shot("demo_reports_months")
+    for _ in range(6):
+        if find("#part_Housing") is not None and box(find("#part_Housing"))[3] < 2000:
+            break
+        swipe_up()
+    tap("#part_Housing")
+    time.sleep(1)
+    shot("demo_reports_parts")
+    tap("#sub_Rent", scroll=2)
+    time.sleep(1.5)
+    shot("demo_records")
+    expect("650,000", "the records of the rent are missing")
+    fill("#records_search", "zzz")
+    expect("Nothing found", "the search in the records did nothing")
+    back()
+    back()
+    tool("Installments and circles", "commitments")
+    shot("demo_commitments")
+    tap("#pay_Phone", scroll=2)
+    time.sleep(1.5)
+    expect("5 of 12 paid", "the installment was not counted")
+    tool("My outings", "outings")
+    shot("demo_outings")
+    home()
+    # Everything pretended goes, and the real first start comes with its page for accounts.
+    tap("#leave_demo")
+    for _ in range(30):
+        if find("#onboarding_next") is not None:
+            break
+        time.sleep(1)
+    shot("after_demo")
+    for _ in range(12):
+        if find("#start_add_account") is not None:
+            break
+        tap("#onboarding_next")
+        time.sleep(1)
+    for i, (kind, amount) in enumerate((("cash", "250000"), ("bank", "1000000"), ("card", "120000"))):
+        tap("#start_add_account", scroll=4)
+        time.sleep(0.8)
+        tap(f"#start_type_{i}_{kind}", scroll=2)
+        fill(f"#start_amount_{i}", amount) if find(f"#start_amount_{i}") is not None else (swipe_up(), fill(f"#start_amount_{i}", amount))
+        if i == 0:
+            shot("start_accounts")
+    shot("start_accounts_all")
+    first_start()
+    home()
+    up()
+    down = 0
+    while find("#home_deposit") is None and down < 5:
+        swipe_up()
+        down += 1
+    shot("home_accounts")
+    for text in ("250,000", "1,000,000", "120,000", "1,130,000"):
+        expect(text, f"{text} is not among the accounts on Home")
+    tap("#home_deposit")
+    time.sleep(1)
+    tap_named("Bank")
+    for k in ("5", "0", "000"):
+        tap(f"#key_{k}")
+    shot("deposit")
+    tap("#quick_save")
+    time.sleep(1)
+    tap("#offer_later", wait=3) if find("#offer_later") is not None else None
+    time.sleep(1)
+    expect("1,050,000", "the deposit did not reach the bank account")
+
+    # One sentence, two entries, one tap.
+    tap("#add")
+    time.sleep(1)
+    tap("#quick_several")
+    fill("#sentence", "50000%scoffee%sand%s120000%sgas", in_sheet=True)
+    tap("Fill in")
+    time.sleep(1.5)
+    shot("several")
+    expect("2 entries", "the sentence was not divided into two entries")
+    tap("#batch_save")
+    time.sleep(1.5)
+    home()
+    tap("#add")
+    time.sleep(1)
+    for k in ("3", "000"):
+        tap(f"#key_{k}")
+    tap("#category_box")
+    time.sleep(1)
+    fill("#category_search", "Beekeeping", in_sheet=True)
+    shot("new_category")
+    tap("#create_category")
+    time.sleep(1.5)
+    expect("Beekeeping", "the new category is not chosen")
+    tap("Save and add another")
+    time.sleep(1.5)
+    for k in ("4", "000"):
+        tap(f"#key_{k}")
+    shot("add_another")
+    tap("#quick_save")
+    time.sleep(1.5)
+    tool("Reports", "reports")
+    expect("177,000", "the report does not add up")
+    shot("reports")
+
+    tool("My outings", "outings")
+    tap("#add_outing")
+    time.sleep(1)
+    fill("#outing_name", "Dinner", in_sheet=True)
+    fill("#outing_person", "Sara", in_sheet=True)
+    tap("#outing_add_person")
+    hide = "mInputShown=true" in shell("dumpsys input_method")
+    if hide:
+        hide_keyboard()
+    tap("#form_save", scroll=2)
+    time.sleep(1.5)
+    for name, price in (("Kebab", "24000"), ("Salad", "6000")):
+        tap("#add_item")
+        time.sleep(1)
+        fill("#item_name", name, in_sheet=True)
+        fill("#item_price", price, in_sheet=True)
+        tap("#form_save", scroll=2)
+        time.sleep(1.5)
+    tap("#eats_0_1", scroll=2)
+    tap("#eats_1_all", scroll=2)
+    time.sleep(1)
+    shot("outing")
+    expect("27,000", "the share of the guest is wrong")
+    tap("#book_outing", scroll=5)
+    time.sleep(1)
+    shot("outing_book")
+    tap("#form_save", scroll=2)
+    time.sleep(1.5)
+    shot("outing_booked")
+    tool("Installments and circles", "commitments")
+    tap("#add_commitment")
+    time.sleep(1)
+    tap("An installment plan")
+    time.sleep(1)
+    fill("#plan_name", "Laptop", in_sheet=True)
+    fill("#plan_total", "1200000", in_sheet=True)
+    shot("installment_form")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        hide_keyboard()
+    tap("#form_save", scroll=3)
+    time.sleep(1.5)
+    expect("0 of 12 paid", "the installment plan was not saved")
+    shot("commitments")
+
+
 def random_taps():
     """Thousands of taps, swipes and keys without any plan, starting from every page in turn. The seed is printed, so a crash can be repeated."""
     add("1500000", "Salary", income=True)
@@ -1133,6 +1325,8 @@ if "modules" in PARTS:
     modules()
 if "smart" in PARTS:
     smart()
+if "together" in PARTS:
+    together()
 if "screens" in PARTS:
     screens()
     look()

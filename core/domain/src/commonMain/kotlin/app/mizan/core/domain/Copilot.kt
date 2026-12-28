@@ -232,7 +232,7 @@ class Copilot(knowledge: KnowledgeBase) {
     fun classify(question: String, categories: List<Category> = emptyList(), payees: Collection<String> = emptyList()): Intent {
         val q = question.lowercase().trim()
         if (q.trim(' ', '?', '!', '.') in GREETINGS) return Intent.HELLO
-        if (ENTRY.containsMatchIn(q)) return Intent.ENTRY
+        if (ENTRY.containsMatchIn(q) || SEVERAL.matches(q)) return Intent.ENTRY
         // "Move 50,000 unused dining to savings", but not "move my data to a new phone".
         if (hits(q, "unused") || hits(q, "move", true) && listOf("goal", "fund", "savings").any { hits(q, it) }) return Intent.MOVE
         val aboutPast = listOf("how much", "spent", "spend", "account", "how do i").any { hits(q, it) }
@@ -872,6 +872,8 @@ class Copilot(knowledge: KnowledgeBase) {
         private val MONTHS = listOf("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
         private val GREETINGS = setOf("hi", "hello", "hey", "thanks", "thank you", "help", "what can you do", "what can i ask")
         private val ENTRY = Regex("""^(?:i\s+)?(?:paid|bought|spent|add)\b.*\d""")
+        /** "50 coffee and 120 gas": figures with what they were for, and no question around them. */
+        private val SEVERAL = Regex("""[\d.,]+k?\s+\p{L}+(?:\s\p{L}+){0,3}(?:\s*(?:,|،|\+|\sand\s|\sو)\s*[\d.,]+k?\s+\p{L}+(?:\s\p{L}+){0,3})+[.!]?""")
         private val FOLLOW = Regex("""^(?:and\s+for|and\s+in|and\s+on|and\s+at|and|what about|how about|same for|also|then|وماذا عن|ماذا عن|وماذا|و(?=ال|في|عن|آخر|هذا|هذه))\s*""")
         /** These make no sense alone, but do after another question. */
         private val FOLLOW_WHOLE = setOf("last month", "this month", "last week", "this week", "this year", "last year", "yesterday", "today", "month by month", "on average", "per month", "over time", "الشهر الماضي", "هذا الشهر", "الأسبوع الماضي", "هذه السنة", "السنة الماضية", "شهراً بشهر", "في المتوسط")
