@@ -226,6 +226,7 @@ private fun HomeCardContent(card: HomeCard, s: FinanceState, period: Period, app
             HomeCard.CATEGORIES -> CategoriesCard(s, compact, go)
             HomeCard.GOALS -> GoalsCard(s, quick, compact, go)
             HomeCard.SAVINGS -> SavingsWidget(s, quick, compact, go)
+            HomeCard.WORTH -> WorthWidget(s, compact, go)
             HomeCard.SHOPPING -> ShoppingWidget(compact, go)
             HomeCard.FAMILY -> FamilyWidget(s, compact, go)
             HomeCard.RULE -> RuleWidget(s, compact, go)

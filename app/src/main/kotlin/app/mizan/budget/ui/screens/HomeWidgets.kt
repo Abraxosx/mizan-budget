@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.TrendingDown
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -120,8 +121,9 @@ val homeWidgets: List<HomeWidget> = listOf(
     HomeWidget(HomeCard.CASH, "Cash check", "Reminds you once a week to count your cash", Icons.Rounded.Payments, 0xFF2F8F5B, NOW, sizes = false),
     HomeWidget(HomeCard.BUDGETS, "Budgets", "The three limits that need a look", Icons.Rounded.PieChart, 0xFF0F766E, PLAN),
     HomeWidget(HomeCard.UPCOMING, "Coming bills", "What is due in the next 7 or 30 days", Icons.Rounded.EventRepeat, 0xFF2B6CB0, PLAN),
-    HomeWidget(HomeCard.SAVINGS, "Savings", "What you put aside, and where it leads in 5 years", Icons.Rounded.Savings, 0xFF7A6BC4, PLAN),
+    HomeWidget(HomeCard.SAVINGS, "Savings", "What you put aside, its part of your income, and where it leads in 1 and 5 years", Icons.Rounded.Savings, 0xFF7A6BC4, PLAN),
     HomeWidget(HomeCard.GOALS, "Goals", "How far each savings goal is", Icons.Rounded.Flag, 0xFF0F766E, PLAN),
+    HomeWidget(HomeCard.WORTH, "Net worth", "What you own less what you owe, and how it moved", Icons.Rounded.TrendingUp, 0xFF3F7CAC, BACK),
     HomeWidget(HomeCard.DEBTS, "Debts", "What you owe and when you are free of it", Icons.Rounded.MoneyOff, 0xFFB5483A, PLAN),
     HomeWidget(HomeCard.RULE, "Needs, wants, savings", "Your month next to the 50/30/20 rule", Icons.Rounded.DonutLarge, 0xFF4B6FA5, BACK),
     HomeWidget(HomeCard.FLOW, "Cash flow", "Income and spending, month by month", Icons.Rounded.SwapVert, 0xFF2A9D8F, BACK),
@@ -164,6 +166,19 @@ internal fun SavingsWidget(s: FinanceState, quick: QuickAddViewModel, compact: B
             if (done.all { it.saved == 0L }) null else runCatching { SavingsMath.averageMonthly(done, 3).let { m -> SavingsMath.project(total, m, 12, 0).total to SavingsMath.project(total, m, 60, 0).total } }.getOrNull()
         }
         if (ahead != null) Hint(t("In 1 year: %1 · in 5 years: %2", f.money(ahead.first), f.money(ahead.second)))
+    }
+}
+
+/** What is owned less what is owed, with the last year behind it. */
+@Composable
+internal fun WorthWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
+    val f = fmt
+    val history = remember(s) { s.worthHistory(13).toImmutableList() }
+    SectionCard(onClick = { go("accounts") }) {
+        CardTitle(t("Net worth"), delta = if (history.size > 1) MoneyMath.deltaBps(history.last(), history[history.size - 2]) else null, goodWhenUp = true)
+        BigMoney(s.context.netWorth, style = MaterialTheme.typography.headlineMedium)
+        if (history.size > 1) Hint(t("Compared with the end of last month"))
+        if (!compact && history.size > 2) app.mizan.budget.ui.TrendChart(history, f.month(s.today.withDayClamped(1).plusMonths(1 - history.size)), t("Now"), Modifier.padding(top = 10.dp), 90.dp)
     }
 }
 
