@@ -690,7 +690,7 @@ class ScreensTest {
         shortcut().let { assertEquals(4_000L to "with milk", it.amount to it.note) }
         rule.saveScreenshot("assistant_changed_light")
         rule.onNodeWithTag("change_undo").performScrollTo().performClick()
-        sees("Taken back.")
+        waitFor(hasText("Taken back.", substring = true))
         shortcut().let { assertEquals(3_500L to "", it.amount to it.note) }
         // Two that fit: the person chooses.
         ask("move the taxi payment on this month to Entertainment")
@@ -716,7 +716,7 @@ class ScreensTest {
     fun whatTheAssistantChangedIsListed() {
         runBlocking { db.planning().insertChanges(listOf(ChangeLogEntity(batch = "a", atUtcMillis = Clock.now(), title = "Dining", field = "Monthly limit", oldValue = "IQD 120,000", newValue = "IQD 150,000"))) }
         show { ChangesScreen(plan) {} }
-        sees("150,000")
+        waitFor(hasText("150,000", substring = true))
         inBothThemes("changes")
     }
 

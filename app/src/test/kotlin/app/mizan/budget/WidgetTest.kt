@@ -1,5 +1,7 @@
 package app.mizan.budget
 
+import app.mizan.budget.ui.Strings
+import app.mizan.budget.ui.Formatter
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
 import kotlin.test.assertEquals
@@ -115,14 +117,21 @@ class WidgetTest {
         val saved = entries().first { it.payee == "Noori Food" }
         assertEquals(before + 1, entries().size)
         assertEquals(listOf<Any?>(-7_000L, food, cash, "lunch meal"), listOf(saved.amount, saved.categoryId, saved.accountId, saved.note))
-        assertTrue("7,000" in shown(ShortcutsWidget()) && "Noori Food" in shown(ShortcutsWidget()), shown(ShortcutsWidget()))
+        // The buttons are in a scrolling list, which the launcher fills by itself. What stands on them is asked for directly.
+        val f = Formatter(Strings.English, s.settings)
+        assertEquals(listOf("Noori Food", "Kebab"), ShortcutsWidget.shown(s, 4).take(2).map { it.name })
+        assertTrue("7,000" in ShortcutsWidget.amountShown(lunch, s, f).orEmpty()); assertEquals(null, ShortcutsWidget.amountShown(open, s, f))
         assertEquals("Noori Food", oneTap.undo())
         assertEquals(before, entries().size); assertEquals(0, planning.shortcuts().first().first { it.name == "Noori Food" }.uses)
         now += 5_000
         assertTrue(oneTap.log(Shortcuts.key(lunch)) != null, "a second lunch is possible later")
         settings.update { it.copy(hideBalances = true) }
-        withTimeout(10_000) { store.state.first { it?.settings?.hideBalances == true } }
-        assertTrue("7,000" !in shown(ShortcutsWidget()), "hidden amounts stay hidden on the launcher")
+        val hidden = withTimeout(10_000) { store.state.first { it?.settings?.hideBalances == true }!! }
+        assertEquals(null, ShortcutsWidget.amountShown(lunch, hidden, Formatter(Strings.English, hidden.settings)), "hidden amounts stay hidden on the launcher")
+        // The widget itself says what it did and offers the way back.
+        assertTrue("1-tap shortcuts" in shown(ShortcutsWidget()))
+        koin.get<OneTap>().log(Shortcuts.key(lunch))
+        shown(ShortcutsWidget()).let { assertTrue("Saved: Noori Food" in it && "Undo" in it, it) }
     }
 
     @Test

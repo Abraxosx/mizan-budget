@@ -1,5 +1,6 @@
 package app.mizan.budget
 
+import app.mizan.budget.data.RoomBucketRepository
 import android.app.Application
 import android.database.sqlite.SQLiteException
 import app.mizan.budget.data.EntryExtras
@@ -621,5 +622,31 @@ class LedgerRepositoryTest {
         assertTrue(planning.budgets().first().isEmpty())
         assertFailsWith<LedgerException> { planning.saveCategory(Category(name = " ", kind = CategoryKind.EXPENSE), 5, RolloverMode.NONE, day) }
         assertTrue(planning.budgets().first().isEmpty())
+    }
+
+    @Test
+    fun everyKindOfRecordKeepsItsNote() = runBlocking<Unit> {
+        val cash = account("Cash", opening = 1_000_000); val bank = account("Bank"); val food = category("Food"); val sweets = category("Sweets")
+        // Income, a transfer (both sides), a correction, and the parts of a split entry.
+        val salary = ledger.save(draft(cash, 500_000, TxType.INCOME).copy(note = "with bonus"))
+        val moved = ledger.save(transfer(cash, bank, 50_000).copy(note = "for the rent"))
+        val fixed = assertNotNull(ledger.reconcile(cash, 1_400_000, day, "coins under the sofa"))
+        val split = ledger.save(draft(cash, 9_000).copy(splits = listOf(TxSplit(categoryId = food, amount = 6_000, note = "bread"), TxSplit(categoryId = sweets, amount = 3_000))))
+        assertEquals(listOf("with bonus", "for the rent", "coins under the sofa"), listOf(salary, moved, fixed).map { entry(it).note })
+        ledger.setNote(moved, "  for the deposit ")
+        assertEquals(listOf("for the deposit", "for the deposit"), entries().filter { it.type == TxType.TRANSFER }.map { it.note })
+        ledger.setSplitNote(entry(split).splits.first { it.categoryId == sweets }.id, "cake")
+        assertEquals(setOf("bread", "cake"), entry(split).splits.map { it.note }.toSet())
+        // A bill hands its note to every entry it makes.
+        planning.saveRecurring(RecurringItem(name = "Rent", type = TxType.EXPENSE, amount = 1_000, accountId = cash, recurrence = Recurrence(Frequency.MONTHLY, 1, day), nextDate = day, note = "third floor"))
+        assertEquals(1, planning.postDueItems(day, noon))
+        assertEquals("third floor", entries().first { it.payee == "Rent" }.note)
+        // Money for a goal, and its note changed later.
+        val goal = planning.saveGoal(Goal(name = "Trip", kind = GoalKind.SAVINGS, target = 100_000))
+        planning.contribute(goal, 5_000, day, "first step")
+        val row = RoomBucketRepository(db).goalContributions().first().single()
+        assertEquals("first step", row.note)
+        planning.noteOnContribution(row.id, "from grandma")
+        assertEquals("from grandma", RoomBucketRepository(db).goalContributions().first().single().note)
     }
 }
