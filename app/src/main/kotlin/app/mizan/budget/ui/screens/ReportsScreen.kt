@@ -262,7 +262,7 @@ fun RecordsScreen(s: FinanceState, period: Period, income: Boolean, categoryId: 
                 SectionCard(onClick = { go("tx/${x.id}") }) {
                     val c = s.category(x.categoryId)
                     val tags = x.tagIds.mapNotNull { id -> s.tags.firstOrNull { it.id == id }?.name }
-                    ListRow(x.payee.ifBlank { c?.let { s.fullName(it, f) } ?: t("Uncategorized") }, Modifier.testTag("record_${x.id}"), subtitle = listOfNotNull(f.date(x.date), s.account(x.accountId)?.name, c?.let { f.t(it.name) }).joinToString(" · "), leading = { CategoryDot(c?.icon, c?.color ?: 0) }, trailing = {
+                    ListRow(x.payee.ifBlank { c?.let { s.fullName(it, f) } ?: t("Uncategorized") }, Modifier.testTag("record_${x.id}"), subtitle = listOfNotNull(f.date(x.date), s.account(x.accountId)?.name, c?.takeIf { it.id != categoryId }?.let { f.t(it.name) }).joinToString(" · "), leading = { CategoryDot(c?.icon, c?.color ?: 0) }, trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(f.money(amounts[x.id] ?: 0), style = MaterialTheme.typography.titleSmall)
                             IconButton({ onEdit(x.id) }, Modifier.testTag("edit_${x.id}")) { Icon(Icons.Rounded.Edit, t("Edit")) }

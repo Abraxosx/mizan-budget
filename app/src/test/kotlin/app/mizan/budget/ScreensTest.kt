@@ -272,7 +272,7 @@ class ScreensTest {
             runBlocking { settings.update(change) }
             rule.waitForIdle()
             rule.onNodeWithTag("home_cards").performScrollToIndex(0)
-            rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.settings == runBlocking { settings.now() } }
+            rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.let { it.settings == runBlocking { settings.now() } && it.finance?.settings == it.settings } == true }
             rule.saveScreenshot(name)
         }
         for (mode in listOf(ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.OLED)) for (small in listOf(false, true)) look("home_full_${mode.name.lowercase()}${if (small) "_compact" else ""}") { it.copy(theme = mode, compact = small) }
@@ -282,7 +282,7 @@ class ScreensTest {
         // What is folded away opens with one tap and stays open.
         rule.onNodeWithTag("home_cards").performScrollToKey("more")
         rule.onNodeWithTag("home_more").performClick()
-        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.settings?.moreOpen == true }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance?.settings?.moreOpen == true }
         rule.onNodeWithTag("home_cards").performScrollToKey(HomeCard.HEATMAP.name)
         rule.saveScreenshot("home_more_open")
         // Another month, and back.
