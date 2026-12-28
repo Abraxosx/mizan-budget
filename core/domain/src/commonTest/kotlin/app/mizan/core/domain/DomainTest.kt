@@ -132,6 +132,31 @@ class PlannerTest {
         assertEquals(0L, BudgetPlanner.view(b.copy(rollover = RolloverMode.NONE), a, cycle, december, today).status.carriedIn)
     }
 
+    @Test fun aPercentageLimitFollowsTheIncome() {
+        // Category 4 is the income. October brought 1,000, November 2,000, and December has 500 so far of an expected 1,500.
+        val a = analytics(tx("2026-10-01", 1_000, 4), tx("2026-11-01", 2_000, 4), tx("2026-12-01", 500, 4), tx("2026-10-10", -60, 1), tx("2026-11-10", -90, 1), tx("2026-12-10", -50, 1))
+        val b = Budget(1, "Food", listOf(1), 999, RolloverMode.NONE, d("2026-10-01"), shareBps = 1_000)
+        BudgetPlanner.view(b, a, cycle, december, today, income = 1_500).let { v -> assertEquals(150L, v.budget.limit); assertEquals(100L, v.status.remaining); assertEquals(1_000L, v.budget.shareBps) }
+        // An earlier month is measured by what it really brought.
+        val november = cycle.periodContaining(d("2026-11-15"))
+        assertEquals(200L, BudgetPlanner.view(b, a, cycle, november, november.end, income = a.income(november)).budget.limit)
+        // What was left is carried over from the limits those months had: 100 - 60 and 200 - 90.
+        assertEquals(150L, BudgetPlanner.view(b.copy(rollover = RolloverMode.UNUSED_ONLY), a, cycle, december, today, income = 1_500).status.carriedIn)
+        // Nothing to take a share of: the last known amount stays.
+        assertEquals(999L, BudgetPlanner.view(b, a, cycle, december, today).budget.limit)
+        assertEquals(1_500L, BudgetPlanner.incomeFor(1_500, a, today))
+        assertEquals(a.averageIncome(today), BudgetPlanner.incomeFor(0, a, today))
+    }
+
+    @Test fun whatIsOutOfTheOrdinary() {
+        val usual = (1..9).map { tx("2026-11-0$it", -100L - it, 1, "Shop") }
+        val a = analytics(*(usual + tx("2026-12-02", -900, 1, "Feast") + tx("2026-12-03", -250, 1, "Shop") + tx("2026-12-04", -5_000, 2, "Once")).toTypedArray())
+        val l = a.outliers(december)
+        assertEquals(listOf("Feast"), l.map { it.payee })
+        assertEquals(900L, l[0].amount); assertTrue(l[0].usual in 100..110)
+        assertEquals(emptyList(), analytics().outliers(december))
+    }
+
     @Test fun safeToSpendReservesBillsGoalsAndFunds() {
         val a = analytics(tx("2026-12-01", 1_000_000, 4), tx("2026-12-10", -200_000, 1), tx("2026-12-20", -10_000, 2), tx("2026-12-19", -30_000, 2, status = TxStatus.PENDING))
         val rent = RecurringItem(1, "Rent", TxType.EXPENSE, 250_000, 1, recurrence = Recurrence(Frequency.MONTHLY, 1, d("2026-01-25")), nextDate = d("2026-12-25"))

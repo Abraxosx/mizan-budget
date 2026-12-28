@@ -175,13 +175,13 @@ class Commands(private val book: Copilot) {
             return when (k.op) {
                 Op.TICK, Op.UNTICK -> tick(body, k.op == Op.TICK)
                 Op.RENAME -> rename(k)
-                Op.MOVE, Op.SAVE -> move(k, body)
+                Op.MOVE, Op.SAVE -> saveShare(k, body) || move(k, body)
                 Op.ADD, Op.KEEP -> create(k, body)
                 Op.DELETE -> delete(body)
                 Op.HIDE, Op.SHOW, Op.ON, Op.OFF -> setting(k.op, body)
                 Op.PAUSE, Op.RESUME -> bill(body)?.let { b -> edit(b) { it.copy(active = k.op == Op.RESUME) }; true } ?: false
                 Op.NOTE -> false
-                Op.SET, Op.UP, Op.DOWN -> setting(k.op, body) || set(k, body)
+                Op.SET, Op.UP, Op.DOWN -> setting(k.op, body) || saveShare(k, body) || set(k, body)
             }
         }
 
@@ -320,6 +320,28 @@ class Commands(private val book: Copilot) {
         /** An amount of the main currency in the currency of [a]. */
         private fun inside(a: Account, base: Long): Long { val one = c.toBase(a.id, UNIT); return if (a.currency == c.currency || one <= 0) base else MoneyMath.mulDiv(base, UNIT, one) }
 
+        /**
+         * "Set my savings goal to 15%" and "save 15% of my income every month" set the monthly goal. "Save 10% of my salary"
+         * without a rhythm moves that much into savings once.
+         */
+        private fun saveShare(k: Clause, body: String): Boolean {
+            val share = PERCENT.find(body)?.let(::hundredths) ?: return false
+            if (share !in 1..MoneyMath.BPS || figures(body).isNotEmpty() || Regex("""\bby\b|بمقدار|بنسبة""").containsMatchIn(body)) return false
+            val aside = SAVINGS.any { Copilot.hits(body, it) }
+            val said = plain(body.replace(PERCENT, " "))
+            if (k.op != Op.SAVE && (!aside || goal(said) != null || category(said, CategoryKind.EXPENSE)?.let { x -> x.id != saving()?.id && SAVINGS.none { Copilot.hits(x.name.lowercase(), it) } } == true)) return false
+            if (k.op == Op.SAVE && !aside && WAGES.none { Copilot.hits(body, it, true) }) return false
+            val income = income()
+            if (income <= 0) { problems += Msg("To work out a share I need an income. Add your salary first."); return true }
+            val amount = MoneyMath.percentOf(income, share)
+            if (k.op != Op.SAVE || MONTHLY.any { Copilot.hits(body, it, true) }) { limit(null, amount, share); return true }
+            val giver = spending() ?: return false
+            val taker = c.balances.map { it.account }.firstOrNull { it.savings && !it.archived && it.id != giver.id }
+            if (taker == null) { limit(null, amount, share); return true }
+            steps["m${steps.size}"] = Change.Move(giver, taker, null, inside(giver, amount))
+            return true
+        }
+
         private fun delete(body: String): Boolean {
             val said = plain(body)
             (if (pointsBack(said)) it else null)?.let { drop(it); return true }
@@ -368,7 +390,7 @@ class Commands(private val book: Copilot) {
             val cut = splitAt(k)
             val left = if (cut != null) k.q.substring(k.rest.first, cut.first) else body
             val right = if (cut != null) k.q.substring(cut.last + 1) else body
-            val share = PERCENT.find(right)?.let { m -> m.groupValues[1].replace(',', '.').split('.').let { p -> p[0].toLong() * 100 + (p.getOrNull(1)?.take(2)?.padEnd(2, '0')?.toLong() ?: 0) } }
+            val share = PERCENT.find(right)?.let(::hundredths)
             val figure = if (share != null) null else figures(right).firstOrNull()
             val by = Regex("""\bby\b|بمقدار|بنسبة""").containsMatchIn(body)
             fun next(old: Long): Long? = when {
@@ -634,6 +656,8 @@ class Commands(private val book: Copilot) {
         private val NOTE = Regex("""\b(?:(?:the|a|its|their|with|that|new)\s+)*notes?\b|(?:ال)?ملاحظة|(?:ال)?ملاحظه""")
         private val TO = Regex("""(?:^|\s)(?:to|as|=|إلى|الى)(?=\s)""")
         private val TO_OR_IN = Regex("""(?:^|\s)(?:into|to|in|on|onto|إلى|الى|في)(?=\s)""")
+        private fun hundredths(m: MatchResult): Long = m.groupValues[1].replace(',', '.').split('.').let { p -> p[0].toLong() * 100 + (p.getOrNull(1)?.take(2)?.padEnd(2, '0')?.toLong() ?: 0) }
+        private val WAGES = listOf("income", "salary", "pay", "wage", "دخلي", "الدخل", "راتبي", "الراتب")
         private val PERCENT = Regex("""(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|٪|percent|per cent|بالمئة|بالمائة)""")
         private val FIELD = Regex("""\b(?:amount|price|category|account|date|shop|payee|name|merchant|place|title)\b(?:\s+of\b)?|المبلغ|الفئة|التاريخ""")
         private val NAMED = Regex("""\b(?:shortcut|preset|category|subcategory|goal|debt|loan|bill|subscription|account|wallet)\b(?:\s+(?:called|named|for|:))?|(?:اختصار|فئة|هدف|دين|قرض|فاتورة|اشتراك|حساب)(?:ا|ًا|اً)?(?:\s+(?:باسم|اسمه|اسمها))?""")

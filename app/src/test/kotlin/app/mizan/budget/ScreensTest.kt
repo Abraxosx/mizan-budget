@@ -493,6 +493,108 @@ class ScreensTest {
         assertEquals(0L, app.ui.value!!.finance!!.buckets.values.sumOf { it.moved })
     }
 
+    private fun goal() = app.ui.value!!.finance!!.let { it.limitOf(it.savingsCategory?.id) }
+
+    @Test
+    fun savingsHavePercentages() {
+        show { s -> SavingsScreen(s, {}, {}, { share, amount -> plan.setSavingsGoal(share, amount) }) {}; QuickAddHost(quick, s) }
+        waitFor(hasTestTag("savings_rate"))
+        val s = app.ui.value!!.finance!!
+        val f = app.ui.value!!.formatter
+        val income = s.analytics.income(s.context.period)
+        // What was put aside in this period, out of what came in.
+        waitFor(hasTestTag("rate_now_0") and hasText(f.percent(app.mizan.core.math.MoneyMath.ratioBps(s.moved(s.context.period), income)!!)))
+        // One tap on a share makes it the goal.
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("rate_15"))
+        rule.saveScreenshot("savings_shares_light")
+        rule.onNodeWithTag("rate_15").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); goal()?.shareBps == 1_500L }
+        assertEquals(app.mizan.core.math.MoneyMath.percentOf(app.ui.value!!.finance!!.planIncome, 1_500), goal()!!.limit)
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("savings_goal"))
+        inBothThemes("savings_goal")
+        // More income, a larger goal, without touching it.
+        val bank = s.accounts.first { it.name == "Bank account" }.id
+        val salary = s.categories.first { it.name == "Salary" }.id
+        val was = goal()!!.limit
+        runBlocking { ledger.save(app.mizan.core.domain.EntryDraft(type = TxType.INCOME, accountId = bank, amount = 1_000_000, date = s.today, utcMillis = System.currentTimeMillis(), categoryId = salary)) }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); goal()!!.limit == was + 150_000L }
+        // In Quick Add a share of the income is one tap, and the rest of the goal another.
+        quick.openSavings()
+        waitFor(hasTestTag("save_share_10"))
+        rule.onNodeWithTag("save_share_10").performScrollTo().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); quick.ui.value.expression.isNotEmpty() }
+        rule.saveScreenshot("add_savings_share_light")
+        val typed = quick.ui.value.expression.toLong()
+        assertEquals(app.mizan.core.math.SavingsMath.part(app.ui.value!!.finance!!.planIncome, 1_000, 250), typed)
+        rule.onNodeWithTag("save_rest").assertExists()
+        quick.close()
+    }
+
+    @Test
+    fun aLimitCanBeAPercentage() {
+        show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues()) {} }
+        sees("Categories and limits")
+        fun own(name: String) = app.ui.value!!.finance!!.let { x -> x.limitOf(x.categories.first { it.name == name && it.parentId == null }.id) }
+        val income = app.ui.value!!.finance!!.planIncome
+        roll("limit_Dining")
+        rule.onNodeWithTag("limit_Dining").performClick()
+        waitFor(hasTestTag("limit_field"))
+        rule.onNodeWithTag("limit_percent").performClick()
+        rule.onNodeWithTag("limit_field").performTextReplacement("18")
+        rule.saveScreenshot("limit_percent_light")
+        rule.onNodeWithTag("limit_done").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); own("Dining")?.shareBps == 1_800L }
+        assertEquals(app.mizan.core.math.MoneyMath.percentOf(income, 1_800), own("Dining")!!.limit)
+        rule.saveScreenshot("limit_percent_shown_light")
+        // The same in the form of the category, and back to an amount.
+        rule.onNodeWithTag("category_Dining").performClick()
+        waitFor(hasTestTag("category_limit_share"))
+        rule.onNodeWithTag("category_limit_share_20").performClick()
+        rule.saveScreenshot("category_percent_light")
+        rule.onNodeWithTag("form_save").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); own("Dining")?.shareBps == 2_000L }
+        rule.onNodeWithTag("category_Dining").performClick()
+        waitFor(hasTestTag("category_limit_amount"))
+        rule.onNodeWithTag("category_limit_amount").performClick()
+        rule.onNodeWithTag("category_limit").performTextReplacement("90000")
+        rule.onNodeWithTag("form_save").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); own("Dining").let { it?.limit == 90_000L && it.shareBps == null } }
+    }
+
+    @Test
+    fun moneyIsDividedInPercentages() {
+        var closed = false
+        show { s -> DivideScreen(s, plan) { closed = true } }
+        waitFor(hasTestTag("divide_percent"))
+        rule.onNodeWithTag("divide_percent").performClick()
+        waitFor(hasTestTag("divide_share_Savings"))
+        rule.onNodeWithTag("divide_share_Savings").performTextReplacement("25")
+        inBothThemes("divide_percent")
+        rule.onNodeWithTag("divide_save").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); closed && goal()?.shareBps == 2_500L }
+    }
+
+    @Test
+    fun accountsAreOrderedAndTheCalculatorKnowsTheIncome() {
+        var page by mutableStateOf(0)
+        show { s -> if (page == 0) AccountOrderScreen(s, plan) {} else CalculatorScreen(s, quick, {}) {} }
+        fun order() = app.ui.value!!.finance!!.accounts.filter { !it.archived }.map { it.name }
+        val before = order()
+        waitFor(hasTestTag("order_${before[1]}"))
+        rule.saveScreenshot("account_order_light")
+        rule.onNodeWithTag("order_up_${before[1]}").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); order().first() == before[1] }
+        assertEquals(before[0], order()[1])
+        rule.runOnIdle { page = 1 }
+        waitFor(hasTestTag("calc_expense"))
+        type(listOf("4", "0", "000", "+", "2", "000"))
+        sees("Part of your income")
+        inBothThemes("calculator")
+        rule.onNodeWithTag("calc_expense").performClick()
+        rule.waitUntil(WAIT) { quick.ui.value.let { it.open && it.expression == "40000+2000" } }
+        quick.close()
+    }
+
     @Test
     fun savingsAndProjections() {
         show { s -> SavingsScreen(s, {}) {} }
@@ -870,7 +972,8 @@ class ScreensTest {
         runBlocking { settings.update { it.copy(accountServer = "https://fake.example|public-key-of-the-project") } }
         val server = FakeAccountServer()
         val account = AccountViewModel(testContext(), AccountRepository(testContext(), settings, application.koin.get(), server, NoSeal, 1_000), settings, db, application.koin.get())
-        show { s -> AccountScreen(s.settings, account) {} }
+        var left = 0
+        show { s -> AccountScreen(s.settings, account) { left++ } }
         sees("Continue with Google")
         rule.saveScreenshot("account_login_light")
         rule.onNodeWithTag("account_phone").performScrollTo().performClick()
@@ -883,6 +986,10 @@ class ScreensTest {
         rule.onNodeWithTag("account_check").performScrollTo().performClick()
         sees("Backup password")
         rule.saveScreenshot("account_password_light")
+        // Nobody is held up here: the login stays, and the copies wait for a password.
+        rule.onNodeWithTag("password_skip").performScrollTo().performClick()
+        rule.runOnIdle { assertEquals(1, left) }
+        assertEquals(true, runBlocking { settings.now() }.let { it.accountEmail.isNotEmpty() && !it.accountReady })
         rule.onNodeWithText("Log out").performScrollTo().performClick()
         sees("Continue with Google")
         rule.onNodeWithTag("account_new").performScrollTo().performClick()
@@ -958,6 +1065,7 @@ class ScreensTest {
         next("Choose your saving mode")
         sees("You can change this later in Settings, under Starting setup.")
         tap("Freelancer or multi-currency")
+        rule.onNodeWithTag("start_save_15").performScrollTo().performClick()
         rule.saveScreenshot("start_6_mode")
         next("Pick your categories")
         rule.saveScreenshot("start_7_categories")
@@ -975,6 +1083,20 @@ class ScreensTest {
         val business = all.single { it.name == "Business" && it.parentId == null }
         assertEquals(listOf("Advertising"), all.filter { it.parentId == business.id }.map { it.name })
         assertEquals(1, all.count { it.name == "Vehicle" })
+        // The part of the income to save, chosen on the way, is the savings goal now.
+        assertEquals(1_500L, runBlocking { application.koin.get<RoomPlanningRepository>().budgets().first() }.single { it.categoryIds == listOf(all.single { c -> c.name == "Savings" && c.parentId == null }.id) }.shareBps)
+    }
+
+    @Test
+    fun anAccountCanBeSkippedInTheFirstStart() {
+        var skipped = 0
+        val account = AccountViewModel(testContext(), AccountRepository(testContext(), settings, application.koin.get(), FakeAccountServer(), NoSeal, 1_000), settings, db, application.koin.get())
+        show { s -> if (skipped == 0) AccountScreen(s.settings, account, { skipped++ }) {} else OnboardingScreen(s.settings, app, {}, ahead = true) {} }
+        waitFor(hasTestTag("account_skip"))
+        rule.saveScreenshot("account_skip_light")
+        rule.onNodeWithTag("account_skip").performClick()
+        rule.runOnIdle { assertEquals(1, skipped) }
+        account.viewModelScope.cancel()
     }
 
     @Test

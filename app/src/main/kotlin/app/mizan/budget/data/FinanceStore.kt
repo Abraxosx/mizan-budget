@@ -101,7 +101,7 @@ data class FinanceState(
 
     /** The budgets as they stood when [p] ended. For the running period these are the ones of today. */
     fun budgetsIn(p: Period): List<BudgetPlanner.BudgetView> = if (today in p) context.budgets
-    else context.budgets.map { BudgetPlanner.view(it.budget, analytics, context.cycle, p, p.end, budgetMoves[it.budget.id].orEmpty(), savedFor(it.budget), planIncome) }.sortedByDescending { BudgetMath.urgency(it.status) }
+    else context.budgets.map { BudgetPlanner.view(it.budget, analytics, context.cycle, p, p.end, budgetMoves[it.budget.id].orEmpty(), savedFor(it.budget), analytics.income(p)) }.sortedByDescending { BudgetMath.urgency(it.status) }
 
     /** What percentages of the income are taken of in the running period. */
     val planIncome: Long = BudgetPlanner.incomeFor(context.safe.input.income, analytics, today)

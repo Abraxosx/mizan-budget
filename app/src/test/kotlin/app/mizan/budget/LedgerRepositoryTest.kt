@@ -612,6 +612,39 @@ class LedgerRepositoryTest {
     }
 
     @Test
+    fun aLimitCanBeAShareOfTheIncome() = runBlocking<Unit> {
+        val food = category("Food"); val rent = category("Rent")
+        fun parts() = runBlocking { planning.budgets().first() }.associate { it.categoryIds.single() to (it.limit to it.shareBps) }
+        planning.setLimits(mapOf(food to 270, rent to 400), day, shares = mapOf(food to 1_800L))
+        assertEquals(mapOf(food to (270L to 1_800L), rent to (400L to null)), parts())
+        // A fixed amount takes the share away again, and undo brings it back.
+        val before = planning.setLimits(mapOf(food to 300), day)
+        assertEquals(300L to null, parts()[food])
+        planning.undoLimits(before)
+        assertEquals(270L to 1_800L, parts()[food])
+        // Without any income yet a share is worth nothing, and is kept all the same.
+        planning.setLimits(emptyMap(), day, savings = 0, savingsShare = 1_500)
+        val aside = ledger.categories().first().single { it.name == "Savings" }
+        assertEquals(0L to 1_500L, parts()[aside.id])
+        planning.setLimits(emptyMap(), day, savings = 0)
+        assertFalse(aside.id in parts())
+        for (wrong in listOf(0L, -5L, 10_001L)) assertFailsWith<LedgerException> { planning.setLimits(mapOf(food to 5), day, shares = mapOf(food to wrong)) }
+        assertEquals(270L to 1_800L, parts()[food])
+    }
+
+    @Test
+    fun accountsKeepTheOrderTheyAreGiven() = runBlocking<Unit> {
+        val a = account("A"); val b = account("B"); val c = account("C")
+        assertEquals(listOf(a, b, c), ledger.accounts().first().map { it.id })
+        ledger.orderAccounts(listOf(c, a, b))
+        assertEquals(listOf(c, a, b), ledger.accounts().first().map { it.id })
+        // A new one goes to the end, and editing an old one leaves it in its place.
+        val d = account("D")
+        ledger.saveAccount(ledger.accounts().first().first { it.id == a }.copy(name = "A2"))
+        assertEquals(listOf(c, a, b, d), ledger.accounts().first().map { it.id })
+    }
+
+    @Test
     fun aCategoryAndItsLimitAreOneStep() = runBlocking<Unit> {
         val id = planning.saveCategory(Category(name = "Transportation", kind = CategoryKind.EXPENSE), 90_000, RolloverMode.UNUSED_ONLY, day)
         assertEquals(mapOf(id to 90_000L), limits())

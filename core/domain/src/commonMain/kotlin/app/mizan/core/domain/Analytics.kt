@@ -293,12 +293,12 @@ object BudgetPlanner {
     /** What a percentage limit is a share of: the income that came and is still expected, or that of an ordinary month before the first one arrives. */
     fun incomeFor(expected: Long, analytics: Analytics, today: CalendarDate): Long = if (expected > 0) expected else maxOf(0L, analytics.averageIncome(today))
 
-    /** [income] is what a percentage is taken of in the period that holds [today]. Earlier periods use the income they really had. */
+    /** [income] is what a percentage is taken of in [period]. The periods before it use the income they really had. */
     fun view(budget: Budget, analytics: Analytics, cycle: BudgetCycle, period: Period, today: CalendarDate, adjustments: Map<CalendarDate, Long> = emptyMap(), saved: ((Period) -> Long)? = null, income: Long = 0): BudgetView {
         /** For the savings category, money moved into savings fulfils the plan just as a payment would. */
         fun used(p: Period) = MoneyMath.add(analytics.spendIn(p, budget.categoryIds), maxOf(0L, saved?.invoke(p) ?: 0L))
         /** The limit of one period, less what was moved out of it into a goal. */
-        fun base(p: Period): Long = budget.shareBps?.let { share -> (if (today in p) income else analytics.income(p)).takeIf { it > 0 }?.let { MoneyMath.percentOf(it, share) } } ?: budget.limit
+        fun base(p: Period): Long = budget.shareBps?.let { share -> (if (p == period) income else analytics.income(p)).takeIf { it > 0 }?.let { MoneyMath.percentOf(it, share) } } ?: budget.limit
         fun limitIn(p: Period) = MoneyMath.add(base(p), adjustments.entries.sumOf { (day, amount) -> if (day in p) amount else 0L })
         val history = ArrayList<Pair<Long, Long>>()
         // Without rollover nothing is carried over, so the past does not matter.

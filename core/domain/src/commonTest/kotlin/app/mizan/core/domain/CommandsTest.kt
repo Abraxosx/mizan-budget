@@ -69,6 +69,14 @@ class CommandsTest {
         assertEquals(listOf<Any?>(rent.copy(amount = 450_000), categories.first { it.id == 14L }.copy(name = "Fun"), records.items[0].copy(checked = true)), three.map { (it as Change.Row).after })
     }
 
+    @Test fun percentagesStayPercentages() {
+        fun share(s: String) = assertIs<Change.Limit>(one(s)).let { Triple(it.name, it.after, it.shareBps) }
+        for (q in listOf("Set my savings goal to 15%", "set my monthly savings to 15%", "save 15% of my income every month", "set savings limit to 15%", "put 15% of my salary into savings every month")) assertEquals(Triple("Savings", 225_000L, 1_500L as Long?), share(q), q)
+        assertEquals(Triple("Transport", 150_000L, 1_000L as Long?), share("make my transport limit 10% of my income"))
+        // A change by a percentage is an amount, not a share of the income.
+        assertEquals(Triple("Transport", 220_000L, null), share("raise my transport limit by 10%"))
+    }
+
     @Test fun entriesAreFoundByDayPlaceAndPrice() {
         fun after(s: String) = row<Transaction>(s).second!!
         assertEquals(4_000L * -1, after("change yesterday's coffee to 4,000").amount)
