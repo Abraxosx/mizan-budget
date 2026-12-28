@@ -288,7 +288,7 @@ class ReceiptTest {
     }
 
     @Test fun aSumWithoutItsWordIsRecognised() {
-        val r = ReceiptParser.parse(listOf("Milk 2,500", "Bread 1,500", "Rice 6,000", "xx 10,000"), "IQD", today)
+        val r = ReceiptParser.parse(listOf("Corner Shop", "Baghdad Street 14", "Milk 2,500", "Bread 1,500", "Rice 6,000", "xx 10,000"), "IQD", today)
         assertEquals(10_000L, r.total); assertEquals(3, r.lines.size)
     }
 

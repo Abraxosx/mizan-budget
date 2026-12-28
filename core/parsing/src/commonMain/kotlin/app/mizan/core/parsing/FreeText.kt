@@ -361,6 +361,8 @@ object ReceiptParser {
         "subtotal", "sub total", "sub-total", "tax", "vat", "change", "cash", "card", "visa", "mastercard", "balance", "discount", "tel", "phone",
         "invoice", "receipt", "table", "الباقي", "نقد", "ضريبة", "خصم", "هاتف", "فاتورة", "کاش", "باج",
     )
+    /** Currencies whose smallest note is worth hundreds. */
+    private val SMALL_UNITS = setOf("IQD", "IRR", "LBP", "SYP")
     private val trailing = Regex("""^(.*?[\p{L}].*?)\s+(?:[$€£₺]\s*)?(-?\d[\d,.]*)\s*(?:[\p{L}$€£₺.]{1,5})?$""")
     private val items: List<Pair<String, List<String>>> = listOf(
         "Household" to listOf("detergent", "soap", "tissue", "clean", "bleach", "shampoo", "صابون", "مناديل", "منظف", "سابوون", "کلێنکس"),
@@ -392,6 +394,8 @@ object ReceiptParser {
             if (torn(m.groupValues[2], decimals)) return@forEachIndexed
             val amount = AmountParser.parse(m.groupValues[2], decimals) ?: return@forEachIndexed
             val name = m.groupValues[1].trim().trimEnd(':', '-', '.', 'x').trim()
+            // "Baghdad Street 14" is an address. Nothing costs 14 dinars.
+            if (currency in SMALL_UNITS && amount < 100) return@forEachIndexed
             if (amount <= 0 || name.length < 2 || DateParser.parse(line) != null) return@forEachIndexed
             found += ReceiptLine(name, amount, categoryOf(name))
         }

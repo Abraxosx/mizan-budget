@@ -166,7 +166,7 @@ private fun Strip(ui: ScanUi, vm: ScanViewModel, onCamera: () -> Unit, onGallery
                         .clickable { vm.select(i) }.semantics { contentDescription = name; selected = i == ui.current }.testTag("page_$i"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    b?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                    b?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
                     Text(f.digits("${i + 1}"), Modifier.align(Alignment.BottomEnd).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), MaterialTheme.shapes.extraSmall).padding(horizontal = 5.dp), style = MaterialTheme.typography.labelSmall)
                 }
             }

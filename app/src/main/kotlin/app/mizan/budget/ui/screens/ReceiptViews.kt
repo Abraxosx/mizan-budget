@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -116,7 +117,9 @@ fun ScanStrip(pages: List<ScanPage>, onOpen: (Int) -> Unit, onRemove: () -> Unit
 @Composable
 private fun Thumb(b: Bitmap?, i: Int, of: Int, modifier: Modifier, onClick: () -> Unit) {
     val name = if (of > 1) t("Receipt photo") + " " + LocalFormatter.current.digits("${i + 1}") else t("Receipt photo")
-    Box(modifier.size(96.dp, 128.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick).semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
+    // As wide as the paper, so that the prices at its edge are not cut off.
+    val wide = (128f * (b?.let { it.width / it.height.toFloat() } ?: 0.6f)).coerceIn(56f, 150f)
+    Box(modifier.size(wide.dp, 128.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small).clickable(onClick = onClick).semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
         if (b == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
     }
 }

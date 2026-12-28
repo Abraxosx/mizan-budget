@@ -245,6 +245,8 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
+          # The scanner needs a camera.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           cores: 4
           ram-size: 4096M
           script: tools/ci_device.sh ${{ matrix.part }}

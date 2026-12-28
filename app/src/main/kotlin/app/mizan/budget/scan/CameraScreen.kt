@@ -119,16 +119,18 @@ private fun Viewfinder(ui: ScanUi, auto: Boolean, vm: ScanViewModel, onGallery: 
     var taking by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     var lit by remember { mutableStateOf(false) }
+    /** Null while the camera starts, and false when there is none or it does not open. */
+    var works by remember { mutableStateOf<Boolean?>(null) }
 
     fun take() {
-        if (taking || ui.full) return
+        if (taking || ui.full || works != true) return
         taking = true
         val seen = look.quad
         val file = vm.newFile()
-        camera.takePicture(ImageCapture.OutputFileOptions.Builder(file).build(), ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageSavedCallback {
+        runCatching { camera.takePicture(ImageCapture.OutputFileOptions.Builder(file).build(), ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(result: ImageCapture.OutputFileResults) { taking = false; vm.snapped(file, seen) }
             override fun onError(e: ImageCaptureException) { taking = false; file.delete(); Messages.show("The camera did not take a picture. Try again.") }
-        })
+        }) }.onFailure { taking = false; Messages.show("The camera did not take a picture. Try again.") }
     }
     val automatic by rememberUpdatedState(auto && !taking && !ui.full)
     val shoot by rememberUpdatedState(::take)
@@ -148,9 +150,16 @@ private fun Viewfinder(ui: ScanUi, auto: Boolean, vm: ScanViewModel, onGallery: 
             val now = SystemClock.elapsedRealtime()
             main.execute { val l = snap.see(found, now, automatic); look = l; ready = true; if (l.snap) shoot() }
         }
-        camera.initializationFuture.addListener({ if (runCatching { camera.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false).not()) { runCatching { camera.cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA } } }, main)
+        val starting = camera.initializationFuture
+        starting.addListener({
+            works = runCatching {
+                starting.get()
+                val back = camera.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+                if (!back && camera.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) { camera.cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA; true } else back
+            }.getOrDefault(false)
+        }, main)
         camera.torchState.observe(owner) { lit = it == TorchState.ON }
-        runCatching { camera.bindToLifecycle(owner) }.onFailure { Messages.show("The camera did not open. Choose a photo instead.") }
+        runCatching { camera.bindToLifecycle(owner) }.onFailure { works = false }
         onDispose { camera.clearImageAnalysisAnalyzer(); camera.unbind(); worker.shutdown() }
     }
 
@@ -158,20 +167,21 @@ private fun Viewfinder(ui: ScanUi, auto: Boolean, vm: ScanViewModel, onGallery: 
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             IconButton(onClose) { Icon(Icons.Rounded.Close, t("Close"), tint = Color.White) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(t("Automatic"), auto, modifier = Modifier.background(Color.White.copy(alpha = 0.85f), MaterialTheme.shapes.small).testTag("scan_auto")) { vm.auto(!auto) }
-                Chip(t("Several pages"), ui.many, modifier = Modifier.background(Color.White.copy(alpha = 0.85f), MaterialTheme.shapes.small).testTag("scan_many")) { vm.many(!ui.many) }
+                Chip(t("Automatic"), auto, modifier = Modifier.background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.small).testTag("scan_auto")) { vm.auto(!auto) }
+                Chip(t("Several pages"), ui.many, modifier = Modifier.background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.small).testTag("scan_many")) { vm.many(!ui.many) }
             }
-            IconButton({ camera.enableTorch(!lit) }) { Icon(if (lit) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, if (lit) t("Turn the light off") else t("Turn the light on"), tint = Color.White) }
+            IconButton({ if (works == true) camera.enableTorch(!lit) }) { Icon(if (lit) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, if (lit) t("Turn the light off") else t("Turn the light on"), tint = Color.White) }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val upright = maxHeight > maxWidth
             Box(Modifier.aspectRatio(if (upright) 3f / 4 else 4f / 3, matchHeightConstraintsFirst = maxHeight * (if (upright) 0.75f else 1.333f) < maxWidth).clip(MaterialTheme.shapes.medium)) {
                 AndroidView({ PreviewView(it).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE; controller = camera } }, Modifier.fillMaxSize())
                 Outline(look)
-                if (!ready || taking) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+                if (works != false && (!ready || taking)) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
             }
         }
         val hint = when {
+            works == false -> t("The camera did not open. Choose a photo instead.")
             ui.full -> t("That is as many pages as fit into one scan.")
             look.quad == null -> t("Lay the receipt on something darker and hold the phone above it.")
             auto -> t("Hold still…")
@@ -182,8 +192,8 @@ private fun Viewfinder(ui: ScanUi, auto: Boolean, vm: ScanViewModel, onGallery: 
             IconButton(onGallery, Modifier.size(56.dp)) { Icon(Icons.Rounded.PhotoLibrary, t("Choose photos"), tint = Color.White) }
             val shutter = t("Take the picture")
             Box(
-                Modifier.size(76.dp).border(4.dp, Color.White, CircleShape).padding(8.dp).clip(CircleShape).background(if (taking || ui.full) Color.Gray else Color.White)
-                    .clickable(enabled = !taking && !ui.full, role = Role.Button) { snap.took(); take() }.semantics { contentDescription = shutter }.testTag("scan_shutter"),
+                Modifier.size(76.dp).border(4.dp, Color.White, CircleShape).padding(8.dp).clip(CircleShape).background(if (taking || ui.full || works != true) Color.Gray else Color.White)
+                    .clickable(enabled = !taking && !ui.full && works == true, role = Role.Button) { snap.took(); take() }.semantics { contentDescription = shutter }.testTag("scan_shutter"),
             )
             val n = ui.pages.size + ui.busy
             Box(Modifier.size(width = 88.dp, height = 56.dp), contentAlignment = Alignment.Center) { if (n > 0) Button(vm::review, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp), modifier = Modifier.testTag("scan_next")) { Text(t("Next") + " " + f.digits("$n"), maxLines = 1) } }
