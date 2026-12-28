@@ -80,7 +80,7 @@ Mizan connects only over HTTPS with TLS 1.3. The features below need Android 10 
 | Language model | You tap "Download on Wi-Fi" | [Hugging Face](https://huggingface.co/privacy), or another address that you type | A request for the model file. The model then runs on your phone. Your questions stay on the phone. |
 | Google Drive backup | You connect Google Drive | Google | The backup file, already encrypted with your password, and its name, which contains the date. |
 | Family sync | The family owner connects a Supabase project | That project | Encrypted packets. See "Family space". |
-| Crash reports | You turn them on, in a version that has them | Google Firebase Crashlytics | See below. |
+| Crash and usage diagnostics | You turn them on, or say yes when Mizan asks after a crash | The Supabase project of the developer, and Google Firebase Crashlytics in versions that have it | See below. |
 
 ### Google Drive backup
 
@@ -99,11 +99,21 @@ Mizan contains two Google libraries that work on the phone: ML Kit, which reads 
 
 This can happen when you scan a receipt or use the language model. Mizan has no switch for it. To avoid it, do not use these two features. Google explains it here: [ML Kit data](https://developers.google.com/ml-kit/android-data-disclosure), [MediaPipe privacy](https://developers.google.com/edge/mediapipe/solutions/privacy), [Google privacy policy](https://policies.google.com/privacy).
 
-### Crash reports
+### Crash and usage diagnostics
 
-Crash reports exist only in versions where the developer has added Google Firebase. You can tell by the switch "Send crash reports" in Settings, Security and privacy. If the switch is not there, the version has no crash reports. If it is there, it is off until you turn it on.
+Mizan keeps a small log on your phone, `diagnostic_log.json`. It holds the names of screens you opened, names of actions such as "entry saved", types of errors and the lines of program code where they happened. It never holds amounts, balances, shops, notes, categories, accounts, passwords, keys, email addresses, phone numbers or the text of messages: every line passes a filter that lets only names from fixed lists and lines of code through. It is limited to 64 KB, and old lines are dropped. You can look at it with "Export debug log" in Settings, Security and privacy.
 
-A report contains the type of error, the lines of code where it happened, technical details about the phone and app, and an installation identifier. Mizan replaces the error text before sending, because it could contain an amount, a shop or a note.
+The log stays on your phone. The switch "Share anonymous crash and usage diagnostics" is off until you turn it on, or until you say yes when Mizan asks once after a crash. Then Mizan sends, for each error:
+
+- the type of error and the lines of code
+- the names of the last screens and actions before it
+- the version of Mizan, the version of Android and the model of the phone
+
+It goes to a database of the developer at [Supabase](https://supabase.com/privacy). The database counts how often the same error happened. It stores no user, no identifier, no IP address and no time of day, and removes an error 180 days after it was last seen. Like every server, Supabase sees the IP address of the phone while the report arrives. Because nothing connects a report with you, it cannot be deleted for one person.
+
+Some versions also contain Google Firebase Crashlytics. With the switch on, the same information goes there too, together with technical details of the phone and an identifier of the installation. Mizan replaces the text of every error before that, because it could contain an amount, a shop or a note.
+
+Turning the switch off stops both at once and deletes what was still waiting on the phone.
 
 ### Family space (optional)
 

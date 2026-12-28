@@ -110,21 +110,36 @@ Tap the scan button in Quick Add and take a photo or choose one. Reading happens
 tags: voice, speak, microphone, sentence, natural language
 Tap the microphone in Quick Add and say something like: paid 18,000 for dinner, split 3 ways. Mizan fills in the form and you check it before saving. Amounts such as 25k and 1.5 million work too.
 
-## templates | Templates and pinned favorites
-tags: favorite, saved filter, template, preset, speed dial, frequent, coffee
-Save something you buy often from More options, Save as template. Pinned templates appear on Home and in the home-screen widget. The same bar on Home shows accounts and categories with Pin to the front turned on, and filters you save from the Transactions filter.
+## templates | 1-tap shortcuts and pinned favorites
+tags: favorite, saved filter, template, preset, speed dial, frequent, coffee, shortcut, one tap, 1-tap, quick log, habit, suggestion
+open: shortcuts | 1-tap shortcuts
+A shortcut holds everything about something you buy often: amount, category, account and note. One tap saves it at once; the message below offers Undo and Edit. Make one under Tools, 1-tap shortcuts, or from the add form with More options, Save as 1-tap shortcut. Mizan also learns from what you write down: how often, how recently, at what time and on which day. Such suggestions have a star; tap Keep to make one yours, or the cross to never see it again. Your own shortcuts never disappear. Drag them to change the order. They are on Home and, with the 1-tap shortcuts widget, on the home screen of your phone, where a tap saves without opening Mizan. The bar of favorites on Home shows accounts and categories with Pin to the front turned on, and filters you save from the Transactions filter.
+
+## notes | Notes on everything
+tags: note, notes, comment, remark, description, write something, find note, search note, memo
+Every record can carry a note: expenses and each part of a split, salary, savings and money for goals, transfers, balance corrections, bills, shortcuts, shopping items and finished shopping. Type it right in the add form. To change one later, open the entry and tap the note. The search under Transactions looks into notes too, and you can ask the assistant: find notes about friends. A note stays with the entry when you add it again, and a bill passes its note on to every entry it makes. Notes are encrypted like everything else and are never part of a crash report.
 
 ## surfaces | Widget, quick tile and automation
 tags: widget, tile, shortcut, tasker, nfc, quick settings, automation
-Add the Mizan widgets from your home screen: Safe to spend, budgets, coming bills and the shopping list. Add the tile called Add expense from the quick settings editor. Long-press the app icon for shortcuts. Tasker or an NFC tag can open a filled-in form with a link such as mizan://add?amount=5000&payee=Coffee. You always confirm before it is saved.
+Add the Mizan widgets from your home screen: Safe to spend, 1-tap shortcuts, budgets, coming bills and the shopping list. Add the tile called Add expense from the quick settings editor. Long-press the app icon for shortcuts. Tasker or an NFC tag can open a filled-in form with a link such as mizan://add?amount=5000&payee=Coffee. You always confirm before it is saved.
 
 ## privacy | Privacy and the app lock
 tags: privacy, pin, fingerprint, lock, encryption, data, hide, is it safe, safe to use, secure, security, hacked, private, who can see, steal, sell my data, tracking
 The database is encrypted with a key held in the phone's secure hardware. There are no ads, and an account is optional. Its copies are encrypted with your password, so the server cannot read them. Settings, Security and privacy, offers a PIN, fingerprint unlock, blocked screenshots and a button that erases everything. A forgotten PIN cannot be recovered, so keep an encrypted backup.
 
+## diagnostics | Crash reports and the debug log
+tags: crash report, diagnostics, debug log, export log, telemetry, analytics, what is sent, anonymous, report a bug, closed by itself
+open: security | Security and privacy
+Mizan keeps a small log of screens, actions and errors on this phone. It holds names of screens and lines of program code only, never amounts, shops, notes, names or accounts. Settings, Security and privacy, Export debug log gives you the file. Nothing is sent unless you turn on Share anonymous crash and usage diagnostics there, or say yes when Mizan asks after a crash. A report then holds the type of error, the lines of code, the last screens, and the model and Android version of the phone.
+
 ## assistant | What the assistant can do
-tags: assistant, ai, model, download, llm, offline, chart in chat, draw a graph, smart questions
-The built-in assistant answers from your own entries with exact arithmetic. It also draws charts that are on no page: say what, how it is divided and how it should look, such as "pie chart of my spending by shop this year", "groceries and fuel per month as a chart" or "number of purchases by weekday". Then say "as a line" or "by month" to change it, and tap Keep this chart to have it under Insights. Ask for a joke, a fun fact, a riddle or a roast whenever you like. With the free chat turned on under Settings, Assistant, you can talk about anything. The model runs on this phone and can be wrong; the figures about your money always come from Mizan itself. Nothing here is financial advice.
+tags: assistant, ai, model, download, llm, offline, chart in chat, draw a graph, smart questions, projection, compare months, burn down
+The assistant answers from your own entries with exact arithmetic and draws charts: say what, how it is divided and how it should look, such as "pie chart of my spending by shop this year", "stacked bars of my spending by month", "compare dining with last month", "projection of my savings for 5 years" or "burn-down pace of this month". Tap a bar or a slice to see its entries. Tap Keep this chart to have it under Insights. It also finds notes, shopping lists, shortcuts, limits and family spending. Ask for a joke, a fun fact, a riddle or a roast whenever you like. With the free chat turned on under Settings, Assistant, you can talk about anything. The model runs on this phone and can be wrong; the figures about your money always come from Mizan itself. Nothing here is financial advice.
+
+## assistant-edits | Let the assistant change something
+tags: assistant change, assistant edit, tell the assistant, ask to change, rename with assistant, undo assistant, before and after, audit
+open: copilot | Ask Mizan
+Say what should be different, for example: change my Noori Food shortcut to 8,000 and add note "lunch meal"; move yesterday's coffee to Dining; raise my Transport limit to 18%; move 50,000 from Entertainment to Savings; rename category Fun to "Free time"; pause my rent bill; check off tomatoes; delete the last taxi. Several wishes fit into one sentence. A card shows before and after, and nothing happens until you tap Apply. Then everything happens together, or nothing if something is in the way. Undo takes it all back. If several entries fit, the card asks which one. Every change is listed under Tools, Changes by the assistant, for 180 days. Locks and passwords are never changed this way.
 
 ## trash | Bring something back
 tags: trash, deleted, restore, recover
@@ -197,7 +212,7 @@ Tap the eye at the top of Home. Every amount turns into dots until you tap it ag
 ## home-cards | Change the Home page
 tags: home screen, arrange cards, reorder, move card, remove card, customize, customise, dashboard, edit home, widgets, add widget, resize, compact, reset home, layout
 open: customize | Edit Home
-Tap the grid icon at the top of Home, or Edit Home at its end. There you add widgets such as your shopping list, savings, goals, debts, the family budget or the speed dial, and take away what you do not need. Hold a row and drag it to its place, or tap it for buttons that move it up and down and make it compact. Reset to default brings the first layout back, and Undo takes that back. On Home itself you can also hold a card and drag it.
+Tap the grid icon at the top of Home, or Edit Home at its end. There you add widgets such as your shopping list, savings, goals, debts, the family budget or your shortcuts, and take away what you do not need. Hold a row and drag it to its place, or tap it for buttons that move it up and down and make it compact. Reset to default brings the first layout back, and Undo takes that back. On Home itself you can also hold a card and drag it.
 
 ## forgot-pin | I forgot my PIN
 tags: forgot pin, forgotten pin, pin, change pin, locked out, unlock, reset pin, fingerprint
@@ -249,7 +264,7 @@ For scanning, use a flat, bright, printed receipt and hold the phone still. Only
 
 ## widget-problems | Widget problems
 tags: widget not updating, widget dots, widget old, widget missing, widget empty
-If the app lock is on, the widget shows dots instead of your amount, so nobody can read it on the home screen. The figure refreshes by itself a few times a day. If it looks old, open Mizan once, or remove the widget and add it again. Only templates marked Show on Home and in the widget appear there, up to three.
+If the app lock is on, the widget shows dots instead of your amount, so nobody can read it on the home screen. The figure refreshes by itself a few times a day. If it looks old, open Mizan once, or remove the widget and add it again. The Safe to spend widget shows up to three shortcuts marked Show on Home; the 1-tap shortcuts widget shows all of them, and after a tap it offers Undo for ten minutes.
 
 ## slow | Mizan is slow, freezes or closes
 tags: slow, lag, crash, crashing, crashes, freeze, frozen, stuck, closes, bug, problem, not opening, not working, broken

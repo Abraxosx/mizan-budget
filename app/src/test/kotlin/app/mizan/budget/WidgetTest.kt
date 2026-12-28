@@ -1,5 +1,13 @@
 package app.mizan.budget
 
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.first
+import kotlin.test.assertEquals
+import app.mizan.core.domain.Shortcuts
+import app.mizan.core.domain.QuickShortcut
+import app.mizan.budget.platform.ShortcutsWidget
+import app.mizan.budget.platform.OneTap
+import app.mizan.budget.data.FinanceStore
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
@@ -83,6 +91,38 @@ class WidgetTest {
         assertTrue("Groceries" in budgets && "10,000" in budgets, budgets)
         val bills = shown(BillsWidget())
         assertTrue("Generator" in bills && "60,000" in bills, bills)
+    }
+
+    private fun entries() = runBlocking { org.koin.core.context.GlobalContext.get().get<RoomLedgerRepository>().transactions().first() }
+
+    @Test
+    fun aTapOnTheLauncherSavesAndIsTakenBack() = runBlocking {
+        val koin = org.koin.core.context.GlobalContext.get()
+        val planning = koin.get<RoomPlanningRepository>()
+        val cash = koin.get<RoomLedgerRepository>().accounts().first().single().id
+        val food = koin.get<RoomLedgerRepository>().categories().first().single().id
+        planning.saveShortcut(QuickShortcut(name = "Noori Food", type = TxType.EXPENSE, amount = 7_000, accountId = cash, categoryId = food, payee = "Noori Food", note = "lunch meal"))
+        planning.saveShortcut(QuickShortcut(name = "Kebab", type = TxType.EXPENSE, amount = null, accountId = cash, categoryId = food))
+        var now = Clock.now()
+        val store = koin.get<FinanceStore>()
+        val oneTap = OneTap(store, planning) { now }
+        val s = withTimeout(10_000) { store.state.first { it != null && it.shortcuts.size == 2 }!! }
+        val (lunch, open) = s.shortcuts.partition { it.name == "Noori Food" }.let { it.first.single() to it.second.single() }
+        assertTrue(oneTap.ready(lunch, s)); assertTrue(!oneTap.ready(open, s), "without an amount the form opens")
+        val before = entries().size
+        // The launcher reports one touch twice. That is one lunch.
+        oneTap.log(Shortcuts.key(lunch)); oneTap.log(Shortcuts.key(lunch))
+        val saved = entries().first { it.payee == "Noori Food" }
+        assertEquals(before + 1, entries().size)
+        assertEquals(listOf<Any?>(-7_000L, food, cash, "lunch meal"), listOf(saved.amount, saved.categoryId, saved.accountId, saved.note))
+        assertTrue("7,000" in shown(ShortcutsWidget()) && "Noori Food" in shown(ShortcutsWidget()), shown(ShortcutsWidget()))
+        assertEquals("Noori Food", oneTap.undo())
+        assertEquals(before, entries().size); assertEquals(0, planning.shortcuts().first().first { it.name == "Noori Food" }.uses)
+        now += 5_000
+        assertTrue(oneTap.log(Shortcuts.key(lunch)) != null, "a second lunch is possible later")
+        settings.update { it.copy(hideBalances = true) }
+        withTimeout(10_000) { store.state.first { it?.settings?.hideBalances == true } }
+        assertTrue("7,000" !in shown(ShortcutsWidget()), "hidden amounts stay hidden on the launcher")
     }
 
     @Test

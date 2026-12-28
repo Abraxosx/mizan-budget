@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -40,6 +42,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import app.mizan.budget.account.AccountRepository
+import app.mizan.budget.data.ChangeLogEntity
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
@@ -74,8 +77,10 @@ import app.mizan.budget.ui.screens.BudgetsScreen
 import app.mizan.budget.ui.screens.CardCode
 import app.mizan.budget.ui.screens.CardsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
+import app.mizan.budget.ui.screens.ChangesScreen
 import app.mizan.budget.ui.screens.CopilotScreen
 import app.mizan.budget.ui.screens.CopilotViewModel
+import app.mizan.budget.ui.screens.CrashQuestion
 import app.mizan.budget.ui.screens.DivideScreen
 import app.mizan.budget.ui.screens.DollarCard
 import app.mizan.budget.ui.screens.EditHomeScreen
@@ -97,6 +102,8 @@ import app.mizan.budget.ui.screens.SettingsScreen
 import app.mizan.budget.ui.screens.SetupScreen
 import app.mizan.budget.ui.screens.ShoppingListScreen
 import app.mizan.budget.ui.screens.ShoppingViewModel
+import app.mizan.budget.ui.screens.ShortcutsScreen
+import app.mizan.budget.ui.screens.TransactionScreen
 import app.mizan.budget.ui.screens.SplitGroupScreen
 import app.mizan.budget.ui.screens.ToolsHubScreen
 import app.mizan.budget.ui.screens.ToolsViewModel
@@ -114,10 +121,10 @@ import app.mizan.core.domain.Budget
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.Debt
 import app.mizan.core.domain.EntryDraft
-import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.MonthCost
+import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.ReportTable
 import app.mizan.core.domain.ShoppingItem
@@ -306,6 +313,11 @@ class ScreensTest {
         val old = listOf(HomeCard.SAFE, HomeCard.SHORTCUTS, HomeCard.ALERTS, HomeCard.CASH, HomeCard.TEMPLATES, HomeCard.ACCOUNTS, HomeCard.RATE, HomeCard.BUDGETS, HomeCard.PACE, HomeCard.UPCOMING, HomeCard.CATEGORIES, HomeCard.GOALS, HomeCard.NARRATIVE, HomeCard.STREAK, HomeCard.RECENT)
         assertEquals(true, HomeCard.untouched(HomeCard.complete(old), emptySet()))
         assertEquals(homeWidgets.map { it.card }.toSet(), HomeCard.entries.toSet())
+        // Shortcuts used to sit among the pinned favorites. They appear in that place, and nowhere if the favorites were taken off.
+        val mine = HomeCard.complete(own)
+        val hidden = HomeCard.entries.toSet() - setOf(HomeCard.RECENT, HomeCard.SAFE, HomeCard.TEMPLATES)
+        HomeCard.withShortcuts(mine, hidden).let { (order, off) -> assertEquals(order.indexOf(HomeCard.TEMPLATES) - 1, order.indexOf(HomeCard.SPEED)); assertEquals(false, HomeCard.SPEED in off); assertEquals(HomeCard.entries.size, order.toSet().size) }
+        HomeCard.withShortcuts(mine, hidden + HomeCard.TEMPLATES).let { (order, off) -> assertEquals(mine, order); assertEquals(true, HomeCard.SPEED in off) }
     }
 
     @Test
@@ -658,6 +670,102 @@ class ScreensTest {
         rule.onAllNodesWithTag("keep_chart").onLast().performScrollTo().performClick()
         rule.waitUntil(WAIT) { runBlocking { settings.now() }.savedCharts.size == 1 }
         copilot.viewModelScope.cancel()
+    }
+
+    @Test
+    fun theAssistantShowsBeforeAndAfterAndTakesItBack() {
+        val copilot = application.koin.get<CopilotViewModel>()
+        val opened = ArrayList<String>()
+        show { s -> CopilotScreen(s, copilot, plan, {}) { opened += it } }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance != null }
+        fun ask(q: String) { copilot.ask(q, app.ui.value!!.formatter); rule.waitUntil(WAIT) { rule.waitForIdle(); copilot.turns.value.last().answer != null } }
+        fun shortcut() = runBlocking { application.koin.get<RoomPlanningRepository>().shortcuts().first().single() }
+        ask("Change my Morning coffee shortcut to 4,000 IQD and add note 'with milk', and raise my dining limit to 150,000")
+        waitFor(hasTestTag("change_card"))
+        sees("with milk")
+        inBothThemes("assistant_change")
+        assertEquals(3_500L, shortcut().amount)
+        rule.onAllNodesWithTag("change_apply").onLast().performScrollTo().performClick()
+        waitFor(hasTestTag("change_undo"))
+        shortcut().let { assertEquals(4_000L to "with milk", it.amount to it.note) }
+        rule.saveScreenshot("assistant_changed_light")
+        rule.onNodeWithTag("change_undo").performScrollTo().performClick()
+        sees("Taken back.")
+        shortcut().let { assertEquals(3_500L to "", it.amount to it.note) }
+        // Two that fit: the person chooses.
+        ask("move the taxi payment on this month to Entertainment")
+        ask("compare this month with last month")
+        rule.saveScreenshot("assistant_compare_light")
+        rule.onAllNodesWithTag("compare_bar").onFirst().performScrollTo().performClick()
+        assertEquals(true, opened.last().startsWith("transactions?") && "category=" in opened.last())
+        ask("projection of my savings for 5 years")
+        waitFor(hasTestTag("band_chart"))
+        inBothThemes("assistant_projection")
+        ask("burn-down pace of dining")
+        waitFor(hasTestTag("pace_chart"))
+        rule.saveScreenshot("assistant_pace_light")
+        ask("stacked vertical bars of my spending by month")
+        rule.saveScreenshot("assistant_stacked_light")
+        ask("show my dining expenses")
+        waitFor(hasTestTag("answer_entry"))
+        rule.saveScreenshot("assistant_entries_light")
+        copilot.viewModelScope.cancel()
+    }
+
+    @Test
+    fun whatTheAssistantChangedIsListed() {
+        runBlocking { db.planning().insertChanges(listOf(ChangeLogEntity(batch = "a", atUtcMillis = Clock.now(), title = "Dining", field = "Monthly limit", oldValue = "IQD 120,000", newValue = "IQD 150,000"))) }
+        show { ChangesScreen(plan) {} }
+        sees("150,000")
+        inBothThemes("changes")
+    }
+
+    @Test
+    fun suggestionsAreKeptOrRefused() {
+        val planning = application.koin.get<RoomPlanningRepository>()
+        fun stored() = runBlocking { planning.shortcuts().first() }
+        show { s -> ShortcutsScreen(s, plan, quick, {}) }
+        waitFor(hasTestTag("log_Morning coffee"))
+        // City Market and the others were bought again and again in the last months.
+        rule.waitUntil(WAIT) { rule.waitForIdle(); rule.onAllNodes(SemanticsMatcher("keep") { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)?.startsWith("keep_") == true }).fetchSemanticsNodes().isNotEmpty() }
+        inBothThemes("shortcuts")
+        val names = rule.onAllNodes(SemanticsMatcher("keep") { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)?.startsWith("keep_") == true }).fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag].removePrefix("keep_") }
+        assertEquals(false, "Morning coffee" in names)
+        rule.onNodeWithTag("keep_${names[0]}").performScrollTo().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); stored().any { it.name == names[0] && it.pinned && !it.suggested } }
+        if (names.size > 1) {
+            rule.onNodeWithTag("dismiss_${names[1]}").performScrollTo().performClick()
+            rule.waitUntil(WAIT) { rule.waitForIdle(); stored().any { it.name == names[1] && it.dismissed } }
+        }
+        val before = runBlocking { ledger.transactions().first() }.size
+        rule.onNodeWithTag("log_Morning coffee").performScrollTo().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { ledger.transactions().first() }.size == before + 1 }
+        assertEquals(1, stored().first { it.name == "Morning coffee" }.uses)
+    }
+
+    @Test
+    fun aNoteIsChangedWhereItIsRead() {
+        val id = runBlocking { ledger.transactions().first().first { it.payee == "Family dinner" }.id }
+        show { s -> TransactionScreen(id, s, transactions, quick) {} }
+        waitFor(hasTestTag("note"))
+        rule.saveScreenshot("note_light")
+        runBlocking { ledger.setNote(id, "with friends") }
+        sees("with friends")
+        // The search finds it, and a copy of the entry carries it on.
+        rule.runOnIdle { quick.openExisting(id, asNew = true) }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); quick.ui.value.open }
+        assertEquals("with friends", quick.ui.value.note)
+        runBlocking { ledger.setNote(id, "x".repeat(900)); assertEquals(500, ledger.transaction(id)!!.note.length) }
+    }
+
+    @Test
+    fun theQuestionAfterACrash() {
+        var said: Boolean? = null
+        show { CrashQuestion { said = it } }
+        sees("Mizan closed by itself last time")
+        rule.saveScreenshot("crash_question_light")
+        rule.onNodeWithText("No, thanks").performClick()
+        rule.runOnIdle { assertEquals(false, said) }
     }
 
     @Test

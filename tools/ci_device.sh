@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs one part of the emulator checks on GitHub Actions: tests, screens, data, modules, random or profile.
+# Runs one part of the emulator checks on GitHub Actions: tests, screens, data, modules, smart, random or profile.
 set -e
 case "$1" in
   tests)
@@ -10,7 +10,7 @@ case "$1" in
       adb logcat -d | grep -E "ANR in|FATAL EXCEPTION|app.mizan.budget" | tail -60
       exit 1
     } ;;
-  screens | data | modules | random)
+  screens | data | modules | smart | random)
     python3 -u tools/device_tour.py app/build/outputs/apk/release/app-universal-release.apk app/build/device-screenshots "$1" ;;
   profile)
     timeout 1500 ./gradlew :app:generateReleaseBaselineProfile --stacktrace

@@ -121,7 +121,7 @@ Find it under Monitor and improve, Policy and programs, **App content**.
 
 "Collected" means that data leaves the phone, even when a library sends it. Data that stays on the phone does not count. Data that is encrypted end to end, so that nobody but the user can read it, does not count either.
 
-**The answers below are for the app as it is, without `google-services.json`.**
+**The answers below are for the app as it is.**
 
 | Question | Answer | Why |
 | --- | --- | --- |
@@ -154,11 +154,12 @@ Data types to leave empty, and why:
 
 The exchange rate and model servers see an IP address, as every server does. Mizan does not use it for anything.
 
-**If you add `google-services.json`,** also tick:
+Also tick, because of the switch "Share anonymous crash and usage diagnostics" (with and without `google-services.json`):
 
 | Data type | Collected | Shared | Required or optional | Purpose |
 | --- | --- | --- | --- | --- |
 | App info and performance: **Crash logs** | Yes | No | Optional (off until the user turns it on) | Analytics |
+| App activity: **App interactions** (names of the last screens before an error) | Yes | No | Optional (off until the user turns it on) | Analytics |
 
 Diagnostics and Device or other IDs are already ticked. See [Firebase's list](https://firebase.google.com/docs/android/play-data-disclosure).
 

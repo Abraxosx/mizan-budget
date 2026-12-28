@@ -23,7 +23,7 @@ Inside `app`:
 | `data` | Entities, DAOs, the repositories, `FinanceStore`, `SettingsStore`, `ReceiptVault` |
 | `security` | Keystore encryption, database key, PIN hash |
 | `backup` | `.bak` files, safety copies, Drive, exports |
-| `platform` | Notifications and SMS, background work, widget, tile, network, crash reports |
+| `platform` | Notifications and SMS, background work, widget, tile, network, private log and crash reports |
 | `family` | Keys, signatures, invitations, QR codes, the sync service |
 | `ai` | Receipt scan, voice, optional language model |
 | `ui`, `ui/screens` | Theme, components, charts, navigation, one or more screens per file |

@@ -1,0 +1,5 @@
+- One tap saves what you buy often, in the app and from a new home screen widget; new buttons come from your habits
+- The assistant changes entries, limits, bills, shortcuts, categories and lists: before and after first, then Undo
+- New charts in the chat: comparisons, projections, pace. Tap a bar to open its entries
+- Notes on everything, and they can be searched
+- Optional crash reports with lines of code only, never your data

@@ -643,7 +643,7 @@ def home():
 TOOLS = {
     "Bills and subscriptions": "recurring", "Goals and saving for bills": "goals", "Debts": "debts", "Savings": "savings", "Outlook": "outlook", "Wait-first list": "planned", "Accounts": "accounts", "Investments": "assets",
     "What a month costs": "monthcost", "Exchange rates": "rates", "Cash check": "cash", "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Family budget": "family", "Group costs": "groups", "Shared bills and IOUs": "ious",
-    "Business and tax": "business", "Shopping lists": "lists", "Shop cards": "cards", "Templates": "templates",
+    "Business and tax": "business", "Shopping lists": "lists", "Shop cards": "cards", "1-tap shortcuts": "shortcuts", "Ask Mizan": "copilot",
 }
 
 
@@ -945,6 +945,153 @@ def modules():
     arabic()
 
 
+def ask(text):
+    """Types a sentence for the assistant and sends it."""
+    tap("#copilot_input")
+    shell("input text '" + text.replace(" ", "%s") + "'")
+    time.sleep(0.8)
+    tap("Send")
+    hide_keyboard()
+    time.sleep(2.5)
+
+
+def approve(expected, picture):
+    """The card has to show what will change. Only then it is accepted."""
+    for text in expected:
+        expect(text, f"the card does not show {text}")
+    shot(picture)
+    tap("#change_apply", scroll=2)
+    time.sleep(1.5)
+    expect("Done", "the change was not carried out: " + picture)
+
+
+def smart():
+    """What was added in 1.6: one tap in the app and on the launcher, notes, an assistant that edits, and the private log."""
+    add("1000000", "Salary", income=True)
+    tap("#add")
+    for k in ("4", "2", "000"):
+        tap(f"#key_{k}")
+    tap("Transport")
+    fill("#quick_note", "late%sbus", in_sheet=True)
+    shot("note_on_the_first_page")
+    hide_keyboard()
+    tap("#quick_save", scroll=1)
+    time.sleep(1.5)
+    expect("958,000", "the expense with a note was not saved")
+
+    setting("1-tap shortcuts")
+    tap("Add shortcut")
+    fill("Name", "Noori%sFood", in_sheet=True)
+    fill("Amount", "7000", in_sheet=True)
+    shot("shortcut_form")
+    tap("#form_save", scroll=3)
+    time.sleep(1.5)
+    shot("shortcuts")
+    home()
+    down_to("#shortcut_Noori Food")
+    time.sleep(0.4)
+    shot("one_tap_message")
+    expect("Undo", "no way back after a tap on a shortcut")
+    up()
+    expect("951,000", "one tap in the app did not save 7,000")
+
+    # The same button on the launcher, with the app closed.
+    setting("1-tap shortcuts")
+    tap("#pin_widget", scroll=2)
+    time.sleep(2)
+    shot("pin_widget")
+    for name in ("Add to home screen", "Add automatically", "Add to Home screen", "ADD AUTOMATICALLY"):
+        if find(name) is not None:
+            tap(name)
+            break
+    else:
+        problems.append("the launcher did not offer to add the widget")
+        print("on screen:", [n.get("text") for n in nodes() if n.get("text")][:20])
+    time.sleep(2)
+    shell("input keyevent 3")
+    time.sleep(1)
+    shell(f"am kill {PKG}")
+    tile = None
+    for _ in range(4):
+        tile = find("Noori Food", exact=False)
+        if tile is not None:
+            break
+        shell("input swipe 900 1200 150 1200 200")
+        time.sleep(1.5)
+    shot("launcher_widget")
+    if tile is None:
+        problems.append("the shortcut is not on the launcher")
+        print("on screen:", [(n.get("text"), n.get("content-desc")) for n in nodes()][:40])
+    else:
+        x1, y1, x2, y2 = box(tile)
+        shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        for _ in range(12):
+            if find("Saved: Noori Food", exact=False) is not None:
+                break
+            time.sleep(1)
+        shot("launcher_saved")
+        expect("Saved: Noori Food", "the widget did not say that it saved")
+    shell(f"am start -n {PKG}/.MainActivity")
+    time.sleep(2.5)
+    home()
+    up()
+    expect("944,000", "one tap on the launcher did not save 7,000")
+
+    setting("Ask Mizan")
+    ask('Change my Noori Food shortcut to 8,000 IQD and add note "lunch meal"')
+    approve(["8,000", "lunch meal"], "assistant_shortcut")
+    ask('Edit the last Noori Food expense note to "with friends" and move it to Groceries')
+    approve(["with friends", "Groceries"], "assistant_entry")
+    ask("Raise my Dining limit to 18%")
+    approve(["180,000"], "assistant_limit")
+    shot("assistant_done")
+    tap("#change_undo")
+    time.sleep(1.5)
+    expect("Taken back", "the change was not taken back")
+    ask("bar chart of my spending by category")
+    shot("assistant_bars")
+    tap("Transport")
+    time.sleep(1.5)
+    shot("assistant_bar_opened")
+    expect("late bus", "a tap on a bar did not open its entries")
+    back()
+    ask("Burn-down pace of this month")
+    shot("assistant_pace")
+    ask("find notes about friends")
+    shot("assistant_notes")
+    expect("with friends", "the assistant did not find the note")
+    setting("1-tap shortcuts")
+    expect("8,000", "the assistant did not change the shortcut")
+
+    # A crash on purpose. The next start asks, and the log holds nothing private.
+    home()
+    shell(f"am crash {PKG}")
+    time.sleep(2)
+    adb("logcat", "-b", "crash", "-c")
+    shell(f"am start -W -n {PKG}/.MainActivity")
+    time.sleep(3)
+    shot("crash_question")
+    expect("closed by itself", "nobody asked after the crash")
+    tap("Send reports")
+    time.sleep(4)
+    setting("Security and privacy")
+    down_to("#export_log")
+    time.sleep(2)
+    shot("export_log")
+    back()
+    print(adb("root"))
+    time.sleep(3)
+    log = shell(f"cat /data/data/{PKG}/files/diagnostic_log.json")
+    print(log[-3000:])
+    if '"crash"' not in log or "shortcut_logged" not in log or "assistant_applied" not in log or "widget_logged" not in log:
+        problems.append("the log does not hold what happened")
+    for private in ("Noori", "lunch", "friends", "late bus", "7000", "8000", "8,000", "944", "Dining", "Groceries"):
+        if private in log:
+            problems.append(f"the log holds {private}")
+    if "[]" not in (waiting := shell(f"cat /data/data/{PKG}/files/diagnostic_pending.json 2>/dev/null")) and waiting.strip():
+        print("still waiting to be sent:", waiting[:600])
+
+
 def random_taps():
     """Thousands of taps, swipes and keys without any plan, starting from every page in turn. The seed is printed, so a crash can be repeated."""
     add("1500000", "Salary", income=True)
@@ -978,6 +1125,8 @@ if "random" in PARTS:
     random_taps()
 if "modules" in PARTS:
     modules()
+if "smart" in PARTS:
+    smart()
 if "screens" in PARTS:
     screens()
     look()

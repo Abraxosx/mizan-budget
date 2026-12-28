@@ -231,6 +231,15 @@ fun ShortcutsScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewMod
                     }
                 }
             }
+            if (own.isNotEmpty() || habits.isNotEmpty()) item(key = "launcher") {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val widgets = remember { android.appwidget.AppWidgetManager.getInstance(context) }
+                if (widgets.isRequestPinAppWidgetSupported) SectionCard {
+                    ListRow(t("Without opening Mizan"), subtitle = t("Put these buttons on the home screen of your phone."), trailing = {
+                        TextButton({ widgets.requestPinAppWidget(android.content.ComponentName(context, app.mizan.budget.platform.ShortcutsWidgetReceiver::class.java), null, null) }, Modifier.testTag("pin_widget")) { Text(t("Add")) }
+                    })
+                }
+            }
             if (s.allShortcuts.any { it.dismissed }) item(key = "forgive") { TextButton({ plan.forgiveShortcuts() }) { Text(t("Allow dismissed suggestions again")) } }
         }
     }
