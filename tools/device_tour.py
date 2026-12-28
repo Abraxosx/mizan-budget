@@ -972,6 +972,8 @@ def smart():
     for k in ("4", "2", "000"):
         tap(f"#key_{k}")
     tap("Transport")
+    tap("#note_chip")
+    time.sleep(1)
     fill("#quick_note", "late%sbus", in_sheet=True)
     shot("note_on_the_first_page")
     hide_keyboard()
@@ -1045,7 +1047,9 @@ def smart():
     ask("Raise my Dining limit to 18%")
     approve(["180,000"], "assistant_limit")
     shot("assistant_done")
-    tap("#change_undo")
+    # The newest card is the lowest one.
+    x1, y1, x2, y2 = max((box(n) for n in nodes() if n.get("resource-id", "").endswith("change_undo")), key=lambda b: b[3], default=[0, 0, 0, 0])
+    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
     time.sleep(1.5)
     expect("Taken back", "the change was not taken back")
     ask("bar chart of my spending by category")

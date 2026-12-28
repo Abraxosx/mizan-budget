@@ -15,9 +15,9 @@ for line in source.read_text(encoding="utf-8").splitlines():
     if not line.startswith(" "):
         # Classes of libraries are only needed as the frame around ours, so they are left out.
         keep = bool(re.match(r"(?:app\.mizan\.|R8\$\$)", line))
-    if keep or line.startswith("    # "):
-        if keep:
-            out.append(line)
+    # Names of fields never appear in a stack trace.
+    if keep and "residualsignature" not in line and ("(" in line or not line.startswith(" ") or line.lstrip().startswith("#")):
+        out.append(line)
 target = pathlib.Path(__file__).resolve().parent / "mappings" / f"{version}.txt.gz"
 target.parent.mkdir(exist_ok=True)
 with gzip.GzipFile(target, "wb", 9, mtime=0) as f:

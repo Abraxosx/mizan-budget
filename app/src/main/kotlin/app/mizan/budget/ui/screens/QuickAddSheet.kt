@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
@@ -66,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -141,6 +143,12 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
     val amount = vm.amount(ui, currency)
     var pickDate by remember { mutableStateOf(false) }
     var impulse by remember { mutableStateOf(false) }
+    // A tap on "Note" brings the field up from below the categories, right under the amount, with the keyboard open.
+    var noteFirst by rememberSaveable { mutableStateOf(false) }
+    val noteFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val note: @Composable () -> Unit = {
+        TextBox(ui.note, { v -> vm.set { it.copy(note = v.take(app.mizan.budget.data.RoomLedgerRepository.NOTE)) } }, t("Note (optional)"), Modifier.focusRequester(noteFocus).testTag("quick_note"), singleLine = false)
+    }
     val capture = rememberCapture(vm, s.settings.voiceNoticeSeen)
     val space by vm.space.collectAsStateWithLifecycle()
 
@@ -185,8 +193,11 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
                 if (ui.expression.all(Char::isDigit)) amount?.let { SmallNotes.thousands(it, currency) }?.let { v ->
                     Chip(f.money(v, currency, reveal = true), selected = true, icon = Icons.Rounded.Bolt, modifier = Modifier.testTag("thousands")) { vm.set { it.copy(expression = it.expression + "000") } }
                 }
+                if (!noteFirst) Chip(ui.note.ifBlank { t("Note") }.let { if (it.length > 18) it.take(17) + "…" else it }, selected = ui.note.isNotBlank(), icon = Icons.AutoMirrored.Rounded.Notes, modifier = Modifier.testTag("note_chip")) { noteFirst = true }
                 if (ui.type == TxType.EXPENSE) listOf("÷2", "÷3", "÷4", "+5%", "+10%", "+15%").forEach { c -> Chip("\u2066" + f.digits(c) + "\u2069") { vm.adjust(c) } }
             }
+
+            if (noteFirst) { note(); LaunchedEffect(Unit) { runCatching { noteFocus.requestFocus() } } }
 
             val accounts = s.activeAccounts.sortedByDescending { it.pinned }
             if (ui.savings) SavingsPlace(ui, s, vm, currency, accounts)
@@ -207,7 +218,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
                 listOf(0 to "Today", 1 to "Yesterday", 2 to "2 days ago").forEach { (back, name) -> Chip(f.t(name), ui.date == s.today.plusDays(-back)) { vm.set { it.copy(date = s.today.plusDays(-back)) } } }
                 Chip(if (s.today.daysUntil(ui.date) in -2..0) t("Other date") else f.date(ui.date), s.today.daysUntil(ui.date) !in -2..0) { pickDate = true }
             }
-            TextBox(ui.note, { v -> vm.set { it.copy(note = v.take(app.mizan.budget.data.RoomLedgerRepository.NOTE)) } }, t("Note (optional)"), Modifier.testTag("quick_note"), singleLine = false)
+            if (!noteFirst) note()
             if (!ui.savings) TextButton({ vm.set { it.copy(more = !it.more) } }) {
                 Icon(if (ui.more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
                 Text(if (ui.more) t("Fewer options") else t("More options"))

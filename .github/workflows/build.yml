@@ -88,6 +88,9 @@ jobs:
           ./gradlew :app:assembleRelease --stacktrace
           ./gradlew :app:bundleRelease --stacktrace
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/*universal*.apk | grep SHA-1
+
+      - name: From a crash report to an issue
+        run: python3 tools/crash_test.py app/build/outputs/mapping/release/mapping.txt "$(sed -nE 's/.*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts)"
           ls -l app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

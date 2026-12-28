@@ -10,3 +10,4 @@ captures/
 google-services.json
 /signing/
 node_modules/
+__pycache__/

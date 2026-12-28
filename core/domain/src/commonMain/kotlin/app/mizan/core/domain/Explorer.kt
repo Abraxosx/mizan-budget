@@ -38,7 +38,8 @@ object Projection {
         val l = finished.takeLast(MONTHS_LOOKED_AT)
         if (l.isEmpty() || ahead < 1) return null
         val mean = StatsMath.mean(l)
-        val spread = if (l.size < 2) MoneyMath.abs(mean) / 5 else spread(l)
+        // Months that were all alike promise nothing: a tenth is the least that life changes.
+        val spread = if (l.size < 2) MoneyMath.abs(mean) / 5 else maxOf(spread(l), MoneyMath.abs(mean) / 10)
         val first = today.withDayClamped(1)
         return (0..ahead).map { i ->
             val middle = MoneyMath.add(start, MoneyMath.mulDiv(mean, i.toLong(), 1))

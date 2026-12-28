@@ -42,7 +42,7 @@ class Strings(val language: String, private val table: Map<String, String>) {
     companion object {
         private val PLACEHOLDER = Regex("%([1-9])")
         /** "1 days" reads wrong, so English drops the plural after a one. */
-        private val COUNTED = Regex("%([1-9]) (days|weeks|months|years|hours|seconds|visits|entries|budgets|accounts|debts)\\b")
+        private val COUNTED = Regex("%([1-9]) (days|weeks|months|years|hours|seconds|visits|entries|budgets|accounts|debts|times|purchases|shortcuts|goals)\\b")
         private val ONE = setOf("1", "١")
         /** To add a language: put `i18n/<code>.json` in assets and list it here. */
         val LANGUAGES = listOf("en" to "English", "ar" to "العربية")

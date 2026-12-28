@@ -220,11 +220,12 @@ fun CompareBar(label: String, now: String, before: String, a: Long, b: Long, max
     Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).heightIn(min = 48.dp).padding(vertical = 6.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         for ((value, text, tone) in listOf(Triple(a, now, color), Triple(b, before, color.copy(alpha = 0.38f)))) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Canvas(Modifier.weight(1f).height(10.dp).padding(vertical = 1.dp)) {
+            // The same room for every bar, whatever stands behind it. Otherwise equal amounts would look different.
+            Canvas(Modifier.weight(0.64f).height(10.dp).padding(vertical = 1.dp)) {
                 val w = maxOf(size.width * ratio(value, max), if (value > 0) 3.dp.toPx() else 0f)
                 if (w > 0) drawRoundRect(tone, Offset(if (rtl) size.width - w else 0f, 0f), Size(w, size.height), CornerRadius(size.height / 2))
             }
-            Text(text, style = if (value == a && tone == color) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall, maxLines = 1)
+            Text(text, Modifier.weight(0.36f), textAlign = androidx.compose.ui.text.style.TextAlign.End, style = if (tone == color) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall, maxLines = 1)
         }
     }
 }
