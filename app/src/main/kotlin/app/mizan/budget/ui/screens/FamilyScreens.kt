@@ -121,7 +121,6 @@ import app.mizan.core.math.FamilyRole
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.TimeRanges
 import com.google.mlkit.vision.common.InputImage
-import java.io.File
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -151,7 +150,7 @@ class FamilyViewModel(private val context: Context, private val family: FamilyRe
 
     private fun busyWork(after: () -> Unit = {}, block: suspend () -> Unit) = work(after) {
         busyState.value = true
-        try { block() } catch (e: java.io.IOException) { throw LedgerException(OFFLINE) } finally { busyState.value = false }
+        try { block() } catch (e: java.io.IOException) { throw LedgerException("This needs an internet connection. Connect and try again.") } finally { busyState.value = false }
     }
 
     /** One tap: the family is there, and the code for the next member opens by itself. */
