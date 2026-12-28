@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -225,7 +226,8 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             }
             AnimatedVisibility(ui.more && !ui.savings) { MoreOptions(ui, s, vm, currency, amount, space) }
         }
-        Keypad(vm::key)
+        // Two keyboards on top of each other leave no room for what is being typed.
+        if (!keyboardOpen()) Keypad(vm::key)
         // The rate box is in the folded part, so a missing rate has to open it.
         val rateNeeded = vm.rateCurrency(ui, s)?.takeIf { it in s.missingRates && ui.rate.isBlank() && ui.toAmount == null }
         LaunchedEffect(rateNeeded) { if (rateNeeded != null) vm.set { it.copy(more = true) } }
@@ -484,6 +486,10 @@ private fun ListeningCard(heard: String, onStop: () -> Unit) {
         }
     }
 }
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun keyboardOpen(): Boolean = WindowInsets.isImeVisible
 
 /** Always laid out left to right, as calculators are in Arabic too. */
 @Composable

@@ -105,7 +105,8 @@ def swipe_up(times=1):
 
 
 def up():
-    for _ in range(4):
+    # Edit Home is the longest page. It needs seven swipes from the end to the top.
+    for _ in range(7):
         shell("input swipe 540 800 540 1900 150")
     time.sleep(0.5)
 
@@ -1076,8 +1077,9 @@ def smart():
     time.sleep(3)
     shot("crash_question")
     expect("closed by itself", "nobody asked after the crash")
-    tap("Send reports")
-    time.sleep(4)
+    # Sending was tried once against the real server. Every build doing it would only fill the list with crashes on purpose.
+    tap("No, thanks")
+    time.sleep(2)
     setting("Security and privacy")
     down_to("#export_log")
     time.sleep(2)
@@ -1092,8 +1094,8 @@ def smart():
     for private in ("Noori", "lunch", "friends", "late bus", "7000", "8000", "8,000", "944", "Dining", "Groceries"):
         if private in log:
             problems.append(f"the log holds {private}")
-    if "[]" not in (waiting := shell(f"cat /data/data/{PKG}/files/diagnostic_pending.json 2>/dev/null")) and waiting.strip():
-        print("still waiting to be sent:", waiting[:600])
+    if shell(f"ls /data/data/{PKG}/files | grep pending").strip():
+        problems.append("a report still waits although the answer was no")
 
 
 def random_taps():
