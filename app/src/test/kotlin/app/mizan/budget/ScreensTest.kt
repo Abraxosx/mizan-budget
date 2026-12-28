@@ -644,7 +644,7 @@ class ScreensTest {
     fun familyDemo() {
         val family = application.koin.get<FamilyViewModel>()
         show { s -> FamilyScreen(s, family, {}) {} }
-        sees("Open the demo family")
+        sees("Look at an example family first")
         rule.saveScreenshot("family_welcome")
         rule.onNodeWithTag("family_demo").performScrollTo().performClick()
         sees("In the family pot")

@@ -152,10 +152,11 @@ class FamilyTest {
     @Test
     fun changesMadeOfflineWaitAndTheLaterOneWins() = runBlocking<Unit> {
         val mum = home(); val dad = Phone(); dad.join(mum, "Dad", FamilyRole.ADULT); sync(mum)
-        val id = mum.family.add(FamilyOp.ENTRY, entry(1_000, mum.space().myId)); val other = mum.family.add(FamilyOp.ENTRY, entry(50, mum.space().myId)); sync(mum, dad)
+        // An adult may change what is its own, the owner may change everything. So both can change what Dad wrote.
+        val id = dad.family.add(FamilyOp.ENTRY, entry(1_000, dad.space().myId)); val other = dad.family.add(FamilyOp.ENTRY, entry(50, dad.space().myId)); sync(dad, mum)
         mum.offline = true; dad.offline = true
-        mum.family.record(FamilyOp.ENTRY, id, entry(1_500, mum.space().myId)); dad.family.record(FamilyOp.ENTRY, id, entry(2_000, dad.space().myId))
-        dad.family.record(FamilyOp.ENTRY_DELETE, other); mum.family.add(FamilyOp.ENTRY, entry(75, mum.space().myId))
+        mum.family.record(FamilyOp.ENTRY, id, entry(1_500, dad.space().myId)); dad.family.record(FamilyOp.ENTRY, id, entry(2_000, dad.space().myId))
+        mum.family.record(FamilyOp.ENTRY_DELETE, other); dad.family.add(FamilyOp.ENTRY, entry(75, dad.space().myId))
         assertFailsWith<IOException> { mum.family.sync() }
         assertEquals(2, mum.space().waiting); assertEquals(2, dad.space().waiting)
         // What was entered is there at once, connected or not.
@@ -228,7 +229,7 @@ class FamilyTest {
         mum.family.leave(); assertNull(mum.family.space.first())
         assertFalse(son.family.sync()); assertEquals(FamilyAccess.GONE, son.space().access)
         son.family.create("New", "Son", "IQD"); assertEquals(FamilyRole.OWNER, son.space().role)
-        if (!real) assertEquals(1, fake.people)
+        sync(son); if (!real) assertEquals(1, fake.people, "nothing of the closed family is left on the server")
     }
 
     @Test

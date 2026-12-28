@@ -1,7 +1,7 @@
 """Drives the installed app through its screens with adb, saves a picture of each, and fails if the app crashes.
 
     pip install uiautomator2
-    python3 tools/device_tour.py app-release.apk out_folder [screens] [data] [modules] [random]
+    python3 tools/device_tour.py app-release.apk out_folder [screens] [data] [modules] [family] [random]
 
 Used on the optimized release build, because code shrinking can break what works in a debug build.
 """
@@ -18,6 +18,8 @@ import uiautomator2
 PKG = "app.mizan.budget"
 APK, OUT = sys.argv[1], pathlib.Path(sys.argv[2])
 PARTS = sys.argv[3:] or ["screens", "data", "modules"]
+# The family part has a second person with an app of their own, in a work profile on the same phone.
+USER = 0
 OUT.mkdir(parents=True, exist_ok=True)
 DEADLINE = time.time() + 15 * 60
 START = time.time()
@@ -217,7 +219,12 @@ def prepare():
     print(adb("install", "-r", APK))
     shell(f"pm clear {PKG}")
     adb("logcat", "-c")
-    shell(f"am start -W -n {PKG}/.MainActivity")
+    begin(pictures=True)
+
+
+def begin(pictures=False):
+    """Opens the app of the current person and goes through its first start if there is one."""
+    print(shell(f"am start --user {USER} -W -n {PKG}/.MainActivity"))
     for _ in range(20):
         if find("#add") is not None or find("#onboarding_next") is not None:
             break
@@ -238,7 +245,7 @@ def prepare():
             time.sleep(0.5)
         else:
             problems.append("skipping the account did not lead on")
-        first_start(pictures=True)
+        first_start(pictures)
     time.sleep(1)
 
 
@@ -645,7 +652,7 @@ def home():
             break
         back()
         if PKG not in shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'"):
-            shell(f"am start -n {PKG}/.MainActivity")
+            shell(f"am start --user {USER} -n {PKG}/.MainActivity")
             time.sleep(1.5)
     tap("#tab_home")
 
@@ -1390,6 +1397,8 @@ def random_taps():
 def picture(name):
     """Puts a photo into the gallery of the phone and returns its address."""
     here = pathlib.Path(__file__).parent / "scan" / name
+    if not here.exists():
+        here = OUT / name
     shell("mkdir -p /sdcard/Pictures")
     adb("push", str(here), f"/sdcard/Pictures/{name}")
     print(shell(f"content call --uri content://media --method scan_volume --arg external_primary")[:200])
@@ -1547,9 +1556,221 @@ def scan():
     shot("scan_own_result")
 
 
+def read_code(name):
+    """Takes a picture of the screen and reads the QR code in it the way another phone would."""
+    import cv2
+
+    shot(name)
+    text, _, _ = cv2.QRCodeDetector().detectAndDecode(cv2.imread(str(OUT / f"{name}.png")))
+    if not text.startswith("mizan://family/join?v=1&"):
+        problems.append(f"the code in {name} cannot be read")
+    return text
+
+
+def person(user):
+    """Brings the app of the other person to the front, on the page where it was."""
+    global USER
+    USER = user
+    shell(f"am start --user {user} -n {PKG}/.MainActivity")
+    time.sleep(1.5)
+
+
+def arrives(text, seconds=20):
+    """Waits for [text] without touching the screen."""
+    began = time.time()
+    if wait_for(text, seconds, exact=False) is None:
+        problems.append(f"'{text}' did not arrive by itself")
+        shot("missing_" + re.sub(r"\W+", "_", text))
+        return
+    print(f"'{text}' arrived after {time.time() - began:.1f} s", flush=True)
+
+
+def spend(amount):
+    tap("#family_expense", scroll=2)
+    fill("Amount", amount, in_sheet=True)
+    tap("#form_save", scroll=3)
+    time.sleep(1)
+
+
+def family():
+    """Two people, each with an app and data of their own, and the real server between them. No file changes hands."""
+    global USER
+    made = shell("pm create-user --profileOf 0 --managed Family")
+    print(made)
+    wife = int(re.search(r"id (\d+)", made).group(1))
+    print(shell(f"am start-user -w {wife}"), shell(f"pm install-existing --user {wife} {PKG}"))
+    USER = wife
+    begin()
+    try:
+        setting("Family budget")
+        time.sleep(1)
+        shot("family_welcome")
+        tap("#family_create")
+        time.sleep(1)
+        tap("#family_me")
+        shell("input text 'Sara'")
+        time.sleep(0.8)
+        shot("family_create")
+        tap("#form_save", scroll=2)
+        if wait_for("#invite_qr", 40) is None:
+            problems.append("no code after the family was created")
+        time.sleep(1)
+        link = read_code("family_qr_light")
+        shell("cmd uimode night yes")
+        time.sleep(4)
+        if find("#invite_qr") is None:
+            problems.append("the code is gone after the theme changed")
+        if read_code("family_qr_dark") != link:
+            problems.append("the code changed with the theme")
+
+        # The other phone has no right to the camera, so the picture of the code comes from the gallery.
+        person(0)
+        setting("Appearance and formats")
+        tap("OLED black", scroll=2)
+        time.sleep(1.5)
+        picture("family_qr_dark.png")
+        setting("Family budget")
+        time.sleep(1)
+        shot("family_welcome_oled")
+        tap("#family_scan", scroll=2)
+        time.sleep(2)
+        shot("family_camera_question")
+        for word in ("Don’t allow", "Don't allow", "#permission_deny_button"):
+            if find(word) is not None:
+                tap(word)
+                break
+        time.sleep(1.5)
+        shot("family_no_camera")
+        tap("Scan from gallery")
+        photo = wait_for("Photo taken", 20, exact=False)
+        if photo is None:
+            problems.append("the gallery showed no photo")
+        else:
+            x1, y1, x2, y2 = box(photo)
+            shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        if wait_for("#join_name", 20) is None:
+            problems.append("the code from the gallery was not read")
+        tap("#join_name")
+        shell("input text 'Ali'")
+        time.sleep(0.8)
+        shot("family_join")
+        tap("#form_save")
+        arrives("In the family pot", 40)
+        arrives("Synced just now")
+        shot("family_joined_oled")
+
+        # The one who invited sees it on the open page.
+        person(wife)
+        arrives("Ali has joined")
+        shot("family_has_joined")
+        back()
+        time.sleep(1)
+        spend("12500")
+        arrives("Synced just now")
+        shot("family_first_expense")
+        person(0)
+        arrives("12,500")
+        shot("family_arrived_oled")
+
+        # Without a connection everything goes on, and nobody has to think of it afterwards.
+        shell("cmd connectivity airplane-mode enable")
+        time.sleep(3)
+        spend("7000")
+        arrives("19,500")
+        arrives("Offline, 1")
+        shot("family_offline")
+        shell("cmd connectivity airplane-mode disable")
+        arrives("Synced just now", 60)
+        person(wife)
+        arrives("19,500")
+        shot("family_after_offline")
+
+        # Leaving, and coming back with a pasted code. A code that was used says so.
+        person(0)
+        shell(f"am start --user 0 -a android.intent.action.VIEW -d '{link}'")
+        time.sleep(2)
+        shot("family_link_while_in")
+        setting("Family budget")
+        time.sleep(1)
+        tap("#family_members")
+        time.sleep(1)
+        shot("family_members")
+        tap("Leave the family", scroll=3)
+        time.sleep(1)
+        tap("#confirm" if find("#confirm") is not None else "Leave")
+        if wait_for("#paste_invite", 30) is None:
+            problems.append("leaving did not work")
+            home()
+            setting("Family budget")
+        shell(f"am start --user 0 -a android.intent.action.VIEW -d '{link}'")
+        if wait_for("#join_name", 15) is None:
+            problems.append("the tapped link did not open the page")
+        else:
+            tap("#join_name")
+            shell("input text 'Ali'")
+            time.sleep(0.8)
+            tap("#form_save")
+            arrives("used already")
+            shot("family_used_code")
+            back()
+            back()
+        person(wife)
+        time.sleep(2)
+        tap("#family_invite")
+        if wait_for("#invite_qr", 30) is None:
+            problems.append("no second code")
+        time.sleep(1)
+        shot("family_second_code")
+        tap("#invite_copy", scroll=1)
+        time.sleep(1)
+        person(0)
+        setting("Family budget")
+        time.sleep(1)
+        tap("#paste_invite", scroll=2)
+        time.sleep(1.5)
+        shot("family_pasted")
+        if find("#join_name") is None:
+            problems.append("the pasted code was not taken")
+        else:
+            tap("#join_name")
+            shell("input text 'Ali'")
+            time.sleep(0.8)
+            tap("#form_save")
+            arrives("19,500", 40)
+
+        # The own camera of the page, now that it is allowed.
+        person(wife)
+        arrives("Ali has joined")
+    finally:
+        # Nothing of this stays on the server: the owner deletes the family, and the other phone says so.
+        shell("cmd connectivity airplane-mode disable")
+        person(wife)
+        setting("Family budget")
+        time.sleep(1)
+        tap("#family_members")
+        time.sleep(1)
+        tap("Delete the family", scroll=3)
+        time.sleep(1)
+        shot("family_delete")
+        tap("Delete for everybody")
+        if wait_for("#family_create", 30) is None:
+            problems.append("the family was not deleted")
+        shell(f"pm grant --user {wife} {PKG} android.permission.CAMERA")
+        tap("#family_scan", scroll=2)
+        time.sleep(5)
+        shot("family_camera")
+        person(0)
+        setting("Family budget")
+        arrives("closed by its owner")
+        shot("family_closed")
+        shell("cmd uimode night no")
+
+
 prepare()
 if "scan" in PARTS:
     scan()
+if "family" in PARTS:
+    family()
 if "random" in PARTS:
     random_taps()
 if "modules" in PARTS:
