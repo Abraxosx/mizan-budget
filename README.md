@@ -10,7 +10,7 @@ Five tabs: Home, Transactions, Budgets, Insights and Tools. Tools opens every fe
 
 - **Ledger:** accounts in any currency, transfers, splits, shared bills, pending entries, receipts, tags, trash, audit log and an integrity check.
 - **Categories:** 30 ready ones with over 200 subcategories, such as fuel, leasing, parking and insurance under Car. Pick what fits, rename it, or add your own.
-- **Budgets:** periods that follow your payday, rollover, sinking funds, goals, debts (snowball and avalanche), bills, and comparisons with 50/30/20, zero-based and pay-yourself-first.
+- **Budgets:** limits as an amount or as a percentage of the income, periods that follow your payday, rollover, sinking funds, goals, debts (snowball and avalanche), bills, and comparisons with 50/30/20, zero-based and pay-yourself-first.
 - **Shopping lists:** for the bazaar or the supermarket, with prices checked against the money that is left, and one tap to turn them into an expense.
 - **Buckets:** divide money across categories and subcategories. Every expense shows which bucket it comes out of, and a short one can be covered from another.
 - **Investments:** coins, gold (gram or mithqal, by karat), silver and shares with free live prices, homes and cars, gains, and read-only links to ten kinds of wallets and three exchanges.
@@ -24,7 +24,7 @@ Five tabs: Home, Transactions, Budgets, Insights and Tools. Tools opens every fe
 - **Checks:** a weekly cash count, alerts when a budget runs low or a price goes up, and a year in review with a picture that shows no amounts.
 - **Trying it out:** a demo household with five months of entries that is wiped before your real setup. A weekly recap and a friendly word when spending runs ahead, both optional.
 - **Languages:** English and Arabic, with the layout from right to left.
-- **Savings:** the total, what was saved each month, and where that leads in 1 and 5 years, with a what-if slider.
+- **Savings:** the total, what was saved each month, which part of the income that is, a goal as a percentage or an amount, and where it leads in 1 and 5 years, with a what-if slider.
 - **Family budget:** a separate, end-to-end encrypted space with roles, contributions, shared budgets and goals. Personal data never enters it unless its owner shares it.
 - **Getting data in:** Quick Add, one typed or spoken sentence with one or several entries ("50 coffee and 120 gas"), receipt scan, CSV/OFX/QIF import, text shared from other apps, and optional reading of bank notifications or SMS on the phone.
 - **Account (optional):** log in with Google, a phone number or an email address. The phone encrypts a copy of everything before it is uploaded, and another phone gets it back after logging in.

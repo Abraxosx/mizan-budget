@@ -44,8 +44,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import app.mizan.budget.account.AccountRepository
-import app.mizan.budget.data.ChangeLogEntity
 import app.mizan.budget.data.AppSettings
+import app.mizan.budget.data.ChangeLogEntity
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
@@ -72,12 +72,14 @@ import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanTheme
 import app.mizan.budget.ui.ShortTour
 import app.mizan.budget.ui.UiMessage
+import app.mizan.budget.ui.screens.AccountOrderScreen
 import app.mizan.budget.ui.screens.AccountPage
 import app.mizan.budget.ui.screens.AccountScreen
 import app.mizan.budget.ui.screens.AccountViewModel
 import app.mizan.budget.ui.screens.AccountsScreen
 import app.mizan.budget.ui.screens.AlertsScreen
 import app.mizan.budget.ui.screens.BudgetsScreen
+import app.mizan.budget.ui.screens.CalculatorScreen
 import app.mizan.budget.ui.screens.CardCode
 import app.mizan.budget.ui.screens.CardsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
@@ -162,9 +164,11 @@ import app.mizan.core.math.Currencies
 import app.mizan.core.math.FamilyRole
 import app.mizan.core.math.Frequency
 import app.mizan.core.math.Fx
+import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Period
 import app.mizan.core.math.Recurrence
 import app.mizan.core.math.ReportRange
+import app.mizan.core.math.SavingsMath
 import app.mizan.core.math.TimeRanges
 import kotlin.test.assertEquals
 import kotlinx.coroutines.CoroutineScope
@@ -503,20 +507,20 @@ class ScreensTest {
         val f = app.ui.value!!.formatter
         val income = s.analytics.income(s.context.period)
         // What was put aside in this period, out of what came in.
-        waitFor(hasTestTag("rate_now_0") and hasText(f.percent(app.mizan.core.math.MoneyMath.ratioBps(s.moved(s.context.period), income)!!)))
+        waitFor(hasTestTag("rate_now_0") and hasText(f.percent(MoneyMath.ratioBps(s.moved(s.context.period), income)!!)))
         // One tap on a share makes it the goal.
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("rate_15"))
         rule.saveScreenshot("savings_shares_light")
         rule.onNodeWithTag("rate_15").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); goal()?.shareBps == 1_500L }
-        assertEquals(app.mizan.core.math.MoneyMath.percentOf(app.ui.value!!.finance!!.planIncome, 1_500), goal()!!.limit)
+        assertEquals(MoneyMath.percentOf(app.ui.value!!.finance!!.planIncome, 1_500), goal()!!.limit)
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("savings_goal"))
         inBothThemes("savings_goal")
         // More income, a larger goal, without touching it.
         val bank = s.accounts.first { it.name == "Bank account" }.id
         val salary = s.categories.first { it.name == "Salary" }.id
         val was = goal()!!.limit
-        runBlocking { ledger.save(app.mizan.core.domain.EntryDraft(type = TxType.INCOME, accountId = bank, amount = 1_000_000, date = s.today, utcMillis = System.currentTimeMillis(), categoryId = salary)) }
+        runBlocking { ledger.save(EntryDraft(type = TxType.INCOME, accountId = bank, amount = 1_000_000, date = s.today, utcMillis = System.currentTimeMillis(), categoryId = salary)) }
         rule.waitUntil(WAIT) { rule.waitForIdle(); goal()!!.limit == was + 150_000L }
         // In Quick Add a share of the income is one tap, and the rest of the goal another.
         quick.openSavings()
@@ -525,7 +529,7 @@ class ScreensTest {
         rule.waitUntil(WAIT) { rule.waitForIdle(); quick.ui.value.expression.isNotEmpty() }
         rule.saveScreenshot("add_savings_share_light")
         val typed = quick.ui.value.expression.toLong()
-        assertEquals(app.mizan.core.math.SavingsMath.part(app.ui.value!!.finance!!.planIncome, 1_000, 250), typed)
+        assertEquals(SavingsMath.part(app.ui.value!!.finance!!.planIncome, 1_000, 250), typed)
         rule.onNodeWithTag("save_rest").assertExists()
         quick.close()
     }
@@ -544,7 +548,7 @@ class ScreensTest {
         rule.saveScreenshot("limit_percent_light")
         rule.onNodeWithTag("limit_done").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); own("Dining")?.shareBps == 1_800L }
-        assertEquals(app.mizan.core.math.MoneyMath.percentOf(income, 1_800), own("Dining")!!.limit)
+        assertEquals(MoneyMath.percentOf(income, 1_800), own("Dining")!!.limit)
         rule.saveScreenshot("limit_percent_shown_light")
         // The same in the form of the category, and back to an amount.
         rule.onNodeWithTag("category_Dining").performClick()

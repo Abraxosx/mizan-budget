@@ -1,0 +1,6 @@
+- Savings as a percentage of your income: a goal, your rate now and over 3 and 12 months, and what 5 to 30% brings
+- Monthly limits as an amount or a percentage; divide money in percentages
+- Skip the account and the backup password, and set it later
+- Income, expenses, savings and remaining in their own colors
+- Every account in its own color and in the order you choose
+- A calculator, a net worth widget, and expenses out of the ordinary

@@ -64,8 +64,8 @@ val LocalHelp = staticCompositionLocalOf { HelpActions() }
 enum class HelpTopic(val title: String, val steps: List<String>, val start: (HelpActions) -> Unit) {
     SALARY("How do I add my salary?", listOf("Tap Add salary on Home.", "Type the amount and tap Save.", "Mizan then offers to divide it over your categories."), { it.salary() }),
     EXPENSE("How do I add an expense?", listOf("Tap Add expense on Home, or the + button on any page.", "Type the amount and choose a category.", "Tap Save."), { it.expense() }),
-    LIMIT("How do I set a monthly limit for a category?", listOf("Tap Categories on Home.", "Tap Set limit next to the category.", "Type the amount and tap the check mark."), { it.go("categories") }),
-    SAVINGS("How do I put money in savings?", listOf("Tap Move to savings on Home.", "Type the amount and choose a savings account or a goal.", "Tap Save. Nothing of it counts as spent."), { it.savings() }),
+    LIMIT("How do I set a monthly limit for a category?", listOf("Tap Categories on Home.", "Tap Set limit next to the category.", "Type the amount, or tap % of income and type a percentage. Then tap the check mark."), { it.go("categories") }),
+    SAVINGS("How do I put money in savings?", listOf("Tap Move to savings on Home.", "Type the amount, or tap a percentage of your income.", "Choose a savings account or a goal and tap Save. Nothing of it counts as spent."), { it.savings() }),
     CATEGORY("How do I make a new category?", listOf("Tap Categories on Home, then Add category.", "Type a name and, if you like, a monthly limit.", "Tap Save."), { it.go("categories") }),
     DIVIDE("How do I divide my income?", listOf("Tap Divide money.", "Give each category an amount, or let 50/30/20 do it.", "Tap Save limits."), { it.go("divide") }),
     FIND("How do I find an old entry?", listOf("Tap the search icon and type a shop or a note.", "Or swipe the month at the top to see earlier ones.", "The filter shows only one category, account or person."), { it.go("transactions") }),

@@ -167,7 +167,7 @@ Open Transactions. Swipe the month at the top, or tap its arrows, to step throug
 ## accounts | Add or change an account
 tags: add account, bank account, wallet, cash, savings account, credit card, opening balance, archive account, delete account, card
 open: accounts | Accounts
-Open Tools, Accounts, Add account. Choose the kind first, such as cash, card, savings, crypto or loan, then give it any name, a currency and what is in it today. For a loan, enter what you owe. The currency cannot change once the account has entries. Tap an account to see its curve and entries. Archive at the end of its page hides an old account and keeps its history. Delete is inside Edit, the pencil at the top.
+Open Tools, Accounts, Add account. Choose the kind first, such as cash, card, savings, crypto or loan, then give it any name, a currency and what is in it today. For a loan, enter what you owe. The currency cannot change once the account has entries. Tap an account to see its curve and entries. Its color is under More options and is the color of its card on Home. Order of the accounts, at the end of the list, puts them in the order you like. Archive at the end of its page hides an old account and keeps its history. Delete is inside Edit, the pencil at the top.
 
 ## categories | Add or change categories
 tags: category, categories, subcategory, needs or wants, rename, icon, uncategorized
@@ -212,7 +212,7 @@ Tap the eye at the top of Home. Every amount turns into dots until you tap it ag
 ## home-cards | Change the Home page
 tags: home screen, arrange cards, reorder, move card, remove card, customize, customise, dashboard, edit home, widgets, add widget, resize, compact, reset home, layout
 open: customize | Edit Home
-Home starts with what you can still spend, four buttons, your month in four figures, your 1-tap shortcuts, your accounts, the three budgets that need a look, and your last entries. The month at the top opens an earlier one. Tap the pencil to change the rest. Choose Comfortable or Compact. There you add widgets such as your shopping list, savings, goals, debts, the family budget or your shortcuts, and take away what you do not need. Hold a row and drag it to its place, or tap it for buttons that move it up and down, make it compact or put it under More on Home, which opens with a tap. Reset to default brings the first layout back, and Undo takes that back. On Home itself you can also hold a card and drag it.
+Home starts with what you can still spend, four buttons, your month in four figures, your 1-tap shortcuts, your accounts, the three budgets that need a look, and your last entries. The month at the top opens an earlier one. Tap the pencil to change the rest. Choose Comfortable or Compact. There you add widgets such as your shopping list, savings, net worth, goals, debts, the family budget or your shortcuts, and take away what you do not need. Hold a row and drag it to its place, or tap it for buttons that move it up and down, make it compact or put it under More on Home, which opens with a tap. Reset to default brings the first layout back, and Undo takes that back. On Home itself you can also hold a card and drag it.
 
 ## forgot-pin | I forgot my PIN
 tags: forgot pin, forgotten pin, pin, change pin, locked out, unlock, reset pin, fingerprint
@@ -315,6 +315,11 @@ tags: savings rate, percent saved, kept
 open: insights | Insights
 Savings rate = (take-home income − spending) ÷ take-home income. Money you put in a savings category or move to a savings account counts as saved, not spent. One month can mislead, so look at several.
 
+## percentages | Save or limit by percentage
+tags: percent, percentage, share of income, save 10%, save 20%, part of my income, limit in percent, savings goal, how much should i save
+open: savings | Savings
+Open Savings to see what part of your income you put aside now, over 3 and over 12 months. Tap Set a goal and choose a percentage, such as 15%, or an amount. The list below shows what 5, 10, 15, 20 and 30% bring in 1 and 5 years, and a tap makes one your goal. In Put in savings, each percentage is one tap. A monthly limit can be a percentage too: tap the limit of a category, then % of income. Divide money has a switch for percentages. A percentage follows your income: when a larger salary comes in, the goal and the limits grow with it. Before the first salary of a month, the average of your last months is used.
+
 ## creep | Lifestyle creep
 tags: lifestyle creep, spending grows, raise, inflation
 open: insights | Insights
@@ -333,7 +338,7 @@ Limits only warn you. Buckets hold money: every expense comes out of exactly one
 ## savings-tracker | Savings total and projections
 tags: savings, saved, projection, forecast savings, one year, five years, will i save, how much will i save, savings total, savings history, what if, compound, interest, profit rate
 open: savings | Savings
-The total adds your savings accounts and the money set aside in goals. A goal whose money lies in a savings account is counted once. Below it you see each month, and what your average leads to in 1 and 5 years. The projection appears after your first complete month, with a range between your weakest and your best month. Move the slider to test saving more or less. A yearly rate can be added as an estimate. These are simple calculations, not promises.
+The total adds your savings accounts and the money set aside in goals. A goal whose money lies in a savings account is counted once. Below it you see which part of your income you put aside, each month with its percentage, and what your average leads to in 1 and 5 years. The projection appears after your first complete month, with a range between your weakest and your best month. Move the slider to test saving more or less. A yearly rate can be added as an estimate. These are simple calculations, not promises.
 
 ## family | Family budget and privacy
 tags: family, household, share, shared, partner, wife, husband, couple, private, spouse, parents, who sees, what can they see, share with family
@@ -392,7 +397,7 @@ Tools is the last tab at the bottom. It shows every part of Mizan, the ones used
 ## account | Account and login
 tags: account, login, log in, sign in, sign up, register, google, phone number, code, telegram, sms, email, password, other phone, new phone, sync, log out, delete account
 open: account | Account
-An account is optional. Open Settings, Account, then log in with Google or your phone number, or create one with an email and a password. The code for a phone number comes as a free Telegram message: the first time, press Start in the bot and share your number. It keeps encrypted copies of everything and saves a new one a few minutes after a change. On another phone, log in and tap Load it. Copies are not mixed, so use one phone at a time. The password encrypts your data, so nobody can reset it. Log out and Delete account are on the same page.
+An account is optional. Open Settings, Account, then log in with Google or your phone number, or create one with an email and a password. The code for a phone number comes as a free Telegram message: the first time, press Start in the bot and share your number. It keeps encrypted copies of everything and saves a new one a few minutes after a change. On another phone, log in and tap Load it. Copies are not mixed, so use one phone at a time. The password encrypts your data, so nobody can reset it. After logging in with Google or a phone number you can skip it: you stay logged in, and copies start once you choose one. Log out and Delete account are on the same page.
 
 ## setup | Change the starting setup
 tags: starting setup, start with, template, minimal, 50/30/20, zero-based, freelancer, start blank, change later
