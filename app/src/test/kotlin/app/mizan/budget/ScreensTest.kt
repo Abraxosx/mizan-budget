@@ -583,6 +583,7 @@ class ScreensTest {
         var page by mutableStateOf(0)
         show { s -> if (page == 0) AccountOrderScreen(s, plan) {} else CalculatorScreen(s, quick, {}) {} }
         fun order() = app.ui.value!!.finance!!.accounts.filter { !it.archived }.map { it.name }
+        waitFor(hasTestTag("account_order_list"))
         val before = order()
         waitFor(hasTestTag("order_${before[1]}"))
         rule.saveScreenshot("account_order_light")
