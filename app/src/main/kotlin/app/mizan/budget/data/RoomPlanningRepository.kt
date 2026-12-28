@@ -142,7 +142,7 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
         Unit
     }
 
-    private suspend fun openSavings(name: String, currency: String): Long = ledger.saveAccount(Account(name = name, type = AccountType.SAVINGS, currency = currency, color = 0xFF2A9D8F.toInt(), sortOrder = db.ledger().accountsNow().size))
+    private suspend fun openSavings(name: String, currency: String): Long = ledger.saveAccount(Account(name = name, type = AccountType.SAVINGS, currency = currency, color = 0xFF2563A8.toInt(), sortOrder = db.ledger().accountsNow().size))
 
     /** A goal whose money lies in the first savings account, which is opened when there is none yet. */
     suspend fun startGoal(name: String, target: Long, currency: String, newAccount: String): Long = db.withTransaction {
