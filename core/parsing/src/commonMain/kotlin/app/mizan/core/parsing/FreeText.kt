@@ -412,7 +412,7 @@ object ReceiptParser {
         )
     }
 
-    private val known: List<String> = (totalWords + notItems).filter { it.length >= 5 && ' ' !in it }
+    private val known: List<String> = (totalWords + notItems.filter { it[0] !in 'a'..'z' }).filter { it.length >= 5 && ' ' !in it }
 
     /** Print that is read from a photo has a wrong letter now and then: "T0TAL", "المحموع". Only the words that decide what a line means are mended. */
     private fun mended(line: String): String = words.replace(line) { m ->

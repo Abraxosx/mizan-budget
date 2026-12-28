@@ -271,6 +271,32 @@ class ReceiptTest {
         assertEquals(4_000L, r.total)
         assertEquals("Cafe Nali", r.merchant)
     }
+
+    @Test fun arabicReceiptWithEasternDigits() {
+        val r = ReceiptParser.parse(listOf("أسواق السليمانية", "٢٦/١٢/٢٠٢٦", "حليب   ٢,٧٥٠", "دجاج   ١٣,٥٠٠", "المجموع   ١٦,٢٥٠", "نقد   ٢٠,٠٠٠", "الباقي   ٣,٧٥٠"), "IQD", today)
+        assertEquals(16_250L, r.total); assertEquals("أسواق السليمانية", r.merchant); assertEquals(CalendarDate.of(2026, 12, 26), r.date)
+        assertEquals(listOf(2_750L, 13_500L), r.lines.map { it.amount })
+    }
+
+    @Test fun wordsWithAWrongLetterStillMeanTheTotal() {
+        for (word in listOf("المحموع", "البجموع", "ابجموع", "T0TAL", "TOTAI", "المجموع")) {
+            val r = ReceiptParser.parse(listOf("Shop", "Milk 2,500", "Bread 1,500", "$word 4,000"), "IQD", today)
+            assertEquals(4_000L, r.total, word); assertEquals(2, r.lines.size, word)
+        }
+        // Things that only look a little like such a word stay things.
+        assertEquals(listOf("Cable", "Orange"), ReceiptParser.parse(listOf("Cable 5,000", "Orange 1,000", "Total 6,000"), "IQD", today).lines.map { it.name })
+    }
+
+    @Test fun aSumWithoutItsWordIsRecognised() {
+        val r = ReceiptParser.parse(listOf("Milk 2,500", "Bread 1,500", "Rice 6,000", "xx 10,000"), "IQD", today)
+        assertEquals(10_000L, r.total); assertEquals(3, r.lines.size)
+    }
+
+    @Test fun aFigureThatLostItsEndIsNoPrice() {
+        val r = ReceiptParser.parse(listOf("Milk 2,5", "Bread 1,500", "Total 4,000"), "IQD", today)
+        assertEquals(listOf(1_500L), r.lines.map { it.amount }); assertEquals(4_000L, r.total)
+        assertEquals(listOf(450L), ReceiptParser.parse(listOf("Milk 4.50", "Total 4.50"), "USD", today).lines.map { it.amount })
+    }
 }
 
 class XlsxTest {

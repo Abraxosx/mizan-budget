@@ -73,6 +73,11 @@ class SmartFitTest {
         for (order in listOf(listOf(2, 0, 3, 1), listOf(3, 2, 1, 0), listOf(1, 3, 0, 2))) assertTrue(Quad.of(order.map { q.corners[it] }).distance(q) < 1e-6f)
     }
 
+    @Test fun trimmingStaysInsideAndSmall() {
+        val q = seen(0.9f, 1.4f, 0.2, 0.2, 0.2); val t = q.trimmed()
+        assertTrue(t.usable && t.area < q.area && t.area > q.area * 0.98f && t.distance(q) < 0.006f)
+    }
+
     @Test fun crossedOrBentCornersAreNotUsed() {
         val q = Quad.FULL
         assertTrue(q.usable)

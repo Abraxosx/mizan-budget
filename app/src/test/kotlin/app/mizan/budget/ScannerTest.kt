@@ -145,8 +145,8 @@ class ScannerTest {
         val c = Canvas(b); c.drawColor(Color.rgb(244, 242, 236))
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(50, 48, 46); textSize = 34f; typeface = Typeface.MONOSPACE }
         for (i in 0 until 24) c.drawText(if (i == 0) "CORNER SHOP" else "ITEM $i     ${i * 250}", 60f, 130f + i * 46, p)
-        val s = w / 12f
-        for ((x, y, k) in listOf(Triple(0f, 0f, Color.RED), Triple(w - s, 0f, Color.GREEN), Triple(w - s, h - s, Color.BLUE), Triple(0f, h - s, Color.MAGENTA))) { p.color = k; c.drawRect(x + s / 3, y + s / 3, x + s * 2 / 3 + s / 3, y + s * 2 / 3 + s / 3, p) }
+        val m = w / 14f; val r = w / 36f
+        for ((x, y, k) in listOf(Triple(m, m, Color.RED), Triple(w - m, m, Color.GREEN), Triple(w - m, h - m, Color.BLUE), Triple(m, h - m, Color.MAGENTA))) { p.color = k; c.drawRect(x - r, y - r, x + r, y + r, p) }
     }
 
     /** That receipt lying askew on a dark table, photographed from an angle. */
@@ -163,6 +163,7 @@ class ScannerTest {
     }
 
     private val askew = Quad(Point(0.27f, 0.1f), Point(0.72f, 0.16f), Point(0.66f, 0.93f), Point(0.16f, 0.84f))
+    private val short = Quad(Point(0.25f, 0.15f), Point(0.75f, 0.2f), Point(0.7f, 0.66f), Point(0.18f, 0.6f))
     private fun near(a: Int, b: Int) = abs(Color.red(a) - Color.red(b)) + abs(Color.green(a) - Color.green(b)) + abs(Color.blue(a) - Color.blue(b)) < 190
     private fun Bitmap.marks(): List<Int> { val x = width / 14; val y = width / 14; return listOf(getPixel(x, y), getPixel(width - x, y), getPixel(width - x, height - y), getPixel(x, height - y)) }
     private fun assertUpright(b: Bitmap) = b.marks().zip(listOf(Color.RED, Color.GREEN, Color.BLUE, Color.MAGENTA)).forEachIndexed { i, (is_, should) -> assertTrue(near(is_, should), "corner $i is ${Integer.toHexString(is_)}") }
@@ -255,7 +256,7 @@ class ScannerTest {
         account()
         val quick = koin.koin.get<QuickAddViewModel>(); val planning = koin.koin.get<RoomPlanningRepository>()
         val app = koin.koin.get<AppViewModel>()
-        val uris = listOf(saved(photo(askew, 1_500, 2_000), "one.jpg"), saved(photo(askew, 1_500, 2_000, receipt(600, 1_000)), "two.jpg"))
+        val uris = listOf(saved(photo(askew, 1_500, 2_000), "one.jpg"), saved(photo(short, 1_500, 2_000, receipt(600, 1_000)), "two.jpg"))
         // Each page is first looked at once to see which way up it is.
         print += emptyList<String>(); print += emptyList<String>()
         print += listOf("Corner Shop", "Milk   2,500", "Bread   1,500"); print += listOf("Rice   6,000", "Total   10,000")
@@ -328,7 +329,7 @@ class ScannerTest {
         rule.onNodeWithTag("scan_remove").performClick(); rule.waitUntil(WAIT) { rule.waitForIdle(); vm.ui.value.pages.size == 1 }
         rule.onNodeWithTag("scan_done").assertIsEnabled().performClick()
         assertEquals(listOf(first.file), used?.map { it.file })
-        assertEquals(used, ScanPage.decodeAll(used!!.map { it.encode() }))
+        assertEquals(used!!.map { it.encode() }, ScanPage.decodeAll(used!!.map { it.encode() }).map { it.encode() })
         vm.viewModelScope.cancel(); app.viewModelScope.cancel()
     }
 

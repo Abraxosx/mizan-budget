@@ -103,7 +103,7 @@ class ReceiptScannerManager(private val context: Context, private val vault: Rec
         val b = decode(file, SEARCH)
         val (quad, dark) = try {
             val g = Flatten.gray(b)
-            (PaperFinder.findExactly(g)?.quad ?: seen?.turned(-turn)) to (g.data.average() < 90)
+            (PaperFinder.findExactly(g)?.quad?.trimmed() ?: seen?.turned(-turn)) to (g.data.average() < 90)
         } finally { b.recycle() }
         // Without any paper it is a screenshot, which is clean already, or a photo with nothing but the receipt in it.
         val page = ScanPage(file.name, quad ?: Quad.FULL, turn, if (quad == null && (screenshot || dark)) ScanFilter.ORIGINAL else ScanFilter.ENHANCE)
@@ -111,7 +111,7 @@ class ReceiptScannerManager(private val context: Context, private val vault: Rec
     }
 
     /** The paper in the photo of [p], or null when none stands out. */
-    suspend fun edges(p: ScanPage): Quad? = withContext(Dispatchers.Default) { val b = decode(file(p), SEARCH); try { PaperFinder.findExactly(Flatten.gray(b))?.quad } finally { b.recycle() } }
+    suspend fun edges(p: ScanPage): Quad? = withContext(Dispatchers.Default) { val b = decode(file(p), SEARCH); try { PaperFinder.findExactly(Flatten.gray(b))?.quad?.trimmed() } finally { b.recycle() } }
 
     /** The photo itself, small enough for the screen and not turned. */
     suspend fun photo(p: ScanPage): Bitmap? = cached("${p.file}/photo") { decode(file(p), SCREEN) }

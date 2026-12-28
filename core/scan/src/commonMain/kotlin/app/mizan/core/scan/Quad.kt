@@ -51,6 +51,13 @@ data class Quad(val topLeft: Point, val topRight: Point, val bottomRight: Point,
         return Quad(c[0], c[1], c[2], c[3])
     }
 
+    /** A hair smaller, so that no thin line of the table is left along the edge. */
+    fun trimmed(by: Float = 0.007f): Quad {
+        val m = Point(corners.map { it.x }.average().toFloat(), corners.map { it.y }.average().toFloat())
+        val c = corners.map { it + (m - it) * by }
+        return Quad(c[0], c[1], c[2], c[3])
+    }
+
     fun encode(): String = corners.joinToString(",") { "${(it.x * SCALE).roundToInt()},${(it.y * SCALE).roundToInt()}" }
 
     companion object {

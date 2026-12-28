@@ -588,7 +588,7 @@ class QuickAddViewModel(
         scanJob?.cancel()
         started = true
         val u = state.value
-        val same = u.pages.map { it.file to it.quad } == pages.map { it.file to it.quad }
+        val same = u.pages.map { it.file to it.quad.encode() } == pages.map { it.file to it.quad.encode() }
         // What was typed or corrected since the last reading is worth more than reading again.
         if (u.pages.isNotEmpty() && (same || u.expression.isNotEmpty() && u.expression != readAmount)) { state.update { it.copy(pages = pages) }; keepSoon(pages); return }
         if (u.pages.isNotEmpty() && u.splits == readSplits) state.update { it.copy(splits = emptyList()) }
