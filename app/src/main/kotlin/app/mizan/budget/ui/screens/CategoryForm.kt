@@ -72,6 +72,7 @@ import app.mizan.core.domain.Starter
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.BudgetCycle
 import app.mizan.core.math.Currencies
+import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.RolloverMode
 import app.mizan.core.math.SmallNotes
 import app.mizan.core.parsing.AmountParser
@@ -94,6 +95,7 @@ fun CategoryForm(c: Category, s: FinanceState, plan: PlanViewModel, onDismiss: (
     var parent by rememberSaveable { mutableStateOf(c.parentId) }
     var bucket by rememberSaveable { mutableStateOf(c.bucket) }
     var limit by rememberSaveable { mutableStateOf(own?.limit) }
+    var share by rememberSaveable { mutableStateOf(own?.shareBps) }
     var rollover by rememberSaveable { mutableStateOf(own?.rollover ?: RolloverMode.NONE) }
     var icon by rememberSaveable { mutableStateOf(c.icon) }
     var color by rememberSaveable { mutableStateOf(c.color) }
@@ -108,7 +110,7 @@ fun CategoryForm(c: Category, s: FinanceState, plan: PlanViewModel, onDismiss: (
         {
             plan.saveCategory(
                 c.copy(name = if (name.trim() == shownName) c.name else name.trim(), kind = kind, parentId = parent, bucket = bucket, icon = icon, color = color, includeInStats = stats, includeInSafeToSpend = safe, pinned = pinned),
-                limit ?: 0, rollover, onDismiss,
+                limit ?: 0, share, rollover, onDismiss,
             )
         },
         if (c.id == 0L) null else ({ plan.trash(TrashKind.CATEGORY, c.id, f.t(c.name)); onDismiss() }), missing = t("Type a name first"),
@@ -122,8 +124,8 @@ fun CategoryForm(c: Category, s: FinanceState, plan: PlanViewModel, onDismiss: (
         }
         if (c.id == 0L && parent == null) ChoiceChips(CategoryKind.entries.toList(), kind, { f.t(if (it == CategoryKind.EXPENSE) "Expense" else "Income") }) { kind = it }
         if (spending) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            AmountBox(limit, { limit = it }, t(limitName(s)) + " · " + t("optional"), s.settings.baseCurrency, Modifier.testTag("category_limit"))
-            limit?.let { SmallNotes.thousands(it, s.settings.baseCurrency) }?.let { Hint(t("Did you mean %1?", f.money(it, reveal = true))) }
+            LimitBox(limit, share, s, t(limitName(s)) + " · " + t("optional"), "category_limit") { a, b -> limit = a; share = b }
+            limit?.takeIf { share == null }?.let { SmallNotes.thousands(it, s.settings.baseCurrency) }?.let { Hint(t("Did you mean %1?", f.money(it, reveal = true))) }
             Hint(if (c.id != 0L && c.id == s.savingsCategory?.id) t("How much you want to put in savings each month.") else t("Set how much you want to spend here each month. Leave it empty for no limit."))
         }
         if (spending) {
@@ -170,7 +172,7 @@ fun groupName(b: Bucket) = when (b) { Bucket.NEEDS -> "Need"; Bucket.WANTS -> "W
 
 /** The monthly limit of a category, changed right where it stands: tap the number, type, done. */
 @Composable
-fun InlineLimit(limit: Long?, tag: String, enabled: Boolean, onEditing: (Boolean) -> Unit = {}, onSave: (Long) -> Unit) {
+fun InlineLimit(limit: Long?, share: Long?, income: Long, tag: String, enabled: Boolean, onEditing: (Boolean) -> Unit = {}, onSave: (Long, Long?) -> Unit) {
     val f = fmt
     var editing by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(editing) { onEditing(editing) }
@@ -181,7 +183,10 @@ fun InlineLimit(limit: Long?, tag: String, enabled: Boolean, onEditing: (Boolean
                 .clickable(enabled, onClickLabel = t("Change the limit"), role = Role.Button) { editing = true }.testTag("limit_$tag").heightIn(min = 40.dp).padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(if (limit != null) f.money(limit) else t("Set limit"), style = MaterialTheme.typography.titleSmall, color = if (limit != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary)
+            Column(horizontalAlignment = Alignment.End) {
+                Text(if (limit != null) f.money(limit) else t("Set limit"), style = MaterialTheme.typography.titleSmall, color = if (limit != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary)
+                if (share != null) Text(t("%1 of income", f.percent(share)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
             if (enabled) Icon(Icons.Rounded.Edit, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
@@ -189,24 +194,32 @@ fun InlineLimit(limit: Long?, tag: String, enabled: Boolean, onEditing: (Boolean
     val currency = f.baseCurrency
     val decimals = Currencies.of(currency).decimals
     val focus = remember { FocusRequester() }
-    var text by remember { mutableStateOf(limit?.let { AmountParser.toPlain(it, decimals) }.orEmpty().let { TextFieldValue(it, TextRange(0, it.length)) }) }
+    var percent by remember { mutableStateOf(share != null) }
+    fun shown(part: Boolean): TextFieldValue = (if (part) (share ?: shareOf(limit ?: 0, income))?.let(::plainShare) else limit?.let { AmountParser.toPlain(it, decimals) }).orEmpty().let { TextFieldValue(it, TextRange(0, it.length)) }
+    var text by remember { mutableStateOf(shown(percent)) }
     var held by remember { mutableStateOf(false) }
-    val value = text.text.trim().let { if (it.isEmpty()) 0L else if (Calculator.isExpression(it)) Calculator.evaluate(it, decimals) else AmountParser.parse(it, decimals) }?.takeIf { it >= 0 }
+    // "18%" is understood in either way of typing.
+    val part = if (percent || text.text.trim().endsWith("%")) parseShare(text.text) else null
+    val value = text.text.trim().let { if (it.isEmpty()) 0L else if (percent || it.endsWith("%")) part?.let { x -> MoneyMath.percentOf(income, x) } else if (Calculator.isExpression(it)) Calculator.evaluate(it, decimals) else AmountParser.parse(it, decimals) }?.takeIf { it >= 0 }
     val haptics = LocalHapticFeedback.current
-    fun finish(amount: Long?) { if (amount != null && editing) { haptics.performHapticFeedback(HapticFeedbackType.Confirm); editing = false; if (amount != (limit ?: 0L)) onSave(amount) } }
+    fun finish(amount: Long?, of: Long? = part) { if (amount != null && editing) { haptics.performHapticFeedback(HapticFeedbackType.Confirm); editing = false; if (amount != (limit ?: 0L) || of != share) onSave(amount, of) } }
     Column(horizontalAlignment = Alignment.End) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
-                text, { text = it }, Modifier.width(140.dp).focusRequester(focus).onFocusChanged { x -> if (x.isFocused) held = true else if (held) finish(value ?: limit ?: 0L) }.testTag("limit_field"),
+                text, { text = it }, Modifier.width(140.dp).focusRequester(focus).onFocusChanged { x -> if (x.isFocused) held = true else if (held) { if (value != null) finish(value) else editing = false } }.testTag("limit_field"),
                 singleLine = true, isError = value == null, shape = MaterialTheme.shapes.medium, textStyle = MaterialTheme.typography.titleSmall.copy(textAlign = TextAlign.End),
-                visualTransformation = rememberGrouping(),
+                visualTransformation = rememberGrouping(), suffix = if (percent) ({ Text("%") }) else null,
                 placeholder = { Text(t("No limit"), style = MaterialTheme.typography.bodySmall) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { finish(value) }),
             )
             IconButton({ finish(value) }, Modifier.testTag("limit_done"), enabled = value != null) { Icon(Icons.Rounded.Check, t("Save")) }
         }
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip(t("% of income"), percent, modifier = Modifier.testTag("limit_percent")) { percent = !percent; text = shown(percent) }
+        }
+        if (part != null && income > 0) Hint(f.money(MoneyMath.percentOf(income, part)))
         // "150" in dinars nearly always means 150,000.
-        value?.let { SmallNotes.thousands(it, currency) }?.let { v -> Box(Modifier.padding(top = 4.dp)) { Chip(f.money(v, currency, reveal = true), modifier = Modifier.testTag("limit_thousands")) { finish(v) } } }
+        value?.takeIf { part == null }?.let { SmallNotes.thousands(it, currency) }?.let { v -> Box(Modifier.padding(top = 4.dp)) { Chip(f.money(v, currency, reveal = true), modifier = Modifier.testTag("limit_thousands")) { finish(v, null) } } }
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
 }

@@ -162,9 +162,9 @@ class CommandsTest {
     @Test fun everyStepCanBeShown() {
         val p = plan("Change my Noori Food shortcut to 8,000 and add note 'lunch meal' and raise my dining limit to 18%")
         val lines = p.changes.flatMap { Changes.diff(it, context) }
-        assertEquals(listOf("Amount", "Note", "Monthly limit"), lines.map { it.field })
-        assertEquals(listOf<Arg?>(Arg.Money(7_000, "IQD"), null, Arg.Money(100_000)), lines.map { it.before })
-        assertEquals(listOf<Arg?>(Arg.Money(8_000, "IQD"), Arg.Text("lunch meal"), Arg.Money(270_000)), lines.map { it.after })
+        assertEquals(listOf("Amount", "Note", "Monthly limit", "Share of income"), lines.map { it.field })
+        assertEquals(listOf<Arg?>(Arg.Money(7_000, "IQD"), null, Arg.Money(100_000), null), lines.map { it.before })
+        assertEquals(listOf<Arg?>(Arg.Money(8_000, "IQD"), Arg.Text("lunch meal"), Arg.Money(270_000), Arg.Percent(1_800)), lines.map { it.after })
         assertEquals(1, book.commands.answer(p, context).proposals.size)
     }
 }

@@ -228,7 +228,8 @@ fun IconTile(icon: ImageVector, color: Long, modifier: Modifier = Modifier, size
 
 /** The one card of a page that carries its most important figure. Bars and text inside take their colors from it. */
 @Composable
-fun HeroCard(modifier: Modifier = Modifier, alarm: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun HeroCard(modifier: Modifier = Modifier, alarm: Boolean = false, tint: Color? = null, content: @Composable ColumnScope.() -> Unit) {
+    if (tint != null && !alarm) return ColorCard(tint, modifier, content = content)
     val c = MaterialTheme.colorScheme
     val money = moneyColors
     val base = if (alarm) c.error else c.primary
@@ -308,6 +309,22 @@ fun DeltaChip(bps: Long?, goodWhenUp: Boolean, modifier: Modifier = Modifier) {
         fmt.percent(bps, signed = true), modifier.clip(CircleShape).background(color.copy(alpha = 0.13f)).padding(horizontal = 8.dp, vertical = 3.dp),
         style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1,
     )
+}
+
+/** White letters stay readable on it: a colour that is too light for them is darkened until they do. */
+internal fun inkSafe(c: Color): Color { var x = c; while (x.luminance() > 0.16f) x = androidx.compose.ui.graphics.lerp(x, Color.Black, 0.06f); return x }
+
+/** A card in a colour of its own, such as that of an account. Everything on it is white. */
+@Composable
+fun ColorCard(color: Color, modifier: Modifier = Modifier, padding: Dp = LocalDensityMode.current.cardPadding + 2.dp, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val from = inkSafe(color)
+    val brush = androidx.compose.runtime.remember(from) { androidx.compose.ui.graphics.Brush.linearGradient(listOf(from, androidx.compose.ui.graphics.lerp(from, Color.Black, 0.30f))) }
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides Color.White,
+        LocalMoneyColors provides moneyColors.copy(income = Color.White, warning = Color(0xFFFFD58A), expense = Color(0xFFFFC9BF), track = Color.White.copy(alpha = 0.24f)),
+    ) {
+        Column(modifier.clip(MaterialTheme.shapes.large).background(brush).let { if (onClick != null) it.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick) else it }.padding(padding), content = content)
+    }
 }
 
 @Composable

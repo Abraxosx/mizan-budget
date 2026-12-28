@@ -122,6 +122,7 @@ import app.mizan.core.math.Deduction
 import app.mizan.core.math.FamilyAction
 import app.mizan.core.math.Fx
 import app.mizan.core.math.MoneyMath
+import app.mizan.core.math.SavingsMath
 import app.mizan.core.math.SmallNotes
 import app.mizan.core.parsing.AmountParser
 import app.mizan.core.parsing.Calculator
@@ -300,6 +301,23 @@ private fun SavingsPlace(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
     LaunchedEffect(name) { vm.set { it.copy(savingsName = name) } }
     val places = accounts.filter { it.savings && it.id != ui.accountId }
     val goals = s.context.goals.filter { it.saved < it.target || it.id == ui.goalId }
+    val typed = vm.amount(ui, currency)?.let { a -> ui.accountId?.let { s.context.toBase(it, a) } ?: a }
+    if (s.planIncome > 0) {
+        val goal = s.limitOf(s.savingsCategory?.id)
+        // What the monthly goal still asks for comes first, then the usual shares of the income.
+        val rest = goal?.limit?.let { MoneyMath.sub(it, maxOf(0L, s.moved(s.context.period))) }?.takeIf { it > 0 }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(t("Share of your income"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            typed?.let { a -> MoneyMath.ratioBps(a, s.planIncome) }?.let { Text(t("%1 of income", f.percent(it)), Modifier.testTag("save_share_now"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (rest != null) Chip(t("Rest of this month's goal") + " · " + f.money(rest, reveal = true), typed == rest, modifier = Modifier.testTag("save_rest")) { vm.saveShare(rest, s) }
+            SavingsMath.SHARES.forEach { x ->
+                val part = SavingsMath.part(s.planIncome, x, shareStep(s.settings.baseCurrency))
+                Chip(f.percent(x) + " · " + f.money(part, reveal = true), typed == part, modifier = Modifier.testTag("save_share_${x / 100}")) { vm.saveShare(part, s) }
+            }
+        }
+    }
     Text(t("Where do you save it?"), style = MaterialTheme.typography.titleSmall)
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (places.isEmpty()) Chip(name, ui.goalId == null, Icons.Rounded.Savings, Modifier.testTag("save_new")) { vm.place(null, null) }
@@ -352,7 +370,7 @@ private fun AmountDisplay(ui: QuickAddUi, currency: String, amount: Long?) {
 }
 
 /** Thousands separators while typing, without touching the raw expression. */
-private fun grouped(e: String, eastern: Boolean, thousands: String, decimal: String): String {
+internal fun grouped(e: String, eastern: Boolean, thousands: String, decimal: String): String {
     val whole = e.substringBefore('.').ifEmpty { "0" }
     val body = whole.reversed().chunked(3).joinToString(thousands.reversed()).reversed() + if ('.' in e) decimal + e.substringAfter('.') else ""
     return if (eastern) app.mizan.core.parsing.Numerals.toEastern(body) else body
@@ -535,7 +553,7 @@ private fun keyboardOpen(): Boolean = WindowInsets.isImeVisible
 
 /** Always laid out left to right, as calculators are in Arabic too. */
 @Composable
-private fun Keypad(onKey: (String) -> Unit) {
+internal fun Keypad(onKey: (String) -> Unit) {
     val f = fmt
     val haptics = LocalHapticFeedback.current
     val spoken = mapOf("⌫" to t("Delete last digit"), "C" to t("Clear"), "÷" to t("Divide"), "×" to t("Multiply"), "-" to t("Minus"), "+" to t("Plus"))

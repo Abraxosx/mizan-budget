@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Diversity3
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
@@ -121,6 +122,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
     "Plan and decide" to listOf(
         Place("Categories and limits", "categories", Icons.Rounded.Category, 0xFF7A6BC4, "budget envelope monthly limit subcategory ميزانية فئات"),
         Place("Can I buy it?", "whatif", Icons.Rounded.ShoppingCartCheckout, 0xFFB0892F, "what if afford simulator calculator"),
+        Place("Calculator", "calculator", Icons.Rounded.Calculate, 0xFF4B6FA5, "sum tip percent split percentage حاسبة نسبة"),
         Place("Outlook", "outlook", Icons.Rounded.QueryStats, 0xFF7A6BC4, "forecast balance cash flow projection future توقعات"),
         Place("What a month costs", "monthcost", Icons.Rounded.Calculate, 0xFF2F8F5B, "cost of living month ahead cushion covered تكلفة الشهر"),
         Place("Ready plans", "blueprints", Icons.Rounded.Dashboard, 0xFF577590, "blueprints zero-based 50/30/20"),
@@ -131,6 +133,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
     "Look back" to listOf(
         Place("Reports", "reports", Icons.Rounded.TableChart, 0xFF2B6CB0, "all categories table month statistics تقرير"),
         Place("Year in review", "year", Icons.Rounded.WorkspacePremium, 0xFF7A6BC4, "summary"),
+        Place("Scan a receipt", "scan", Icons.Rounded.DocumentScanner, 0xFF3F7CAC, "receipt photo camera ocr bill فاتورة وصل مسح"),
         Place("Receipts and warranties", "receipts", Icons.Rounded.ReceiptLong, 0xFF7B5E57, "invoice photo scan ocr وصل"),
         Place("Investments", "assets", Icons.Rounded.TrendingUp, 0xFFC4683C, "crypto bitcoin gold stocks shares portfolio assets binance ذهب أسهم عملات استثمار"),
         Place("Exchange rates", "rates", Icons.Rounded.CurrencyExchange, 0xFF0F766E, "dollar street market telegram دولار صرف"),

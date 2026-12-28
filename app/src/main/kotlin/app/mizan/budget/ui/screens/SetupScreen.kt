@@ -10,6 +10,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -89,6 +90,7 @@ fun SetupScreen(s: FinanceState, app: AppViewModel, onBack: () -> Unit, go: (Str
             item(key = "more") {
                 SectionCard {
                     CardTitle(t("Also from the start"))
+                    NavRow(t("Savings goal"), Icons.Rounded.Savings, s.limitOf(s.savingsCategory?.id)?.shareBps?.let { t("%1 of income", f.percent(it)) } ?: t("A part of your income or an amount"), 0xFF2563A8) { go("savings") }
                     NavRow(t("Currency, payday and language"), Icons.Rounded.Palette, color = 0xFFAD5389) { go("appearance") }
                     NavRow(t("Categories"), Icons.Rounded.Category) { go("categories") }
                 }

@@ -103,3 +103,8 @@ object TogetherMigration : Migration(6, 7) {
         "CREATE INDEX IF NOT EXISTS `index_outing_participants_outingId` ON `outing_participants` (`outingId`)",
     )
 }
+
+/** Version 8 lets a limit be a percentage of the income. Every limit there is stays a fixed amount. */
+object ShareMigration : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE `budgets` ADD COLUMN `shareBps` INTEGER")
+}

@@ -155,14 +155,15 @@ internal fun SavingsWidget(s: FinanceState, quick: QuickAddViewModel, compact: B
     SectionCard(onClick = { go("savings") }) {
         CardTitle(t("Savings"), action = t("Put in savings"), onAction = { quick.openSavings() })
         BigMoney(total, style = MaterialTheme.typography.headlineMedium)
-        Hint(if (plan != null) t("This month: %1 of %2", f.money(now), f.money(plan)) else t("This month: %1", f.money(now, signed = true)))
+        val part = s.analytics.income(s.context.period).takeIf { it > 0 }?.let { MoneyMath.ratioBps(now, it) }
+        Hint((if (plan != null) t("This month: %1 of %2", f.money(now), f.money(plan)) else t("This month: %1", f.money(now, signed = true))) + (part?.let { " · " + t("%1 of income", f.percent(it)) } ?: ""))
         if (compact) return@SectionCard
         // The same figures as on the savings page: the average of the last finished months.
         val ahead = remember(s) {
             val done = SavingsAnalytics.months(SavingsBasis.MOVED, s.today, 13, s.analytics, s.accounts, s.transactions, s.context.goals, s.goalContributions).dropLast(1)
-            if (done.all { it.saved == 0L }) null else runCatching { SavingsMath.project(total, SavingsMath.averageMonthly(done, 3), 60, 0) }.getOrNull()?.total
+            if (done.all { it.saved == 0L }) null else runCatching { SavingsMath.averageMonthly(done, 3).let { m -> SavingsMath.project(total, m, 12, 0).total to SavingsMath.project(total, m, 60, 0).total } }.getOrNull()
         }
-        if (ahead != null) Hint(t("In 5 years: %1", f.money(ahead)))
+        if (ahead != null) Hint(t("In 1 year: %1 · in 5 years: %2", f.money(ahead.first), f.money(ahead.second)))
     }
 }
 
@@ -310,6 +311,8 @@ private val discoveries = listOf(
     Discovery("shortcuts", Icons.Rounded.Bolt, "Save a coffee with one tap", "Keep what you buy often as a shortcut, with its amount and category.", "shortcuts") { it.shortcuts.isNotEmpty() },
     Discovery("outings", Icons.Rounded.Restaurant, "Split the bill", "Photograph a restaurant bill, tap who had what, and send everyone their part.", "outings") { it.outings.isNotEmpty() },
     Discovery("commitments", Icons.Rounded.CreditScore, "Paying in installments?", "Follow installment plans and savings circles, and be reminded of every round.", "commitments") { it.installments.isNotEmpty() || it.circles.isNotEmpty() },
+    Discovery("lists", Icons.Rounded.ShoppingBasket, "Shop with a list", "Write down what you need for the bazaar and see at once whether the money is enough.", "lists") { false },
+    Discovery("savingrate", Icons.Rounded.Savings, "Save a part of your income", "Choose a percentage, and Mizan shows what it brings in 1 and 5 years.", "savings") { it.limitOf(it.savingsCategory?.id) != null },
     Discovery("reports", Icons.Rounded.TableChart, "Every month side by side", "The reports show each category month by month, down to the single entry.", "reports") { it.transactions.size < 15 },
     Discovery("copilot", Icons.Rounded.AutoAwesome, "Just say it", "Tell the assistant: 50 coffee and 120 gas. Or ask where your money went.", "copilot") { false },
     Discovery("family", Icons.Rounded.Groups, "Plan together", "Share a budget with your family, end-to-end encrypted.", "family") { false },

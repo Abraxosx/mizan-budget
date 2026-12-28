@@ -21,6 +21,9 @@ import app.mizan.core.math.TimeRanges
 import app.mizan.core.math.Weekday
 
 /** One categorised piece of a transaction in the main currency. Spending is positive in [spend]. */
+/** One expense that stands out, beside what is [usual] in its category. */
+data class Outlier(val transactionId: Long, val date: CalendarDate, val payee: String, val categoryId: Long?, val amount: Long, val usual: Long)
+
 data class Line(
     val transactionId: Long,
     val date: CalendarDate,
@@ -179,6 +182,16 @@ class Analytics(
         var lastId: Long? = null
     }
 
+    /**
+     * Single expenses far above what is usual in their category: at least three times the median of the last half year,
+     * where five or more entries say what usual is. Bills are left out, because their amount is known beforehand.
+     */
+    fun outliers(p: Period, limit: Int = 5): List<Outlier> {
+        fun entries(q: Period): List<Outlier> = linesIn(q).filter { !it.isIncome && !it.bill }.groupBy { it.transactionId to it.categoryId }.map { (key, l) -> Outlier(key.first, l[0].date, l[0].payee, key.second, l.sumOf { it.spend }, 0) }.filter { it.amount > 0 }
+        val usual = entries(Period(p.end.plusDays(-182), p.end)).groupBy { it.categoryId }.filterValues { it.size >= 5 }.mapValues { (_, l) -> StatsMath.median(l.map { it.amount }) }
+        return entries(p).mapNotNull { x -> usual[x.categoryId]?.takeIf { it > 0 && x.amount >= MoneyMath.mulDiv(it, 3, 1) }?.let { x.copy(usual = it) } }.sortedByDescending { it.amount }.take(limit)
+    }
+
     fun merchants(p: Period): List<MerchantTotal> {
         val byName = LinkedHashMap<String, Merchant>()
         // Names repeat a lot, so each spelling is normalised once.
@@ -277,11 +290,16 @@ object BudgetPlanner {
         return out
     }
 
-    fun view(budget: Budget, analytics: Analytics, cycle: BudgetCycle, period: Period, today: CalendarDate, adjustments: Map<CalendarDate, Long> = emptyMap(), saved: ((Period) -> Long)? = null): BudgetView {
+    /** What a percentage limit is a share of: the income that came and is still expected, or that of an ordinary month before the first one arrives. */
+    fun incomeFor(expected: Long, analytics: Analytics, today: CalendarDate): Long = if (expected > 0) expected else maxOf(0L, analytics.averageIncome(today))
+
+    /** [income] is what a percentage is taken of in the period that holds [today]. Earlier periods use the income they really had. */
+    fun view(budget: Budget, analytics: Analytics, cycle: BudgetCycle, period: Period, today: CalendarDate, adjustments: Map<CalendarDate, Long> = emptyMap(), saved: ((Period) -> Long)? = null, income: Long = 0): BudgetView {
         /** For the savings category, money moved into savings fulfils the plan just as a payment would. */
         fun used(p: Period) = MoneyMath.add(analytics.spendIn(p, budget.categoryIds), maxOf(0L, saved?.invoke(p) ?: 0L))
         /** The limit of one period, less what was moved out of it into a goal. */
-        fun limitIn(p: Period) = MoneyMath.add(budget.limit, adjustments.entries.sumOf { (day, amount) -> if (day in p) amount else 0L })
+        fun base(p: Period): Long = budget.shareBps?.let { share -> (if (today in p) income else analytics.income(p)).takeIf { it > 0 }?.let { MoneyMath.percentOf(it, share) } } ?: budget.limit
+        fun limitIn(p: Period) = MoneyMath.add(base(p), adjustments.entries.sumOf { (day, amount) -> if (day in p) amount else 0L })
         val history = ArrayList<Pair<Long, Long>>()
         // Without rollover nothing is carried over, so the past does not matter.
         if (budget.rollover != RolloverMode.NONE) {
@@ -294,7 +312,7 @@ object BudgetPlanner {
         val carried = BudgetMath.carryThrough(history, budget.rollover)
         val status = BudgetMath.status(limitIn(period), carried, used(period), period, today)
         // Saving more than planned is nothing to warn about.
-        return BudgetView(budget, if (saved == null) status else status.copy(level = BudgetLevel.OK))
+        return BudgetView(if (budget.shareBps == null) budget else budget.copy(limit = base(period)), if (saved == null) status else status.copy(level = BudgetLevel.OK))
     }
 }
 

@@ -173,14 +173,14 @@ class AppViewModel(
 
     fun update(change: (AppSettings) -> AppSettings) = work { settings.update(change) }
 
-    fun finishOnboarding(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String> = emptySet(), added: List<String> = emptyList(), accounts: List<Account> = emptyList(), failed: () -> Unit = {}) = viewModelScope.launch {
-        if (!attempt { applyTemplate(template, currency, cycle, language, strings, skipped, added, accounts) }) failed()
+    fun finishOnboarding(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String> = emptySet(), added: List<String> = emptyList(), accounts: List<Account> = emptyList(), saving: Long? = null, failed: () -> Unit = {}) = viewModelScope.launch {
+        if (!attempt { applyTemplate(template, currency, cycle, language, strings, skipped, added, accounts, saving) }) failed()
     }
 
     /** Runs again safely after it was cut short: what is already there is not added twice. */
-    private suspend fun applyTemplate(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String>, added: List<String>, accounts: List<Account>) {
+    private suspend fun applyTemplate(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String>, added: List<String>, accounts: List<Account>, saving: Long?) {
         val setup = Starter.setup(template)
-        settings.update { it.copy(template = template.name, baseCurrency = currency, language = language, savingsBps = if (setup.savingsGoalBps > 0) setup.savingsGoalBps else it.savingsBps, cycle = cycle, seenVersion = app.mizan.budget.BuildConfig.VERSION_CODE) }
+        settings.update { it.copy(template = template.name, baseCurrency = currency, language = language, savingsBps = saving ?: if (setup.savingsGoalBps > 0) setup.savingsGoalBps else it.savingsBps, cycle = cycle, seenVersion = app.mizan.budget.BuildConfig.VERSION_CODE) }
         if (ledger.accounts().first().isEmpty()) {
             // One lock for the whole list, so that a start cut short does not leave half of the accounts.
             ledger.saveAccounts(accounts.ifEmpty { listOf(Account(name = strings.get("Cash"), type = AccountType.CASH, currency = currency, color = 0xFF2E7D6B.toInt())) })
@@ -188,6 +188,8 @@ class AppViewModel(
         }
         val own = added.map { StarterCategory(it, CategoryKind.EXPENSE, Bucket.WANTS, "category", OWN_COLOR) }
         ledger.addCategories(setup.categories.filter { it.name !in skipped }.map { c -> c.copy(children = c.children.filter { c.name + "/" + it.name !in skipped }) } + own)
+        // The part of the income to put aside. It becomes an amount with the first salary.
+        if (saving != null) planning.setLimits(emptyMap(), cycle.periodContaining(Clock.today()).start, savings = 0, savingsShare = saving)
         settings.update { it.copy(onboarded = true) }
     }
 

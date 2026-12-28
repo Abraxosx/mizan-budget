@@ -151,6 +151,20 @@ data class QuickAddUi(
     val started: Boolean get() = editId != 0L || note.isNotBlank() || tagIds.isNotEmpty() || receipt != null || pending || payee.isNotBlank() || expression.isNotEmpty()
 }
 
+/** The calculator line [e] after the key [k]. */
+internal fun pressed(e: String, k: String): String = when (k) {
+    "C" -> ""
+    "⌫" -> e.dropLast(1)
+    "+", "-", "×", "÷" -> if (e.isEmpty()) e else if (e.last() in "+-×÷") e.dropLast(1) + k else e + k
+    "." -> if (e.isNotEmpty() && e.last() in "%)") e else if (e.takeLastWhile { it.isDigit() || it == '.' }.contains('.')) e else if (e.isEmpty() || !e.last().isDigit()) e + "0." else e + "."
+    // A digit straight after "%" or ")" would make no sum.
+    else -> if (e.length >= 40 || (e.isNotEmpty() && e.last() in "%)")) e else e + k
+}
+
+/** The line with a tip, a discount or a division behind it. A sum is put in brackets before it is divided. */
+internal fun adjusted(e: String, suffix: String): String =
+    if (e.isEmpty() || !e.last().let { it.isDigit() || it == '%' || it == ')' }) e else if (suffix.startsWith("÷") && e.any { it in "+-" }) "($e)$suffix" else e + suffix
+
 class QuickAddViewModel(
     private val ledger: RoomLedgerRepository,
     private val planning: RoomPlanningRepository,
@@ -248,6 +262,9 @@ class QuickAddViewModel(
     /** True after an income worth dividing was saved, until the person answers. */
     val divide: StateFlow<Boolean> = offer.asStateFlow()
     fun dividingAnswered() { offer.value = false }
+    /** The income the offer is about, in the main currency. */
+    var arrived: Long = 0
+        private set
 
     /** Small amounts next to the income of the period do not ask to be divided again. */
     private fun worthDividing(u: QuickAddUi, s: FinanceState): Boolean {
@@ -300,8 +317,23 @@ class QuickAddViewModel(
         openNew(TxType.INCOME, categoryId = (income.firstOrNull { it.name == SALARY } ?: income.firstOrNull { it.icon == "work" && it.parentId == null } ?: income.singleOrNull { it.parentId == null })?.id)
     }
 
-    /** Amount, place, done. */
-    fun openSavings(goal: Long? = null) = work { val s = store.current(); show(aside(QuickAddUi(open = true, date = s.today), s, goal)) }
+    /** Amount, place, done. [amount] in the main currency fills the first of them in. */
+    fun openSavings(goal: Long? = null, amount: Long? = null) = work {
+        val s = store.current()
+        val u = aside(QuickAddUi(open = true, date = s.today), s, goal)
+        show(if (amount == null || amount <= 0) u else u.copy(expression = typed(amount, u, s)))
+    }
+
+    /** An amount of the main currency as it would be typed for the account it is taken from. */
+    private fun typed(base: Long, u: QuickAddUi, s: FinanceState): String {
+        val currency = currencyOf(s, u.accountId)
+        val one = u.accountId?.let { s.context.toBase(it, MILLION) } ?: MILLION
+        val own = if (currency == s.settings.baseCurrency || one <= 0) base else MoneyMath.mulDiv(base, MILLION, one)
+        return AmountParser.toPlain(own, Currencies.of(currency).decimals)
+    }
+
+    /** A share of the income goes into the amount. The same share twice empties it again. */
+    fun saveShare(amount: Long, s: FinanceState) = state.update { u -> typed(amount, u, s).let { u.copy(expression = if (u.expression == it) "" else it) } }
 
     /** `mizan://add?amount=&type=&payee=&note=&account=&category=&template=&start=` from the tile, widget, Tasker or an NFC tag. */
     fun openFrom(uri: Uri, trusted: Boolean) = work {
@@ -499,22 +531,13 @@ class QuickAddViewModel(
         return Starter.path(hint).firstNotNullOfOrNull { name -> s.activeCategories.firstOrNull { it.kind == kind && it.name.equals(name, true) } }?.id
     }
 
-    fun key(k: String) = state.update { s ->
-        val e = s.expression
-        s.copy(
-            expression = when (k) {
-                "C" -> ""
-                "⌫" -> e.dropLast(1)
-                "+", "-", "×", "÷" -> if (e.isEmpty()) e else if (e.last() in "+-×÷") e.dropLast(1) + k else e + k
-                "." -> if (e.isNotEmpty() && e.last() in "%)") e else if (e.takeLastWhile { it.isDigit() || it == '.' }.contains('.')) e else if (e.isEmpty() || !e.last().isDigit()) e + "0." else "$e."
-                // A digit straight after "%" or ")" would make no sum.
-                else -> if (e.length >= 40 || (e.isNotEmpty() && e.last() in "%)")) e else e + k
-            },
-        )
-    }
+    fun key(k: String) = state.update { s -> s.copy(expression = pressed(s.expression, k)) }
 
     /** Tip and divide chips rewrite the calculator line, so the sum stays visible. */
-    fun adjust(suffix: String) = state.update { s -> if (s.expression.isEmpty() || !s.expression.last().let { it.isDigit() || it == '%' || it == ')' }) s else s.copy(expression = if (suffix.startsWith("÷") && s.expression.any { it in "+-" }) "(${s.expression})$suffix" else s.expression + suffix) }
+    fun adjust(suffix: String) = state.update { s -> s.copy(expression = adjusted(s.expression, suffix)) }
+
+    /** Quick Add with a sum that was already worked out somewhere else. */
+    fun openAmount(type: TxType, line: String) = work { val s = store.current(); show(QuickAddUi(open = true, type = type, accountId = spendingAccount(s, type), date = s.today, expression = line)); suggest("") }
 
     fun payee(text: String) {
         state.update { it.copy(payee = text) }
@@ -640,11 +663,12 @@ class QuickAddViewModel(
         viewModelScope.launch {
             // Leaving the app must not cut a save in half.
             val worth = runCatching { !andNew && worthDividing(state.value, store.current()) }.getOrDefault(false)
+            val came = if (worth) runCatching { val s = store.current(); val u = state.value; s.context.toBase(u.accountId!!, amount(u, currencyOf(s, u.accountId))!!) }.getOrDefault(0L) else 0L
             val ok = withContext(NonCancellable) { attempt { store(state.value) } }
             saving.set(false)
             state.update { it.copy(saving = false) }
             if (!ok) return@launch
-            if (worth) offer.value = true
+            if (worth) { arrived = came; offer.value = true }
             val u = state.value
             if (andNew) show(QuickAddUi(open = true, type = u.type, savings = u.savings, goalId = u.goalId, accountId = u.accountId, toAccountId = u.toAccountId, date = u.date, savedCount = u.savedCount + 1)) else { reset(); onDone() }
         }
@@ -734,6 +758,7 @@ class QuickAddViewModel(
     }
 
     companion object {
+        private const val MILLION = 1_000_000L
         private const val DAY = 86_400_000L
         private const val SALARY = "Salary"
         private const val MAX_TEXT = 4_000

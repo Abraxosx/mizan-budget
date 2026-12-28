@@ -1,15 +1,22 @@
 package app.mizan.budget.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,9 +32,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.AmountBox
@@ -57,9 +67,12 @@ import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
 import app.mizan.budget.ui.TrendChart
 import app.mizan.budget.ui.VSpace
-import app.mizan.budget.ui.chartColor
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
+import app.mizan.budget.ui.moved
+import app.mizan.budget.ui.rememberReorderState
+import app.mizan.budget.ui.reorderHandle
+import app.mizan.budget.ui.reorderItem
 import app.mizan.budget.ui.t
 import app.mizan.core.data.TrashKind
 import app.mizan.core.domain.Account
@@ -115,6 +128,7 @@ fun AccountsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
                     }
                 }
             }
+            if (active.size > 1) item(key = "order") { SectionCard { Column(Modifier.testTag("account_order")) { NavRow(t("Order of the accounts"), Icons.Rounded.SwapVert, t("Drag them the way you want to see them on Home")) { go("accountorder") } } } }
             if (cashCheckDue(s)) item(key = "cash") { SectionCard { NavRow(t("Cash check"), Icons.Rounded.Payments, t("Count your wallet and find the gap")) { go("cash") } } }
             if (archived.isNotEmpty()) item(key = "archived") {
                 TextButton({ old = !old }) { Text(t("Archived accounts: %1", f.digits("${archived.size}"))) }
@@ -125,6 +139,12 @@ fun AccountsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
     editing?.let { a -> AccountForm(a, plan) { editing = null } }
 }
 
+/** The sign of an account on its own colour, the same one its card has on Home. */
+@Composable
+internal fun AccountMark(a: Account, s: FinanceState) = androidx.compose.foundation.layout.Box(
+    Modifier.size(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(13.dp)).background(app.mizan.budget.ui.inkSafe(accountColor(a, s))), contentAlignment = Alignment.Center,
+) { Icon(CategoryIcons.account(a.type), null, Modifier.size(21.dp), tint = androidx.compose.ui.graphics.Color.White) }
+
 @Composable
 private fun AccountRow(b: AccountBalance, s: FinanceState, onClick: () -> Unit) {
     val f = fmt
@@ -132,7 +152,7 @@ private fun AccountRow(b: AccountBalance, s: FinanceState, onClick: () -> Unit) 
     ListRow(
         b.account.name, onClick = onClick,
         subtitle = listOfNotNull(f.t(accountTypeName(b.account.type)), if (b.projected != b.current) f.t("After pending entries: %1", f.money(b.projected, b.account.currency)) else null, day?.let { f.t("today %1", f.money(it, b.account.currency, signed = true)) }).joinToString(" · "),
-        leading = { Icon(CategoryIcons.account(b.account.type), null, tint = chartColor(b.account.color, 0)) },
+        leading = { AccountMark(b.account, s) },
         trailing = { Column(horizontalAlignment = Alignment.End) { MoneyText(b.current, currency = b.account.currency, color = if (b.current < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface); if (b.account.currency != s.settings.baseCurrency) Hint(f.money(b.base)) } },
     )
 }
@@ -153,7 +173,7 @@ fun AccountPage(id: Long, s: FinanceState, plan: PlanViewModel, wealth: WealthVi
     Screen(a.name, onBack, help = HelpPage.ACCOUNTS, actions = { IconButton({ editing = true }, Modifier.testTag("edit_account")) { Icon(Icons.Rounded.Edit, t("Edit account")) } }) { inner ->
         ScreenList(inner) {
             item(key = "balance") {
-                HeroCard(alarm = b.current < 0 && !a.type.liability) {
+                HeroCard(alarm = b.current < 0 && !a.type.liability, tint = accountColor(a, s)) {
                     HeroText(f.t(accountTypeName(a.type)))
                     BigMoney(b.current, currency = a.currency, color = LocalContentColor.current)
                     if (a.currency != s.settings.baseCurrency) HeroText(f.money(b.base))
@@ -245,6 +265,42 @@ fun AccountForm(a: Account, plan: PlanViewModel, onDeleted: () -> Unit = {}, onD
             SwitchRow(t("This is a savings account"), savings, t("Counts in the savings total and history")) { savings = it }
             SwitchRow(t("Count in Safe to spend"), safe) { safe = it }
             SwitchRow(t("Count in statistics"), stats) { stats = it }
+        }
+    }
+}
+
+/** The order in which accounts stand on Home, in Quick Add and everywhere else. Hold a row and drag it, or use the arrows. */
+@Composable
+fun AccountOrderScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
+    val f = fmt
+    val own = s.balances.filter { !it.account.archived }
+    val byId = own.associateBy { it.account.id }
+    var draft by remember { mutableStateOf<List<Long>?>(null) }
+    val order = draft?.filter { it in byId }?.takeIf { it.size == own.size } ?: own.map { it.account.id }
+    androidx.compose.runtime.LaunchedEffect(own.map { it.account.id }) { draft = null }
+    val reorder = rememberReorderState(rememberLazyListState(), canMove = { it is Long }, onMove = { a, b -> draft = order.moved(a as Long, b as Long) }, onDrop = { draft?.let { if (it != own.map { x -> x.account.id }) plan.orderAccounts(it) } })
+    fun move(i: Int, by: Int) = plan.orderAccounts(order.moved(order[i], order[i + by]))
+    Screen(t("Order of the accounts"), onBack, help = HelpPage.ACCOUNTS) { inner ->
+        ScreenList(inner, state = reorder.list, listModifier = Modifier.testTag("account_order_list")) {
+            item(key = "how") { Hint(t("Hold a row and drag it. Accounts pinned to the front stay first on Home.")) }
+            order.forEachIndexed { i, id ->
+                val b = byId.getValue(id)
+                item(key = id, contentType = "account") {
+                    val held = reorder.dragged == id
+                    val place = if (held) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift; scaleX = 1.02f; scaleY = 1.02f } else Modifier.animateItem()
+                    androidx.compose.foundation.layout.Box(Modifier.reorderItem(reorder, id).then(place).testTag("order_${b.account.name}")) {
+                        SectionCard {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Rounded.DragHandle, t("Drag to move"), Modifier.reorderHandle(reorder, id).size(48.dp).padding(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                AccountMark(b.account, s)
+                                Column(Modifier.weight(1f)) { Text(b.account.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1); Hint(f.money(b.current, b.account.currency)) }
+                                IconButton({ move(i, -1) }, Modifier.testTag("order_up_${b.account.name}"), enabled = i > 0) { Icon(Icons.Rounded.KeyboardArrowUp, t("Move up")) }
+                                IconButton({ move(i, 1) }, enabled = i < order.lastIndex) { Icon(Icons.Rounded.KeyboardArrowDown, t("Move down")) }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

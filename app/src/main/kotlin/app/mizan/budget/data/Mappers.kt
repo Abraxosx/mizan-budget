@@ -43,8 +43,8 @@ fun TransactionWithParts.toDomain() = Transaction(
     splits.sortedBy { it.id }.map { it.toDomain() }, tags.map { it.tagId }, receipts.isNotEmpty(),
 )
 
-fun BudgetEntity.toDomain() = Budget(id, name, categoryIds.split(',').mapNotNull { it.toLongOrNull() }, limitAmount, rollover, startDate)
-fun Budget.toEntity() = BudgetEntity(id, name, categoryIds.joinToString(","), limit, rollover, startDate)
+fun BudgetEntity.toDomain() = Budget(id, name, categoryIds.split(',').mapNotNull { it.toLongOrNull() }, limitAmount, rollover, startDate, shareBps)
+fun Budget.toEntity() = BudgetEntity(id, name, categoryIds.joinToString(","), limit, rollover, startDate, shareBps = shareBps)
 
 fun GoalEntity.toDomain() = Goal(id, name, kind, target, saved, monthly, due, color, accountId)
 fun Goal.toEntity() = GoalEntity(id, name, kind, target, saved, monthly, due, color, accountId)

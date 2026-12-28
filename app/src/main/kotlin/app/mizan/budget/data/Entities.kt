@@ -183,6 +183,8 @@ data class BudgetEntity(
     val rollover: RolloverMode,
     val startDate: CalendarDate,
     val deletedAt: Long? = null,
+    /** Hundredths of a percent of the income. Empty for a fixed amount. */
+    val shareBps: Long? = null,
 )
 
 @Entity(

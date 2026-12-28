@@ -1,9 +1,14 @@
 package app.mizan.budget.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -18,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,7 +64,7 @@ import kotlinx.collections.immutable.toImmutableList
 private const val CUSTOM = 0
 
 @Composable
-fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, go: (String) -> Unit) {
+fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, onGoal: (share: Long?, amount: Long) -> Unit = { _, _ -> }, go: (String) -> Unit) {
     val f = fmt
     val marked = s.accounts.any { it.savings } || s.context.goals.isNotEmpty()
     var basis by rememberSaveable { mutableStateOf(if (marked) SavingsBasis.MOVED else SavingsBasis.KEPT) }
@@ -95,10 +101,12 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, g
                     HeroButton(t("Put in savings"), Icons.Rounded.Savings, Modifier.testTag("savings_add"), onAdd)
                 }
             }
+            item(key = "rate") { RateCard(s, finished, onGoal) }
             item(key = "places") {
                 SectionCard {
-                    s.balances.filter { it.account.savings && !it.account.archived }.forEach { b -> ListRow(b.account.name, subtitle = t("Account"), trailing = { Text(f.money(b.base), style = MaterialTheme.typography.titleSmall) }) }
-                    SavingsAnalytics.countedGoals(s.context.goals, s.accounts).filter { it.saved != 0L }.forEach { g -> ListRow(g.name, subtitle = t("Goal"), trailing = { Text(f.money(g.saved), style = MaterialTheme.typography.titleSmall) }) }
+                    CardTitle(t("Where it lies"))
+                    s.balances.filter { it.account.savings && !it.account.archived }.forEach { b -> ListRow(b.account.name, subtitle = t("Account"), leading = { AccountMark(b.account, s) }, trailing = { PartOf(b.base, total) }) }
+                    SavingsAnalytics.countedGoals(s.context.goals, s.accounts).filter { it.saved != 0L }.forEach { g -> ListRow(g.name, subtitle = t("Goal"), trailing = { PartOf(g.saved, total) }) }
                     if (!marked) Hint(t("Mark an account as savings, or start a goal, and it is counted here."))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { TextButton({ go("accounts") }) { Text(t("Accounts")) }; TextButton({ go("goals") }) { Text(t("Goals")) } }
                 }
@@ -120,7 +128,7 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, g
                         val m = months[i]
                         val change = SavingsMath.change(m, months.getOrNull(i - 1))
                         ListRow(
-                            f.month(m.start), subtitle = listOfNotNull(m.rateBps?.let { f.t("%1 of income", f.percent(it)) }, if (i == months.lastIndex) f.t("month still running") else null).joinToString(" · ").ifEmpty { null },
+                            f.month(m.start), subtitle = listOfNotNull(m.rateBps?.let { f.t("%1 of income", f.percent(it)) } ?: f.t("no income"), if (i == months.lastIndex) f.t("month still running") else null).joinToString(" · ").ifEmpty { null },
                             trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (i < months.lastIndex) DeltaChip(change?.bps, goodWhenUp = true)
@@ -151,13 +159,29 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, g
                         if (window != CUSTOM && finished.count { it.saved != 0L || it.income != 0L } < 3) Text(t("Based on fewer than three months, so take it as a first guess."), style = MaterialTheme.typography.bodySmall, color = moneyColors.warning)
                     } else Hint(t("These numbers are too large to calculate."))
                     VSpace(12.dp)
-                    val what = t("What if you saved %1 a month?", f.money(monthly))
+                    val what = t("What if you saved %1 a month?", f.money(monthly)) + (shareNow(monthly, s.planIncome)?.let { " " + t("That is %1 of your income.", f.percent(it)) } ?: "")
                     Text(what, style = MaterialTheme.typography.bodyLarge)
                     Slider(extra, { extra = it }, Modifier.fillMaxWidth().testTag("savings_slider").semantics { contentDescription = what }, valueRange = -10f..20f, steps = 29)
                     if (extra != 0f && one != null && five != null) {
                         val (a, b) = project(12, pace) to project(60, pace)
                         if (a != null && b != null) Text(t("Difference: %1 in 1 year, %2 in 5 years", f.money(one.saved - a.saved, signed = true), f.money(five.saved - b.saved, signed = true)), style = MaterialTheme.typography.bodyMedium, color = if (extra > 0) moneyColors.income else moneyColors.expense)
                         TextButton({ extra = 0f }) { Text(t("Reset")) }
+                    }
+                }
+            }
+            if (s.planIncome > 0) item(key = "shares") {
+                SectionCard {
+                    CardTitle(t("What each percentage brings"))
+                    Hint(t("If you put this share of %1 aside every month. Tap one to make it your goal.", f.money(s.planIncome)))
+                    val chosen = s.limitOf(s.savingsCategory?.id)?.shareBps
+                    SavingsMath.SHARES.forEach { x ->
+                        val each = SavingsMath.part(s.planIncome, x)
+                        val a = project(12, each)
+                        val b = project(60, each)
+                        if (a != null && b != null) ListRow(
+                            f.percent(x) + " · " + t("%1 a month", f.money(each)), Modifier.testTag("rate_${x / 100}"), subtitle = t("%1 in 1 year, %2 in 5 years", f.money(a.saved), f.money(b.saved)), onClick = { onGoal(x, 0) },
+                            trailing = { if (chosen == x) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Check, t("Your goal"), tint = moneyColors.savings) },
+                        )
                     }
                 }
             }
@@ -186,6 +210,64 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, g
             }
         }
     }
+}
+
+private fun shareNow(amount: Long, income: Long): Long? = if (income > 0 && amount > 0) MoneyMath.ratioBps(amount, income) else null
+
+/** An amount with its part of all savings. */
+@Composable
+private fun PartOf(amount: Long, total: Long) {
+    val f = fmt
+    Column(horizontalAlignment = Alignment.End) {
+        Text(f.money(amount), style = MaterialTheme.typography.titleSmall)
+        if (total > 0) MoneyMath.ratioBps(maxOf(0L, amount), total)?.let { Text(f.percent(it), style = MaterialTheme.typography.labelMedium, color = moneyColors.savings) }
+    }
+}
+
+/** How much of the income is put aside: now, lately, and as it should be. The goal is a percentage or an amount. */
+@Composable
+private fun RateCard(s: FinanceState, finished: List<app.mizan.core.math.SavingsMonth>, onGoal: (Long?, Long) -> Unit) {
+    val f = fmt
+    val income = s.analytics.income(s.context.period)
+    val moved = s.moved(s.context.period)
+    val now = if (income > 0) MoneyMath.ratioBps(moved, income) else null
+    val goal = s.limitOf(s.savingsCategory?.id)
+    var editing by rememberSaveable { mutableStateOf(false) }
+    SectionCard(Modifier.testTag("savings_rate")) {
+        CardTitle(t("Part of your income"), action = if (goal == null) t("Set a goal") else t("Change goal"), onAction = { editing = true })
+        VSpace(6.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(t("This period") to now, t("Last %1 months", f.digits("3")) to SavingsMath.averageRate(finished, 3), t("Last %1 months", f.digits("12")) to SavingsMath.averageRate(finished, 12)).forEachIndexed { i, (name, rate) ->
+                Column(Modifier.weight(1f)) {
+                    Text(rate?.let { f.percent(it) } ?: "–", Modifier.testTag("rate_now_$i"), style = MaterialTheme.typography.headlineSmall, color = if (rate != null && rate < 0) moneyColors.expense else moneyColors.savings, maxLines = 1)
+                    Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        VSpace(12.dp)
+        if (goal != null && goal.limit > 0) {
+            val share = goal.shareBps ?: shareNow(goal.limit, s.planIncome)
+            ShareLine(moved, goal.limit)
+            VSpace(6.dp)
+            Text(t("%1 of %2", f.money(moved), f.money(goal.limit)) + (share?.let { " · " + t("goal %1", f.percent(it)) } ?: ""), Modifier.testTag("savings_goal"), style = MaterialTheme.typography.bodyMedium)
+            Hint(if (moved >= goal.limit) t("Reached. Well done!") else t("%1 to go", f.money(goal.limit - moved)))
+        } else Hint(t("Choose how much of your income you want to put aside. 10 to 20% is a common start."))
+    }
+    if (editing) {
+        var limit by rememberSaveable { mutableStateOf(goal?.limit) }
+        var share by rememberSaveable { mutableStateOf(if (goal == null) 1_000L else goal.shareBps) }
+        app.mizan.budget.ui.FormSheet(t("Savings goal"), { editing = false }, t("Save"), share != null || (limit ?: 0) > 0, { onGoal(share, limit ?: 0); editing = false }, if (goal == null) null else ({ onGoal(null, 0); editing = false })) {
+            Hint(t("Counted out of Safe to spend, so the money is not spent by accident."))
+            LimitBox(limit, share, s, t("Put aside each month"), "savings_goal_box") { a, b -> limit = a; share = b }
+        }
+    }
+}
+
+@Composable
+private fun ShareLine(done: Long, goal: Long) {
+    val part = (MoneyMath.ratioBps(maxOf(0L, done), goal) ?: 0L).coerceIn(0, MoneyMath.BPS) / 10_000f
+    val tint = moneyColors.savings
+    Box(Modifier.fillMaxWidth().height(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(tint.copy(alpha = 0.18f))) { Box(Modifier.fillMaxWidth(part).height(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(tint)) }
 }
 
 /** 1, 2 or 5 times a power of ten. */

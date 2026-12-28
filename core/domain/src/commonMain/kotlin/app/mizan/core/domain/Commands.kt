@@ -718,7 +718,7 @@ object Changes {
     }
 
     fun diff(x: Change, c: FinanceContext): List<Diff> = when (x) {
-        is Change.Limit -> listOf(Diff(Arg.Term(x.name), "Monthly limit", if (x.before > 0) Arg.Money(x.before) else null, if (x.after > 0) Arg.Money(x.after) else null))
+        is Change.Limit -> listOf(Diff(Arg.Term(x.name), "Monthly limit", if (x.before > 0) Arg.Money(x.before) else null, if (x.after > 0) Arg.Money(x.after) else null)) + listOfNotNull(x.shareBps?.let { Diff(Arg.Term(x.name), "Share of income", null, Arg.Percent(it)) })
         is Change.Balance -> listOf(Diff(Arg.Text(x.account.name), "Balance", Arg.Money(x.before, x.account.currency), Arg.Money(x.after, x.account.currency)))
         is Change.Move -> Arg.Text(x.from.name).let { t -> listOf(Diff(t, "Money that moves", null, Arg.Money(x.amount, x.from.currency)), Diff(t, "To", null, Arg.Text(x.to?.name ?: x.goal?.name.orEmpty()))) }
         is Change.Setting -> listOf(Diff(Arg.Term(x.key.title), "Setting", setting(x.before), setting(x.after)))

@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -8,7 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +24,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCard
 import androidx.compose.material.icons.rounded.Category
@@ -28,11 +32,13 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.RemoveCircle
 import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.SouthWest
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DropdownMenu
@@ -54,9 +60,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,7 +80,9 @@ import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.BudgetBar
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.CategoryIcons
+import app.mizan.budget.ui.ChartPalette
 import app.mizan.budget.ui.Chip
+import app.mizan.budget.ui.ColorCard
 import app.mizan.budget.ui.EmptyState
 import app.mizan.budget.ui.FitMoney
 import app.mizan.budget.ui.Formatter
@@ -342,27 +353,44 @@ private fun MonthCard(s: FinanceState, p: Period, quick: QuickAddViewModel, comp
     }
     fun change(i: Int) = before?.let { MoneyMath.deltaBps(now[i], it[i]) }
     val (income, spent, saved) = now
+    val left = income - spent - saved
+    fun part(v: Long) = if (income > 0) MoneyMath.ratioBps(v, income) else null
+    val c = moneyColors
     val cells: List<@Composable RowScope.() -> Unit> = listOf(
-        { Figure(t("Income"), income, change(0), true, compact, "pill_income") { if (income == 0L) quick.openSalary() else go("transactions?type=INCOME&$range") } },
-        { Figure(t("Expenses"), spent, change(1), false, compact, "pill_expenses") { if (spent == 0L) quick.openNew() else go("transactions?type=EXPENSE&$range") } },
-        { Figure(t("Savings"), saved, change(2), true, compact, "pill_savings") { if (saved == 0L) quick.openSavings() else go("savings") } },
-        { Figure(t("Remaining"), income - spent - saved, null, true, compact, "pill_remaining") { go("transactions?$range") } },
+        { Figure(t("Income"), Icons.Rounded.SouthWest, c.income, income, if (income > 0) MoneyMath.BPS else null, change(0), true, compact, "pill_income") { if (income == 0L) quick.openSalary() else go("transactions?type=INCOME&$range") } },
+        { Figure(t("Expenses"), Icons.Rounded.NorthEast, c.expense, spent, part(spent), change(1), false, compact, "pill_expenses") { if (spent == 0L) quick.openNew() else go("transactions?type=EXPENSE&$range") } },
+        { Figure(t("Savings"), Icons.Rounded.Savings, c.savings, saved, part(saved), change(2), true, compact, "pill_savings") { if (saved == 0L) quick.openSavings() else go("savings") } },
+        { Figure(t("Remaining"), Icons.Rounded.AccountBalanceWallet, c.left, left, part(left), null, true, compact, "pill_remaining") { go("transactions?$range") } },
     )
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        if (compact && !largeText) Row(Modifier.padding(4.dp)) { cells.forEach { it() } }
-        else Column(Modifier.padding(6.dp)) { cells.chunked(2).forEachIndexed { i, row -> if (i > 0) Hairline(Modifier.padding(horizontal = 10.dp)); Row { row.forEach { it() } } } }
-    }
+    val gap = if (compact) 8.dp else 10.dp
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) { cells.chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(gap)) { row.forEach { it() } } } }
 }
 
+/** One figure in its own colour, with the part of the income it takes. */
 @Composable
-private fun RowScope.Figure(label: String, amount: Long, change: Long?, goodWhenUp: Boolean, compact: Boolean, tag: String, onClick: () -> Unit) {
-    Column(Modifier.weight(1f).clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onClick).testTag(tag).padding(horizontal = if (compact) 6.dp else 10.dp, vertical = if (compact) 6.dp else 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium.upTo(if (compact) 1f else 1.3f), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            // Plain colored text: a chip in every cell would be four more boxes.
-            if (!compact && change != null && change != 0L) Text(fmt.percent(change, signed = true), style = MaterialTheme.typography.labelSmall.upTo(1.2f), color = if ((change > 0) == goodWhenUp) moneyColors.income else moneyColors.expense, maxLines = 1)
+private fun RowScope.Figure(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, amount: Long, share: Long?, change: Long?, goodWhenUp: Boolean, compact: Boolean, tag: String, onClick: () -> Unit) {
+    val dark = moneyColors.dark
+    val base = MaterialTheme.colorScheme.surfaceContainerLow
+    val brush = remember(tint, base, dark) { androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint.copy(alpha = if (dark) 0.24f else 0.18f).compositeOver(base), tint.copy(alpha = if (dark) 0.10f else 0.06f).compositeOver(base))) }
+    val alarm = amount < 0
+    Column(
+        Modifier.weight(1f).clip(MaterialTheme.shapes.large).background(brush).clickable(role = Role.Button, onClick = onClick).testTag(tag).padding(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 8.dp else 14.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val mark = if (compact) 22.dp else 30.dp
+            Box(Modifier.size(mark).clip(androidx.compose.foundation.shape.CircleShape).background(tint.copy(alpha = if (dark) 0.26f else 0.18f)), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(mark * 0.58f), tint = tint) }
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge.upTo(1.3f), color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (change != null && change != 0L && !largeText) Text(fmt.percent(change, signed = true), style = MaterialTheme.typography.labelSmall.upTo(1.2f), color = if ((change > 0) == goodWhenUp) moneyColors.income else moneyColors.expense, maxLines = 1)
         }
-        FitMoney(amount, Modifier.padding(top = 2.dp), style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium, color = if (amount < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
+        FitMoney(amount, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall, color = if (alarm) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
+        val spoken = if (share != null) t("%1 of income", fmt.percent(share)) else null
+        if (spoken != null || !compact) Row(Modifier.heightIn(min = 18.dp).let { if (spoken != null) it.clearAndSetSemantics { contentDescription = spoken } else it }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The income itself is the whole that the other three are parts of.
+            val full = ((share ?: 0L) / 10_000f).coerceIn(0f, 1f)
+            Box(Modifier.weight(1f).height(5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(tint.copy(alpha = 0.20f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(full).clip(androidx.compose.foundation.shape.CircleShape).background(if (alarm) moneyColors.expense else tint)) }
+            if (share != null) Text(fmt.percent(share), Modifier.testTag(tag + "_share"), style = MaterialTheme.typography.labelMedium.upTo(1.2f), color = if (alarm) moneyColors.expense else tint, maxLines = 1)
+        }
     }
 }
 
@@ -400,8 +428,8 @@ private fun AccountsRail(s: FinanceState, plan: PlanViewModel, quick: QuickAddVi
         RailTitle(t("Accounts"), t("See all")) { go("accounts") }
         VSpace(8.dp)
         LazyRow(Modifier.toScreenEdges().fillMaxWidth().testTag("accounts_rail"), state = rail, contentPadding = PaddingValues(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (shown.size > 1) item(key = "total") { MiniAccount(t("Total"), null, s.context.netWorth, s.settings.baseCurrency, compact, Modifier.testTag("accounts_total"), strong = true) { math = true } }
-            items(shown, { it.account.id }) { b -> MiniAccount(b.account.name, CategoryIcons.account(b.account.type), b.current, b.account.currency, compact, Modifier.testTag("home_account_${b.account.name}")) { go("accountpage/${b.account.id}") } }
+            if (shown.size > 1) item(key = "total") { MiniAccount(t("Total"), Icons.Rounded.AccountBalanceWallet, null, s.context.netWorth, s.settings.baseCurrency, compact, Modifier.testTag("accounts_total")) { math = true } }
+            items(shown, { it.account.id }) { b -> MiniAccount(b.account.name, CategoryIcons.account(b.account.type), accountColor(b.account, s), b.current, b.account.currency, compact, Modifier.testTag("home_account_${b.account.name}")) { go("accountpage/${b.account.id}") } }
             item(key = "deposit") { EndChip(Icons.Rounded.AddCard, t("Deposit"), compact, "home_deposit") { quick.openDeposit() } }
             item(key = "add") { EndChip(Icons.Rounded.Add, t("Add"), compact, "home_add_account") { adding = true } }
         }
@@ -413,18 +441,26 @@ private fun AccountsRail(s: FinanceState, plan: PlanViewModel, quick: QuickAddVi
     ) { math = false }
 }
 
+/** The colour of an account. One without a choice takes its place in the palette, so that two never look the same by accident. */
+internal fun accountColor(a: app.mizan.core.domain.Account, s: FinanceState): Color = if (a.color != 0) Color(a.color) else ChartPalette[maxOf(0, s.accounts.indexOfFirst { it.id == a.id }) % ChartPalette.size]
+
+/** Like a bank card: the account's own colour, its sign and its balance. The total in front stays neutral. */
 @Composable
-private fun MiniAccount(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, amount: Long, currency: String, compact: Boolean, modifier: Modifier, strong: Boolean = false, onClick: () -> Unit) =
-    Surface(onClick, modifier, shape = MaterialTheme.shapes.large, color = if (strong) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow) {
-        // The width does not depend on the figure, so nothing moves when balances are hidden.
-        Column(Modifier.widthIn(min = 128.dp, max = 220.dp).padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp)) {
+private fun MiniAccount(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color?, amount: Long, currency: String, compact: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val space = PaddingValues(horizontal = 14.dp, vertical = if (compact) 8.dp else 14.dp)
+    // The width does not depend on the figure, so nothing moves when balances are hidden.
+    val body: @Composable () -> Unit = {
+        Column(Modifier.widthIn(min = if (compact) 128.dp else 144.dp, max = 220.dp).padding(space), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (icon != null && !compact) Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(icon, null, Modifier.size(if (compact) 14.dp else 18.dp), tint = LocalContentColor.current)
+                Text(name, style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            MoneyText(amount, currency = currency, style = MaterialTheme.typography.titleMedium, color = if (amount < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
+            MoneyText(amount, currency = currency, style = MaterialTheme.typography.titleMedium, color = LocalContentColor.current)
         }
     }
+    if (color == null) Surface(onClick, modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, content = body)
+    else ColorCard(color, modifier, 0.dp, onClick) { body() }
+}
 
 @Composable
 private fun EndChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, compact: Boolean, tag: String, onClick: () -> Unit) =

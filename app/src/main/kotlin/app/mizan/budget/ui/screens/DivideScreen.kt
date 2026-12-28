@@ -40,6 +40,7 @@ import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.Screen
 import app.mizan.budget.ui.ScreenList
 import app.mizan.budget.ui.SectionCard
+import app.mizan.budget.ui.Segments
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.largeText
@@ -50,6 +51,7 @@ import app.mizan.core.domain.CategoryKind
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.DivideMoney
 import app.mizan.core.math.MoneyMath
+import app.mizan.core.math.SavingsMath
 
 /** Savings may not have a category of their own yet. */
 private const val SAVINGS = 0L
@@ -72,11 +74,24 @@ fun DivideScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val income = s.context.safe.input.income
     var total by rememberSaveable(income) { mutableStateOf(income) }
     var amounts by rememberSaveable { mutableStateOf(HashMap(saved)) }
+    // The same page in percentages: every figure is then a share of the total, and stays one when the income changes.
+    val kept = remember(s.context.budgets) { categories.mapNotNull { c -> s.limitOf(c.id)?.shareBps?.let { c.id to it } }.toMap() + listOfNotNull(s.limitOf(aside?.id)?.shareBps?.let { SAVINGS to it }) }
+    var percent by rememberSaveable { mutableStateOf(kept.isNotEmpty()) }
+    var shares by rememberSaveable { mutableStateOf(HashMap(kept)) }
+    fun partOf(v: Long): Long? = if (total > 0 && v > 0) MoneyMath.ratioBps(v, total)?.coerceIn(1, MoneyMath.BPS) else null
     // A new number for every field after a button has filled them in.
     var filled by rememberSaveable { mutableIntStateOf(0) }
     var all by rememberSaveable { mutableStateOf(false) }
     val left = MoneyMath.sub(total, DivideMoney.assigned(amounts, parents::get))
-    fun fill(next: Map<Long, Long>) { amounts = HashMap(next); filled++ }
+    fun fill(next: Map<Long, Long>) { amounts = HashMap(next); shares = HashMap(next.mapNotNull { (id, v) -> partOf(v)?.let { id to it } }.toMap()); filled++ }
+    fun part(id: Long, x: Long?) {
+        shares = HashMap(shares).also { if (x == null) it.remove(id) else it[id] = x }
+        amounts = HashMap(amounts).also { it[id] = if (x == null) 0L else MoneyMath.percentOf(total, x) }
+    }
+    fun retotal(v: Long) {
+        total = v
+        if (percent && v > 0) amounts = HashMap(amounts).also { m -> shares.forEach { (id, x) -> m[id] = MoneyMath.percentOf(v, x) } }
+    }
 
     // What has an amount or was used comes first. The rest is one tap away.
     val front = remember(filled) { categories.filter { c -> (amounts[c.id] ?: 0L) > 0 || (c.parentId == null && ((usual[c.id] ?: 0L) > 0 || c.name in typical)) } }
@@ -88,7 +103,7 @@ fun DivideScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             // Always in sight, so it is clear what every typed figure does.
             Surface(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.padding(14.dp)) {
-                    key(income) { AmountBox(total, { total = maxOf(0L, it ?: 0L) }, t("Total to divide"), s.settings.baseCurrency, Modifier.testTag("divide_total")) }
+                    key(income) { AmountBox(total, { retotal(maxOf(0L, it ?: 0L)) }, t("Total to divide"), s.settings.baseCurrency, Modifier.testTag("divide_total")) }
                     VSpace(8.dp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (left >= 0) t("Left to assign") else t("Too much by"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -100,6 +115,9 @@ fun DivideScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
                 item(key = "fill") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (total == 0L) Hint(t("Type your income first, or add your salary on Home."))
+                        Segments(listOf(false, true), percent, { if (it) t("Percentages") else t("Amounts") }, { if (it) "divide_percent" else "divide_amounts" }) { on ->
+                            if (on != percent) { if (on) shares = HashMap(amounts.mapNotNull { (id, v) -> partOf(v)?.let { id to it } }.toMap()); percent = on; filled++ }
+                        }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Chip(t("Apply 50/30/20"), modifier = Modifier.testTag("divide_502030")) {
                                 if (total > 0) {
@@ -122,19 +140,20 @@ fun DivideScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
                         }
                     }
                 }
-                item(key = "savings") { AmountRow(t("Savings"), t("Put aside each month"), aside?.icon ?: "savings", aside?.color ?: 0xFF2A9D8F.toInt(), amounts[SAVINGS], filled, SAVINGS, s, false) { v -> amounts = HashMap(amounts).also { it[SAVINGS] = v } } }
+                item(key = "savings") { AmountRow(t("Savings"), t("Put aside each month"), aside?.icon ?: "savings", aside?.color ?: 0xFF2A9D8F.toInt(), amounts[SAVINGS], filled, SAVINGS, s, false, if (percent) shares[SAVINGS] ?: 0L else null, partOf(amounts[SAVINGS] ?: 0L), { x -> part(SAVINGS, x) }) { v -> amounts = HashMap(amounts).also { it[SAVINGS] = v } } }
                 shown.forEach { c ->
                     item(key = c.id, contentType = "amount") {
                         AmountRow(
-                            f.t(c.name), if (c.parentId != null) t("inside %1", f.t(s.category(c.parentId)?.name.orEmpty())) else usual[c.id]?.let { t("usually %1", f.money(it)) } ?: t(groupName(c.bucket)), c.icon, c.color, amounts[c.id], filled, c.id, s, c.parentId != null,
+                            f.t(c.name), if (c.parentId != null) t("inside %1", f.t(s.category(c.parentId)?.name.orEmpty())) else usual[c.id]?.let { t("usually %1", f.money(it)) } ?: t(groupName(c.bucket)), c.icon, c.color, amounts[c.id], filled, c.id, s, c.parentId != null, if (percent) shares[c.id] ?: 0L else null, partOf(amounts[c.id] ?: 0L), { x -> part(c.id, x) },
                         ) { v -> amounts = HashMap(amounts).also { it[c.id] = v } }
                     }
                 }
                 if (rest.isNotEmpty()) item(key = "all") { TextButton({ all = !all }, Modifier.testTag("divide_all")) { Text(if (all) t("Show fewer") else t("All categories: %1 more", f.digits("${rest.size}"))) } }
-                item(key = "note") { Hint(t("These limits stay the same every month until you change them.")) }
+                item(key = "note") { Hint(if (percent) t("Percentages follow your income: when more comes in, the limits grow with it.") else t("These limits stay the same every month until you change them.")) }
             }
             Button(
-                { plan.divideMoney((parents.keys.filter { it in amounts || it in saved }).associateWith { amounts[it] ?: 0L }, amounts[SAVINGS] ?: 0L, onBack) },
+                { plan.divideMoney((parents.keys.filter { it in amounts || it in saved }).associateWith { amounts[it] ?: 0L }, amounts[SAVINGS] ?: 0L,
+                    if (percent) shares.filterKeys { it != SAVINGS } else kept.filter { (id, _) -> id != SAVINGS && amounts[id] == saved[id] }, if (percent) shares[SAVINGS] else kept[SAVINGS]?.takeIf { amounts[SAVINGS] == saved[SAVINGS] }, onBack) },
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 52.dp).testTag("divide_save"), enabled = amounts.values.any { it > 0 } || saved.values.any { it > 0 },
             ) { Text(t("Save limits")) }
         }
@@ -142,25 +161,47 @@ fun DivideScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun AmountRow(name: String, detail: String, icon: String, color: Int, amount: Long?, filled: Int, id: Long, s: FinanceState, part: Boolean, onChange: (Long) -> Unit) {
+private fun AmountRow(name: String, detail: String, icon: String, color: Int, amount: Long?, filled: Int, id: Long, s: FinanceState, part: Boolean, share: Long?, now: Long?, onShare: (Long?) -> Unit, onChange: (Long) -> Unit) {
+    val f = fmt
     SectionCard(if (part) Modifier.padding(start = 20.dp) else Modifier) {
-        val box: @Composable (Modifier) -> Unit = { m -> key(id, filled) { AmountBox(amount, { onChange(maxOf(0L, it ?: 0L)) }, t("Amount"), s.settings.baseCurrency, m.testTag("divide_${s.category(id)?.name ?: "Savings"}")) } }
+        val box: @Composable (Modifier) -> Unit = { m -> key(id, filled, share != null) { if (share != null) PartBox(share.takeIf { it > 0 }, m.testTag("divide_share_${s.category(id)?.name ?: "Savings"}"), onShare) else AmountBox(amount, { onChange(maxOf(0L, it ?: 0L)) }, t("Amount"), s.settings.baseCurrency, m.testTag("divide_${s.category(id)?.name ?: "Savings"}")) } }
         Row(verticalAlignment = Alignment.CenterVertically) {
             CategoryDot(icon, color)
             HSpace(10.dp)
-            Column(Modifier.weight(1f)) { Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2); Hint(detail) }
+            Column(Modifier.weight(1f)) { Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                Hint(detail)
+                // The other way of saying the same thing: the share beside an amount, the amount beside a share.
+                val other = if (share != null) amount?.takeIf { it > 0 }?.let { f.money(it) } else now?.let { t("%1 of income", f.percent(it)) }
+                if (other != null) Text(other, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
             if (!largeText) { HSpace(10.dp); box(Modifier.weight(1.3f)) }
         }
         if (largeText) { VSpace(8.dp); box(Modifier) }
     }
 }
 
+@Composable
+private fun PartBox(share: Long?, modifier: Modifier, onChange: (Long?) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(share?.let(::plainShare).orEmpty()) }
+    androidx.compose.material3.OutlinedTextField(
+        text, { text = it.take(6); onChange(parseShare(it)) }, modifier.fillMaxWidth(), label = { Text(t("Share")) }, singleLine = true, shape = MaterialTheme.shapes.medium, suffix = { Text("%") },
+        isError = text.isNotBlank() && parseShare(text) == null, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+    )
+}
+
 /** Asked once after a salary: a plan is easiest to make when the money has just arrived. */
 @Composable
-fun DivideOffer(onLater: () -> Unit, onDivide: () -> Unit) {
+fun DivideOffer(income: Long, currency: String, onLater: () -> Unit, onSave: (Long) -> Unit, onDivide: () -> Unit) {
+    val f = fmt
     FormSheet(t("Divide this money?"), onLater) {
         Text(t("Give every category what it may use this month. Then you always see what is left."), style = MaterialTheme.typography.bodyLarge)
         Button(onDivide, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("offer_divide")) { Text(t("Divide money")) }
+        if (income > 0) {
+            Text(t("Or put a part of it aside first"), style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SavingsMath.SHARES.forEach { x -> SavingsMath.part(income, x, shareStep(currency)).let { part -> Chip(f.percent(x) + " · " + f.money(part, reveal = true), icon = null, modifier = Modifier.testTag("offer_save_${x / 100}")) { onSave(part) } } }
+            }
+        }
         TextButton(onLater, Modifier.fillMaxWidth().testTag("offer_later")) { Text(t("Not now")) }
     }
 }

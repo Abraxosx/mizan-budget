@@ -72,7 +72,7 @@ class ChangeExecutor(
             val start = s.context.period.start
             val limits = changes.filterIsInstance<Change.Limit>()
             if (limits.isNotEmpty()) {
-                val before = planning.setLimits(limits.mapNotNull { x -> x.categoryId?.let { it to x.after } }.toMap(), start, savings = limits.firstOrNull { it.categoryId == null }?.after)
+                val before = planning.setLimits(limits.mapNotNull { x -> x.categoryId?.let { it to x.after } }.toMap(), start, savings = limits.firstOrNull { it.categoryId == null }?.after, shares = limits.mapNotNull { x -> x.categoryId?.let { id -> x.shareBps?.let { id to it } } }.toMap(), savingsShare = limits.firstOrNull { it.categoryId == null }?.shareBps)
                 back += { planning.undoLimits(before) }
             }
             for (x in changes) when (x) {

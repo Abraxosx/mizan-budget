@@ -47,9 +47,12 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
 
     override suspend fun saveBudget(b: Budget): Long {
         named(b.name)
-        if (b.limit <= 0) throw LedgerException("Enter an amount above zero.")
+        if (b.limit <= 0 && b.shareBps == null) throw LedgerException("Enter an amount above zero.")
+        share(b.shareBps)
         return dao.upsertBudget(b.toEntity()).let { if (b.id != 0L) b.id else it }
     }
+
+    private fun share(bps: Long?) { if (bps != null && bps !in 1..MoneyMath.BPS) throw LedgerException("Enter a percentage from 1 to 100.") }
 
     /** What the limits were before a change, for taking it back. */
     class LimitsBefore internal constructor(internal val old: List<BudgetEntity>, internal val added: List<Long>, internal val category: Long? = null) { val changed: Boolean get() = old.isNotEmpty() || added.isNotEmpty() }
@@ -57,13 +60,16 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
     /**
      * One monthly limit for each category, all or nothing. Zero takes a limit away. Limits over several categories stay as
      * they are. [savings] is the limit of the category that stands for saving, which is made when it is missing.
+     * [shares] and [savingsShare] hold the limits that are a percentage of the income; the amount beside them is what that is today.
      */
-    suspend fun setLimits(chosen: Map<Long, Long>, start: CalendarDate, rollover: RolloverMode? = null, savings: Long? = null): LimitsBefore = db.withTransaction {
+    suspend fun setLimits(chosen: Map<Long, Long>, start: CalendarDate, rollover: RolloverMode? = null, savings: Long? = null, shares: Map<Long, Long> = emptyMap(), savingsShare: Long? = null): LimitsBefore = db.withTransaction {
         val there = db.ledger().categoriesNow().map { it.toDomain() }
         val aside = SavingsAnalytics.category(there)?.id
-        val made = if (savings != null && savings > 0 && aside == null) ledger.saveCategory(Category(name = "Savings", kind = CategoryKind.EXPENSE, bucket = Bucket.SAVINGS, icon = "savings", color = 0xFF2A9D8F.toInt(), sortOrder = there.size)) else null
+        val made = if (savings != null && (savings > 0 || savingsShare != null) && aside == null) ledger.saveCategory(Category(name = "Savings", kind = CategoryKind.EXPENSE, bucket = Bucket.SAVINGS, icon = "savings", color = 0xFF2A9D8F.toInt(), sortOrder = there.size)) else null
         val limits = chosen + listOfNotNull((aside ?: made)?.let { id -> savings?.let { id to it } })
+        val parts = shares + listOfNotNull((aside ?: made)?.let { id -> savingsShare?.let { id to it } })
         if (limits.values.any { it < 0 }) throw LedgerException("Amounts cannot be negative.")
+        parts.values.forEach(::share)
         val now = dao.budgetsNow()
         val names = db.ledger().categoriesNow().associate { it.id to it.name }
         val old = ArrayList<BudgetEntity>()
@@ -71,11 +77,12 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
         for ((id, limit) in limits) {
             val own = now.filter { it.categoryIds == "$id" }
             val name = names[id] ?: continue
-            if (limit == 0L) own.forEach { old += it; dao.setBudgetDeleted(it.id, System.currentTimeMillis()) }
+            val part = parts[id]
+            if (limit == 0L && part == null) own.forEach { old += it; dao.setBudgetDeleted(it.id, System.currentTimeMillis()) }
             else own.firstOrNull()?.let { b ->
-                val next = b.copy(limitAmount = limit, rollover = rollover ?: b.rollover)
+                val next = b.copy(limitAmount = limit, rollover = rollover ?: b.rollover, shareBps = part)
                 if (next != b) { old += b; dao.upsertBudget(next) }
-            } ?: run { added += dao.upsertBudget(BudgetEntity(name = name, categoryIds = "$id", limitAmount = limit, rollover = rollover ?: RolloverMode.NONE, startDate = start)) }
+            } ?: run { added += dao.upsertBudget(BudgetEntity(name = name, categoryIds = "$id", limitAmount = limit, rollover = rollover ?: RolloverMode.NONE, startDate = start, shareBps = part)) }
         }
         LimitsBefore(old, added, made)
     }
@@ -88,9 +95,9 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
     }
 
     /** A category and its monthly limit in one step. A limit that carries the old name of the category takes the new one. */
-    suspend fun saveCategory(c: Category, limit: Long, rollover: RolloverMode, start: CalendarDate): Long = db.withTransaction {
+    suspend fun saveCategory(c: Category, limit: Long, rollover: RolloverMode, start: CalendarDate, share: Long? = null): Long = db.withTransaction {
         val id = changeCategory(c)
-        if (c.kind == CategoryKind.EXPENSE) setLimits(mapOf(id to limit), start, rollover)
+        if (c.kind == CategoryKind.EXPENSE) setLimits(mapOf(id to limit), start, rollover, shares = listOfNotNull(share?.let { id to it }).toMap())
         id
     }
 

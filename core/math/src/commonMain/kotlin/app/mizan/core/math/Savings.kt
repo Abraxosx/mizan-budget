@@ -28,6 +28,18 @@ object SavingsMath {
         if (l.size < 2) null else l.min() to l.max()
     }
 
+    /** The shares of an income people choose from when they put money aside. */
+    val SHARES = listOf(500L, 1_000L, 1_500L, 2_000L, 3_000L)
+
+    /** What a share of the income comes to, never below zero and rounded to [step] so that nobody saves 187,499 dinars. */
+    fun part(income: Long, shareBps: Long, step: Long = 1): Long = MoneyMath.percentOf(maxOf(0L, income), shareBps).let { v -> if (step > 1 && v >= step) (v + step / 2) / step * step else v }
+
+    /** The savings rate over several finished months together, so that a month without income does not count as nothing saved. */
+    fun averageRate(finished: List<SavingsMonth>, window: Int): Long? = finished.dropWhile { it.income == 0L && it.saved == 0L }.takeLast(window).let { l ->
+        val income = MoneyMath.sum(l.map { it.income })
+        if (income > 0) MoneyMath.ratioBps(MoneyMath.sum(l.map { it.saved }), income) else null
+    }
+
     fun change(current: SavingsMonth, previous: SavingsMonth?): SavingsChange? =
         previous?.let { SavingsChange(MoneyMath.sub(current.saved, it.saved), MoneyMath.deltaBps(current.saved, it.saved)) }
 

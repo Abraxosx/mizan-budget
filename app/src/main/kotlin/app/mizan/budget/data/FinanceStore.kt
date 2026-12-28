@@ -101,7 +101,10 @@ data class FinanceState(
 
     /** The budgets as they stood when [p] ended. For the running period these are the ones of today. */
     fun budgetsIn(p: Period): List<BudgetPlanner.BudgetView> = if (today in p) context.budgets
-    else context.budgets.map { BudgetPlanner.view(it.budget, analytics, context.cycle, p, p.end, budgetMoves[it.budget.id].orEmpty(), savedFor(it.budget)) }.sortedByDescending { BudgetMath.urgency(it.status) }
+    else context.budgets.map { BudgetPlanner.view(it.budget, analytics, context.cycle, p, p.end, budgetMoves[it.budget.id].orEmpty(), savedFor(it.budget), planIncome) }.sortedByDescending { BudgetMath.urgency(it.status) }
+
+    /** What percentages of the income are taken of in the running period. */
+    val planIncome: Long = BudgetPlanner.incomeFor(context.safe.input.income, analytics, today)
 
     /** The category that stands for saving. Its limit is what should be put aside each month. */
     val savingsCategory: Category? = SavingsAnalytics.category(categories)
@@ -214,7 +217,9 @@ class FinanceStore(
                 val analytics = Analytics(l.accounts, l.categories, l.transactions)
                 val movedDays = SavingsAnalytics.movedPerDay(l.accounts, l.transactions, p.goals, m.contributions)
                 val saving = SavingsAnalytics.category(l.categories)?.id
-                val views = budgets.map { b -> BudgetPlanner.view(b, analytics, s.cycle, period, day, adjustments[b.id].orEmpty(), if (saving != null && saving in b.categoryIds) movedDays::inside else null) }.sortedByDescending { BudgetMath.urgency(it.status) }
+                // The expected income does not depend on the limits, so it is known before them. Only percentages need it.
+                val income = if (budgets.none { it.shareBps != null }) 0L else BudgetPlanner.incomeFor(SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, toBase = toBase).input.income, analytics, day)
+                val views = budgets.map { b -> BudgetPlanner.view(b, analytics, s.cycle, period, day, adjustments[b.id].orEmpty(), if (saving != null && saving in b.categoryIds) movedDays::inside else null, income) }.sortedByDescending { BudgetMath.urgency(it.status) }
                 // Entries under the savings category are spending already, so only the rest of the plan is still to be put aside.
                 val savingsPlan = views.firstOrNull { it.budget.categoryIds == listOfNotNull(saving) && saving != null }?.let { maxOf(0L, it.budget.limit - analytics.spendIn(period, it.budget.categoryIds)) } ?: 0L
                 val first = m.allocations.minOfOrNull { it.periodStart }

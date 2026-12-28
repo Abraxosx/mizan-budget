@@ -158,7 +158,7 @@ private fun moment(at: Long): String { val f = fmt; val o = Clock.offset(at); re
 
 /** The same page during the first start and later, so [onBack] leads to wherever it was opened. */
 @Composable
-fun AccountScreen(c: AppSettings, vm: AccountViewModel, onBack: () -> Unit) {
+fun AccountScreen(c: AppSettings, vm: AccountViewModel, onSkip: (() -> Unit)? = null, onBack: () -> Unit) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val link by vm.arrived.collectAsStateWithLifecycle()
     val offer by vm.offer.collectAsStateWithLifecycle()
@@ -168,8 +168,12 @@ fun AccountScreen(c: AppSettings, vm: AccountViewModel, onBack: () -> Unit) {
         ScreenList(inner) {
             if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             when {
-                c.accountEmail.isEmpty() -> item(key = "enter") { EnterAccount(c, vm, busy) }
-                !c.accountReady -> item(key = "password") { BackupPassword(c, vm, busy) }
+                // Nobody has to make an account, and nobody has to choose a password to go on.
+                c.accountEmail.isEmpty() -> item(key = "enter") {
+                    if (onSkip != null) TextButton(onSkip, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("account_skip")) { Text(t("Skip, go on without an account")) }
+                    EnterAccount(c, vm, busy)
+                }
+                !c.accountReady -> item(key = "password") { BackupPassword(c, vm, busy, onSkip ?: onBack) }
                 else -> {
                     item(key = "mine") { MyAccount(c, vm, busy) }
                     item(key = "copies") { Copies(vm, busy) }
@@ -261,7 +265,7 @@ private fun PhoneLogin(vm: AccountViewModel, busy: Boolean) {
 
 /** Neither Google nor a phone number gives a password, and without one the copies could not be encrypted. */
 @Composable
-private fun BackupPassword(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
+private fun BackupPassword(c: AppSettings, vm: AccountViewModel, busy: Boolean, onSkip: () -> Unit) {
     var password by remember { mutableStateOf("") }
     SectionCard {
         CardTitle(t("Backup password"))
@@ -272,6 +276,9 @@ private fun BackupPassword(c: AppSettings, vm: AccountViewModel, busy: Boolean) 
         SecretBox(password, { password = it }, t("Password, at least 8 characters"))
         VSpace(12.dp)
         Button({ vm.setPassword(password) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy && password.length >= AccountRepository.SHORTEST) { Text(t("Continue")) }
+        VSpace(8.dp)
+        OutlinedButton(onSkip, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("password_skip"), enabled = !busy) { Text(t("Skip for now")) }
+        Hint(t("You stay logged in and can use everything. Copies start once you choose a password, here under Account."), Modifier.padding(top = 6.dp))
         TextButton({ vm.logOut() }) { Text(t("Log out")) }
     }
 }

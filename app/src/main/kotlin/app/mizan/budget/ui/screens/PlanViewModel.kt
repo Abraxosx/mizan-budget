@@ -21,7 +21,6 @@ import app.mizan.core.domain.Budget
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.Debt
 import app.mizan.core.domain.EntryDraft
-import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.Invoice
@@ -29,6 +28,7 @@ import app.mizan.core.domain.Iou
 import app.mizan.core.domain.MileageTrip
 import app.mizan.core.domain.PlannedPurchase
 import app.mizan.core.domain.PlannedStatus
+import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.Rule
@@ -157,17 +157,24 @@ class PlanViewModel(
     fun saveTag(x: app.mizan.core.domain.Tag, done: () -> Unit) = work(done) { ledger.saveTag(x.copy(name = x.name.trim())) }
     fun deleteTag(x: app.mizan.core.domain.Tag) = work { val had = ledger.deleteTag(x.id); Messages.show("Deleted", undo = { ledger.restoreTag(x, had) }) }
 
-    fun saveCategory(c: Category, limit: Long, rollover: RolloverMode, done: () -> Unit) = work(done) { planning.saveCategory(c, limit, rollover, store.current().context.period.start) }
+    fun saveCategory(c: Category, limit: Long, share: Long?, rollover: RolloverMode, done: () -> Unit) = work(done) { planning.saveCategory(c, limit, rollover, store.current().context.period.start, share) }
 
     /** One number of the list. Zero takes the limit away. */
-    fun setLimit(category: Long, limit: Long) = work {
-        val before = planning.setLimits(mapOf(category to limit), store.current().context.period.start)
-        if (before.changed) Messages.show(if (limit == 0L) "Limit removed" else "Limit saved", undo = { planning.undoLimits(before) })
+    fun setLimit(category: Long, limit: Long, share: Long? = null) = work {
+        val before = planning.setLimits(mapOf(category to limit), store.current().context.period.start, shares = listOfNotNull(share?.let { category to it }).toMap())
+        if (before.changed) Messages.show(if (limit == 0L && share == null) "Limit removed" else "Limit saved", undo = { planning.undoLimits(before) })
     }
 
-    /** All limits of a divided income at once. [savings] is what to put aside each month. */
-    fun divideMoney(limits: Map<Long, Long>, savings: Long, done: () -> Unit) = work(done) {
-        val before = planning.setLimits(limits, store.current().context.period.start, savings = savings)
+    /** What to put aside each month, as a share of the income or as a fixed amount. Neither takes the goal away. */
+    fun setSavingsGoal(share: Long?, amount: Long = 0) = work {
+        val s = store.current()
+        val before = planning.setLimits(emptyMap(), s.context.period.start, savings = if (share != null) MoneyMath.percentOf(s.planIncome, share) else amount, savingsShare = share)
+        if (before.changed) Messages.show(if (share == null && amount == 0L) "Savings goal removed" else "Savings goal saved", undo = { planning.undoLimits(before) })
+    }
+
+    /** All limits of a divided income at once. [savings] is what to put aside each month. [shares] are the ones that follow the income. */
+    fun divideMoney(limits: Map<Long, Long>, savings: Long, shares: Map<Long, Long> = emptyMap(), savingsShare: Long? = null, done: () -> Unit) = work(done) {
+        val before = planning.setLimits(limits, store.current().context.period.start, savings = savings, shares = shares, savingsShare = savingsShare)
         Messages.show("Your limits are saved", undo = { planning.undoLimits(before) })
     }
     fun addCategories(wanted: List<StarterCategory>, done: () -> Unit) = work(done) {
@@ -203,6 +210,7 @@ class PlanViewModel(
     fun deleteRecurring(r: RecurringItem) = work { planning.deleteRecurring(r.id); Messages.show("Deleted", undo = { planning.saveRecurring(r) }) }
     fun saveShortcut(x: QuickShortcut, done: () -> Unit = {}) = work(done) { planning.saveShortcut(x) }
     fun deleteShortcut(x: QuickShortcut) = work { planning.deleteShortcut(x.id); Messages.show("Deleted", undo = { planning.saveShortcut(x) }) }
+    fun orderAccounts(ids: List<Long>) = work { ledger.orderAccounts(ids) }
     fun orderShortcuts(ids: List<Long>) = work { planning.orderShortcuts(ids) }
     /** A guess becomes the person's own and stays from now on. */
     fun keepShortcut(x: QuickShortcut) = work { val id = planning.saveShortcut(x.copy(id = 0, pinned = true, suggested = false, uses = 0, lastUsedAt = 0)); Messages.show("%1 stays on Home now", x.name, undo = { planning.deleteShortcut(id) }) }

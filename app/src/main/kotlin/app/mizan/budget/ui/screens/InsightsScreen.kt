@@ -139,6 +139,7 @@ private class Report(s: FinanceState, val period: Period, kind: RangeKind, val s
     val runway = EmergencyFund.runway(s.context.liquid, essential, s.settings.runwayMonths)
     /** How long the money lasted when this budget period began. */
     val runwayDelta: Long? = EmergencyFund.runway(RunwayView.liquidAt(s.context.liquid, s.transactions, s.accounts.filter { it.type.liquid && !it.archived }.map { it.id }.toSet(), s.context.period.start, s.today), essential, s.settings.runwayMonths).let { MoneyMath.deltaBps(runway.centiMonths, it.centiMonths) }
+    val outliers = a.outliers(period)
     val findings: List<Finding> = if (scope != null) emptyList() else AnomalyDetector.scan(a, s.transactions, s.context.period, s.context.cycle, s.today, s.context.recurring)
     val worth: ImmutableList<Long> = s.worthHistory().toImmutableList()
     // Budgets cover everything, so one side alone is compared with its own income.
@@ -238,6 +239,19 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
                     VSpace(8.dp)
                     r.averageDayDelta?.let { d -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text(t("Average day"), style = MaterialTheme.typography.labelLarge); DeltaChip(d, goodWhenUp = false) }; VSpace(4.dp) }
                     Hint(t("On a typical day you spend %1. The average is %2. A few expensive days can push the average up.", f.money(r.medianDay), f.money(r.averageDay)))
+                }
+            }
+            if (habits && r.outliers.isNotEmpty()) item(key = "outliers", contentType = "outliers") {
+                SectionCard {
+                    CardTitle(t("Out of the ordinary"))
+                    Hint(t("Single expenses at least three times what you usually pay in their category."))
+                    r.outliers.forEach { x ->
+                        val c = s.category(x.categoryId)
+                        ListRow(
+                            x.payee.ifBlank { c?.let { f.t(it.name) } ?: f.t("Uncategorized") }, subtitle = f.date(x.date) + " · " + t("usually %1", f.money(x.usual)), onClick = { go("tx/${x.transactionId}") },
+                            leading = { app.mizan.budget.ui.CategoryDot(c?.icon, c?.color ?: 0) }, trailing = { Text(f.money(x.amount), style = MaterialTheme.typography.titleSmall, color = moneyColors.expense) },
+                        )
+                    }
                 }
             }
             if (trends && scope == null && r.worth.size > 1) item(key = "worth", contentType = "worth") {

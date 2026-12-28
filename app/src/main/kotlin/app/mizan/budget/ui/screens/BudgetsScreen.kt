@@ -166,7 +166,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                         c, s, single, inside[c.id].orEmpty(), used, running, open, Modifier.animateItem(),
                         onOpen = { opened = if (open) opened - c.id else opened + c.id }, onEdit = { category = it },
                         onAdd = { category = freshCategory.copy(parentId = c.id, icon = c.icon, color = c.color, bucket = c.bucket) },
-                        onLimit = plan::setLimit, onEntries = { go("transactions?category=${c.id}&from=${period.start}&to=${period.end}") }, onSave = { go("savings") },
+                        onLimit = { id, a, b -> plan.setLimit(id, a, b) }, onEntries = { go("transactions?category=${c.id}&from=${period.start}&to=${period.end}") }, onSave = { go("savings") },
                     )
                 }
             }
@@ -233,7 +233,7 @@ internal fun LeftText(st: BudgetStatus, saving: Boolean = false) {
 @Composable
 private fun CategoryCard(
     c: Category, s: FinanceState, limits: Map<Long, BudgetPlanner.BudgetView>, inside: List<Category>, used: Map<Long?, Long>, running: Boolean, open: Boolean, modifier: Modifier,
-    onOpen: () -> Unit, onEdit: (Category) -> Unit, onAdd: () -> Unit, onLimit: (Long, Long) -> Unit, onEntries: () -> Unit, onSave: () -> Unit,
+    onOpen: () -> Unit, onEdit: (Category) -> Unit, onAdd: () -> Unit, onLimit: (Long, Long, Long?) -> Unit, onEntries: () -> Unit, onSave: () -> Unit,
 ) {
     val f = fmt
     val view = limits[c.id]
@@ -251,11 +251,11 @@ private fun CategoryCard(
                 }
             }
             val below = largeText
-            if (spending) { if (!below) InlineLimit(view?.budget?.limit, c.name, running && !c.archived, { typing = it }) { onLimit(c.id, it) } } else if (inside.isNotEmpty()) Text(f.money(used[c.id] ?: 0), style = MaterialTheme.typography.titleSmall)
+            if (spending) { if (!below) InlineLimit(view?.budget?.limit, view?.budget?.shareBps, s.planIncome, c.name, running && !c.archived, { typing = it }) { a, b -> onLimit(c.id, a, b) } } else if (inside.isNotEmpty()) Text(f.money(used[c.id] ?: 0), style = MaterialTheme.typography.titleSmall)
             // The field needs the room while somebody types.
             if (!typing) IconButton(onOpen, Modifier.testTag("open_${c.name}")) { Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, t("Subcategories of %1", f.t(c.name))) }
         }
-        if (spending && largeText) InlineLimit(view?.budget?.limit, c.name, running && !c.archived) { onLimit(c.id, it) }
+        if (spending && largeText) InlineLimit(view?.budget?.limit, view?.budget?.shareBps, s.planIncome, c.name, running && !c.archived) { a, b -> onLimit(c.id, a, b) }
         if (view != null) {
             val st = view.status
             VSpace(6.dp)
@@ -284,7 +284,7 @@ private fun CategoryCard(
                             if (v != null) Hint(t("%1 spent", f.money(v.status.spent)) + " · " + if (v.status.remaining >= 0) t("%1 left", f.money(v.status.remaining)) else t("%1 over", f.money(-v.status.remaining))) else if (out > 0) Hint(t("%1 spent", f.money(out)))
                         }
                     }
-                    if (spending) InlineLimit(limits[x.id]?.budget?.limit, x.name, running) { onLimit(x.id, it) }
+                    if (spending) InlineLimit(limits[x.id]?.budget?.limit, limits[x.id]?.budget?.shareBps, s.planIncome, x.name, running) { a, b -> onLimit(x.id, a, b) }
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -301,16 +301,17 @@ private fun BudgetForm(b: Budget, s: FinanceState, plan: PlanViewModel, onDismis
     val f = fmt
     var name by rememberSaveable { mutableStateOf(b.name) }
     var limit by rememberSaveable { mutableStateOf<Long?>(b.limit) }
+    var share by rememberSaveable { mutableStateOf(b.shareBps) }
     var ids by rememberSaveable { mutableStateOf(b.categoryIds) }
     var rollover by rememberSaveable { mutableStateOf(b.rollover) }
     val top = s.activeCategories.filter { it.kind == CategoryKind.EXPENSE && it.parentId == null }
     val auto = ids.singleOrNull()?.let { s.category(it)?.name }?.let(f::t).orEmpty()
     FormSheet(
-        if (b.id == 0L) t("Add limit") else t("Edit limit"), onDismiss, t("Save"), (limit ?: 0) > 0 && (name.isNotBlank() || auto.isNotEmpty() || ids.isEmpty()),
-        onSave = { plan.saveBudget(b.copy(name = name.ifBlank { auto.ifEmpty { f.t("All spending") } }, limit = limit ?: 0, categoryIds = ids, rollover = rollover), onDismiss) },
+        if (b.id == 0L) t("Add limit") else t("Edit limit"), onDismiss, t("Save"), ((limit ?: 0) > 0 || share != null) && (name.isNotBlank() || auto.isNotEmpty() || ids.isEmpty()),
+        onSave = { plan.saveBudget(b.copy(name = name.ifBlank { auto.ifEmpty { f.t("All spending") } }, limit = limit ?: 0, categoryIds = ids, rollover = rollover, shareBps = share), onDismiss) },
         onDelete = if (b.id == 0L) null else ({ plan.trash(TrashKind.BUDGET, b.id, f.t(b.name)); onDismiss() }),
     ) {
-        AmountBox(limit, { limit = it }, t(limitName(s)), s.settings.baseCurrency)
+        LimitBox(limit, share, s, t(limitName(s)), "budget_limit") { x, y -> limit = x; share = y }
         Hint(t("One limit for all the categories you choose here."))
         Text(t("Categories"), style = MaterialTheme.typography.titleSmall)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -55,6 +55,8 @@ interface LedgerDao {
     suspend fun balancesNow(): List<BalanceRow>
 
     @Upsert suspend fun upsertAccount(a: AccountEntity): Long
+    @Query("UPDATE accounts SET sortOrder = :order WHERE id = :id") suspend fun orderAccount(id: Long, order: Int)
+    @Query("SELECT MAX(sortOrder) FROM accounts") suspend fun lastAccountOrder(): Int?
     @Query("UPDATE accounts SET archived = :archived WHERE id = :id") suspend fun archiveAccount(id: Long, archived: Boolean)
     @Query("UPDATE accounts SET deletedAt = :at WHERE id = :id") suspend fun setAccountDeleted(id: Long, at: Long?)
 

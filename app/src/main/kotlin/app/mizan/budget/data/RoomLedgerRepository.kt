@@ -110,11 +110,14 @@ class RoomLedgerRepository(
         val old = if (a.id != 0L) dao.account(a.id) else null
         // Existing entries keep their currency, so it cannot change underneath them.
         if (old != null && old.currency != a.currency && dao.entryCount(a.id) > 0) throw LedgerException("The currency cannot change once an account has entries. Add a new account for the other currency.")
-        val id = dao.upsertAccount(a.toEntity())
+        // A new account stands behind the others until somebody moves it.
+        val id = dao.upsertAccount((if (a.id == 0L) a.copy(sortOrder = (dao.lastAccountOrder() ?: -1) + 1) else a).toEntity())
         return if (a.id != 0L) a.id else id
     }
 
     suspend fun saveAccounts(l: List<Account>) = db.withTransaction { l.forEach { saveAccount(it) } }
+
+    suspend fun orderAccounts(ids: List<Long>) = db.withTransaction { ids.forEachIndexed { i, id -> dao.orderAccount(id, i) } }
 
     override suspend fun setAccountArchived(id: Long, archived: Boolean) = dao.archiveAccount(id, archived)
 

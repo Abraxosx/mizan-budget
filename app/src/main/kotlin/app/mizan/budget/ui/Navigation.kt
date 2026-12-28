@@ -75,6 +75,7 @@ import app.mizan.budget.BuildConfig
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.TransactionFilter
 import app.mizan.budget.platform.Diagnostics
+import app.mizan.budget.ui.screens.AccountOrderScreen
 import app.mizan.budget.ui.screens.AccountPage
 import app.mizan.budget.ui.screens.AccountScreen
 import app.mizan.budget.ui.screens.AccountViewModel
@@ -87,6 +88,7 @@ import app.mizan.budget.ui.screens.BlueprintsScreen
 import app.mizan.budget.ui.screens.BucketsViewModel
 import app.mizan.budget.ui.screens.BudgetsScreen
 import app.mizan.budget.ui.screens.BusinessScreen
+import app.mizan.budget.ui.screens.CalculatorScreen
 import app.mizan.budget.ui.screens.CardsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
 import app.mizan.budget.ui.screens.ChangelogDialog
@@ -212,6 +214,8 @@ object MizanNavigation {
     operator fun invoke(ui: AppUi, app: AppViewModel, quick: QuickAddViewModel, width: Dp, target: String?, onTarget: () -> Unit) {
         val tools = koinViewModel<ToolsViewModel>()
         var first by rememberSaveable { mutableStateOf("") }
+        // The account was skipped, so the first start goes on after its first page.
+        var ahead by rememberSaveable { mutableStateOf(false) }
         if (!ui.settings.onboarded) {
             LaunchedEffect(target) { if (target == "account") { first = "account"; onTarget() } }
             androidx.activity.compose.BackHandler(first.isNotEmpty()) { first = "" }
@@ -219,8 +223,8 @@ object MizanNavigation {
             val pages = rememberSaveableStateHolder()
             when (first) {
                 "backup" -> BackupScreen(null, tools) { first = "" }
-                "account" -> AccountScreen(ui.settings, koinViewModel<AccountViewModel>()) { first = "" }
-                else -> pages.SaveableStateProvider("first") { OnboardingScreen(ui.settings, app, { first = "account" }) { first = "backup" } }
+                "account" -> AccountScreen(ui.settings, koinViewModel<AccountViewModel>(), { ahead = true; first = "" }) { first = "" }
+                else -> pages.SaveableStateProvider("first") { OnboardingScreen(ui.settings, app, { ahead = false; first = "account" }, ahead) { first = "backup" } }
             }
             return
         }
@@ -235,6 +239,7 @@ object MizanNavigation {
 
         fun go(route: String) {
             if (route.startsWith("log?")) quick.openText(android.net.Uri.parse("mizan://x/$route").getQueryParameter("text").orEmpty(), TxSource.VOICE)
+            else if (route == "scan") quick.openNew(ask = QuickAddUi.AskFor.PHOTO)
             else if (route.startsWith("transactions")) {
                 ledger.setFilter { filterFrom(route) }
                 if (route == "transactions" || here == "transactions") nav.tab("transactions") else nav.navigate("entries") { launchSingleTop = true }
@@ -264,7 +269,7 @@ object MizanNavigation {
         QuickAddHost(quick, s)
         val adding by quick.ui.collectAsStateWithLifecycle()
         val divide by quick.divide.collectAsStateWithLifecycle()
-        if (divide && !adding.open) DivideOffer({ quick.dividingAnswered() }) { quick.dividingAnswered(); go("divide") }
+        if (divide && !adding.open) DivideOffer(quick.arrived, ui.settings.baseCurrency, { quick.dividingAnswered() }, { part -> quick.dividingAnswered(); quick.openSavings(amount = part) }) { quick.dividingAnswered(); go("divide") }
         if (ui.settings.seenVersion < BuildConfig.VERSION_CODE) ChangelogDialog { app.update { it.copy(seenVersion = BuildConfig.VERSION_CODE) } }
         // Once for everybody, on Home and not on top of anything else.
         else if (touring || (!ui.settings.tourSeen && here == "home" && !adding.open && !divide)) ShortTour { touring = false; app.update { it.copy(tourSeen = true) } }
@@ -353,7 +358,7 @@ private fun Graph(
         composable("budgets") { BudgetsScreen(s, plan, buckets, padding, go = go) }
         composable("lists") { ShoppingListsScreen(s, koinViewModel<ShoppingViewModel>(), back, go) }
         composable("list/{id}") { e -> ShoppingListScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<ShoppingViewModel>(), back, go) }
-        composable("savings") { SavingsScreen(s, back, { quick.openSavings() }, go) }
+        composable("savings") { SavingsScreen(s, back, { quick.openSavings() }, { share, amount -> plan.setSavingsGoal(share, amount) }, go) }
         composable("divide") { DivideScreen(s, plan, back) }
         composable("family") { FamilyScreen(s, koinViewModel<FamilyViewModel>(), back, go) }
         composable("family/members") { FamilyMembersScreen(koinViewModel<FamilyViewModel>(), back) }
@@ -395,12 +400,14 @@ private fun Graph(
         composable("commitments") { CommitmentsScreen(s, koinViewModel<TogetherViewModel>(), back, go) }
         composable("changes") { ChangesScreen(plan, back) }
         composable("copilot") { CopilotScreen(s, koinViewModel<CopilotViewModel>(), plan, back, go) }
+        composable("calculator") { CalculatorScreen(s, quick, back, go) }
+        composable("accountorder") { AccountOrderScreen(s, plan, back) }
         composable("whatif") { WhatIfScreen(s, plan, back) }
         composable("blueprints") { BlueprintsScreen(s, app, copilot, plan, back, go) }
         composable("import") { ImportScreen(s, koinViewModel<ImportViewModel>(), back, go) }
         composable("export") { ExportScreen(s, app, tools, back) }
         composable("backup") { BackupScreen(s, tools, back) }
-        composable("account") { AccountScreen(s.settings, koinViewModel<AccountViewModel>(), back) }
+        composable("account") { AccountScreen(s.settings, koinViewModel<AccountViewModel>(), onBack = back) }
         composable("setup") { SetupScreen(s, app, back, go) }
         composable("integrity") { IntegrityScreen(tools, back) }
         composable("tools") { ToolsHubScreen(padding, go) }

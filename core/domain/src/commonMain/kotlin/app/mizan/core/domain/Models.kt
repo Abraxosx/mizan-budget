@@ -136,6 +136,8 @@ data class Budget(
     val limit: Long,
     val rollover: RolloverMode = RolloverMode.NONE,
     val startDate: CalendarDate,
+    /** A share of the income instead of a fixed amount, in hundredths of a percent. [limit] is then what it comes to right now. */
+    val shareBps: Long? = null,
 )
 
 enum class GoalKind { SAVINGS, SINKING_FUND, EMERGENCY }

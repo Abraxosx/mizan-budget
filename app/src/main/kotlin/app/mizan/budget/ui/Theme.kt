@@ -41,7 +41,11 @@ import app.mizan.budget.data.ThemeMode
 
 /** Meaning-carrying colours. The rest of the interface stays neutral. */
 @Immutable
-data class MoneyColors(val income: Color, val expense: Color, val warning: Color, val track: Color, val dark: Boolean)
+data class MoneyColors(
+    val income: Color, val expense: Color, val warning: Color, val track: Color, val dark: Boolean,
+    /** What is put aside and what is left over. Together with the first two they colour the four figures of a month. */
+    val savings: Color = Color(0xFF2563A8), val left: Color = Color(0xFF6B4FA3),
+)
 
 @Immutable
 data class Density(val cardPadding: Dp, val gap: Dp, val rowHeight: Dp)
@@ -122,7 +126,7 @@ internal fun scheme(accent: Color, dark: Boolean, oled: Boolean): ColorScheme {
     )
 }
 
-internal fun moneyScheme(dark: Boolean) = if (dark) MoneyColors(Color(0xFF74CFA0), Color(0xFFF2A093), Color(0xFFE6B95C), Color(0xFF303433), true)
+internal fun moneyScheme(dark: Boolean) = if (dark) MoneyColors(Color(0xFF74CFA0), Color(0xFFF2A093), Color(0xFFE6B95C), Color(0xFF303433), true, Color(0xFF8DBDF0), Color(0xFFC6B2F2))
 else MoneyColors(Color(0xFF1C7C54), Color(0xFFB5483A), Color(0xFFA86A00), Color(0xFFE3E8E6), false)
 
 @Composable

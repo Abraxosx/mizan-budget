@@ -85,6 +85,8 @@ import app.mizan.core.domain.StarterTemplate
 import app.mizan.core.math.BudgetCycle
 import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.Currencies
+import app.mizan.core.math.MoneyMath
+import app.mizan.core.math.SavingsMath
 import app.mizan.core.math.SmallNotes
 import kotlinx.coroutines.launch
 
@@ -94,7 +96,7 @@ private enum class FirstPage { WELCOME, ENTRIES, BUDGETS, GOALS, CURRENCY, ACCOU
 private val introduction = setOf(FirstPage.ENTRIES, FirstPage.BUDGETS, FirstPage.GOALS)
 
 @Composable
-fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> Unit, onRestore: () -> Unit) {
+fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> Unit, ahead: Boolean = false, onRestore: () -> Unit) {
     val f = fmt
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -109,6 +111,8 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
     var typed by rememberSaveable { mutableStateOf("") }
     var wallets by rememberSaveable(stateSaver = StartingAccounts) { mutableStateOf(listOf<Account>()) }
     var starting by rememberSaveable { mutableStateOf(false) }
+    // Hundredths of a percent of the income to put aside; zero for not now.
+    var saving by rememberSaveable { mutableStateOf(0L) }
     val loggedIn = settings.accountReady
 
     fun add() {
@@ -120,8 +124,8 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
     /** Only the page that has come to rest leads on, so a double tap does not skip one. */
     fun next(from: FirstPage) { if (pager.settledPage == from.ordinal) open(pages[from.ordinal + 1]) }
 
-    // Back from the account page with a login, the introduction comes next.
-    LaunchedEffect(loggedIn) { if (loggedIn && pager.currentPage == FirstPage.WELCOME.ordinal) pager.animateScrollToPage(FirstPage.ENTRIES.ordinal) }
+    // Back from the account page with a login or without one, the introduction comes next.
+    LaunchedEffect(loggedIn, ahead) { if ((loggedIn || ahead) && pager.currentPage == FirstPage.WELCOME.ordinal) pager.animateScrollToPage(FirstPage.ENTRIES.ordinal) }
     LaunchedEffect(pager.settledPage) { focus.clearFocus() }
     BackHandler(pager.currentPage > 0) { open(pages[pager.currentPage - 1]) }
 
@@ -133,7 +137,8 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
                     if (here != FirstPage.WELCOME) {
                         IconButton({ open(pages[here.ordinal - 1]) }, Modifier.testTag("onboarding_back")) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("Back")) }
                         Steps(here.ordinal, pages.size - 1, Modifier.weight(1f).padding(horizontal = 8.dp))
-                        if (here in introduction) TextButton({ open(FirstPage.CURRENCY) }, Modifier.testTag("onboarding_skip")) { Text(t("Skip")) } else Box(Modifier.size(48.dp))
+                        // Every page has an answer already, so each of them can be skipped. The last one has its Start button.
+                        if (here != pages.last()) TextButton({ if (here in introduction) open(FirstPage.CURRENCY) else next(here) }, Modifier.testTag("onboarding_skip")) { Text(t("Skip")) } else Box(Modifier.size(48.dp))
                     }
                 }
                 HorizontalPager(pager, Modifier.weight(1f).testTag("onboarding_pages")) { index ->
@@ -150,6 +155,12 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
                         }
                         FirstPage.MODE -> Page(page, t("Choose your saving mode"), t("You can change this later in Settings, under Starting setup."), ::next) {
                             TemplateChoice(template) { x -> template = x; skipped = Starter.setup(x).optional.toList() }
+                            VSpace(6.dp)
+                            Text(t("How much of your income do you want to save?"), style = MaterialTheme.typography.titleMedium)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (listOf(0L) + SavingsMath.SHARES).forEach { x -> Chip(if (x == 0L) t("Not now") else f.percent(x), saving == x, modifier = Modifier.testTag("start_save_${x / 100}")) { saving = x } }
+                            }
+                            Hint(if (saving == 0L) t("You can set or change this later under Savings.") else t("Of a salary of %1 that is %2 a month. Safe to spend leaves it out.", f.money(sampleSalary(currency), currency), f.money(MoneyMath.percentOf(sampleSalary(currency), saving), currency)))
                         }
                         FirstPage.CATEGORIES -> Page(page, t("Pick your categories"), t("Open a category to see its subcategories. Untick what you do not need, or add your own. You can change all of this later."), { add(); next(it) }) {
                             StarterChoice(Starter.setup(template).categories, skipped) { skipped = it }
@@ -164,7 +175,7 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
                         FirstPage.PAYDAY -> Page(page, t("When do you get paid?"), t("Your budgets start again on that day."), {
                             if (pager.settledPage == page.ordinal) {
                                 add(); starting = true
-                                app.finishOnboarding(template, currency, BudgetCycle.decode(payday), settings.language, f.strings, skipped.toSet(), added, wallets.map { a -> a.copy(id = 0, name = a.name.trim().ifEmpty { f.t(startName(a.type)) }) }) { starting = false }
+                                app.finishOnboarding(template, currency, BudgetCycle.decode(payday), settings.language, f.strings, skipped.toSet(), added, wallets.map { a -> a.copy(id = 0, name = a.name.trim().ifEmpty { f.t(startName(a.type)) }) }, saving.takeIf { it > 0 }) { starting = false }
                             }
                         }, enabled = !starting) { CycleEditor(BudgetCycle.decode(payday), Clock.today()) { payday = it.encode() } }
                     }
@@ -173,6 +184,9 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
         }
     }
 }
+
+/** A round salary for the example, in the smallest unit: a million dinars, a thousand of most other currencies. */
+private fun sampleSalary(currency: String): Long { var unit = if (currency == "IQD") 1_000_000L else 1_000L; repeat(Currencies.of(currency).decimals) { unit *= 10 }; return unit }
 
 /** How far along the first start is. The welcome page does not count. */
 @Composable
