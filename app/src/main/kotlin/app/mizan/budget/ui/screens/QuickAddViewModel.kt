@@ -17,6 +17,7 @@ import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.SuggestionEntity
+import app.mizan.budget.platform.Diagnostics
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanViewModel
 import app.mizan.core.data.FamilySpace
@@ -26,6 +27,7 @@ import app.mizan.core.data.ShoppingRepository
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.EntryDraft
+import app.mizan.core.domain.ErrorKind
 import app.mizan.core.domain.FamilyKind
 import app.mizan.core.domain.FamilyOp
 import app.mizan.core.domain.FamilyPrivacy
@@ -41,6 +43,7 @@ import app.mizan.core.domain.ShoppingUnit
 import app.mizan.core.domain.Shortcuts
 import app.mizan.core.domain.Starter
 import app.mizan.core.domain.Tag
+import app.mizan.core.domain.TelemetryEvent
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxScope
 import app.mizan.core.domain.TxSource
@@ -301,6 +304,7 @@ class QuickAddViewModel(
         val inBase = draft?.let { s.context.toBase(it.accountId, it.amount) } ?: 0
         if (draft == null || inBase <= 0) return@work useTemplate(x, s)
         val tapped = planning.tap(x, draft, inBase)
+        Diagnostics.event(TelemetryEvent.SHORTCUT_LOGGED)
         Messages.show("Saved: %1", x.name, undo = { planning.undoTap(tapped) }, edit = tapped.transactionId?.let { id -> { openExisting(id, asNew = false) } })
     }
 
@@ -516,7 +520,8 @@ class QuickAddViewModel(
             state.update { it.copy(receipt = bitmap) }
             // While editing, a photo is only attached. The figures are already right.
             if (state.value.editId != 0L) { state.update { it.copy(more = true) }; return }
-            val lines = scanner.lines(bitmap)
+            val lines = try { scanner.lines(bitmap) } catch (e: Exception) { Diagnostics.error(ErrorKind.OCR, e); throw e }
+            Diagnostics.event(TelemetryEvent.RECEIPT_READ)
             val currency = currencyOf(s, state.value.accountId)
             val alert = BankAlertParser.parse(lines.joinToString(" "), currency, s.today)
             val receipt = ReceiptParser.parse(lines, currency, s.today)
@@ -626,6 +631,7 @@ class QuickAddViewModel(
             throw e
         }
         val shared = shareWithFamily(u, s, id, account.currency, shares.firstOrNull() ?: amount)
+        Diagnostics.event(TelemetryEvent.ENTRY_SAVED)
         if (u.editId == 0L) Messages.show("Saved", undo = { ledger.trashTransactions(setOf(id)); shared?.let { family.record(FamilyOp.ENTRY_DELETE, it) } }) else Messages.show("Changes saved")
     }
 

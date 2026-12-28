@@ -1,7 +1,9 @@
 package app.mizan.budget.data
 
+import app.mizan.budget.platform.Diagnostics
 import app.mizan.budget.security.DatabaseKey
 import app.mizan.budget.security.KeyLostException
+import app.mizan.core.domain.ErrorKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,7 @@ class StartupGate(private val key: DatabaseKey, private val database: () -> Miza
             afterwards()
             State.READY
         } catch (e: Exception) {
+            Diagnostics.error(ErrorKind.DATABASE, e)
             if (generateSequence<Throwable>(e) { it.cause }.any { it is KeyLostException }) State.KEY_LOST else State.DAMAGED
         }
         current.value = result

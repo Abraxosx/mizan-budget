@@ -49,6 +49,7 @@ import app.mizan.budget.ui.Formatter
 import app.mizan.budget.ui.Strings
 import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.Shortcuts
+import app.mizan.core.domain.TelemetryEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -79,7 +80,7 @@ class OneTap(private val store: FinanceStore, private val planning: RoomPlanning
         done.value?.let { if (it.name == x.name && at - it.at < TWICE) return null }
         val draft = Shortcuts.draft(x, s.activeAccounts, s.activeCategories, s.today, at) ?: return null
         val inBase = s.context.toBase(draft.accountId, draft.amount).takeIf { it > 0 } ?: return null
-        Done(x.name, at, planning.tap(x, draft, inBase)).also { done.value = it }
+        Done(x.name, at, planning.tap(x, draft, inBase)).also { done.value = it; Diagnostics.event(TelemetryEvent.WIDGET_LOGGED) }
     }
 
     suspend fun undo(): String? = lock.withLock {

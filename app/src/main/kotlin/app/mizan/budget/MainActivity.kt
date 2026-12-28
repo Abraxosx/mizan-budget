@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
+import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
@@ -20,9 +22,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -37,6 +42,8 @@ import androidx.metrics.performance.JankStats
 import app.mizan.budget.account.AccountRepository
 import app.mizan.budget.data.AppSettings
 import app.mizan.budget.data.StartupGate
+import app.mizan.budget.platform.Diagnostics
+import app.mizan.budget.ui.screens.CrashQuestion
 import app.mizan.budget.platform.FrameWatch
 import app.mizan.budget.ui.AppLock
 import app.mizan.budget.ui.AppUi
@@ -155,19 +162,24 @@ class MainActivity : MizanActivity() {
         super.onCreate(savedInstanceState)
         requestSmoothest()
         if (savedInstanceState == null) open(intent)
+        // Only a start from nothing says how long the app takes; a process that was already there would look slow.
+        val cold = savedInstanceState == null && SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime() < 3_000
         setGuardedContent {
             WhenReady { Shell(app, lock, floating = false) { ui ->
                 val host = remember { SnackbarHostState() }
+                var finishedBadly by rememberSaveable { mutableStateOf(Diagnostics.crashedBefore) }
                 CompositionLocalProvider(LocalMessages provides host) {
                 val target by route.collectAsStateWithLifecycle()
                 MessageHost(host, ui.formatter, app)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val finance = ui.finance
+                    if (finance != null) LaunchedEffect(Unit) { if (cold) Diagnostics.started(SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()) }
                     if (ui.settings.onboarded && finance == null) PageOutline()
                     else MizanNavigation(ui, app, quick, maxWidth, target) { route.value = null }
                     MessageBar(host, Modifier.align(Alignment.BottomCenter).then(MizanNavigation.snackbarPadding(maxWidth)))
                 }
                 Jank()
+                if (finishedBadly && !ui.settings.crashAsked && !ui.settings.crashReports) CrashQuestion { yes -> finishedBadly = false; app.update { it.copy(crashAsked = true, crashReports = yes) } }
                 }
             } }
         }

@@ -65,6 +65,7 @@ import androidx.navigation.compose.rememberNavController
 import app.mizan.budget.BuildConfig
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.TransactionFilter
+import app.mizan.budget.platform.Diagnostics
 import app.mizan.budget.ui.screens.AccountPage
 import app.mizan.budget.ui.screens.AccountScreen
 import app.mizan.budget.ui.screens.AccountViewModel
@@ -214,6 +215,7 @@ object MizanNavigation {
         val ledger = koinViewModel<TransactionsViewModel>()
         val entry by nav.currentBackStackEntryAsState()
         val here = entry?.destination?.route ?: "home"
+        LaunchedEffect(here) { Diagnostics.screen(here) }
         val wide = isWide(width)
         val onTab = tabs.any { it.route == here }
 

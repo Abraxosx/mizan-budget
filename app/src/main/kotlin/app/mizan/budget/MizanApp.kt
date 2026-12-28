@@ -29,6 +29,7 @@ import app.mizan.budget.data.StartupGate
 import app.mizan.budget.platform.AlertIntake
 import app.mizan.budget.platform.AssetUpdater
 import app.mizan.budget.platform.CrashReports
+import app.mizan.budget.platform.Diagnostics
 import app.mizan.budget.platform.MoneyWidgets
 import app.mizan.budget.platform.Notices
 import app.mizan.budget.platform.OneTap
@@ -179,7 +180,8 @@ class MizanApp : Application() {
             modules(databaseModule, appModule)
         }.koin
         Notices(this).createChannels()
-        CrashReports.start(this)
+        Diagnostics.open(this)
+        CrashReports.start()
         Schedule.start(this)
         val scope = koin.get<CoroutineScope>()
         val lock = koin.get<AppLock>()
@@ -194,6 +196,12 @@ class MizanApp : Application() {
                 val strings = Strings.load(this@MizanApp, language)
                 koin.get<Copilot>().shownName = { strings.get(it) }
                 if (language != current) { current = language; koin.get<Copilot>().let { it.knowledge = knowledge(this@MizanApp, language); it.talk = smallTalk(this@MizanApp, language) } }
+            }
+        }
+        scope.launch(Dispatchers.IO) {
+            koin.get<SettingsStore>().settings.map { it.crashReports to it.crashAsked }.distinctUntilChanged().collect { (on, asked) ->
+                Diagnostics.allow(on)
+                if (on) Diagnostics.send() else if (asked) Diagnostics.forget()
             }
         }
         // The widget follows the ledger without the app being on screen.

@@ -240,7 +240,7 @@ class ScreensTest {
         sees("Safe to spend")
         fun through(name: String) = homeWidgets.map { it.card }.sortedBy { c -> runBlocking { settings.now().homeCards }.indexOf(c) }.forEachIndexed { i, card ->
             // Notices are not on the page while there is nothing to say, and the first steps stand in for a few empty cards.
-            val silent = setOf(HomeCard.ALERTS, HomeCard.CASH, HomeCard.TEMPLATES) + if (name == "widgets_new") setOf(HomeCard.BUDGETS, HomeCard.UPCOMING, HomeCard.RECENT, HomeCard.NARRATIVE, HomeCard.RATE) else emptySet()
+            val silent = setOf(HomeCard.ALERTS, HomeCard.CASH, HomeCard.TEMPLATES) + if (name == "widgets_new") setOf(HomeCard.SPEED, HomeCard.BUDGETS, HomeCard.UPCOMING, HomeCard.RECENT, HomeCard.NARRATIVE, HomeCard.RATE) else emptySet()
             if (card in silent) return@forEachIndexed
             rule.onNodeWithTag("home_cards").performScrollToKey(card.name)
             rule.waitForIdle()
@@ -275,7 +275,7 @@ class ScreensTest {
         waitFor(hasTestTag("up_PILLS"))
         rule.saveScreenshot("edit_home_row")
         rule.onNodeWithTag("up_PILLS").performClick()
-        until { shown().indexOf(HomeCard.PILLS) == 1 }
+        until { shown().indexOf(HomeCard.PILLS) == 2 }
         reach("size_PILLS"); rule.onNodeWithTag("size_PILLS").performClick()
         until { HomeCard.PILLS in now().compactCards }
         // The handle moves a row, with a finger that rests on it first just as well.
@@ -461,7 +461,7 @@ class ScreensTest {
         rule.runOnIdle { lists.finish(ShoppingList(id, "Weekly bazaar", food), items.filter { it.checked }, account, 13_000, lines = false, shareWithFamily = false, note = "for the guests") { done = true } }
         rule.waitUntil(WAIT) { rule.waitForIdle(); done }
         runBlocking {
-            ledger.transactions().first().first { it.payee == "Weekly bazaar" }.let { assertEquals(-13_000L, it.amount); assertEquals("for the guests", it.note) }
+            ledger.transactions().first().first { it.payee == "Weekly bazaar" }.let { assertEquals(-13_000L, it.amount); assertEquals("for the guests\nRice", it.note) }
             assertEquals(listOf("Tomatoes", "Bread"), repository.items().first().map { it.name })
         }
         lists.viewModelScope.cancel()

@@ -1,0 +1,27 @@
+name: crash reports
+
+# Once a day: what phones have reported becomes issues with the code line, the steps and what to do. Costs nothing on a public repository.
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: crash-reports
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Summaries to issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MIZAN_ACCOUNT_URL: ${{ vars.MIZAN_ACCOUNT_URL }}
+          MIZAN_ACCOUNT_KEY: ${{ vars.MIZAN_ACCOUNT_KEY }}
+        run: python3 tools/pull_crashes.py --issues

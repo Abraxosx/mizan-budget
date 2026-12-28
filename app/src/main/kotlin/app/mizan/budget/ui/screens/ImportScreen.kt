@@ -30,6 +30,7 @@ import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
+import app.mizan.budget.platform.Diagnostics
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.HelpPage
@@ -50,6 +51,8 @@ import app.mizan.budget.ui.t
 import app.mizan.core.data.ImportPlan
 import app.mizan.core.data.ImportPlanner
 import app.mizan.core.data.LedgerException
+import app.mizan.core.domain.ErrorKind
+import app.mizan.core.domain.TelemetryEvent
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.Currencies
 import app.mizan.core.parsing.Csv
@@ -116,6 +119,9 @@ class ImportViewModel(
                 state.update { it.copy(rows = rows, mapping = mapping) }
                 plan(StatementCsv.read(rows, mapping, decimals()))
             }
+        } catch (e: Exception) {
+            if (e !is LedgerException) Diagnostics.error(ErrorKind.CSV, e)
+            throw e
         } finally {
             state.update { it.copy(busy = false) }
         }
@@ -177,6 +183,7 @@ class ImportViewModel(
             u.mapping?.let { planning.saveImportMapping(CsvMapping.signature(u.rows.first()), u.fileName, it.encode()) }
             state.update { it.copy(imported = n, plan = null, statement = null, rows = emptyList(), mapping = null) }
             val keys = plan.drafts.mapNotNull { it.fingerprint }.toSet()
+            Diagnostics.event(TelemetryEvent.IMPORTED)
             Messages.show("Imported: %1", "$n", undo = {
                 val ids = ledger.transactions().first().filter { it.fingerprint in keys }.map { it.id }.toSet()
                 if (ids.isNotEmpty()) ledger.erase(ids)

@@ -11,7 +11,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import app.mizan.budget.platform.Diagnostics
 import app.mizan.budget.platform.SecureHttp
+import app.mizan.core.domain.ErrorKind
 import app.mizan.core.domain.NumberGuard
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
 import com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession
@@ -95,7 +97,7 @@ class LocalLlm(private val context: Context) {
                     val llm = open()
                     val answer = llm.generateResponse(prompt(question, facts, language)).trim()
                     answer.takeIf { it.length in 8..1_200 && NumberGuard.isGrounded(it, facts + " " + question) }
-                }.getOrNull()
+                }.onFailure { Diagnostics.error(ErrorKind.ASSISTANT, it) }.getOrNull()
             }
         }
     }
@@ -145,7 +147,7 @@ class LocalLlm(private val context: Context) {
                         }
                         out.toString().trim().take(MOST).ifEmpty { null }
                     }
-                }.getOrNull()
+                }.onFailure { Diagnostics.error(ErrorKind.ASSISTANT, it) }.getOrNull()
             }
         }
     }

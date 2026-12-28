@@ -58,6 +58,7 @@ import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.LoggedLine
+import app.mizan.budget.platform.Diagnostics
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.AppViewModel
 import app.mizan.budget.ui.BandChart
@@ -113,6 +114,7 @@ import app.mizan.core.domain.Records
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.ShoppingItem
 import app.mizan.core.domain.SmallTalk
+import app.mizan.core.domain.TelemetryEvent
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.CalendarDate
@@ -157,6 +159,7 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
         if (question.isBlank()) return
         val id = state.value.size
         state.update { it + ChatTurn(id, question.trim()) }
+        Diagnostics.event(TelemetryEvent.ASSISTANT_ASKED)
         work {
             val s = store.current()
             fun set(change: (ChatTurn) -> ChatTurn) = state.update { l -> l.map { if (it.id == id) change(it) else it } }
@@ -230,6 +233,7 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
                 val s = store.current()
                 val batch = desk.apply(p.changes, p.lines.map { x -> LoggedLine(f.arg(x.title), x.field, x.before?.let(f::plain).orEmpty(), x.after?.let(f::plain).orEmpty()) }, s)
                 turn(id) { it.copy(done = index to batch) }
+                Diagnostics.event(TelemetryEvent.ASSISTANT_APPLIED)
             } catch (e: LedgerException) { turn(id) { it.copy(problem = f.t(e.key)) } } finally { turn(id) { it.copy(busy = false) } }
         }
     }

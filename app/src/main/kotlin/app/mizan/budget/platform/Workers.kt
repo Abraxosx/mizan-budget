@@ -34,6 +34,7 @@ import app.mizan.budget.ui.Strings
 import app.mizan.core.data.FxRepository
 import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.AnomalyDetector
+import app.mizan.core.domain.ErrorKind
 import app.mizan.core.domain.Nudges
 import app.mizan.core.domain.PlannedStatus
 import app.mizan.core.domain.ScheduleBuilder
@@ -256,9 +257,11 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 val f = Formatter(Strings.load(applicationContext, s.language), s)
                 Notices(applicationContext).reminder(4, f.t("Drive backup is paused"), f.t("Open Backup and restore, then connect Google Drive again."), "backup")
             } catch (e: Exception) {
+                Diagnostics.error(ErrorKind.DRIVE, e)
                 failed = true
             }
         }
+        if (s.crashReports) Diagnostics.send()
         if (s.accountReady && s.accountBackup && now - s.lastAccountBackupAt > NEARLY_A_DAY) Schedule.accountCopy(applicationContext, 0)
         return if (failed && runAttemptCount < 8) Result.retry() else Result.success()
     }
@@ -301,7 +304,7 @@ class FamilyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     override suspend fun doWork(): Result {
         if (!gate.isReady()) return Result.success()
-        val synced = try { family.sync(); true } catch (e: Exception) { false }
+        val synced = try { family.sync(); true } catch (e: Exception) { Diagnostics.error(ErrorKind.FAMILY, e); false }
         val s = settings.now()
         if (!QuietHours.isQuiet(s, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) {
             val f = Formatter(Strings.load(applicationContext, s.language), s)

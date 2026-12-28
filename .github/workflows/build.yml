@@ -153,6 +153,9 @@ jobs:
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/docs/account.sql"
           # Running it a second time has to be harmless.
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/docs/account.sql"
+          # Crash summaries: code lines get in and are counted, anything else is refused. Twice, because running it again has to be harmless.
+          for i in 1 2; do psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/docs/diagnostics.sql"; done
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/tools/diagnostics_test.sql"
           # A stand-in for Telegram next to the server. The rules themselves run unchanged.
           docker run -d --name telegram --network "$(docker network ls --format '{{.Name}}' | grep supabase_network)" -p 8099:8099 -v "$GITHUB_WORKSPACE/tools/fake_telegram.py:/f.py:ro" python:3-alpine python -u /f.py
           sleep 3

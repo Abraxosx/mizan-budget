@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import androidx.compose.material3.AlertDialog
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -10,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,11 +62,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -89,7 +93,7 @@ import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.ThemeMode
 import app.mizan.budget.platform.BankNotificationListener
-import app.mizan.budget.platform.CrashReports
+import app.mizan.budget.platform.Diagnostics
 import app.mizan.budget.platform.Schedule
 import app.mizan.budget.platform.SmsScanner
 import app.mizan.budget.platform.UpdateCheck
@@ -129,6 +133,8 @@ import app.mizan.budget.ui.t
 import app.mizan.core.data.EncryptedBlobStore
 import app.mizan.core.data.IntegrityReport
 import app.mizan.core.data.LedgerException
+import app.mizan.core.domain.ErrorKind
+import app.mizan.core.domain.TelemetryEvent
 import app.mizan.core.math.BudgetCycle
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.Fx
@@ -144,6 +150,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class ToolsViewModel(
@@ -201,6 +208,7 @@ class ToolsViewModel(
         }
         // Only now is the file complete and closed, so only now does it count as a backup.
         settings.update { it.copy(lastBackupAt = Clock.now()) }
+        Diagnostics.event(TelemetryEvent.BACKUP_SAVED)
         Messages.show("Encrypted backup saved")
     }
 
@@ -208,6 +216,7 @@ class ToolsViewModel(
         val rows = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { backup.restore(it, password) } ?: throw LedgerException("That file could not be read. Try again, or choose another file.") }
         settings.update { it.copy(onboarded = true, seenVersion = BuildConfig.VERSION_CODE) }
         matchBaseCurrency(db, settings)
+        Diagnostics.event(TelemetryEvent.RESTORED)
         Messages.show("Backup restored. Items: %1", "$rows")
     }
 
@@ -218,8 +227,10 @@ class ToolsViewModel(
         try { block() } catch (e: DriveBlobStore.NeedsConsent) {
             withContext(Dispatchers.Main) { consent(IntentSenderRequest.Builder(e.intent.intentSender).build()) }
         } catch (e: java.io.IOException) {
+            Diagnostics.error(ErrorKind.DRIVE, e)
             Messages.show("Google Drive could not be reached. Check your internet connection and try again.")
         } catch (e: com.google.android.gms.common.api.ApiException) {
+            Diagnostics.error(ErrorKind.DRIVE, e)
             Messages.show("Google Drive could not be connected. This version of the app may not support it. You can use Save backup instead.")
         }
     }
@@ -291,7 +302,7 @@ class ToolsViewModel(
 
     /** Android itself erases everything this app has ever stored, its keys and permissions included, and closes it. */
     fun wipe() = work {
-        CrashReports.setEnabled(false)
+        Diagnostics.allow(false)
         androidx.work.WorkManager.getInstance(context).cancelAllWork()
         if (!context.getSystemService(android.app.ActivityManager::class.java).clearApplicationUserData()) throw LedgerException("The phone refused to delete the data. Clear it in the phone's app settings instead.")
     }
@@ -453,6 +464,7 @@ fun SecurityScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBac
     val f = fmt
     val c = s.settings
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var settingPin by rememberSaveable { mutableStateOf(false) }
     var wiping by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
@@ -474,7 +486,8 @@ fun SecurityScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBac
                 CardTitle(t("Privacy"))
                 SwitchRow(t("Block screenshots"), c.secureScreen, t("Also hides what Mizan shows in the list of recent apps")) { v -> app.update { it.copy(secureScreen = v) } }
                 SwitchRow(t("Hide balances"), c.hideBalances) { v -> app.update { it.copy(hideBalances = v) } }
-                if (BuildConfig.HAS_FIREBASE) SwitchRow(t("Send crash reports"), c.crashReports, t("Sends only the type of error and where in the app it happened. Never amounts, names or notes.")) { v -> CrashReports.setEnabled(v); app.update { it.copy(crashReports = v) } }
+                Box(Modifier.testTag("diagnostics")) { SwitchRow(t("Share anonymous crash and usage diagnostics"), c.crashReports, t("Sends the type of error, the lines of code, the last screens, and the model of the phone. Never amounts, names, notes or accounts.")) { v -> app.update { it.copy(crashReports = v, crashAsked = true) } } }
+                TextButton({ scope.launch { shareLog(context) } }, Modifier.testTag("export_log")) { Text(t("Export debug log")) }
                 Hint(t("Your data is encrypted with a key kept in this phone's secure hardware. There are no ads, and copies in your account or on Google Drive are encrypted before they leave the phone."))
             } }
             item { SectionCard { CardTitle(t("Delete all data")); Hint(t("Deletes all entries, photos, safety copies, settings and encryption keys from this phone. Backup files, exported files and Google Drive backups are kept.")); TextButton({ wiping = true }) { Text(t("Delete everything"), color = MaterialTheme.colorScheme.error) } } }
@@ -809,4 +822,25 @@ fun LicensesScreen(onBack: () -> Unit) {
             }
         }
     }
+}
+
+/** The log as a file, for whoever wants to look at it or attach it to a report by hand. */
+private suspend fun shareLog(context: Context) {
+    val uri = withContext(Dispatchers.IO) {
+        val file = java.io.File(java.io.File(context.cacheDir, "capture").apply { mkdirs() }, Diagnostics.FILE)
+        file.writeText(Diagnostics.text())
+        androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", file)
+    }
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/json").putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri(null, uri) }
+    runCatching { context.startActivity(android.content.Intent.createChooser(send, null)) }.onFailure { Messages.show("No app was found that can take this file.") }
+}
+
+/** Asked once, after the app went down by itself. Nothing is sent without a yes. */
+@Composable
+fun CrashQuestion(answer: (Boolean) -> Unit) {
+    AlertDialog(
+        { answer(false) }, title = { Text(t("Mizan closed by itself last time")) }, modifier = Modifier.testTag("crash_question"),
+        text = { Text(t("May Mizan send a report, now and if it happens again? It holds the type of error, the lines of code, the last screens and the model of the phone. Never amounts, names, notes or accounts. You can change this under Security and privacy.")) },
+        confirmButton = { TextButton({ answer(true) }) { Text(t("Send reports")) } }, dismissButton = { TextButton({ answer(false) }) { Text(t("No, thanks")) } },
+    )
 }

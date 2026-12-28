@@ -129,6 +129,7 @@ class ShoppingViewModel(private val shopping: RoomShoppingRepository, private va
         val ids = items.map { it.id }.toSet()
         val saved = shopping.checkOut(ids, drafts, s.today)
         if (shareWithFamily) share(list, drafts, currency, s)
+        app.mizan.budget.platform.Diagnostics.event(app.mizan.core.domain.TelemetryEvent.SHOPPING_DONE)
         Messages.show("Shopping saved as an expense", undo = { ledger.trashTransactions(saved); shopping.unfinish(ids) })
     }
 

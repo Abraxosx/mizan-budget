@@ -107,6 +107,8 @@ data class AppSettings(
     val llmEnabled: Boolean = false,
     val llmUrl: String = "",
     val crashReports: Boolean = false,
+    /** The question after a crash is asked once. */
+    val crashAsked: Boolean = false,
     val smsUpTo: Long = 0,
     val lastDigestAt: Long = 0,
     /** Hours of the day between which no notification is shown. */
@@ -286,6 +288,7 @@ class SettingsStore(private val context: Context) {
             p[LLM] = s.llmEnabled
             p[LLM_URL] = s.llmUrl
             p[CRASH] = s.crashReports
+            p[CRASH_ASKED] = s.crashAsked
             p[SMS] = s.smsUpTo
             p[LAST_DIGEST] = s.lastDigestAt
         }
@@ -435,6 +438,7 @@ class SettingsStore(private val context: Context) {
             llmEnabled = p[LLM] ?: d.llmEnabled,
             llmUrl = p[LLM_URL] ?: d.llmUrl,
             crashReports = p[CRASH] ?: d.crashReports,
+            crashAsked = p[CRASH_ASKED] ?: d.crashAsked,
             smsUpTo = p[SMS] ?: d.smsUpTo,
             lastDigestAt = p[LAST_DIGEST] ?: d.lastDigestAt,
         )
@@ -542,13 +546,14 @@ class SettingsStore(private val context: Context) {
         val LLM = boolean("llm")
         val LLM_URL = string("llm_url")
         val CRASH = boolean("crash")
+        val CRASH_ASKED = boolean("crash_asked")
         val SMS = long("sms")
         val LAST_DIGEST = long("last_digest")
         val FAILURES = int("failures")
         val FAILURE_BOOT = int("failure_boot")
         val LOCAL_ONLY = setOf(
             "onboarded", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
-            "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "sms", "last_digest",
+            "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "crash_asked", "sms", "last_digest",
             "failures", "failure_boot", "last_failure", "pending_base", "last_report", "last_reminder", "notified_planned", "voice_notice",
             "last_fx", "phone_id", "account_email", "account_ready", "account_separate", "account_problem", "account_backup", "account_server", "last_account", "last_street", "last_assets", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
         )

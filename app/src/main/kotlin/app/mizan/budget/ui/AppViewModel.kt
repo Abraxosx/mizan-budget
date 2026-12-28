@@ -15,6 +15,7 @@ import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SettingsStore
+import app.mizan.budget.platform.Diagnostics
 import app.mizan.budget.security.PinHasher
 import app.mizan.core.data.LedgerException
 import app.mizan.core.data.TrashKind
@@ -22,11 +23,13 @@ import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
+import app.mizan.core.domain.ErrorKind
 import app.mizan.core.domain.SetupChange
 import app.mizan.core.domain.SetupEffect
 import app.mizan.core.domain.Starter
 import app.mizan.core.domain.StarterCategory
 import app.mizan.core.domain.StarterTemplate
+import app.mizan.core.domain.TelemetryEvent
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.BudgetCycle
 import kotlinx.coroutines.CancellationException
@@ -82,8 +85,10 @@ abstract class MizanViewModel : ViewModel() {
     } catch (e: java.io.IOException) {
         // A full phone also shows up while writing a photo, a copy or a file.
         val full = generateSequence<Throwable>(e) { it.cause }.any { (it as? android.system.ErrnoException)?.errno == android.system.OsConstants.ENOSPC }
+        if (!full) Diagnostics.error(ErrorKind.OTHER, e)
         Messages.show(if (full) "There is not enough free storage. Free up some space, then try again." else "Something went wrong. Check whether your last change was saved, then try again."); false
     } catch (e: Exception) {
+        Diagnostics.error(if (e is android.database.SQLException) ErrorKind.DATABASE else ErrorKind.OTHER, e)
         Messages.show("Something went wrong. Check whether your last change was saved, then try again."); false
     }
 
@@ -211,7 +216,7 @@ class AppViewModel(
 
     private companion object { const val OWN_COLOR = 0xFF5F6F79.toInt() }
 
-    fun undoable(message: UiMessage) = work { message.undo?.invoke() }
+    fun undoable(message: UiMessage) = work { message.undo?.invoke(); Diagnostics.event(TelemetryEvent.UNDONE) }
 
     fun snapshot(reason: String) = work { backup.snapshot(reason) }
 }

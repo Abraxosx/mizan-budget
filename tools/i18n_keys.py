@@ -23,6 +23,7 @@ FILES = [*sorted((APP / "ui").rglob("*.kt")), *sorted((APP / "platform").glob("*
 CALLS = re.compile(r'(?:\bt|\.t|Msg|show|Exception|Failed|get|MathLine|chip|named|subtitle)\(\s*(?:if \([^"]*\)\s*)?$')
 NOT_TEXT = re.compile(r'^(?:0x[0-9a-fA-F]+|X-[A-Z-]+|OK-ACCESS-[A-Z]+|[A-Z]+_[0-9]+|[A-Za-z0-9]{30,}|[a-z_/{}$.:?&=0-9%-]+|https?:.*|.*\$\{?.*|SELECT .*|PRAGMA .*|DELETE .*|[A-Z_]+|[A-Z]{3}|\W*)$')
 SKIP = {
+    "NativeCrash", "NotResponding", "Names of screens and lines of code only. No amounts, names, notes or accounts.",
     "50 30 20",
     "UNCHECKED_CAST", "UTF-8", "DEPRECATION", "StartActivityAndCollapseDeprecated", "Alerts", "Summary and reminders", "Helvetica", "Rates By Exchange Rate API",
     "Mizan ", "Date", "HmacSha256", "Authorization", "Content-Type", "Bearer ", "Drive access has to be approved first", "Color.", "Range", "Location",

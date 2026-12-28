@@ -42,6 +42,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -103,6 +104,8 @@ class AssistantEditTest {
     private suspend fun until(ready: (FinanceState) -> Boolean): FinanceState = withTimeout(10_000) { store.state.first { it != null && ready(it) }!! }
     private suspend fun read(q: String, s: FinanceState): Commands.Plan? = copilot.commands.read(q, s.context, desk.records(s), null, desk.figures(q, s))
     private suspend fun does(q: String): String {
+        // One request after the other, as fast as nobody types: the figures have to settle in between.
+        delay(400)
         val s = until { it.transactions.isNotEmpty() && it.shortcuts.isNotEmpty() }
         val p = assertNotNull(read(q, s), q)
         assertEquals(emptyList(), p.problems, q); assertTrue(p.changes.isNotEmpty(), q)
