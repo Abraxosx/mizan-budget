@@ -117,14 +117,14 @@ class ShoppingViewModel(private val shopping: RoomShoppingRepository, private va
     fun addAgain(x: FrequentItem, list: ShoppingList) = work { shopping.saveItem(ShoppingItem(listId = list.id, name = x.name, quantity = x.quantity, unit = x.unit, price = x.price, categoryId = x.categoryId, favorite = x.favorite)) }
 
     /** [paid] is in the account's currency. With [lines] every item with a price becomes an entry of its own. */
-    fun finish(list: ShoppingList, items: List<ShoppingItem>, accountId: Long, paid: Long, lines: Boolean, shareWithFamily: Boolean, done: () -> Unit) = work(done) {
+    fun finish(list: ShoppingList, items: List<ShoppingItem>, accountId: Long, paid: Long, lines: Boolean, shareWithFamily: Boolean, note: String, done: () -> Unit) = work(done) {
         val s = store.current()
         val currency = s.account(accountId)?.currency ?: throw LedgerException("Choose an account.")
         val toBase = s.context.toBase
         // Prices are estimates in the main currency, so they are weighed in the currency that was paid.
         val one = toBase(accountId, UNIT)
         val cost: (ShoppingItem) -> Long? = { i -> i.cost?.let { c -> if (currency == s.settings.baseCurrency || one <= 0) c else app.mizan.core.math.MoneyMath.mulDiv(c, UNIT, one) } }
-        val drafts: List<EntryDraft> = if (lines) Shopping.toLineExpenses(list, items, accountId, s.today, Clock.now(), cost) else listOf(Shopping.toExpense(list, items, paid, accountId, s.today, Clock.now(), cost))
+        val drafts: List<EntryDraft> = if (lines) Shopping.toLineExpenses(list, items, accountId, s.today, Clock.now(), note, cost) else listOf(Shopping.toExpense(list, items, paid, accountId, s.today, Clock.now(), note, cost))
         if (drafts.isEmpty()) throw LedgerException("Enter an amount above zero.")
         val ids = items.map { it.id }.toSet()
         val saved = shopping.checkOut(ids, drafts, s.today)
@@ -324,15 +324,17 @@ private fun FinishForm(list: ShoppingList, items: List<ShoppingItem>, s: Finance
     var account by rememberSaveable { mutableStateOf(accounts.firstOrNull { it.pinned }?.id ?: accounts.firstOrNull { it.currency == s.settings.baseCurrency }?.id ?: accounts.firstOrNull()?.id) }
     var lines by rememberSaveable { mutableStateOf(false) }
     var share by rememberSaveable { mutableStateOf(list.familyId != null) }
+    var note by rememberSaveable { mutableStateOf("") }
     val currency = s.account(account)?.currency ?: s.settings.baseCurrency
     val estimate = Shopping.totals(bought).all
     var paid by rememberSaveable(currency) { mutableStateOf<Long?>(estimate.takeIf { it > 0 && currency == s.settings.baseCurrency }) }
     val ready = account != null && if (lines) estimate > 0 else (paid ?: 0) > 0
-    FormSheet(t("Finish shopping"), onDismiss, t("Save expense"), ready, { vm.finish(list, bought, account!!, paid ?: 0, lines, share, onDone) }) {
+    FormSheet(t("Finish shopping"), onDismiss, t("Save expense"), ready, { vm.finish(list, bought, account!!, paid ?: 0, lines, share, note, onDone) }) {
         Hint(if (items.any { it.checked }) t("%1 ticked items leave the list. The rest stays.", f.digits("${bought.size}")) else t("Nothing is ticked, so everything on the list counts as bought."))
         ChoiceChips(listOf(false, true), lines, { f.t(if (it) "One entry per item" else "One total") }) { lines = it }
         if (lines) Hint(t("Items without a price are not booked. Total: %1", f.money(estimate))) else AmountBox(paid, { paid = it }, t("Amount paid"), currency)
         Picker(t("Account"), accounts, s.account(account), { "${it.name} · ${it.currency}" }) { account = it?.id }
+        app.mizan.budget.ui.TextBox(note, { note = it.take(300) }, t("Note (optional)"))
         // Shows where the money comes from before it is taken.
         bought.groupBy { it.categoryId ?: list.categoryId }.keys.forEach { c ->
             val name = s.category(c)?.let { f.t(it.name) } ?: t("Uncategorized")

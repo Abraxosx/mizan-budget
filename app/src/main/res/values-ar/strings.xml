@@ -6,6 +6,8 @@
     <string name="tile_label">إضافة مصروف</string>
     <string name="widget_label">المتاح للصرف</string>
     <string name="widget_description">المتاح للصرف مع إضافة سريعة بضغطة واحدة</string>
+    <string name="shortcuts_widget_label">اختصارات بضغطة</string>
+    <string name="shortcuts_widget_description">ما تشتريه كثيرًا. ضغطة واحدة تسجله دون فتح التطبيق.</string>
     <string name="shopping_widget_label">قائمة التسوق</string>
     <string name="shopping_widget_description">قائمة تسوقك. اضغط للتأشير على ما اشتريته.</string>
     <string name="budgets_widget_label">الميزانيات</string>

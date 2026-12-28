@@ -356,6 +356,7 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onSave
                         milestone(MoneyMath.ratioBps(g.saved, g.target) ?: 0)?.let { Text(t(it), style = MaterialTheme.typography.labelLarge, color = moneyColors.income) }
                         if (g.saved < g.target) Hint(if (monthly > 0 && eta != null) t("%1 a month gets you there in %2", f.money(monthly), f.month(eta)) else t("Set a monthly amount or a due date to see when you get there."))
                         Row { TextButton({ onSave(g.id) }) { Text(t("Put in savings")) }; TextButton({ adding = g }) { Text(t("Correct the amount")) } }
+                        WhatWentIn(g.id, s, plan)
                     }
                 }
             }
@@ -381,10 +382,26 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onSave
     }
     adding?.let { g ->
         var amount by rememberSaveable { mutableStateOf<Long?>(null) }
-        FormSheet(t("Add to %1", g.name), { adding = null }, t("Save"), amount != null && amount != 0L, { plan.contribute(g, amount ?: 0) { adding = null } }) {
+        var note by rememberSaveable { mutableStateOf("") }
+        FormSheet(t("Add to %1", g.name), { adding = null }, t("Save"), amount != null && amount != 0L, { plan.contribute(g, amount ?: 0, note) { adding = null } }) {
             AmountBox(amount, { amount = it }, t("Amount"), s.settings.baseCurrency)
+            TextBox(note, { note = it }, t("Note (optional)"))
             Hint(t("This marks money as set aside. Your account balances do not change. Use a minus sign to take money out."))
         }
+    }
+}
+
+/** Every amount that went into a goal, with its day and its note. */
+@Composable
+private fun WhatWentIn(goal: Long, s: FinanceState, plan: PlanViewModel) {
+    val f = fmt
+    val all = remember(s.goalContributions, goal) { s.goalContributions.filter { it.goalId == goal && it.amount != 0L }.sortedWith(compareByDescending<app.mizan.core.domain.GoalContribution> { it.date }.thenByDescending { it.id }) }
+    if (all.isEmpty()) return
+    var open by rememberSaveable(goal) { mutableStateOf(false) }
+    TextButton({ open = !open }, Modifier.testTag("goal_history_$goal")) { Text(if (open) t("Hide") else t("What went in: %1", f.digits("${all.size}"))) }
+    if (open) all.take(40).forEach { c ->
+        app.mizan.budget.ui.ListRow(f.date(c.date), trailing = { Text(f.money(c.amount, signed = true)) })
+        NoteEditor(c.note, "goal_note_${c.id}", small = true) { plan.noteOnContribution(c.id, it) }
     }
 }
 

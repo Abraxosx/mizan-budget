@@ -49,12 +49,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** [key] is an English sentence with placeholders; [undo] adds an Undo button. */
-class UiMessage(val key: String, val args: List<String> = emptyList(), val undo: (suspend () -> Unit)? = null)
+class UiMessage(val key: String, val args: List<String> = emptyList(), val undo: (suspend () -> Unit)? = null, val edit: (() -> Unit)? = null)
 
 object Messages {
     private val flow = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val all: SharedFlow<UiMessage> = flow.asSharedFlow()
-    fun show(key: String, vararg args: String, undo: (suspend () -> Unit)? = null) { flow.tryEmit(UiMessage(key, args.toList(), undo)) }
+    /** [edit] adds a second button that opens what was just written. */
+    fun show(key: String, vararg args: String, undo: (suspend () -> Unit)? = null, edit: (() -> Unit)? = null) { flow.tryEmit(UiMessage(key, args.toList(), undo, edit)) }
 }
 
 /** Runs work off the main thread and turns every failure into a plain sentence. */

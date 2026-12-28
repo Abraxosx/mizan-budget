@@ -215,6 +215,7 @@ data class GoalContributionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0, val goalId: Long, val amount: Long, val date: CalendarDate,
     /** The transfer that brought the money. The amount then follows that transfer when it is edited, deleted or restored. */
     val transferGroup: String? = null,
+    @ColumnInfo(defaultValue = "") val note: String = "",
 )
 
 @Entity(tableName = "debts")
@@ -245,18 +246,42 @@ data class RecurringEntity(
     val autoPost: Boolean,
     val subscription: Boolean,
     val active: Boolean,
+    @ColumnInfo(defaultValue = "") val note: String = "",
 )
 
-@Entity(tableName = "templates")
-data class TemplateEntity(
+/** What one tap writes. [suggested] rows came from a habit; [dismissed] ones only remember that a guess was not wanted. */
+@Entity(tableName = "quick_shortcuts")
+data class QuickShortcutEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val type: TxType,
     val amount: Long?,
+    @ColumnInfo(defaultValue = "") val currency: String,
     val accountId: Long?,
+    val toAccountId: Long?,
+    val goalId: Long?,
     val categoryId: Long?,
-    val payee: String,
-    val pinned: Boolean,
+    @ColumnInfo(defaultValue = "") val payee: String,
+    @ColumnInfo(defaultValue = "") val note: String,
+    @ColumnInfo(defaultValue = "1") val pinned: Boolean,
+    @ColumnInfo(defaultValue = "0") val suggested: Boolean,
+    @ColumnInfo(defaultValue = "0") val dismissed: Boolean,
+    @ColumnInfo(defaultValue = "0") val uses: Int,
+    @ColumnInfo(defaultValue = "0") val lastUsedAt: Long,
+    @ColumnInfo(defaultValue = "0") val sortOrder: Int,
+)
+
+/** What the assistant changed, in plain words, for looking it up later. Rows with the same [batch] were one request. */
+@Entity(tableName = "change_log", indices = [Index("atUtcMillis")])
+data class ChangeLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val batch: String,
+    val atUtcMillis: Long,
+    val title: String,
+    val field: String,
+    val oldValue: String,
+    val newValue: String,
+    @ColumnInfo(defaultValue = "0") val undone: Boolean = false,
 )
 
 @Entity(tableName = "ious", indices = [Index("transactionId")])

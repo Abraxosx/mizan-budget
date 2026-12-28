@@ -19,9 +19,11 @@ import app.mizan.core.domain.GoalContribution
 import app.mizan.core.domain.Holding
 import app.mizan.core.domain.Iou
 import app.mizan.core.domain.NetWorth
+import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.SafeToSpendPlanner
 import app.mizan.core.domain.SavingsAnalytics
+import app.mizan.core.domain.Shortcuts
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxStatus
@@ -82,7 +84,14 @@ data class FinanceState(
     val budgetMoves: Map<Long, Map<CalendarDate, Long>> = emptyMap(),
     /** Money put aside or taken back, by day. */
     val movedDays: Map<CalendarDate, Long> = emptyMap(),
+    /** Every stored shortcut, also the guesses that were dismissed. */
+    val allShortcuts: List<QuickShortcut> = emptyList(),
 ) {
+    /** What the person made or kept, in their order. */
+    val shortcuts: List<QuickShortcut> = Shortcuts.own(allShortcuts)
+    /** What is written down again and again, the most fitting for this hour first. Reads the ledger, so not on the main thread. */
+    fun habits(now: Long = Clock.now(), limit: Int = 6): List<QuickShortcut> = Shortcuts.habits(transactions, accounts, categories, allShortcuts, today, now, Clock.offset(now), limit)
+
     /** The budgets as they stood when [p] ended. For the running period these are the ones of today. */
     fun budgetsIn(p: Period): List<BudgetPlanner.BudgetView> = if (today in p) context.budgets
     else context.budgets.map { BudgetPlanner.view(it.budget, analytics, context.cycle, p, p.end, budgetMoves[it.budget.id].orEmpty(), savedFor(it.budget)) }.sortedByDescending { BudgetMath.urgency(it.status) }
@@ -148,7 +157,7 @@ data class FinanceState(
 private fun Map<CalendarDate, Long>.inside(p: Period): Long = MoneyMath.sum(filterKeys { it in p }.values)
 
 private data class Ledger(val accounts: List<Account>, val balances: List<AccountBalance>, val categories: List<Category>, val tags: List<Tag>, val transactions: List<Transaction>)
-private data class Plans(val goals: List<Goal>, val debts: List<Debt>, val recurring: List<RecurringItem>, val ious: List<Iou>)
+private data class Plans(val goals: List<Goal>, val debts: List<Debt>, val recurring: List<RecurringItem>, val ious: List<Iou>, val shortcuts: List<QuickShortcut>)
 private data class Divided(val allocations: List<Allocation>, val contributions: List<GoalContribution>, val holdings: List<Holding>, val days: List<AssetDayEntity>)
 
 class FinanceStore(
@@ -169,7 +178,7 @@ class FinanceStore(
     }.distinctUntilChanged()
 
     private val ledgerFlow = combine(ledger.accounts(), ledger.balances(), ledger.categories(), ledger.tags(), ledger.transactions(), ::Ledger)
-    private val plans = combine(planning.goals(), planning.debts(), planning.recurring(), planning.ious(), ::Plans)
+    private val plans = combine(planning.goals(), planning.debts(), planning.recurring(), planning.ious(), planning.shortcuts(), ::Plans)
     private val money = combine(divided.allocations(), divided.goalContributions(), wealth.holdings(), wealth.days(), ::Divided)
 
     val state: StateFlow<FinanceState?> = combine(settings.settings, today) { s, d -> s to d }
@@ -213,7 +222,7 @@ class FinanceStore(
                         SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, savingsPlan, movedDays.inside(period), toBase),
                         l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filterValues { it == null }.keys.toList(), p.ious.filter { it.settledOn == null }, assets, Clock.offset(),
                     ),
-                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } }, adjustments, movedDays,
+                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } }, adjustments, movedDays, p.shortcuts,
                 )
             }
         }

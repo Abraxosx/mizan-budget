@@ -102,8 +102,8 @@ val homeWidgets: List<HomeWidget> = listOf(
     HomeWidget(HomeCard.ACTIONS, "Quick buttons", "Add an expense, your salary or savings, and open categories", Icons.Rounded.TouchApp, 0xFFB5483A, NOW, sizes = false),
     HomeWidget(HomeCard.PILLS, "This month in four figures", "Income, expenses, savings and what remains", Icons.Rounded.GridView, 0xFF2F8F5B, NOW),
     HomeWidget(HomeCard.RECENT, "Recent entries", "What you wrote down last", Icons.Rounded.ReceiptLong, 0xFF577590, NOW),
-    HomeWidget(HomeCard.SPEED, "Speed dial", "Your templates. One tap saves coffee, fuel or the gym", Icons.Rounded.Bolt, 0xFFB0892F, NOW, sizes = false),
-    HomeWidget(HomeCard.TEMPLATES, "Pinned favorites", "Templates, accounts and categories you pinned", Icons.Rounded.PushPin, 0xFFAD5389, NOW, sizes = false),
+    HomeWidget(HomeCard.SPEED, "1-tap shortcuts", "What you buy often. One tap saves it, and new ones come from your habits", Icons.Rounded.Bolt, 0xFFB0892F, NOW),
+    HomeWidget(HomeCard.TEMPLATES, "Pinned favorites", "Accounts, categories and filters you pinned", Icons.Rounded.PushPin, 0xFFAD5389, NOW, sizes = false),
     HomeWidget(HomeCard.SHORTCUTS, "Shortcuts", "Bills, debts, investments and shopping", Icons.Rounded.Apps, 0xFF5F6F79, NOW, sizes = false),
     HomeWidget(HomeCard.ALERTS, "Bank alerts", "Shows up when a bank message waits for you", Icons.Rounded.NotificationsActive, 0xFFC4683C, NOW, sizes = false),
     HomeWidget(HomeCard.CASH, "Cash check", "Reminds you once a week to count your cash", Icons.Rounded.Payments, 0xFF2F8F5B, NOW, sizes = false),
@@ -284,25 +284,6 @@ internal fun DebtsWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit
     }
 }
 
-/** Every template as a button. With an amount and an account one tap is enough; anything else opens the form. */
-@Composable
-internal fun SpeedWidget(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel, go: (String) -> Unit) {
-    val templates by plan.templates.collectAsStateWithLifecycle()
-    if (templates.isEmpty()) return PromptCard(t("Speed dial"), t("Save what you buy often, such as coffee or fuel, and add it here with one tap."), t("Add template")) { go("templates") }
-    SectionCard {
-        CardTitle(t("Speed dial"), action = t("Edit"), onAction = { go("templates") })
-        VSpace(6.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            templates.sortedByDescending { it.pinned }.take(8).chunked(4).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    row.forEach { x -> val c = s.category(x.categoryId); Shortcut(CategoryIcons.of(c?.icon ?: "category"), (c?.color ?: 0xFF5F6F79.toInt()).toLong() and 0xFFFFFFFF, x.name, Modifier.testTag("dial_${x.name}")) { quick.logNow(x) } }
-                    repeat(4 - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-}
-
 /** What to say today, and the page it is about. Something in the person's own numbers comes before general advice. */
 internal fun tipFor(s: FinanceState, f: app.mizan.budget.ui.Formatter): Pair<String, String> {
     s.context.budgets.firstOrNull { it.status.level == BudgetLevel.OVER }?.let { return f.t("%1 is over its limit by %2. Move the limit, or take it easy there until the month ends.", f.t(it.budget.name), f.money(-it.status.remaining)) to "categories" }
@@ -315,7 +296,7 @@ internal fun tipFor(s: FinanceState, f: app.mizan.budget.ui.Formatter): Pair<Str
 private val general = listOf(
     "Put savings aside on payday, before the money is spent." to "savings", "Swipe an entry to the side to edit or delete it." to "transactions",
     "Ask the assistant for any chart in your own words." to "copilot", "A weekly cash check finds forgotten expenses in a minute." to "cash",
-    "Hold a card on Home and drag it where you want it." to "customize", "Save things you buy often as templates, and add them with one tap." to "templates",
+    "Hold a card on Home and drag it where you want it." to "customize", "Keep what you buy often as a shortcut, and one tap writes it down." to "shortcuts",
     "Write the shopping list here. Mizan remembers what things cost." to "lists", "Look at your subscriptions. Which one did you not use this month?" to "recurring",
 )
 

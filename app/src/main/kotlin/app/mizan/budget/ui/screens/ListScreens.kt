@@ -87,7 +87,7 @@ import app.mizan.core.domain.AccountType
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.Debt
-import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.Invoice
 import app.mizan.core.domain.Iou
 import app.mizan.core.domain.MileageTrip
@@ -160,12 +160,13 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
         var auto by rememberSaveable { mutableStateOf(r.autoPost) }
         var subscription by rememberSaveable { mutableStateOf(r.subscription) }
         var on by rememberSaveable { mutableStateOf(r.active) }
+        var note by rememberSaveable { mutableStateOf(r.note) }
         FormSheet(
             if (r.id == 0L) t("Add bill") else t("Edit bill"), { editing = null }, t("Save"), name.isNotBlank() && (amount ?: 0) > 0 && (type != TxType.TRANSFER || (toId != null && toId != accountId)),
             {
                 // Moving the next date re-anchors the schedule; otherwise the original day of the month is kept.
                 val anchor = if (next == r.nextDate && r.id != 0L && frequency == r.recurrence.frequency && interval == r.recurrence.interval) r.recurrence.anchor else next
-                plan.saveRecurring(r.copy(name = name.trim(), type = type, amount = amount ?: 0, accountId = accountId, toAccountId = toId.takeIf { type == TxType.TRANSFER }, categoryId = categoryId, recurrence = Recurrence(frequency, interval, anchor, until), nextDate = next, autoPost = auto, subscription = subscription, active = on)) { editing = null }
+                plan.saveRecurring(r.copy(name = name.trim(), type = type, amount = amount ?: 0, accountId = accountId, toAccountId = toId.takeIf { type == TxType.TRANSFER }, categoryId = categoryId, recurrence = Recurrence(frequency, interval, anchor, until), nextDate = next, autoPost = auto, subscription = subscription, active = on, note = note)) { editing = null }
             },
             if (r.id == 0L) null else ({ plan.deleteRecurring(r); editing = null }),
         ) {
@@ -175,6 +176,7 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             Picker(t("Account"), s.activeAccounts, s.account(accountId), { it.name }) { a -> a?.let { accountId = it.id } }
             if (type == TxType.TRANSFER) Picker(t("To"), s.activeAccounts.filter { it.id != accountId }, s.account(toId), { it.name }) { toId = it?.id }
             else CategoryBox(s, QuickAddViewModel.categoriesFor(s.activeCategories, type), s.category(categoryId), none = t("Uncategorized")) { categoryId = it?.id }
+            TextBox(note, { note = it.take(500) }, t("Note for every entry (optional)"), singleLine = false)
             Text(t("Repeats"), style = MaterialTheme.typography.titleSmall)
             val presets = listOf(Frequency.WEEKLY to 1, Frequency.WEEKLY to 2, Frequency.MONTHLY to 1, Frequency.MONTHLY to 3, Frequency.MONTHLY to 6, Frequency.YEARLY to 1)
             ChoiceChips(presets, frequency to interval, { (x, n) -> f.t(frequencyName(x, n), f.digits("$n")) }) { (x, n) -> frequency = x; interval = n }
@@ -382,36 +384,6 @@ fun RulesScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             CategoryBox(s, QuickAddViewModel.grouped(s.activeCategories).filter { it.id != category }, s.category(second), label = t("Split part into"), none = t("No split")) { second = it?.id }
             if (second != null) ChoiceChips(listOf(2_500L, 3_333L, 5_000L, 6_667L, 7_500L), share, { f.percent(it) }) { share = it }
             ChoiceChips(listOf(0, 5, 10), priority, { f.t(when (it) { 0 -> "Normal"; 5 -> "Before others"; else -> "Always first" }) }) { priority = it }
-        }
-    }
-}
-
-@Composable
-fun TemplatesScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel, onBack: () -> Unit) {
-    val f = fmt
-    val all by plan.templates.collectAsStateWithLifecycle()
-    var editing by remember { mutableStateOf<EntryTemplate?>(null) }
-    val fresh = EntryTemplate(name = "", type = TxType.EXPENSE, amount = null, accountId = null, categoryId = null)
-    Screen(t("Templates"), onBack, help = HelpPage.TEMPLATES, add = AddAction("Add template") { editing = fresh }) { inner ->
-        ScreenList(inner) {
-            if (all.isEmpty()) item { EmptyState(Icons.Rounded.Bolt, t("No templates yet"), t("Save things you buy often, like coffee or fuel, and add them with one tap.")) }
-            all.forEach { x -> item(key = x.id) { SectionCard { ListRow(x.name, subtitle = x.categoryId?.let { id -> s.category(id)?.name }?.let(f::t), onClick = { editing = x }, trailing = { Row(verticalAlignment = Alignment.CenterVertically) { x.amount?.let { Text(f.money(it, s.account(x.accountId)?.currency ?: s.settings.baseCurrency)) }; TextButton({ quick.openTemplate(x) }) { Text(t("Use")) } } }) } } }
-        }
-    }
-    editing?.let { x ->
-        var name by rememberSaveable { mutableStateOf(x.name) }
-        var type by rememberSaveable { mutableStateOf(x.type) }
-        var amount by rememberSaveable { mutableStateOf(x.amount) }
-        var account by rememberSaveable { mutableStateOf(x.accountId) }
-        var category by rememberSaveable { mutableStateOf(x.categoryId) }
-        var pinned by rememberSaveable { mutableStateOf(x.pinned) }
-        FormSheet(if (x.id == 0L) t("Add template") else t("Edit template"), { editing = null }, t("Save"), name.isNotBlank(), { plan.saveTemplate(x.copy(name = name.trim(), type = type, amount = amount?.takeIf { it > 0 }, accountId = account, categoryId = category, pinned = pinned)) { editing = null } }, if (x.id == 0L) null else ({ plan.deleteTemplate(x); editing = null })) {
-            TextBox(name, { name = it }, t("Name"))
-            ChoiceChips(listOf(TxType.EXPENSE, TxType.INCOME), type, { f.t(f.typeName(it)) }) { type = it; category = null }
-            Picker(t("Account"), s.activeAccounts, s.account(account), { it.name }, none = t("Last used")) { account = it?.id }
-            AmountBox(amount, { amount = it }, t("Amount (optional)"), s.account(account)?.currency ?: s.settings.baseCurrency)
-            CategoryBox(s, QuickAddViewModel.categoriesFor(s.activeCategories, type), s.category(category), none = t("Uncategorized")) { category = it?.id }
-            SwitchRow(t("Show on Home and in the widget"), pinned) { pinned = it }
         }
     }
 }

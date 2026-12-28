@@ -30,6 +30,7 @@ import app.mizan.budget.platform.AssetUpdater
 import app.mizan.budget.platform.CrashReports
 import app.mizan.budget.platform.MoneyWidgets
 import app.mizan.budget.platform.Notices
+import app.mizan.budget.platform.OneTap
 import app.mizan.budget.platform.Schedule
 import app.mizan.budget.platform.ShoppingWidget
 import app.mizan.budget.platform.SmsScanner
@@ -107,6 +108,7 @@ val appModule: Module = module {
     single { ReceiptScanner() }
     single { VoiceInput(get()) }
     single { PinHasher() }
+    single { OneTap(get(), get()) }
     single { AppLock(get(), get(), get(), get()) }
     single { Copilot(knowledge(get(), Strings.resolve(""))).also { it.talk = smallTalk(get(), Strings.resolve("")) } }
     viewModel { AccountViewModel(get(), get(), get(), get(), get()) }
@@ -157,6 +159,7 @@ class MizanApp : Application() {
             if (HomeCard.untouched(it.homeCards, it.hiddenCards)) it.copy(homeLayout = 2, homeTidied = true, homeCards = HomeCard.entries.toList(), hiddenCards = HomeCard.HIDDEN, compactCards = HomeCard.COMPACT)
             else it.copy(homeLayout = 2, homeTidied = true)
         }
+        if (settings.now().homeLayout < 3) settings.update { val (order, hidden) = HomeCard.withShortcuts(it.homeCards, it.hiddenCards); it.copy(homeLayout = 3, homeCards = order, hiddenCards = hidden) }
         if (!s.liveChosen) {
             val local = s.baseCurrency == s.streetCurrency
             val own = !s.streetOn && fx.quotes().first().any { it.manual && it.base == "USD" && it.quote == s.streetCurrency }
@@ -200,7 +203,7 @@ class MizanApp : Application() {
             launch { livePrices(koin.get(), koin.get()) }
             launch { koin.get<RoomShoppingRepository>().items().debounce(1_000).collect { ShoppingWidget.refresh(this@MizanApp) } }
             koin.get<FinanceStore>().state.filterNotNull()
-                .distinctUntilChangedBy { listOf(it.context.safe.total, it.context.safe.leftToday, it.settings, it.context.budgets, it.buckets, it.context.recurring) }
+                .distinctUntilChangedBy { listOf(it.context.safe.total, it.context.safe.leftToday, it.settings, it.context.budgets, it.buckets, it.context.recurring, it.allShortcuts, it.transactions.size) }
                 .debounce(1_000)
                 .collect { MoneyWidgets.refresh(this@MizanApp) }
         }

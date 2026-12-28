@@ -61,3 +61,24 @@ object DebtMigration : Migration(4, 5) {
         db.execSQL("UPDATE `debts` SET `original` = `balance`")
     }
 }
+
+/**
+ * Version 6 turns templates into shortcuts that carry their currency and a note and remember how often they were used,
+ * gives goals and bills a note, and keeps a log of what the assistant changed. Every template is taken over.
+ */
+object ShortcutsMigration : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS.forEach(db::execSQL)
+
+    private val STATEMENTS = listOf(
+        "CREATE TABLE IF NOT EXISTS `quick_shortcuts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `type` TEXT NOT NULL, `amount` INTEGER, `currency` TEXT NOT NULL DEFAULT '', `accountId` INTEGER, `toAccountId` INTEGER, `goalId` INTEGER, " +
+            "`categoryId` INTEGER, `payee` TEXT NOT NULL DEFAULT '', `note` TEXT NOT NULL DEFAULT '', `pinned` INTEGER NOT NULL DEFAULT 1, `suggested` INTEGER NOT NULL DEFAULT 0, `dismissed` INTEGER NOT NULL DEFAULT 0, `uses` INTEGER NOT NULL DEFAULT 0, " +
+            "`lastUsedAt` INTEGER NOT NULL DEFAULT 0, `sortOrder` INTEGER NOT NULL DEFAULT 0)",
+        "INSERT INTO `quick_shortcuts` (`id`, `name`, `type`, `amount`, `currency`, `accountId`, `categoryId`, `payee`, `pinned`, `sortOrder`) " +
+            "SELECT t.`id`, t.`name`, t.`type`, t.`amount`, COALESCE((SELECT a.`currency` FROM `accounts` a WHERE a.`id` = t.`accountId`), ''), t.`accountId`, t.`categoryId`, t.`payee`, t.`pinned`, t.`id` FROM `templates` t",
+        "DROP TABLE `templates`",
+        "ALTER TABLE `goal_contributions` ADD COLUMN `note` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `recurring` ADD COLUMN `note` TEXT NOT NULL DEFAULT ''",
+        "CREATE TABLE IF NOT EXISTS `change_log` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `batch` TEXT NOT NULL, `atUtcMillis` INTEGER NOT NULL, `title` TEXT NOT NULL, `field` TEXT NOT NULL, `oldValue` TEXT NOT NULL, `newValue` TEXT NOT NULL, `undone` INTEGER NOT NULL DEFAULT 0)",
+        "CREATE INDEX IF NOT EXISTS `index_change_log_atUtcMillis` ON `change_log` (`atUtcMillis`)",
+    )
+}

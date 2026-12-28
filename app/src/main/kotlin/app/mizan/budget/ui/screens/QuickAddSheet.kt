@@ -142,7 +142,6 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
     var pickDate by remember { mutableStateOf(false) }
     var impulse by remember { mutableStateOf(false) }
     val capture = rememberCapture(vm, s.settings.voiceNoticeSeen)
-    val templates by vm.templates.collectAsStateWithLifecycle()
     val space by vm.space.collectAsStateWithLifecycle()
 
     LaunchedEffect(ui.askFor) {
@@ -169,7 +168,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             if (ui.listening) ListeningCard(ui.heard) { vm.stopListening() }
             if (ui.scanning) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(Modifier.size(22.dp)); Text(t("Reading the receipt on this phone…")) }
 
-            val pinned = templates.filter { it.pinned }
+            val pinned = s.shortcuts
             if (!ui.started && pinned.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pinned.forEach { x -> Chip(x.name, icon = Icons.Rounded.Bolt) { vm.openTemplate(x) } }
             }
@@ -208,8 +207,8 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
                 listOf(0 to "Today", 1 to "Yesterday", 2 to "2 days ago").forEach { (back, name) -> Chip(f.t(name), ui.date == s.today.plusDays(-back)) { vm.set { it.copy(date = s.today.plusDays(-back)) } } }
                 Chip(if (s.today.daysUntil(ui.date) in -2..0) t("Other date") else f.date(ui.date), s.today.daysUntil(ui.date) !in -2..0) { pickDate = true }
             }
-            if (ui.savings) TextBox(ui.note, { v -> vm.set { it.copy(note = v) } }, t("Note (optional)"))
-            else TextButton({ vm.set { it.copy(more = !it.more) } }) {
+            TextBox(ui.note, { v -> vm.set { it.copy(note = v.take(app.mizan.budget.data.RoomLedgerRepository.NOTE)) } }, t("Note (optional)"), Modifier.testTag("quick_note"), singleLine = false)
+            if (!ui.savings) TextButton({ vm.set { it.copy(more = !it.more) } }) {
                 Icon(if (ui.more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
                 Text(if (ui.more) t("Fewer options") else t("More options"))
             }
@@ -380,7 +379,6 @@ private fun MoreOptions(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
     var naming by remember { mutableStateOf(false) }
     var templateName by rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TextBox(ui.note, { v -> vm.set { it.copy(note = v) } }, t("Note"), singleLine = false)
         SwitchRow(t("Pending"), ui.pending, t("The money has not moved yet, such as an expected refund or an uncashed check")) { v -> vm.set { it.copy(pending = v) } }
 
         if (ui.type != TxType.TRANSFER) {
@@ -425,9 +423,9 @@ private fun MoreOptions(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
             }
         }
         if (naming) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextBox(templateName, { templateName = it }, t("Template name"), Modifier.weight(1f))
-            TextButton({ vm.saveAsTemplate(templateName); naming = false }, enabled = templateName.isNotBlank()) { Text(t("Save")) }
-        } else TextButton({ templateName = ui.payee; naming = true }) { Text(t("Save as template")) }
+            TextBox(templateName, { templateName = it }, t("Name of the shortcut"), Modifier.weight(1f))
+            TextButton({ vm.saveAsShortcut(templateName); naming = false }, enabled = templateName.isNotBlank()) { Text(t("Save")) }
+        } else TextButton({ templateName = ui.payee; naming = true }) { Text(t("Save as 1-tap shortcut")) }
     }
 }
 

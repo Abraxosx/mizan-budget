@@ -192,11 +192,13 @@ fun AccountPage(id: Long, s: FinanceState, plan: PlanViewModel, wealth: WealthVi
         var actual by rememberSaveable { mutableStateOf<Long?>(null) }
         // Prices move by themselves; only the money in the account can be counted.
         val inside = s.assets[id]?.extra ?: 0L
-        FormSheet(t("Adjust %1", a.name), { reconciling = false }, t("Save"), actual != null, { plan.reconcile(a, actual ?: 0) { reconciling = false } }) {
+        var note by rememberSaveable { mutableStateOf("") }
+        FormSheet(t("Adjust %1", a.name), { reconciling = false }, t("Save"), actual != null, { plan.reconcile(a, actual ?: 0, note) { reconciling = false } }) {
             Text(t("Mizan says %1. What do you really have?", f.money(b.current - inside, a.currency, reveal = true)))
             if (inside != 0L) Hint(t("Coins, shares and gold are not part of this figure."))
             AmountBox(actual, { actual = it }, t("Real balance"), a.currency)
             actual?.let { Hint(t("This adds an adjustment of %1. It does not count as spending or income.", f.money(it - (b.current - inside), a.currency, signed = true, reveal = true))) }
+            TextBox(note, { note = it }, t("Note (optional)"))
         }
     }
     if (editing) AccountForm(a, plan, onDeleted = onBack) { editing = false }

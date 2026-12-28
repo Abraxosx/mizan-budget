@@ -181,18 +181,43 @@ data class RecurringItem(
     val autoPost: Boolean = false,
     val subscription: Boolean = false,
     val active: Boolean = true,
+    /** Goes into every entry it writes. */
+    val note: String = "",
 )
 
-data class EntryTemplate(
+/**
+ * One tap that writes a whole entry: what, how much, from where and what for. The ones a person made or kept never go
+ * away by themselves; the app adds its own guesses from habits next to them (see [Shortcuts]).
+ */
+data class QuickShortcut(
     val id: Long = 0,
     val name: String,
+    /** A transfer is money put into savings: into [toAccountId] or [goalId]. */
     val type: TxType,
+    /** Without an amount the tap opens the form. */
     val amount: Long?,
     val accountId: Long?,
     val categoryId: Long?,
     val payee: String = "",
+    /** Stands in front, in the order the person gave it. */
     val pinned: Boolean = true,
-)
+    /** Goes into every entry it writes. */
+    val note: String = "",
+    /** The currency of [amount]. Empty means that of the account. */
+    val currency: String = "",
+    val toAccountId: Long? = null,
+    val goalId: Long? = null,
+    /** Found by the app, not made by the person. */
+    val suggested: Boolean = false,
+    /** A guess the person does not want to see again. */
+    val dismissed: Boolean = false,
+    val uses: Int = 0,
+    val lastUsedAt: Long = 0,
+    val sortOrder: Int = 0,
+) {
+    /** Everything needed to save it without asking. */
+    val ready: Boolean get() = (amount ?: 0) > 0 && accountId != null && (type != TxType.TRANSFER || toAccountId != null || goalId != null)
+}
 
 /** Positive [amount]: they owe me. Negative: I owe them. */
 data class Iou(

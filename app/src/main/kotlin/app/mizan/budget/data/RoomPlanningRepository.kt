@@ -12,7 +12,7 @@ import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.Debt
 import app.mizan.core.domain.EntryDraft
-import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.Invoice
@@ -110,7 +110,7 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
         val home = goal?.accountId?.let { db.ledger().openAccount(it) }?.takeIf { it.savings && !it.archived && it.id != from.id }?.id
         if (goal != null && home == null) {
             dao.addToGoal(goal.id, inBase)
-            return@withTransaction Saved(null, dao.insertContribution(GoalContributionEntity(goalId = goal.id, amount = inBase, date = draft.date)), goal.id, inBase, null)
+            return@withTransaction Saved(null, dao.insertContribution(GoalContributionEntity(goalId = goal.id, amount = inBase, date = draft.date, note = draft.note.trim())), goal.id, inBase, null)
         }
         val opened = if (goal == null && draft.toAccountId == null) openSavings(newAccount, from.currency) else null
         val id = ledger.save(draft.copy(type = TxType.TRANSFER, toAccountId = home ?: draft.toAccountId ?: opened))
@@ -150,9 +150,17 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
         return dao.upsertGoal(g.toEntity()).let { if (g.id != 0L) g.id else it }
     }
 
-    override suspend fun contribute(goalId: Long, amount: Long, date: CalendarDate): Unit = db.withTransaction {
+    override suspend fun contribute(goalId: Long, amount: Long, date: CalendarDate, note: String): Unit = db.withTransaction {
         dao.addToGoal(goalId, amount)
-        dao.insertContribution(GoalContributionEntity(goalId = goalId, amount = amount, date = date))
+        dao.insertContribution(GoalContributionEntity(goalId = goalId, amount = amount, date = date, note = note.trim()))
+        Unit
+    }
+
+    /** Changes what is written about money that went into a goal. A transfer behind it keeps its own note in step. */
+    suspend fun noteOnContribution(id: Long, note: String) = db.withTransaction {
+        val c = dao.allContributions().firstOrNull { it.id == id } ?: return@withTransaction
+        val transfer = c.transferGroup?.let { db.ledger().transferLegs(it).firstOrNull() }
+        if (transfer != null) ledger.setNote(transfer.id, note) else dao.updateContributions(listOf(c.copy(note = note.trim().take(RoomLedgerRepository.NOTE))))
         Unit
     }
 
@@ -187,7 +195,7 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
                         ledger.save(
                             EntryDraft(
                                 type = item.type, accountId = item.accountId, toAccountId = item.toAccountId, amount = item.amount, date = due,
-                                utcMillis = nowUtc - due.daysUntil(today) * 86_400_000L, categoryId = item.categoryId, payee = item.name,
+                                utcMillis = nowUtc - due.daysUntil(today) * 86_400_000L, categoryId = item.categoryId, payee = item.name, note = item.note,
                                 status = if (item.autoPost) TxStatus.CLEARED else TxStatus.PENDING, source = TxSource.RECURRING, recurringId = item.id,
                             ),
                         )
@@ -202,9 +210,38 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
         return posted
     }
 
-    override fun templates(): Flow<List<EntryTemplate>> = dao.templates().each { it.toDomain() }
-    override suspend fun saveTemplate(t: EntryTemplate): Long { named(t.name); return dao.upsertTemplate(t.toEntity()) }
-    override suspend fun deleteTemplate(id: Long) = dao.deleteTemplate(id)
+    /** Everything that is stored, also the guesses that were dismissed. [app.mizan.core.domain.Shortcuts.own] leaves those out. */
+    override fun shortcuts(): Flow<List<QuickShortcut>> = dao.shortcuts().each { it.toDomain() }
+    override suspend fun saveShortcut(x: QuickShortcut): Long {
+        named(x.name)
+        if ((x.amount ?: 1) <= 0) throw LedgerException("Enter an amount above zero.")
+        val currency = x.accountId?.let { db.ledger().openAccount(it)?.currency } ?: x.currency
+        val order = if (x.id == 0L && x.sortOrder == 0) (dao.shortcuts().first().maxOfOrNull { it.sortOrder } ?: 0) + 1 else x.sortOrder
+        return dao.upsertShortcut(x.copy(currency = currency, sortOrder = order).toEntity()).let { if (x.id != 0L) x.id else it }
+    }
+    override suspend fun deleteShortcut(id: Long) = dao.deleteShortcut(id)
+    suspend fun orderShortcuts(ids: List<Long>) = db.withTransaction { ids.forEachIndexed { i, id -> dao.orderShortcut(id, i + 1) } }
+
+    /** What a tap on a shortcut wrote, for taking it back. */
+    class Tapped internal constructor(val transactionId: Long?, internal val saved: Saved?, internal val shortcut: QuickShortcutEntity?)
+
+    /** Writes the entry of a shortcut and counts the use, both or neither. */
+    suspend fun tap(x: QuickShortcut, draft: EntryDraft, inBase: Long): Tapped = db.withTransaction {
+        val before = if (x.id != 0L) dao.shortcut(x.id) else null
+        val saved = if (x.type == TxType.TRANSFER) putInSavings(draft, x.goalId, inBase, "Savings") else null
+        val id = if (saved != null) saved.transactionId else ledger.save(draft)
+        if (before != null) dao.usedShortcut(before.id, draft.utcMillis)
+        Tapped(id, saved, before)
+    }
+
+    suspend fun undoTap(t: Tapped) = db.withTransaction {
+        if (t.saved != null) undoSavings(t.saved) else t.transactionId?.let { ledger.trashTransactions(setOf(it)) }
+        // Only the count goes back. The shortcut itself may have been edited since.
+        t.shortcut?.let { old -> dao.shortcut(old.id)?.let { now -> dao.upsertShortcut(now.copy(uses = old.uses, lastUsedAt = old.lastUsedAt)) } }
+        Unit
+    }
+
+    fun changes(): Flow<List<ChangeLogEntity>> = dao.changes().flowOn(Dispatchers.IO)
 
     override fun ious(): Flow<List<Iou>> = dao.ious().each { it.toDomain() }
     override suspend fun saveIou(i: Iou): Long { named(i.person); return dao.upsertIou(i.toEntity()) }

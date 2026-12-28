@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Savings
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -176,6 +178,8 @@ class TransactionsViewModel(
     }
 
     fun history(id: Long) = ledger.history(id)
+    fun note(x: Transaction, note: String) = work { ledger.setNote(x.id, note); Messages.show("Note saved", undo = { ledger.setNote(x.id, x.note) }) }
+    fun splitNote(id: Long, before: String, note: String) = work { ledger.setSplitNote(id, note); Messages.show("Note saved", undo = { ledger.setSplitNote(id, before) }) }
     fun receipts(id: Long) = planning.receipts(id)
     fun setWarranty(r: app.mizan.core.domain.Receipt, until: CalendarDate?) = work { planning.saveReceipt(r.copy(warrantyUntil = until)) }
     fun toggleStatus(t: Transaction) = edit(setOf(t.id), BulkEdit(status = if (t.status == TxStatus.PENDING) TxStatus.CLEARED else TxStatus.PENDING))
@@ -213,7 +217,7 @@ fun TransactionsScreen(s: FinanceState, vm: TransactionsViewModel, quick: QuickA
             Column(Modifier.weight(1f).fillMaxHeight().padding(top = body.calculateTopPadding()), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (searching) OutlinedTextField(
                     filter.text, { x -> vm.setFilter { it.copy(text = x) } }, Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 4.dp).testTag("search"),
-                    placeholder = { Text(t("Payee or note")) }, singleLine = true, shape = MaterialTheme.shapes.medium, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    placeholder = { Text(t("Shop, person or note")) }, singleLine = true, shape = MaterialTheme.shapes.medium, leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 )
                 if (!calendar && selection.isEmpty()) MonthBar(filter, s, vm)
                 ActiveFilters(filter, s, vm)
@@ -510,16 +514,19 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
                 if (x.type != TxType.TRANSFER && x.type != TxType.ADJUSTMENT) Fact(t("Category"), s.category(x.categoryId)?.let { s.fullName(it, f) } ?: t("Uncategorized"))
                 if (x.currency != x.baseCurrency) Fact(t("Rate used"), t("1 %1 = %2 %3", x.currency, f.digits(app.mizan.core.math.Fx.formatRate(x.fxRateNanos)), x.baseCurrency) + "\n" + f.money(x.baseAmount, x.baseCurrency))
                 if (x.tagIds.isNotEmpty()) Fact(t("Tags"), x.tagIds.mapNotNull { id -> s.tags.firstOrNull { it.id == id }?.name }.joinToString())
-                if (x.note.isNotBlank()) Fact(t("Note"), x.note)
                 if (x.taxDeductible) Fact(t("Tax"), t("Tax-deductible"))
                 if (x.scope == app.mizan.core.domain.TxScope.BUSINESS) Fact(t("Used for"), t("Business or freelance"))
                 SwitchRow(t("Pending"), x.status == TxStatus.PENDING) { vm.toggleStatus(x) }
             }
         }
+        item(key = "note") { SectionCard(Modifier.widthIn(max = 720.dp)) { NoteEditor(x.note, "note") { vm.note(x, it) } } }
         if (x.splits.isNotEmpty()) item {
             SectionCard(Modifier.widthIn(max = 720.dp)) {
                 CardTitle(t("Split"))
-                x.splits.forEach { p -> app.mizan.budget.ui.ListRow(if (p.excluded) t("Paid for others") else f.t(s.category(p.categoryId)?.name ?: "Uncategorized"), subtitle = listOfNotNull(if (p.excluded) s.category(p.categoryId)?.let { f.t(it.name) } else null, p.note.ifBlank { null }, s.tags.firstOrNull { it.id == p.tagId }?.let { "#" + it.name }).joinToString(" · ").ifEmpty { null }, trailing = { MoneyText(p.amount, currency = x.currency) }) }
+                x.splits.forEach { p ->
+                    app.mizan.budget.ui.ListRow(if (p.excluded) t("Paid for others") else f.t(s.category(p.categoryId)?.name ?: "Uncategorized"), subtitle = listOfNotNull(if (p.excluded) s.category(p.categoryId)?.let { f.t(it.name) } else null, s.tags.firstOrNull { it.id == p.tagId }?.let { "#" + it.name }).joinToString(" · ").ifEmpty { null }, trailing = { MoneyText(p.amount, currency = x.currency) })
+                    NoteEditor(p.note, "split_note_${p.id}", small = true) { vm.splitNote(p.id, p.note, it) }
+                }
             }
         }
         if (receipts.isNotEmpty()) item {
@@ -538,6 +545,27 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
                 }
             }
         }
+    }
+}
+
+/** A note that is read and changed in the same place. Every kind of entry has one. */
+@Composable
+internal fun NoteEditor(note: String, tag: String, small: Boolean = false, onSave: (String) -> Unit) {
+    var typing by rememberSaveable(note) { mutableStateOf<String?>(null) }
+    val text = typing
+    if (text == null) {
+        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Edit")) { typing = note }.testTag(tag).heightIn(min = if (small) 40.dp else 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Rounded.EditNote, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(note.ifBlank { t("Add a note") }, Modifier.weight(1f), style = if (small) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, color = if (note.isBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+        }
+        return
+    }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    OutlinedTextField(text, { typing = it.take(RoomLedgerRepository.NOTE) }, Modifier.fillMaxWidth().focusRequester(focus).testTag("${tag}_field"), label = { Text(t("Note")) }, shape = MaterialTheme.shapes.medium, minLines = 1, maxLines = 6)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton({ typing = null }) { Text(t("Cancel")) }
+        TextButton({ typing = null; if (text.trim() != note) onSave(text.trim()) }, Modifier.testTag("${tag}_save")) { Text(t("Save")) }
     }
 }
 

@@ -4,7 +4,7 @@ import app.mizan.core.domain.Account
 import app.mizan.core.domain.Budget
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.Debt
-import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.FamilyBudget
 import app.mizan.core.domain.FamilyContribution
 import app.mizan.core.domain.FamilyEntry
@@ -52,11 +52,11 @@ fun Goal.toEntity() = GoalEntity(id, name, kind, target, saved, monthly, due, co
 fun DebtEntity.toDomain() = Debt(id, name, balance, aprBps, minimum, accountId, original)
 fun Debt.toEntity() = DebtEntity(id, name, balance, aprBps, minimum, accountId, maxOf(original, balance))
 
-fun RecurringEntity.toDomain() = RecurringItem(id, name, type, amount, accountId, toAccountId, categoryId, Recurrence(frequency, intervalCount, anchor, until), nextDate, autoPost, subscription, active)
-fun RecurringItem.toEntity() = RecurringEntity(id, name, type, amount, accountId, toAccountId, categoryId, recurrence.frequency, recurrence.interval, recurrence.anchor, recurrence.until, nextDate, autoPost, subscription, active)
+fun RecurringEntity.toDomain() = RecurringItem(id, name, type, amount, accountId, toAccountId, categoryId, Recurrence(frequency, intervalCount, anchor, until), nextDate, autoPost, subscription, active, note)
+fun RecurringItem.toEntity() = RecurringEntity(id, name, type, amount, accountId, toAccountId, categoryId, recurrence.frequency, recurrence.interval, recurrence.anchor, recurrence.until, nextDate, autoPost, subscription, active, note)
 
-fun TemplateEntity.toDomain() = EntryTemplate(id, name, type, amount, accountId, categoryId, payee, pinned)
-fun EntryTemplate.toEntity() = TemplateEntity(id, name, type, amount, accountId, categoryId, payee, pinned)
+fun QuickShortcutEntity.toDomain() = QuickShortcut(id, name, type, amount, accountId, categoryId, payee, pinned, note, currency, toAccountId, goalId, suggested, dismissed, uses, lastUsedAt, sortOrder)
+fun QuickShortcut.toEntity() = QuickShortcutEntity(id, name.trim(), type, amount, currency, accountId, toAccountId, goalId, categoryId, payee.trim(), note.trim(), pinned, suggested, dismissed, uses, lastUsedAt, sortOrder)
 
 fun IouEntity.toDomain() = Iou(id, person, amount, currency, date, note, transactionId, settledOn)
 fun Iou.toEntity() = IouEntity(id, person, amount, currency, date, note, transactionId, settledOn)

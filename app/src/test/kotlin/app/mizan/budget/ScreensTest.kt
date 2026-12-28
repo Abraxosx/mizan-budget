@@ -114,7 +114,7 @@ import app.mizan.core.domain.Budget
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.Debt
 import app.mizan.core.domain.EntryDraft
-import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.MonthCost
@@ -312,7 +312,7 @@ class ScreensTest {
     fun oneTapOnTheSpeedDialSaves() {
         show { s -> QuickAddHost(quick, s) }
         rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance != null }
-        val coffee = runBlocking { application.koin.get<RoomPlanningRepository>().templates().first() }.first { it.name == "Morning coffee" }
+        val coffee = runBlocking { application.koin.get<RoomPlanningRepository>().shortcuts().first() }.first { it.name == "Morning coffee" }
         fun saved() = runBlocking { ledger.transactions().first() }.size
         val before = saved()
         rule.runOnIdle { quick.logNow(coffee) }
@@ -1369,6 +1369,6 @@ class ScreensTest {
         planning.saveRecurring(
             RecurringItem(name = "Phone plan", type = TxType.EXPENSE, amount = 25_000, accountId = bank, categoryId = categories.getValue("Utilities"), recurrence = Recurrence(Frequency.MONTHLY, 1, phone), nextDate = phone, subscription = true),
         )
-        planning.saveTemplate(EntryTemplate(name = "Morning coffee", type = TxType.EXPENSE, amount = 3_500, accountId = cash, categoryId = categories.getValue("Coffee"), payee = "Corner Cafe"))
+        planning.saveShortcut(QuickShortcut(name = "Morning coffee", type = TxType.EXPENSE, amount = 3_500, accountId = cash, categoryId = categories.getValue("Coffee"), payee = "Corner Cafe"))
     }
 }

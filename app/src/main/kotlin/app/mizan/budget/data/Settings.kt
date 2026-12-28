@@ -24,17 +24,25 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
 enum class Digest { OFF, DAILY, WEEKLY }
 
 enum class HomeCard {
-    SAFE, ACTIONS, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, SAVINGS, GOALS, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, SPEED, TIP, NARRATIVE, SHORTCUTS, RECENT;
+    SAFE, ACTIONS, SPEED, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, SAVINGS, GOALS, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, TIP, NARRATIVE, SHORTCUTS, RECENT;
 
     companion object {
         /** What a new person sees. A few calm cards; notices show up only when there is something to say. */
-        val SHOWN = setOf(SAFE, ACTIONS, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, RECENT)
+        val SHOWN = setOf(SAFE, ACTIONS, SPEED, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, RECENT)
         /** Everything else waits in the catalog. */
         val HIDDEN: Set<HomeCard> = entries.toSet() - SHOWN
         val COMPACT = setOf(ACCOUNTS, UPCOMING)
 
         /** The order before Home could be edited, and what was hidden then. Whoever never changed it gets the new default. */
         private val before = listOf(SAFE, SHORTCUTS, ALERTS, CASH, TEMPLATES, ACCOUNTS, RATE, BUDGETS, PACE, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT)
+        /** The default of version 1.4 and 1.5. */
+        private val second = listOf(SAFE, ACTIONS, PILLS, ALERTS, CASH, RATE, TEMPLATES, BUDGETS, UPCOMING, ACCOUNTS, SAVINGS, GOALS, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, SPEED, TIP, NARRATIVE, SHORTCUTS, RECENT)
+        /** The shortcuts used to be chips among the pinned favorites. Whoever changed Home keeps their order and finds them in that place. */
+        fun withShortcuts(order: List<HomeCard>, hidden: Set<HomeCard>): Pair<List<HomeCard>, Set<HomeCard>> = when {
+            order == second && hidden == entries.toSet() - (SHOWN - SPEED) -> entries.toList() to HIDDEN
+            SPEED !in hidden || TEMPLATES in hidden -> order to hidden
+            else -> (order - SPEED).let { l -> l.toMutableList().apply { add(l.indexOf(TEMPLATES).coerceAtLeast(0), SPEED) } } to hidden - SPEED
+        }
         fun untouched(order: List<HomeCard>, hidden: Set<HomeCard>): Boolean = order.filter { it in before } == before && hidden.filter { it in before }.toSet().let { it.isEmpty() || it == setOf(PACE, CATEGORIES, GOALS, NARRATIVE, STREAK) }
 
         /** A saved order knows nothing of cards that came later. Each of those goes behind the card it follows by default. */

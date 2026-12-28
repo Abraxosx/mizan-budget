@@ -96,18 +96,23 @@ import app.mizan.core.math.StatsMath
 import kotlinx.collections.immutable.toImmutableList
 import org.koin.compose.koinInject
 
+/** With so many entries the app knows enough about somebody to offer shortcuts. */
+private const val ENOUGH = 8
+
 @Composable
 fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: QuickAddViewModel, padding: PaddingValues, go: (String) -> Unit) {
     val waiting by plan.suggestions.collectAsStateWithLifecycle()
-    val templates by plan.templates.collectAsStateWithLifecycle()
+    val habits = rememberHabits(s)
     val start = wantsStart(s)
     // Notices only show up when there is something to say. A new person gets the first steps instead of empty cards.
     // Whatever somebody added on purpose stays, and says how to fill it.
     val cards = s.settings.homeCards.filter { card ->
         card !in s.settings.hiddenCards && when (card) {
             HomeCard.ALERTS -> waiting.isNotEmpty()
-            HomeCard.TEMPLATES -> templates.any { it.pinned } || s.activeAccounts.any { it.pinned } || s.activeCategories.any { it.pinned } || s.settings.savedFilters.isNotEmpty()
+            HomeCard.TEMPLATES -> s.activeAccounts.any { it.pinned } || s.activeCategories.any { it.pinned } || s.settings.savedFilters.isNotEmpty()
             HomeCard.CASH -> cashCheckDue(s)
+            // Nothing to show on the first days; after that an empty one says how to fill it.
+            HomeCard.SPEED -> s.shortcuts.isNotEmpty() || habits.isNotEmpty() || s.transactions.size >= ENOUGH
             HomeCard.RATE -> wantsDollarRate(s)
             HomeCard.BUDGETS -> !start || s.context.budgets.isNotEmpty()
             HomeCard.UPCOMING -> !start || s.context.recurring.any { it.active }
@@ -153,7 +158,7 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
                     val raised = card != HomeCard.TEMPLATES
                     // The card in hand follows the finger; the others glide out of its way.
                     val place = if (held) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift; scaleX = 1.02f; scaleY = 1.02f; if (raised) { shadowElevation = 10.dp.toPx(); shape = corners } } else Modifier.animateItem()
-                    Box(Modifier.reorderItem(reorder, card.name).then(place)) { HomeCardContent(card, s, app, plan, quick, go) }
+                    Box(Modifier.reorderItem(reorder, card.name).then(place)) { HomeCardContent(card, s, app, plan, quick, habits, go) }
                 }
                 if (start && card == anchor) first()
             }
@@ -163,7 +168,7 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
 }
 
 @Composable
-private fun HomeCardContent(card: HomeCard, s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: QuickAddViewModel, go: (String) -> Unit) {
+private fun HomeCardContent(card: HomeCard, s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: QuickAddViewModel, habits: List<app.mizan.core.domain.QuickShortcut>, go: (String) -> Unit) {
     val compact = card in s.settings.compactCards
     Box {
         when (card) {
@@ -172,8 +177,8 @@ private fun HomeCardContent(card: HomeCard, s: FinanceState, app: AppViewModel, 
             HomeCard.PILLS -> PillsCard(s, quick, compact, go)
             HomeCard.SHORTCUTS -> Shortcuts(homeShortcuts, all = true, go)
             HomeCard.ALERTS -> AlertsCard(plan, go)
-            HomeCard.TEMPLATES -> PinnedBar(s, plan, quick, go)
-            HomeCard.SPEED -> SpeedWidget(s, plan, quick, go)
+            HomeCard.TEMPLATES -> PinnedBar(s, go)
+            HomeCard.SPEED -> SpeedWidget(s, habits, plan, quick, compact, go)
             HomeCard.ACCOUNTS -> AccountsCard(s, compact, go)
             HomeCard.PACE -> PaceCard(s, compact, go)
             HomeCard.CASH -> CashCard(go)
@@ -296,20 +301,16 @@ private fun AlertsCard(plan: PlanViewModel, go: (String) -> Unit) {
 }
 
 @Composable
-private fun PinnedBar(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel, go: (String) -> Unit) {
+private fun PinnedBar(s: FinanceState, go: (String) -> Unit) {
     val f = fmt
     val p = s.context.period
-    val templates by plan.templates.collectAsStateWithLifecycle()
-    val pinned = templates.filter { it.pinned }
     val accounts = s.activeAccounts.filter { it.pinned }
     val categories = s.activeCategories.filter { it.pinned }
-    if (pinned.isEmpty() && accounts.isEmpty() && categories.isEmpty() && s.settings.savedFilters.isEmpty()) return
+    if (accounts.isEmpty() && categories.isEmpty() && s.settings.savedFilters.isEmpty()) return
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        pinned.forEach { x -> Chip(x.name) { quick.openTemplate(x) } }
         accounts.forEach { x -> Chip(x.name, icon = CategoryIcons.account(x.type)) { go("transactions?account=${x.id}") } }
         categories.forEach { x -> Chip(f.t(x.name), icon = CategoryIcons.of(x.icon)) { go("transactions?category=${x.id}&from=${p.start}&to=${p.end}") } }
         s.settings.savedFilters.forEach { x -> Chip(x.name, icon = Icons.Rounded.FilterList) { go(x.route) } }
-        if (pinned.isNotEmpty()) Chip(t("Edit")) { go("templates") }
     }
 }
 

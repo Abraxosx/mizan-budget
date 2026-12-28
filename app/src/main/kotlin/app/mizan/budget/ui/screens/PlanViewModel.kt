@@ -21,7 +21,7 @@ import app.mizan.core.domain.Budget
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.Debt
 import app.mizan.core.domain.EntryDraft
-import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.Invoice
@@ -56,7 +56,7 @@ class PlanViewModel(
     private val fx: RoomFxRepository,
     private val context: android.content.Context,
 ) : MizanViewModel() {
-    val templates: StateFlow<List<EntryTemplate>> = planning.templates().keep(emptyList())
+    val changes: StateFlow<List<app.mizan.budget.data.ChangeLogEntity>> = planning.changes().keep(emptyList())
     val ious: StateFlow<List<Iou>> = planning.ious().keep(emptyList())
     val rules: StateFlow<List<Rule>> = planning.rules().keep(emptyList())
     val trips: StateFlow<List<MileageTrip>> = planning.trips().keep(emptyList())
@@ -68,8 +68,8 @@ class PlanViewModel(
 
     fun saveAccount(a: Account, done: () -> Unit) = work(done) { ledger.saveAccount(a) }
     fun archiveAccount(a: Account) = work { ledger.setAccountArchived(a.id, !a.archived); Messages.show(if (a.archived) "Account restored to the list" else "Account archived", undo = { ledger.setAccountArchived(a.id, a.archived) }) }
-    fun reconcile(a: Account, actual: Long, done: () -> Unit) = work(done) {
-        val id = ledger.reconcile(a.id, actual, Clock.today())
+    fun reconcile(a: Account, actual: Long, note: String, done: () -> Unit) = work(done) {
+        val id = ledger.reconcile(a.id, actual, Clock.today(), note)
         if (id == null) Messages.show("The balance already matches.") else Messages.show("Balance adjusted", undo = { ledger.trashTransactions(setOf(id)) })
     }
 
@@ -195,13 +195,20 @@ class PlanViewModel(
 
     fun saveBudget(b: Budget, done: () -> Unit) = work(done) { planning.saveBudget(b) }
     fun saveGoal(g: Goal, done: () -> Unit) = work(done) { planning.saveGoal(g) }
-    fun contribute(g: Goal, amount: Long, done: () -> Unit) = work(done) { planning.contribute(g.id, amount, Clock.today()) }
+    fun contribute(g: Goal, amount: Long, note: String, done: () -> Unit) = work(done) { planning.contribute(g.id, amount, Clock.today(), note) }
+    fun noteOnContribution(id: Long, note: String) = work { planning.noteOnContribution(id, note) }
     fun saveDebt(d: Debt, done: () -> Unit) = work(done) { planning.saveDebt(d) }
     fun deleteDebt(d: Debt) = work { planning.deleteDebt(d.id); Messages.show("Deleted", undo = { planning.saveDebt(d) }) }
     fun saveRecurring(r: RecurringItem, done: () -> Unit) = work(done) { planning.saveRecurring(r); planning.postDueItems(Clock.today(), Clock.now()) }
     fun deleteRecurring(r: RecurringItem) = work { planning.deleteRecurring(r.id); Messages.show("Deleted", undo = { planning.saveRecurring(r) }) }
-    fun saveTemplate(t: EntryTemplate, done: () -> Unit) = work(done) { planning.saveTemplate(t) }
-    fun deleteTemplate(t: EntryTemplate) = work { planning.deleteTemplate(t.id); Messages.show("Deleted", undo = { planning.saveTemplate(t) }) }
+    fun saveShortcut(x: QuickShortcut, done: () -> Unit = {}) = work(done) { planning.saveShortcut(x) }
+    fun deleteShortcut(x: QuickShortcut) = work { planning.deleteShortcut(x.id); Messages.show("Deleted", undo = { planning.saveShortcut(x) }) }
+    fun orderShortcuts(ids: List<Long>) = work { planning.orderShortcuts(ids) }
+    /** A guess becomes the person's own and stays from now on. */
+    fun keepShortcut(x: QuickShortcut) = work { val id = planning.saveShortcut(x.copy(id = 0, pinned = true, suggested = false, uses = 0, lastUsedAt = 0)); Messages.show("%1 stays on Home now", x.name, undo = { planning.deleteShortcut(id) }) }
+    /** A guess that was not wanted is remembered, so that it does not come back tomorrow. */
+    fun dismissShortcut(x: QuickShortcut) = work { val id = planning.saveShortcut(x.copy(id = 0, pinned = false, suggested = true, dismissed = true)); Messages.show("%1 will not be suggested again", x.name, undo = { planning.deleteShortcut(id) }) }
+    fun forgiveShortcuts() = work { planning.shortcuts().first().filter { it.dismissed }.forEach { planning.deleteShortcut(it.id) }; Messages.show("Dismissed suggestions may come back") }
     fun saveRule(r: Rule, done: () -> Unit) = work(done) { planning.saveRule(r) }
     fun deleteRule(r: Rule) = work { planning.deleteRule(r.id); Messages.show("Deleted", undo = { planning.saveRule(r) }) }
     fun saveTrip(t: MileageTrip, done: () -> Unit) = work(done) { planning.saveTrip(t) }

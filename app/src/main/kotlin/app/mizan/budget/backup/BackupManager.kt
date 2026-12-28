@@ -256,7 +256,7 @@ class BackupManager(
                         }
                         e.name == "settings.json" -> preferences = zip.readBytes().decodeToString()
                         e.name.startsWith("tables/") -> {
-                            val table = e.name.removePrefix("tables/").removeSuffix(".json")
+                            val table = e.name.removePrefix("tables/").removeSuffix(".json").let { MizanDatabase.RENAMED[it] ?: it }
                             if (table in MizanDatabase.TABLES) rows += dump.read(table, Unclosable(zip))
                         }
                         // The vault only accepts its own flat file names, so a crafted path cannot escape.

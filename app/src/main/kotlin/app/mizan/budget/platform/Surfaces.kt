@@ -47,13 +47,12 @@ import androidx.glance.text.TextStyle
 import app.mizan.budget.MainActivity
 import app.mizan.budget.QuickAddActivity
 import app.mizan.budget.data.FinanceStore
-import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.RoomShoppingRepository
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.StartupGate
 import app.mizan.budget.ui.Formatter
 import app.mizan.budget.ui.Strings
-import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.ScheduleBuilder
 import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.Period
@@ -81,31 +80,30 @@ class SafeToSpendWidgetReceiver : GlanceAppWidgetReceiver() {
 
 class SafeToSpendWidget : GlanceAppWidget(), KoinComponent {
     private val store: FinanceStore by inject()
-    private val planning: RoomPlanningRepository by inject()
+    private val oneTap: OneTap by inject()
     private val gate: StartupGate by inject()
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         if (!gate.isReady()) return provideContent { Text("Mizan") }
         val first = store.current()
-        val pinned = planning.templates().first()
         val strings = Strings.load(context, first.settings.language)
         provideContent {
             // Collected here, so an open widget session redraws with the newest figures.
             val state = store.state.collectAsState().value ?: first
-            val templates = planning.templates().collectAsState(pinned).value.filter { it.pinned }.take(3)
+            val shortcuts = ShortcutsWidget.shown(state, 3)
             val s = state.settings
             val f = Formatter(strings, s)
             // With an app lock on, the home screen must not show what the lock protects.
             val hidden = s.locked || s.hideBalances
             Content(
                 f, if (hidden) "••••" else f.money(state.context.safe.total), if (hidden) "" else f.t("Left today: %1", f.money(state.context.safe.leftToday)),
-                !hidden && state.context.safe.total < 0, templates,
+                !hidden && state.context.safe.total < 0, shortcuts.map { it to ShortcutsWidget.tapAction(context, it, oneTap.ready(it, state)) },
             )
         }
     }
 
     @Composable
-    private fun Content(f: Formatter, amount: String, today: String, negative: Boolean, templates: List<EntryTemplate>) {
+    private fun Content(f: Formatter, amount: String, today: String, negative: Boolean, shortcuts: List<Pair<QuickShortcut, androidx.glance.action.Action>>) {
         val context = LocalContext.current
         val surface = ColorProvider(Color(0xFFFFFFFF), Color(0xFF1B1D1C))
         val chip = ColorProvider(Color(0xFFE3F1EE), Color(0xFF243330))
@@ -124,11 +122,11 @@ class SafeToSpendWidget : GlanceAppWidget(), KoinComponent {
                     Text("+", style = TextStyle(color = surface, fontSize = 24.sp, fontWeight = FontWeight.Bold))
                 }
             }
-            if (templates.isNotEmpty()) {
+            if (shortcuts.isNotEmpty()) {
                 Spacer(GlanceModifier.height(10.dp))
                 Row(GlanceModifier.fillMaxWidth()) {
-                    templates.forEach { t ->
-                        Box(GlanceModifier.height(48.dp).padding(end = 6.dp).clickable(actionStartActivity(quickAddIntent(context, "?template=${t.id}"))), contentAlignment = Alignment.Center) {
+                    shortcuts.forEach { (t, tap) ->
+                        Box(GlanceModifier.height(48.dp).padding(end = 6.dp).clickable(tap), contentAlignment = Alignment.Center) {
                             Text(t.name, maxLines = 1, style = TextStyle(color = accent, fontSize = 13.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.background(chip).cornerRadius(12.dp).padding(horizontal = 12.dp, vertical = 8.dp))
                         }
                     }
@@ -143,7 +141,8 @@ class SafeToSpendWidget : GlanceAppWidget(), KoinComponent {
 }
 
 /** Colours shared by the money widgets. */
-private object Tone {
+internal object Tone {
+    val chip = ColorProvider(Color(0xFFE3F1EE), Color(0xFF243330))
     val surface = ColorProvider(Color(0xFFFFFFFF), Color(0xFF1B1D1C))
     val strong = ColorProvider(Color(0xFF17201D), Color(0xFFEFF3F1))
     val soft = ColorProvider(Color(0xFF5F6B67), Color(0xFFA3AEAA))
@@ -235,6 +234,7 @@ class BillsWidget : GlanceAppWidget(), KoinComponent {
 object MoneyWidgets {
     suspend fun refresh(context: Context) {
         SafeToSpendWidget.refresh(context)
+        ShortcutsWidget.refresh(context)
         runCatching { BudgetsWidget().updateAll(context) }
         runCatching { BillsWidget().updateAll(context) }
     }

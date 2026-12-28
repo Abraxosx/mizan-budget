@@ -7,7 +7,7 @@ import app.mizan.core.domain.Budget
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.Debt
 import app.mizan.core.domain.EntryDraft
-import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.Invoice
 import app.mizan.core.domain.Iou
@@ -77,7 +77,9 @@ interface LedgerRepository {
     fun history(transactionId: Long): Flow<List<AuditEntry>>
     suspend fun payeeSuggestions(prefix: String): List<Transaction>
     suspend fun knownFingerprints(candidates: Collection<String>): Set<String>
-    suspend fun reconcile(accountId: Long, actualBalance: Long, date: CalendarDate): Long?
+    suspend fun reconcile(accountId: Long, actualBalance: Long, date: CalendarDate, note: String = ""): Long?
+    /** Changes only the note, on both sides of a transfer. */
+    suspend fun setNote(id: Long, note: String)
     suspend fun checkIntegrity(): IntegrityReport
 
     fun trash(): Flow<List<TrashItem>>
@@ -95,7 +97,7 @@ interface PlanningRepository {
     suspend fun moveBudgetToGoal(budgetId: Long, goalId: Long, amount: Long, periodStart: CalendarDate)
     fun goals(): Flow<List<Goal>>
     suspend fun saveGoal(g: Goal): Long
-    suspend fun contribute(goalId: Long, amount: Long, date: CalendarDate)
+    suspend fun contribute(goalId: Long, amount: Long, date: CalendarDate, note: String = "")
     fun debts(): Flow<List<Debt>>
     suspend fun saveDebt(d: Debt): Long
     suspend fun deleteDebt(id: Long)
@@ -104,9 +106,9 @@ interface PlanningRepository {
     suspend fun deleteRecurring(id: Long)
     /** Posts due items: automatic ones as cleared, the others as pending. Returns how many. */
     suspend fun postDueItems(today: CalendarDate, nowUtc: Long): Int
-    fun templates(): Flow<List<EntryTemplate>>
-    suspend fun saveTemplate(t: EntryTemplate): Long
-    suspend fun deleteTemplate(id: Long)
+    fun shortcuts(): Flow<List<QuickShortcut>>
+    suspend fun saveShortcut(x: QuickShortcut): Long
+    suspend fun deleteShortcut(id: Long)
     fun ious(): Flow<List<Iou>>
     suspend fun saveIou(i: Iou): Long
     suspend fun deleteIou(id: Long)

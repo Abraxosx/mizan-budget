@@ -26,18 +26,19 @@ import app.mizan.core.data.ShoppingRepository
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.EntryDraft
-import app.mizan.core.domain.EntryTemplate
 import app.mizan.core.domain.FamilyKind
 import app.mizan.core.domain.FamilyOp
 import app.mizan.core.domain.FamilyPrivacy
 import app.mizan.core.domain.Iou
 import app.mizan.core.domain.PlannedPurchase
+import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.RulesEngine
 import app.mizan.core.domain.Shopping
 import app.mizan.core.domain.ShoppingItem
 import app.mizan.core.domain.ShoppingList
 import app.mizan.core.domain.ShoppingUnit
+import app.mizan.core.domain.Shortcuts
 import app.mizan.core.domain.Starter
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
@@ -160,7 +161,6 @@ class QuickAddViewModel(
     private var suggestJob: Job? = null
     private var voiceJob: Job? = null
     private var scanJob: Job? = null
-    val templates: StateFlow<List<EntryTemplate>> = planning.templates().keep(emptyList())
     val space: StateFlow<FamilySpace?> = family.space.keep(null)
 
     /** False after the process was restored, when an open form has to be started again from its intent. */
@@ -278,7 +278,7 @@ class QuickAddViewModel(
     fun openFrom(uri: Uri, trusted: Boolean) = work {
         val s = store.current()
         uri.getQueryParameter("template")?.toLongOrNull()?.let { id ->
-            planning.templates().first().firstOrNull { it.id == id }?.let { return@work useTemplate(it, s) }
+            planning.shortcuts().first().firstOrNull { it.id == id }?.let { return@work useTemplate(it, s) }
         }
         val account = uri.getQueryParameter("account")?.let { n -> s.activeAccounts.firstOrNull { it.name.equals(n, true) } }?.id ?: defaultAccount(s)
         val type = when (uri.getQueryParameter("type")?.lowercase()) { "income" -> TxType.INCOME; "transfer" -> TxType.TRANSFER; else -> TxType.EXPENSE }
@@ -294,27 +294,28 @@ class QuickAddViewModel(
         suggest("")
     }
 
-    /** One tap on the speed dial. Whatever is missing to save it opens the form instead. */
-    fun logNow(t: EntryTemplate) = work {
+    /** One tap on a shortcut writes the entry. Whatever is missing to do that opens the form instead. */
+    fun logNow(x: QuickShortcut) = work {
         val s = store.current()
-        val account = s.activeAccounts.firstOrNull { it.id == t.accountId }
-        val amount = t.amount
-        if (account == null || amount == null || amount <= 0 || t.type == TxType.TRANSFER) return@work useTemplate(t, s)
-        val id = ledger.save(EntryDraft(type = t.type, accountId = account.id, amount = amount, date = s.today, utcMillis = Clock.now(), categoryId = t.categoryId?.takeIf { id -> s.activeCategories.any { it.id == id } }, payee = t.payee.ifBlank { t.name }, source = TxSource.TEMPLATE))
-        Messages.show("Saved: %1", t.name, undo = { ledger.trashTransactions(setOf(id)) })
+        val draft = Shortcuts.draft(x, s.activeAccounts, s.activeCategories, s.today, Clock.now())
+        val inBase = draft?.let { s.context.toBase(it.accountId, it.amount) } ?: 0
+        if (draft == null || inBase <= 0) return@work useTemplate(x, s)
+        val tapped = planning.tap(x, draft, inBase)
+        Messages.show("Saved: %1", x.name, undo = { planning.undoTap(tapped) }, edit = tapped.transactionId?.let { id -> { openExisting(id, asNew = false) } })
     }
 
-    fun openTemplate(t: EntryTemplate) = work { useTemplate(t, store.current()) }
+    fun openTemplate(t: QuickShortcut) = work { useTemplate(t, store.current()) }
 
-    private suspend fun useTemplate(t: EntryTemplate, s: FinanceState) {
+    private suspend fun useTemplate(t: QuickShortcut, s: FinanceState) {
         val account = t.accountId?.takeIf { id -> s.activeAccounts.any { it.id == id } } ?: defaultAccount(s)
         val target = Currencies.of(currencyOf(s, account))
         // The amount was saved in the template's own account currency.
-        val saved = Currencies.of(currencyOf(s, t.accountId))
+        val saved = Currencies.of(t.currency.ifEmpty { currencyOf(s, t.accountId) })
         val amount = t.amount?.let { a -> if (saved.code == target.code) a else fx.rate(saved.code, target.code)?.let { Fx.convert(a, saved, target, it) } }
         show(QuickAddUi(
-            open = true, type = t.type, accountId = account, toAccountId = if (t.type == TxType.TRANSFER) lastTarget(s, account) else null, categoryId = t.categoryId?.takeIf { id -> s.activeCategories.any { it.id == id } },
-            payee = t.payee.ifBlank { t.name }, date = s.today, expression = amount?.let { AmountParser.toPlain(it, target.decimals) }.orEmpty(), source = TxSource.TEMPLATE,
+            open = true, type = t.type, accountId = account, toAccountId = if (t.type == TxType.TRANSFER) t.toAccountId ?: if (t.goalId != null) null else lastTarget(s, account) else null, categoryId = t.categoryId?.takeIf { id -> s.activeCategories.any { it.id == id } },
+            savings = t.type == TxType.TRANSFER && (t.goalId != null || s.account(t.toAccountId)?.savings == true), goalId = t.goalId, note = t.note,
+            payee = if (t.type == TxType.TRANSFER) "" else t.payee.ifBlank { t.name }, date = s.today, expression = amount?.let { AmountParser.toPlain(it, target.decimals) }.orEmpty(), source = TxSource.TEMPLATE,
         ))
     }
 
@@ -666,11 +667,15 @@ class QuickAddViewModel(
         state.update { it.copy(tagIds = (it.tagIds + id).distinct()) }
     }
 
-    fun saveAsTemplate(name: String) = work {
+    /** Keeps what is in the form as a shortcut, with its note. */
+    fun saveAsShortcut(name: String) = work {
         val u = state.value
         val s = store.current()
-        planning.saveTemplate(EntryTemplate(name = name, type = u.type, amount = amount(u, currencyOf(s, u.accountId)), accountId = u.accountId, categoryId = u.categoryId, payee = u.payee))
-        Messages.show("Template saved")
+        planning.saveShortcut(QuickShortcut(
+            name = name, type = u.type, amount = amount(u, currencyOf(s, u.accountId)), accountId = u.accountId, categoryId = u.categoryId, payee = u.payee, note = u.note,
+            toAccountId = u.toAccountId.takeIf { u.savings }, goalId = u.goalId.takeIf { u.savings },
+        ))
+        Messages.show("Shortcut saved")
     }
 
     companion object {

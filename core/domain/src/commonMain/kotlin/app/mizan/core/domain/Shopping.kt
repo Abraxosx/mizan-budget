@@ -90,7 +90,7 @@ object Shopping {
      * items' costs in that same currency. A difference between bill and estimates is spread over the buckets by weight,
      * so the parts always add up to what was paid.
      */
-    fun toExpense(list: ShoppingList, items: List<ShoppingItem>, paid: Long, accountId: Long, date: CalendarDate, now: Long, estimate: (ShoppingItem) -> Long? = { it.cost }): EntryDraft {
+    fun toExpense(list: ShoppingList, items: List<ShoppingItem>, paid: Long, accountId: Long, date: CalendarDate, now: Long, note: String = "", estimate: (ShoppingItem) -> Long? = { it.cost }): EntryDraft {
         require(items.isNotEmpty() && paid > 0) { "nothing bought" }
         val groups = items.groupBy { it.categoryId ?: list.categoryId }.toList()
         val weights = groups.map { (_, l) -> MoneyMath.sum(l.mapNotNull(estimate)) }
@@ -99,14 +99,14 @@ object Shopping {
         val used = groups.zip(parts).filter { it.second > 0 }
         val names = items.joinToString { it.name }.take(300)
         return EntryDraft(
-            type = TxType.EXPENSE, accountId = accountId, amount = paid, date = date, utcMillis = now, categoryId = used.singleOrNull()?.first?.first, payee = list.name, note = names,
+            type = TxType.EXPENSE, accountId = accountId, amount = paid, date = date, utcMillis = now, categoryId = used.singleOrNull()?.first?.first, payee = list.name, note = if (note.isBlank()) names else note.trim() + "\n" + names,
             splits = if (used.size < 2) emptyList() else used.map { (g, amount) -> TxSplit(categoryId = g.first, amount = amount, note = g.second.joinToString { it.name }.take(120)) },
         )
     }
 
     /** One expense per item, for people who want every line in the ledger. */
-    fun toLineExpenses(list: ShoppingList, items: List<ShoppingItem>, accountId: Long, date: CalendarDate, now: Long, cost: (ShoppingItem) -> Long? = { it.cost }): List<EntryDraft> =
-        items.mapNotNull { i -> cost(i)?.takeIf { it > 0 }?.let { EntryDraft(type = TxType.EXPENSE, accountId = accountId, amount = it, date = date, utcMillis = now, categoryId = i.categoryId ?: list.categoryId, payee = i.name, note = list.name) } }
+    fun toLineExpenses(list: ShoppingList, items: List<ShoppingItem>, accountId: Long, date: CalendarDate, now: Long, note: String = "", cost: (ShoppingItem) -> Long? = { it.cost }): List<EntryDraft> =
+        items.mapNotNull { i -> cost(i)?.takeIf { it > 0 }?.let { EntryDraft(type = TxType.EXPENSE, accountId = accountId, amount = it, date = date, utcMillis = now, categoryId = i.categoryId ?: list.categoryId, payee = i.name, note = listOf(note.trim(), i.note.trim(), list.name).filter { it.isNotEmpty() }.joinToString(" · ")) } }
 
     /** Plain text for any messenger. Prices stay out unless they are asked for. */
     fun shareText(list: ShoppingList, items: List<ShoppingItem>, unitName: (ShoppingUnit) -> String, price: ((Long) -> String)? = null): String = buildString {

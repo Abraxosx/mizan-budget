@@ -13,7 +13,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -49,6 +48,7 @@ import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanNavigation
 import app.mizan.budget.ui.MizanTheme
 import app.mizan.budget.ui.PageOutline
+import app.mizan.budget.ui.TwoChoices
 import app.mizan.budget.ui.isDark
 import app.mizan.budget.ui.screens.LockScreen
 import app.mizan.budget.ui.screens.QuickAddHost
@@ -138,8 +138,8 @@ private fun MessageHost(host: SnackbarHostState, f: Formatter, app: AppViewModel
         Messages.all.collectLatest { m ->
             val text = formatter.t(m.key, *m.args.map(formatter::digits).toTypedArray())
             // Long enough to read and to reach Undo. Longer when the phone is set to give more time.
-            val wait = accessibility.calculateRecommendedTimeoutMillis(if (m.undo != null) 5_000L else 2_500L, containsIcons = false, containsText = true, containsControls = m.undo != null)
-            val result = withTimeoutOrNull(wait) { host.showSnackbar(text, if (m.undo != null) formatter.t("Undo") else null, duration = SnackbarDuration.Indefinite) }
+            val wait = accessibility.calculateRecommendedTimeoutMillis(if (m.edit != null) 4_000L else if (m.undo != null) 5_000L else 2_500L, containsIcons = false, containsText = true, containsControls = m.undo != null)
+            val result = withTimeoutOrNull(wait) { host.showSnackbar(TwoChoices(text, if (m.undo != null) formatter.t("Undo") else null, if (m.edit != null) formatter.t("Edit") else null, m.edit ?: {})) }
             if (result == SnackbarResult.ActionPerformed) app.undoable(m)
         }
     }
@@ -196,7 +196,7 @@ class MainActivity : MizanActivity() {
 
     companion object {
         const val ROUTE = "route"
-        private val ROUTES = setOf("home", "review", "planned", "backup", "family", "lists", "budgets", "insights", "accounts", "recurring", "settings", "cash", "account", "export")
+        private val ROUTES = setOf("home", "review", "planned", "backup", "family", "lists", "budgets", "insights", "accounts", "recurring", "settings", "cash", "account", "export", "shortcuts")
         private val ENTRY = Regex("tx/[0-9]{1,18}")
         private fun known(route: String) = route in ROUTES || ENTRY.matches(route)
     }

@@ -15,7 +15,7 @@ enum class SavingsBasis {
     KEPT,
 }
 
-data class GoalContribution(val goalId: Long, val amount: Long, val date: CalendarDate)
+data class GoalContribution(val goalId: Long, val amount: Long, val date: CalendarDate, val note: String = "", val id: Long = 0, val linked: Boolean = false)
 
 object SavingsAnalytics {
     /** A goal whose money lies in a savings account is already part of that account's balance. */

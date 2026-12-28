@@ -124,7 +124,7 @@ import app.mizan.budget.ui.screens.ShoppingViewModel
 import app.mizan.budget.ui.screens.SplitGroupScreen
 import app.mizan.budget.ui.screens.SplitGroupsScreen
 import app.mizan.budget.ui.screens.TagsScreen
-import app.mizan.budget.ui.screens.TemplatesScreen
+import app.mizan.budget.ui.screens.ShortcutsScreen
 import app.mizan.budget.ui.screens.ToolsHubScreen
 import app.mizan.budget.ui.screens.ToolsViewModel
 import app.mizan.budget.ui.screens.TransactionScreen
@@ -315,7 +315,8 @@ private fun Graph(
         composable("recurring") { RecurringScreen(s, plan, back) }
         composable("ious") { IousScreen(s, plan, back) }
         composable("rules") { RulesScreen(s, plan, back) }
-        composable("templates") { TemplatesScreen(s, plan, quick, back) }
+        composable("shortcuts") { ShortcutsScreen(s, plan, quick, back) }
+        composable("shortcut/{id}") { e -> ShortcutsScreen(s, plan, quick, back, e.arguments?.getString("id")?.toLongOrNull()) }
         composable("planned") { PlannedScreen(s, plan, back) }
         composable("review") { ReviewScreen(s, plan, quick, back) }
         composable("year") { YearScreen(s, back, go) }

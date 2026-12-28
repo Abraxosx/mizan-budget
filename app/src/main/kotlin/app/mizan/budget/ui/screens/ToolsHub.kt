@@ -121,7 +121,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
         Place("What a month costs", "monthcost", Icons.Rounded.Calculate, 0xFF2F8F5B, "cost of living month ahead cushion covered تكلفة الشهر"),
         Place("Ready plans", "blueprints", Icons.Rounded.Dashboard, 0xFF577590, "blueprints zero-based 50/30/20"),
         Place("Wait-first list", "planned", Icons.Rounded.HourglassTop, 0xFF5F6F79, "cooling-off wish impulse"),
-        Place("Templates", "templates", Icons.Rounded.Bolt, 0xFFB0892F, "repeat quick speed dial"),
+        Place("1-tap shortcuts", "shortcuts", Icons.Rounded.Bolt, 0xFFB0892F, "template repeat quick speed dial habit preset اختصار قالب"),
         Place("Cash check", "cash", Icons.Rounded.Payments, 0xFF2F8F5B, "count wallet"),
     ),
     "Look back" to listOf(

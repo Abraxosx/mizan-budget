@@ -7,6 +7,8 @@
     <string name="tile_label">Add expense</string>
     <string name="widget_label">Safe to spend</string>
     <string name="widget_description">Safe to spend, with one-tap quick add</string>
+    <string name="shortcuts_widget_label">1-tap shortcuts</string>
+    <string name="shortcuts_widget_description">What you buy often. One tap saves it without opening the app.</string>
     <string name="shopping_widget_label">Shopping list</string>
     <string name="shopping_widget_description">Your shopping list. Tap to tick things off.</string>
     <string name="budgets_widget_label">Budgets</string>

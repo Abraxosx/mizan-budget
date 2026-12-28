@@ -77,8 +77,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -580,6 +582,12 @@ fun DateDialog(initial: CalendarDate?, onDismiss: () -> Unit, onClear: (() -> Un
 /** A sheet is a window of its own and would cover the messages of the screen behind it, so it shows them too. */
 val LocalMessages = staticCompositionLocalOf { SnackbarHostState() }
 
+/** A message with Undo and, for what was written with one tap, Edit. */
+class TwoChoices(override val message: String, override val actionLabel: String?, val second: String?, val onSecond: () -> Unit) : SnackbarVisuals {
+    override val withDismissAction get() = false
+    override val duration get() = SnackbarDuration.Indefinite
+}
+
 /** One line, only as wide as its text, so it hides as little as possible of the screen behind it. */
 @Composable
 fun MessageBar(host: SnackbarHostState, modifier: Modifier = Modifier) {
@@ -587,6 +595,7 @@ fun MessageBar(host: SnackbarHostState, modifier: Modifier = Modifier) {
         Surface(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).widthIn(max = 480.dp), shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface, shadowElevation = 3.dp) {
             Row(Modifier.padding(start = 18.dp, end = if (data.visuals.actionLabel == null) 18.dp else 6.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(data.visuals.message, Modifier.weight(1f, fill = false).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                (data.visuals as? TwoChoices)?.let { v -> v.second?.let { label -> TextButton({ data.dismiss(); v.onSecond() }, Modifier.heightIn(min = 48.dp).testTag("message_edit")) { Text(label, color = MaterialTheme.colorScheme.inversePrimary) } } }
                 data.visuals.actionLabel?.let { label -> TextButton({ data.performAction() }, Modifier.heightIn(min = 48.dp)) { Text(label, color = MaterialTheme.colorScheme.inversePrimary) } }
             }
         }

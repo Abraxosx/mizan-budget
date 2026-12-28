@@ -94,5 +94,5 @@ class RoomBucketRepository(db: MizanDatabase) : BucketRepository {
         if (plans.any { it.amount < 0 }) throw LedgerException("Amounts cannot be negative.")
         dao.upsertAllocations(plans.map { it.toEntity() })
     }
-    override fun goalContributions(): Flow<List<GoalContribution>> = dao.goalContributions().map { l -> l.map { GoalContribution(it.goalId, it.amount, it.date) } }.flowOn(Dispatchers.IO)
+    override fun goalContributions(): Flow<List<GoalContribution>> = dao.goalContributions().map { l -> l.map { GoalContribution(it.goalId, it.amount, it.date, it.note, it.id, it.transferGroup != null) } }.flowOn(Dispatchers.IO)
 }

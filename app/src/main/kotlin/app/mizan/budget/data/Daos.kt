@@ -127,6 +127,7 @@ interface LedgerDao {
     @Update suspend fun updateTransaction(t: TransactionEntity)
     @Insert suspend fun insertSplits(s: List<SplitEntity>)
     @Query("DELETE FROM splits WHERE transactionId = :id") suspend fun clearSplits(id: Long)
+    @Query("UPDATE splits SET note = :note WHERE id = :id") suspend fun setSplitNote(id: Long, note: String)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertTags(t: List<TransactionTagEntity>)
     @Query("DELETE FROM transaction_tags WHERE transactionId = :id") suspend fun clearTags(id: Long)
 
@@ -222,9 +223,17 @@ interface PlanningDao {
     @Upsert suspend fun upsertRecurring(r: RecurringEntity): Long
     @Query("DELETE FROM recurring WHERE id = :id") suspend fun deleteRecurring(id: Long)
 
-    @Query("SELECT * FROM templates ORDER BY pinned DESC, id") fun templates(): Flow<List<TemplateEntity>>
-    @Upsert suspend fun upsertTemplate(t: TemplateEntity): Long
-    @Query("DELETE FROM templates WHERE id = :id") suspend fun deleteTemplate(id: Long)
+    @Query("SELECT * FROM quick_shortcuts ORDER BY pinned DESC, sortOrder, id") fun shortcuts(): Flow<List<QuickShortcutEntity>>
+    @Query("SELECT * FROM quick_shortcuts WHERE id = :id") suspend fun shortcut(id: Long): QuickShortcutEntity?
+    @Upsert suspend fun upsertShortcut(x: QuickShortcutEntity): Long
+    @Query("DELETE FROM quick_shortcuts WHERE id = :id") suspend fun deleteShortcut(id: Long)
+    @Query("UPDATE quick_shortcuts SET uses = uses + 1, lastUsedAt = :at WHERE id = :id") suspend fun usedShortcut(id: Long, at: Long)
+    @Query("UPDATE quick_shortcuts SET sortOrder = :order WHERE id = :id") suspend fun orderShortcut(id: Long, order: Int)
+
+    @Query("SELECT * FROM change_log ORDER BY atUtcMillis DESC, id LIMIT 400") fun changes(): Flow<List<ChangeLogEntity>>
+    @Insert suspend fun insertChanges(x: List<ChangeLogEntity>)
+    @Query("UPDATE change_log SET undone = 1 WHERE batch = :batch") suspend fun undoneChanges(batch: String)
+    @Query("DELETE FROM change_log WHERE atUtcMillis < :before") suspend fun purgeChanges(before: Long)
 
     /** Shares of an entry in the trash are hidden with it. */
     @Query("SELECT * FROM ious WHERE transactionId IS NULL OR transactionId NOT IN (SELECT id FROM transactions WHERE deletedAt IS NOT NULL) ORDER BY settledOn IS NOT NULL, date DESC")

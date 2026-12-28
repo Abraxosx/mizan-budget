@@ -18,7 +18,7 @@ import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.Debt
 import app.mizan.core.domain.EntryDraft
-import app.mizan.core.domain.EntryTemplate
+import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.FamilyOp
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalKind
@@ -211,7 +211,7 @@ class BackupTest {
         planning.moveBudgetToGoal(budget, goal, 10_000, day)
         planning.saveDebt(Debt(name = "Car", balance = 4_000_000, aprBps = 1_250, minimum = 200_000))
         planning.saveRecurring(RecurringItem(name = "Internet", type = TxType.EXPENSE, amount = 45_000, accountId = cash, recurrence = Recurrence(Frequency.MONTHLY, 1, day), nextDate = day))
-        planning.saveTemplate(EntryTemplate(name = "قهوة ☕", type = TxType.EXPENSE, amount = null, accountId = null, categoryId = food))
+        planning.saveShortcut(QuickShortcut(name = "قهوة ☕", type = TxType.EXPENSE, amount = null, accountId = null, categoryId = food))
         planning.saveIou(Iou(person = "سارة", amount = -3_000, currency = "IQD", date = day))
         planning.saveRule(Rule(name = "Restaurants", payeeContains = "مطعم", setCategoryId = food))
         planning.saveTrip(MileageTrip(date = day, meters = 12_400, purpose = "Client", ratePerKm = 250))

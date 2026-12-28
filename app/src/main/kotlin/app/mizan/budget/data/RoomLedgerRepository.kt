@@ -302,6 +302,20 @@ class RoomLedgerRepository(
         before.map { it.toDomain() }
     }
 
+    override suspend fun setNote(id: Long, note: String) = db.withTransaction {
+        val stamp = now()
+        for (row in dao.transactionsByIds((dao.linkedLegs(listOf(id)) + id).distinct())) {
+            val e = row.tx.copy(note = note.trim().take(NOTE), updatedAt = stamp)
+            if (e.note == row.tx.note) continue
+            dao.updateTransaction(e)
+            dao.insertAudit(changes(row.tx, e, stamp))
+        }
+        db.syncGoals()
+    }
+
+    /** One part of a split entry has a note of its own. */
+    suspend fun setSplitNote(splitId: Long, note: String) = dao.setSplitNote(splitId, note.trim().take(NOTE))
+
     override suspend fun restoreState(previous: List<Transaction>) = db.withTransaction {
         val stamp = now()
         for (p in previous) {
@@ -365,11 +379,11 @@ class RoomLedgerRepository(
         id
     }
 
-    override suspend fun reconcile(accountId: Long, actualBalance: Long, date: CalendarDate): Long? = db.withTransaction {
+    override suspend fun reconcile(accountId: Long, actualBalance: Long, date: CalendarDate, note: String): Long? = db.withTransaction {
         val current = dao.balancesNow().first { it.accountId == accountId }.currentBalance
         val difference = LedgerMath.reconciliationEntry(current, actualBalance) ?: return@withTransaction null
         save(
-            EntryDraft(type = TxType.ADJUSTMENT, accountId = accountId, amount = difference, date = date, utcMillis = now(), excludeFromStats = true, source = TxSource.RECONCILE),
+            EntryDraft(type = TxType.ADJUSTMENT, accountId = accountId, amount = difference, date = date, utcMillis = now(), note = note, excludeFromStats = true, source = TxSource.RECONCILE),
         )
     }
 
@@ -483,6 +497,7 @@ class RoomLedgerRepository(
 
     companion object {
         private const val DAY = 86_400_000L
+        const val NOTE = 500
         val MIN_DATE: CalendarDate = CalendarDate.of(1900, 1, 1)
         val MAX_DATE: CalendarDate = CalendarDate.of(9999, 12, 31)
     }
@@ -497,8 +512,8 @@ internal suspend fun MizanDatabase.syncGoals() {
     for (c in linked) {
         val t = arrived[c.transferGroup]
         val amount = t?.baseAmount ?: 0L
-        if (amount == c.amount && (t == null || t.date == c.date)) continue
-        plans.updateContributions(listOf(c.copy(amount = amount, date = t?.date ?: c.date)))
+        if (amount == c.amount && (t == null || t.date == c.date && t.note == c.note)) continue
+        plans.updateContributions(listOf(c.copy(amount = amount, date = t?.date ?: c.date, note = t?.note ?: c.note)))
         plans.addToGoal(c.goalId, MoneyMath.sub(amount, c.amount))
     }
 }
