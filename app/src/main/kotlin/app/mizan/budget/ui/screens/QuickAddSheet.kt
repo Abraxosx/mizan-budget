@@ -304,18 +304,18 @@ private fun SavingsPlace(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
     val typed = vm.amount(ui, currency)?.let { a -> ui.accountId?.let { s.context.toBase(it, a) } ?: a }
     if (s.planIncome > 0) {
         val goal = s.limitOf(s.savingsCategory?.id)
-        // What the monthly goal still asks for comes first, then the usual shares of the income.
+        // The usual shares fit side by side; what the monthly goal still asks for stands behind them.
         val rest = goal?.limit?.let { MoneyMath.sub(it, maxOf(0L, s.moved(s.context.period))) }?.takeIf { it > 0 }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("Share of your income"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             typed?.let { a -> MoneyMath.ratioBps(a, s.planIncome) }?.let { Text(t("%1 of income", f.percent(it)), Modifier.testTag("save_share_now"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (rest != null) Chip(t("Rest of this month's goal") + " · " + f.money(rest, reveal = true), typed == rest, modifier = Modifier.testTag("save_rest")) { vm.saveShare(rest, s) }
             SavingsMath.SHARES.forEach { x ->
                 val part = SavingsMath.part(s.planIncome, x, shareStep(s.settings.baseCurrency))
-                Chip(f.percent(x) + " · " + f.money(part, reveal = true), typed == part, modifier = Modifier.testTag("save_share_${x / 100}")) { vm.saveShare(part, s) }
+                Chip(f.percent(x), typed == part, modifier = Modifier.testTag("save_share_${x / 100}")) { vm.saveShare(part, s) }
             }
+            if (rest != null) Chip(t("Rest of this month's goal") + " · " + f.money(rest, reveal = true), typed == rest, modifier = Modifier.testTag("save_rest")) { vm.saveShare(rest, s) }
         }
     }
     Text(t("Where do you save it?"), style = MaterialTheme.typography.titleSmall)
