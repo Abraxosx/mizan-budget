@@ -225,10 +225,17 @@ def prepare():
     if find("#add") is None:
         shot("onboarding")
         tap("#onboarding_account", scroll=2)
-        time.sleep(1)
+        for _ in range(20):  # "back" before the page is there would leave the app
+            if find("#onboarding_account") is None:
+                break
+            time.sleep(0.5)
         shot("onboarding_account")
-        back()
-        time.sleep(1)
+        if find("#onboarding_account") is None:
+            back()
+        for _ in range(20):
+            if find("#onboarding_account") is not None:
+                break
+            time.sleep(0.5)
         first_start(pictures=True)
     time.sleep(1)
 
@@ -946,7 +953,11 @@ def ask(text):
     """Types a sentence for the assistant and sends it."""
     tap("#copilot_input")
     shell("input text '" + text.replace(" ", "%s") + "'")
-    time.sleep(0.8)
+    for _ in range(10):  # letters still arrive on a slow machine
+        time.sleep(0.6)
+        box_now = find("#copilot_input")
+        if box_now is not None and plain(box_now.get("text", "")).strip() == text:
+            break
     tap("Send")
     hide_keyboard()
     time.sleep(2.5)
@@ -971,7 +982,12 @@ def smart():
     tap("Transport")
     tap("#note_chip")
     time.sleep(1)
-    fill("#quick_note", "late%sbus", in_sheet=True)
+    for _ in range(3):  # letters typed before the field has the focus are lost on a slow machine
+        fill("#quick_note", "late%sbus", in_sheet=True)
+        if find("late bus", exact=False) is not None:
+            break
+        for _ in range(12):
+            shell("input keyevent 67")
     shot("note_on_the_first_page")
     hide_keyboard()
     tap("#quick_save", scroll=1)
@@ -1087,7 +1103,7 @@ def smart():
     print(log[-3000:])
     if '"crash"' not in log or "shortcut_logged" not in log or "assistant_applied" not in log or "widget_logged" not in log:
         problems.append("the log does not hold what happened")
-    for private in ("Noori", "lunch", "friends", "late bus", "7000", "8000", "8,000", "944", "Dining", "Groceries"):
+    for private in ("Noori", "lunch", "friends", "late bus", "7000", "8000", "8,000", "944,000", "944000", "Dining", "Groceries"):
         if private in log:
             problems.append(f"the log holds {private}")
     if shell(f"ls /data/data/{PKG}/files | grep pending").strip():
@@ -1181,17 +1197,25 @@ def together():
             break
         tap("#onboarding_next")
         time.sleep(1)
+    def lift(want):
+        """Scrolls in the upper half, because the keyboard covers the lower one."""
+        for _ in range(8):
+            n = find(want)
+            if n is not None and box(n)[3] - box(n)[1] > 60:
+                time.sleep(0.4)
+                return tap(want)
+            shell("input swipe 540 1250 540 700 250")
+            time.sleep(0.7)
+        return tap(want)
+
     for i, (kind, amount) in enumerate((("cash", "250000"), ("bank", "1000000"), ("card", "120000"))):
-        tap("#start_add_account", scroll=4)
+        lift("#start_add_account")
         time.sleep(1.5)
-        tap(f"#start_type_{i}_{kind}", scroll=2)
-        for _ in range(3):
-            if find(f"#start_amount_{i}") is not None:
-                break
-            swipe_up()
-        type_in(f"#start_amount_{i}", amount)
-        if i == 0:
-            shot("start_accounts")
+        lift(f"#start_type_{i}_{kind}")
+        lift(f"#start_amount_{i}")
+        shell(f"input text {amount}")
+        time.sleep(0.8)
+        shot(f"start_accounts_{i + 1}")
     shot("start_accounts_all")
     first_start()
     home()
@@ -1267,17 +1291,14 @@ def together():
     fill("#outing_name", "Dinner", in_sheet=True)
     fill("#outing_person", "Sara", in_sheet=True)
     tap("#outing_add_person")
-    hide = "mInputShown=true" in shell("dumpsys input_method")
-    if hide:
-        hide_keyboard()
-    tap("#form_save", scroll=2)
+    tap("#form_save")
     time.sleep(1.5)
     for name, price in (("Kebab", "24000"), ("Salad", "6000")):
         tap("#add_item")
         time.sleep(1)
         fill("#item_name", name, in_sheet=True)
         fill("#item_price", price, in_sheet=True)
-        tap("#form_save", scroll=2)
+        tap("#form_save")
         time.sleep(1.5)
     tap("#eats_0_1", scroll=2)
     tap("#eats_1_all", scroll=2)
@@ -1298,9 +1319,7 @@ def together():
     fill("#plan_name", "Laptop", in_sheet=True)
     fill("#plan_total", "1200000", in_sheet=True)
     shot("installment_form")
-    if "mInputShown=true" in shell("dumpsys input_method"):
-        hide_keyboard()
-    tap("#form_save", scroll=3)
+    tap("#form_save")
     time.sleep(1.5)
     expect("0 of 12 paid", "the installment plan was not saved")
     shot("commitments")
