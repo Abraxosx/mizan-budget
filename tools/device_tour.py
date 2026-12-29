@@ -1952,9 +1952,10 @@ def looks():
 def read_code(name, kind="family"):
     """Takes a picture of the screen and reads the QR code in it the way another phone would."""
     import cv2
+    import zxingcpp  # the family of readers that phones use; the one of OpenCV fails at dense codes
 
     shot(name)
-    text, _, _ = cv2.QRCodeDetector().detectAndDecode(cv2.imread(str(OUT / f"{name}.png")))
+    text = next((r.text for r in zxingcpp.read_barcodes(cv2.imread(str(OUT / f"{name}.png")))), "")
     if not text.startswith(f"mizan://{kind}/join?v=1&"):
         problems.append(f"the code in {name} cannot be read")
     return text

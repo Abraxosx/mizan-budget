@@ -241,7 +241,7 @@ jobs:
         run: |
           case "${{ matrix.part }}" in
             tests) ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace ;;
-            screens | data | modules | smart | together | scan | family | upgrade | looks | random) ./gradlew :app:assembleRelease --stacktrace; python3 -m pip install -q uiautomator2 pillow opencv-python-headless ;;
+            screens | data | modules | smart | together | scan | family | upgrade | looks | random) ./gradlew :app:assembleRelease --stacktrace; python3 -m pip install -q uiautomator2 pillow opencv-python-headless zxing-cpp ;;
           esac
       - name: Emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
