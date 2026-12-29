@@ -75,6 +75,8 @@ The family is a list of small signed events (`FamilyEvent`). `FamilyReducer` rep
 - Google login opens the browser with PKCE and comes back to `mizan://login`. Google gives no secret to encrypt with, so a backup password is asked for once.
 - Phone login uses the codes of Supabase, but its SMS hook (`mizan_send_code`) hands them to a Telegram bot. The database asks Telegram for messages only while a code waits.
 - A copy is a normal encrypted backup. Loading an older copy replaces the ledger after a safety copy. After a login `welcomeBack()` runs by itself: an empty phone gets the newest copy, and `Merger` adds what a guest wrote before. `Merger.LINKS` has to name every column that points at another row; a test compares it with the schema. The file name says which key opens it, so a password changed on another phone is noticed.
+- Two phones: `LedgerSync` merges three states: what both had at the last meeting (`MetCopies`), what is here, and what is in the account. A row changed on one side wins, a row changed on both sides goes to the newer change, and `updatedAt` decides. `AccountRepository.meet()` does that before every copy, so a copy never replaces what another phone wrote. An empty phone has no last meeting and can therefore never win.
+- `KeyKeeper` keeps a random key in Google Block Store for people without a password. Where that does not exist, nothing pretends to be saved.
 - `AccountTest` runs against a stand-in, and in CI also against a real Supabase server.
 
 ## Shared bills
@@ -86,6 +88,13 @@ The family is a list of small signed events (`FamilyEvent`). `FamilyReducer` rep
 ## Documents
 
 - `IdVault` seals each document and picture with the key in `vault.keys`, which travels only inside encrypted copies. `LockedPdf` writes the travel pack (PDF 2.0, AES-256, revision 6).
+
+## Links, the journal, and small helpers
+
+- A tool that moves money calls `ledger.saveLinked(draft, kind, ref)`. The entry and its row in `entry_links` are written together, and `followLinks` moves the other side (installment, debt, invoice, IOU, goal) when the entry is deleted, restored or changed.
+- `Journal` writes the undo history. Temporary triggers of SQLite note every row before and after, whoever changed it; what happens within a second becomes one step. A new table that a person can change belongs into `Journal.NAMES`.
+- `core/domain/Helpers.kt` and `Kids.kt` hold the pure rules: the line under the hero, the trial of a rule, the card envelope, averages of bills, unused subscriptions, price trails, sweeps, scenarios, chores and simple mode. `core/math` has zakat, the Hijri calendar, plans and metals.
+- `DesktopServer` serves one page from `assets/desktop`. Browsers offer no cipher without HTTPS, so the page brings SHA-256 and ChaCha20-Poly1305 of its own; the phone uses Tink.
 
 ## Money rules
 
@@ -155,16 +164,8 @@ Backups need no work for a column: missing columns take the database default, an
 
 ## Later: other devices
 
-None of this exists today. These are the places where it would connect.
+These are the places where more would connect.
 
 **iOS and desktop.** Add targets in the four `core/*/build.gradle.kts` files. Everything in `core` is shared as it is. Each platform then needs its own `LedgerRepository`, `PlanningRepository` and `FxRepository`, its own key storage, and its own versions of `platform`, `ai` and `security`. Room and Compose exist for more platforms, so parts of `data` and `ui` could move to shared modules. `FinanceStore` needs its Java clock replaced first. The language files can be used unchanged.
 
-**Wear OS.** Add a `wear` module that uses `core/math` and `core/domain`. Keep the ledger on the phone. Send only the finished "safe to spend" figure to the watch, as the widget does, and hide it when an app lock is set. Send an amount or a spoken sentence back, and let the phone open Quick Add to confirm.
-
-**Household sync.** `EncryptedBlobStore` stores whole encrypted files. That is right for backup, not for two people who write at the same time. Sync needs, in this order:
-
-1. A column with a random id on every row. Today's ids are counters, and two phones would create the same ones.
-2. A list of changes with a time, for each device, including deletions.
-3. A clear rule for conflicts. A transfer and its two rows must be handled as one unit.
-4. A household key that members pass to each other, for example with a QR code. The server must never see it.
-5. A shared place. Files in Drive's hidden app folder [cannot be shared](https://developers.google.com/workspace/drive/api/guides/appdata), so this needs another Drive scope or another service behind the same interface.
+**Wear OS.** `wear/` is a tile and one activity without any ledger. `WatchLink` sends ready texts (what is left, three shortcuts) through the Data Layer when the switch in Settings is on; `WatchService` writes what the watch sends. Phone and watch need the same application id and the same signature.

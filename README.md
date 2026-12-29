@@ -35,6 +35,12 @@ Five tabs: Home, Transactions, Budgets, Insights and Tools. Tools opens every fe
 - **Getting data out:** Excel, CSV, PDF and an encrypted backup file. Google Drive is optional.
 - **Assistant:** can be talked to and answers aloud with the speech services of the phone, draws charts, answers what-if questions and follow-ups, works offline from exact calculations and a built-in help library. It changes anything you ask for, from the note of an entry to a monthly limit: it shows before and after, does it only when you agree, keeps a list and takes it back with one tap. A language model can be downloaded, but it never supplies a figure.
 
+- **Simple mode:** one switch leaves Home, entries, limits and a few tools.
+- **Undo history:** every change of the last 180 days, by hand or by a tool, can be taken back.
+- **Several phones:** the same account on a phone and a tablet at the same time; both keep what the other changed.
+- **Savings plans:** 50/30/20, pay yourself first, zero-based or your own, with a card that compares the plan with the month. Round-ups and what a period leaves over can go to a goal.
+- **More tools:** zakat with the nisab of today, gold by karat and mithqal, two futures side by side, expense claims as a PDF, files and voice notes, pocket money with chores, a tile for Wear OS, and a view for the browser in the same Wi-Fi.
+
 There is no live bank connection, on purpose.
 
 ## Install
