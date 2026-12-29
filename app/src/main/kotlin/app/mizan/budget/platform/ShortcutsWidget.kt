@@ -39,7 +39,7 @@ import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import app.mizan.budget.MainActivity
+import app.mizan.budget.AppActivity
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
@@ -115,21 +115,21 @@ class ShortcutsWidget : GlanceAppWidget(), KoinComponent {
         provideContent {
             val s = store.state.collectAsState().value ?: first
             val done = oneTap.last.collectAsState().value?.takeIf { Clock.now() - it.at < OneTap.UNDO }
-            Content(s, Formatter(strings, s.settings), shown(s, ROOM), done)
+            Themed(context, s.settings) { Content(s, Formatter(strings, s.settings), shown(s, ROOM), done) }
         }
     }
 
     @Composable
     private fun Content(s: FinanceState, f: Formatter, all: List<QuickShortcut>, done: OneTap.Done?) {
         val context = LocalContext.current
-        val open = actionStartActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.ROUTE, "shortcuts").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        Column(GlanceModifier.fillMaxSize().background(Tone.surface).cornerRadius(22.dp).padding(12.dp)) {
-            if (done == null) Text(f.t("1-tap shortcuts"), maxLines = 1, modifier = GlanceModifier.fillMaxWidth().height(30.dp).clickable(open), style = TextStyle(color = Tone.soft, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+        val open = actionStartActivity(Intent(context, AppActivity::class.java).putExtra(AppActivity.ROUTE, "shortcuts").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        Column(GlanceModifier.fillMaxSize().background(tone.surface).cornerRadius(22.dp).padding(12.dp)) {
+            if (done == null) Text(f.t("1-tap shortcuts"), maxLines = 1, modifier = GlanceModifier.fillMaxWidth().height(30.dp).clickable(open), style = TextStyle(color = tone.soft, fontSize = 13.sp, fontWeight = FontWeight.Medium))
             else Row(GlanceModifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("✓ " + f.t("Saved: %1", done.name), maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = TextStyle(color = Tone.good, fontSize = 13.sp, fontWeight = FontWeight.Medium))
-                Text(f.t("Undo"), modifier = GlanceModifier.clickable(actionRunCallback<UndoShortcut>()).padding(horizontal = 10.dp, vertical = 8.dp), style = TextStyle(color = Tone.good, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                Text("✓ " + f.t("Saved: %1", done.name), maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = TextStyle(color = tone.good, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                Text(f.t("Undo"), modifier = GlanceModifier.clickable(actionRunCallback<UndoShortcut>()).padding(horizontal = 10.dp, vertical = 8.dp), style = TextStyle(color = tone.good, fontSize = 13.sp, fontWeight = FontWeight.Bold))
             }
-            if (all.isEmpty()) Text(f.t("Add a shortcut in Mizan, or keep writing down what you buy. Shortcuts then come from your habits."), modifier = GlanceModifier.clickable(open), style = TextStyle(color = Tone.soft, fontSize = 13.sp))
+            if (all.isEmpty()) Text(f.t("Add a shortcut in Mizan, or keep writing down what you buy. Shortcuts then come from your habits."), modifier = GlanceModifier.clickable(open), style = TextStyle(color = tone.soft, fontSize = 13.sp))
             else LazyColumn {
                 items(all.chunked(2)) { row ->
                     Row(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
@@ -147,9 +147,9 @@ class ShortcutsWidget : GlanceAppWidget(), KoinComponent {
     @Composable
     private fun Tile(x: QuickShortcut, s: FinanceState, f: Formatter, tap: Action, modifier: GlanceModifier) {
         val amount = amountShown(x, s, f)
-        Column(modifier.height(54.dp).background(Tone.chip).cornerRadius(14.dp).clickable(tap).padding(horizontal = 10.dp, vertical = 6.dp).semantics { contentDescription = listOfNotNull(amount, x.name).joinToString(" · ") }, verticalAlignment = Alignment.CenterVertically) {
-            if (amount != null) Text(amount, maxLines = 1, style = TextStyle(color = Tone.strong, fontSize = 14.sp, fontWeight = FontWeight.Bold))
-            Text(x.name, maxLines = 1, style = TextStyle(color = if (amount == null) Tone.strong else Tone.soft, fontSize = if (amount == null) 14.sp else 12.sp))
+        Column(modifier.height(54.dp).background(tone.chip).cornerRadius(14.dp).clickable(tap).padding(horizontal = 10.dp, vertical = 6.dp).semantics { contentDescription = listOfNotNull(amount, x.name).joinToString(" · ") }, verticalAlignment = Alignment.CenterVertically) {
+            if (amount != null) Text(amount, maxLines = 1, style = TextStyle(color = tone.strong, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+            Text(x.name, maxLines = 1, style = TextStyle(color = if (amount == null) tone.strong else tone.soft, fontSize = if (amount == null) 14.sp else 12.sp))
         }
     }
 

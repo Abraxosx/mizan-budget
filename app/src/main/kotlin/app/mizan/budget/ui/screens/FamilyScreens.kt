@@ -28,7 +28,7 @@ import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material3.Button
+import app.mizan.budget.ui.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton

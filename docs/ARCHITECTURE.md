@@ -28,6 +28,7 @@ Inside `app`:
 | `family` | Keys, signatures, invitations, QR codes, the sync service |
 | `ai` | `ReceiptReader` (ML Kit, Tesseract and the digit network), voice, optional language model |
 | `scan` | `ReceiptScannerManager`, `ScanActivity` with the camera and the review page. Google's document scanner first, CameraX when it is missing or not wanted |
+| `ui/look`, `data/Looks.kt` | Appearance, theme gallery and studio, colour picker, own colours of accounts and categories. The themes themselves are plain Kotlin in `core/theme` |
 | `ui`, `ui/screens` | Theme, components, charts, navigation, one or more screens per file |
 
 `MizanApp.kt` connects everything with Koin.

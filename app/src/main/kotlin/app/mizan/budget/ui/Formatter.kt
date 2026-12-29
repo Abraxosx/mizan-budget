@@ -108,8 +108,10 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
     /** The figure alone, for tables whose heading names the currency. */
     fun bare(minor: Long, currency: String = s.baseCurrency): String = if (s.hideBalances) "••••" else LRI + (if (minor < 0) "−" else "") + number(minor, Currencies.of(currency).decimals) + PDI
 
+    private fun symbol(c: app.mizan.core.math.Currency): String = if (s.look.currency == app.mizan.core.theme.CurrencyStyle.CODE) c.code else usual(c)
+
     /** Arabic-script symbols only suit right-to-left text; elsewhere the code is clearer (IQD). */
-    private fun symbol(c: app.mizan.core.math.Currency): String = if (!c.symbol.any(::arabic)) c.symbol else if (strings.rtl) whole(c.symbol) else c.code
+    private fun usual(c: app.mizan.core.math.Currency): String = if (!c.symbol.any(::arabic)) c.symbol else if (strings.rtl) whole(c.symbol) else c.code
 
     /** Android breaks a line after the dot in "د.ع", which cut amounts off. Joiners keep the word in one piece. */
     private fun whole(word: String): String = word.replace(".", "\u2060.\u2060")
@@ -123,7 +125,7 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
         return buildAnnotatedString {
             if (at < 0) { append(full); return@buildAnnotatedString }
             append(full.substring(0, at))
-            withStyle(SpanStyle(fontSize = 0.62.em, fontWeight = FontWeight.Medium)) { append(symbol) }
+            if (s.look.currency == app.mizan.core.theme.CurrencyStyle.SAME) append(symbol) else withStyle(SpanStyle(fontSize = 0.62.em, fontWeight = FontWeight.Medium)) { append(symbol) }
             append(full.substring(at + symbol.length))
         }
     }

@@ -1,5 +1,7 @@
 package app.mizan.budget.ui.screens
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +29,7 @@ import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.TableChart
-import androidx.compose.material3.Button
+import app.mizan.budget.ui.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -253,7 +255,7 @@ private fun CategoryCard(
     SectionCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Edit category")) { onEdit(c) }.testTag("category_${c.name}").heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                CategoryDot(c.icon, c.color)
+                CategoryDot(c.icon, c.color, id = c.id)
                 HSpace(10.dp)
                 Column {
                     Text(f.t(c.name) + if (c.archived) " · " + t("Archived") else "", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -269,7 +271,7 @@ private fun CategoryCard(
         if (view != null) {
             val st = view.status
             VSpace(6.dp)
-            BudgetBar(st.usedBps, if (running && !saving) st.paceBps else null, st.level, height = 12.dp)
+            BudgetBar(st.usedBps, if (running && !saving) st.paceBps else null, st.level, height = 12.dp, own = c.color.takeIf { it != 0 }?.let { barPaint(Color(it), app.mizan.budget.ui.itemStyle(app.mizan.budget.data.Styled.CATEGORY, c.id)) })
             VSpace(4.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Hint((if (saving) t("%1 put aside", f.money(st.spent)) else t("%1 spent", f.money(st.spent))) + if (st.carriedIn != 0L) " · " + t("%1 carried over", f.money(st.carriedIn, signed = true)) else "", Modifier.weight(1f).padding(end = 8.dp))
@@ -286,7 +288,7 @@ private fun CategoryCard(
             inside.forEach { x ->
                 Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Edit category")) { onEdit(x) }.testTag("category_${x.name}").heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CategoryDot(x.icon, x.color, size = 28.dp)
+                        CategoryDot(x.icon, x.color, size = 28.dp, id = x.id)
                         HSpace(10.dp)
                         Column {
                             Text(f.t(x.name), style = MaterialTheme.typography.bodyLarge)
@@ -346,6 +348,17 @@ private fun BudgetForm(b: Budget, s: FinanceState, plan: PlanViewModel, onDismis
     }
 }
 
+/** The colour of one thing on a bar, light enough for a dark card and strong enough for a white one. */
+@Composable
+internal fun barPaint(color: Color, own: app.mizan.core.theme.ItemStyle?): app.mizan.budget.ui.Paint {
+    val t = app.mizan.budget.ui.style.tokens
+    return remember(color, own, t) {
+        fun seen(c: Int) = app.mizan.core.theme.Contrast.fix(c, listOf(t.card), 2.2)
+        val l = listOf(color.toArgb(), own?.second?.takeIf { it != 0 } ?: color.toArgb()).map(::seen)
+        app.mizan.budget.ui.Paint(androidx.compose.ui.graphics.Brush.horizontalGradient(l.map { Color(it) }), Color.Unspecified, l.map { Color(it) })
+    }
+}
+
 @Composable
 fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onSave: (Long) -> Unit = {}) {
     val f = fmt
@@ -363,7 +376,7 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onSave
                         Row { Text(g.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium); Text(f.percent(MoneyMath.ratioBps(g.saved, g.target) ?: 0), style = MaterialTheme.typography.titleSmall) }
                         Hint(t(kindName(g.kind)))
                         VSpace(8.dp)
-                        BudgetBar(MoneyMath.ratioBps(g.saved, g.target) ?: 0, null, BudgetLevel.OK)
+                        BudgetBar(MoneyMath.ratioBps(g.saved, g.target) ?: 0, null, BudgetLevel.OK, own = app.mizan.budget.ui.itemStyle(app.mizan.budget.data.Styled.GOAL, g.id).let { o -> (o?.color?.takeIf { it != 0 } ?: g.color.takeIf { it != 0 })?.let { barPaint(Color(it), o) } })
                         VSpace(4.dp)
                         Text(t("%1 of %2", f.money(g.saved), f.money(g.target)), style = MaterialTheme.typography.bodyMedium)
                         milestone(MoneyMath.ratioBps(g.saved, g.target) ?: 0)?.let { Text(t(it), style = MaterialTheme.typography.labelLarge, color = moneyColors.income) }
@@ -386,6 +399,7 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onSave
         FormSheet(if (g.id == 0L) t("Add goal") else t("Edit goal"), { editing = null }, t("Save"), name.isNotBlank() && (target ?: 0) > 0, { plan.saveGoal(g.copy(name = name, kind = kind, target = target ?: 0, monthly = monthly ?: 0, due = due, accountId = account)) { editing = null } }, if (g.id == 0L) null else ({ plan.trash(TrashKind.GOAL, g.id, g.name); editing = null })) {
             TextBox(name, { name = it }, t("Name"))
             if (g.id == 0L && name.isBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { app.mizan.core.domain.Presets.goals.forEach { (n, icon, k) -> Chip(f.t(n), false, CategoryIcons.of(icon), Modifier.testTag("goal_$n")) { name = f.t(n); kind = k } } }
+            app.mizan.budget.ui.look.StyleSection(app.mizan.budget.data.Styled.GOAL, g.id, g.color, name, ownColor = true)
             ChoiceChips(app.mizan.core.domain.GoalKind.entries.toList(), kind, { f.t(kindName(it)) }) { kind = it }
             AmountBox(target, { target = it }, t("Target"), s.settings.baseCurrency)
             AmountBox(monthly, { monthly = it }, t("Monthly amount (optional)"), s.settings.baseCurrency)

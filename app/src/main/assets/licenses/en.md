@@ -153,6 +153,20 @@ Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
 https://rsms.me/inter/
 
+## Plus Jakarta Sans font
+
+SIL Open Font License 1.1 (full text below)
+
+Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)
+
+## DM Sans font
+
+SIL Open Font License 1.1 (full text below)
+
+Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
+
+The figures were given the same width.
+
 Inter is a trademark of Rasmus Andersson.
 
 ## ML Kit Text Recognition

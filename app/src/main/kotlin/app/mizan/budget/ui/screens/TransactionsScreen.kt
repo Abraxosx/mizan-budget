@@ -393,7 +393,7 @@ fun TransactionLine(x: Transaction, s: FinanceState, f: Formatter, modifier: Mod
             .heightIn(min = LocalDensityMode.current.rowHeight).padding(vertical = 6.dp, horizontal = 4.dp).semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = selected },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (x.type == TxType.TRANSFER) s.route(x).let { r -> app.mizan.budget.ui.IconTile(if (r?.second?.savings == true || r?.first?.savings == true) Icons.Rounded.Savings else Icons.Rounded.SwapHoriz, if (r?.second?.savings == true || r?.first?.savings == true) 0xFF7A6BC4 else 0xFF5F6F79) } else CategoryDot(category?.icon, category?.color ?: 0, Modifier.shared("entry-${x.id}"))
+        if (x.type == TxType.TRANSFER) s.route(x).let { r -> app.mizan.budget.ui.IconTile(if (r?.second?.savings == true || r?.first?.savings == true) Icons.Rounded.Savings else Icons.Rounded.SwapHoriz, if (r?.second?.savings == true || r?.first?.savings == true) 0xFF7A6BC4 else 0xFF5F6F79) } else CategoryDot(category?.icon, category?.color ?: 0, Modifier.shared("entry-${x.id}"), id = category?.id)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -508,7 +508,7 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         item {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (x.type != TxType.TRANSFER) s.category(x.categoryId).let { c -> CategoryDot(c?.icon, c?.color ?: 0, Modifier.shared("entry-${x.id}"), size = 64.dp); app.mizan.budget.ui.VSpace(10.dp) }
+                if (x.type != TxType.TRANSFER) s.category(x.categoryId).let { c -> CategoryDot(c?.icon, c?.color ?: 0, Modifier.shared("entry-${x.id}"), size = 64.dp, id = c?.id); app.mizan.budget.ui.VSpace(10.dp) }
                 val context = androidx.compose.ui.platform.LocalContext.current
                 app.mizan.budget.ui.BigMoney(x.amount, Modifier.clickable(onClickLabel = t("Copy amount")) { copyAmount(context, x) }, currency = x.currency, color = if (x.type == TxType.INCOME) moneyColors.income else MaterialTheme.colorScheme.onSurface)
                 Text(x.payee.ifBlank { f.t(s.category(x.categoryId)?.name ?: if (x.type == TxType.TRANSFER) transferName(x, s) else f.typeName(x.type)) }, style = MaterialTheme.typography.titleLarge)

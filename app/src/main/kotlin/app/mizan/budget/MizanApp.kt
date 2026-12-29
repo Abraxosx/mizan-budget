@@ -122,6 +122,7 @@ val appModule: Module = module {
     single { RoomTogetherRepository(get(), get()) }
     single { app.mizan.budget.data.PaydayRepository(get(), get(), get(), get()) }
     single { FinanceStore(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { app.mizan.budget.data.LooksRepository(get(), get(), get()) }
     single { VaultKeys(get()) }
     single { IdVault(get(), get(), get()) }
     single { BackupManager(get(), get(), get(), get(), keys = get()) }
@@ -143,6 +144,7 @@ val appModule: Module = module {
     single { Copilot(knowledge(get(), Strings.resolve(""))).also { it.talk = smallTalk(get(), Strings.resolve("")) } }
     viewModel { ScanViewModel(get(), get(), get()) }
     viewModel { AccountViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { app.mizan.budget.ui.look.LooksViewModel(androidContext(), get(), get()) }
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get(), get()) }

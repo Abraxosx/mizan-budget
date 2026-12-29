@@ -1,0 +1,6 @@
+Version 2.1
+• 31 themes: classic, gradients, luxury, vivid and seven for OLED screens
+• Make your own theme, from colors, a photo or another theme, and share it as a code
+• Mizan checks that everything can be read, and repairs it with one tap
+• Two colors and a finish for every account, category and card
+• Fonts, corners, bottom bar, icons, app icon and movement

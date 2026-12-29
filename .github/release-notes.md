@@ -1,3 +1,3 @@
-New in 2.0: everything comes back by itself after a login, whole restaurant bills that everybody fills in on their own phone, subscriptions, talking with Mizan, an IDs Vault, receipts with warranties, payday in one go, and loyalty and gift cards.
+New in 2.1: 31 themes, a studio for your own ones with a contrast check and codes to share, two colors and a finish for every account, category and card, and a choice of fonts, corners, bars, icons and app icons.
 
 Most phones need the arm64-v8a file. Install it over the old version; your data stays.

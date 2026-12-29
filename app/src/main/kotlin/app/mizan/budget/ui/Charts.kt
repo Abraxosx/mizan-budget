@@ -78,7 +78,10 @@ val ChartPalette = listOf(0xFF2A9D8F, 0xFFC4683C, 0xFF4B6FA5, 0xFFB0892F, 0xFF7A
 
 @Composable
 fun chartColor(argb: Int, index: Int): Color {
-    val c = if (argb != 0) Color(argb) else ChartPalette[index % ChartPalette.size]
+    // The theme's own palette is already made for its cards.
+    val own = LocalStyle.current.chart
+    if (argb == 0) return own[index % own.size]
+    val c = Color(argb)
     return if (moneyColors.dark) lerp(c, Color.White, 0.25f) else c
 }
 

@@ -122,6 +122,14 @@ object PagesMigration : Migration(8, 9) {
  * Version 10: subscriptions with their prices, the text of receipts, gift cards, the IDs vault, bills with tips and discounts that any
  * number of people paid, and what is shared over the internet. Nothing that exists is lost; the shop cards move into a new table.
  */
+/** Themes of one's own, and colours for single things. */
+object LooksMigration : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `custom_themes` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `code` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `changedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `item_styles` (`kind` TEXT NOT NULL, `refId` INTEGER NOT NULL, `style` TEXT NOT NULL, PRIMARY KEY(`kind`, `refId`))")
+    }
+}
+
 object VaultMigration : Migration(9, 10) {
     override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS.forEach(db::execSQL)
 

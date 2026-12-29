@@ -10,7 +10,14 @@ import app.mizan.budget.account.AccountHttp
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
+import app.mizan.budget.data.LooksRepository
 import app.mizan.budget.data.LoyaltyCardEntity
+import app.mizan.budget.data.ThemeMode
+import app.mizan.budget.ui.tokensFor
+import app.mizan.core.theme.Appearance
+import app.mizan.core.theme.NavStyle
+import app.mizan.core.theme.ThemeCode
+import app.mizan.core.theme.Themes
 import app.mizan.budget.data.MizanDatabase
 import app.mizan.budget.data.PaydayRepository
 import app.mizan.budget.data.ReceiptTextEntity
@@ -299,6 +306,42 @@ class UpgradeTest {
         val run = app.koin.get<PaydayRepository>(); val d = run.run(null, steps, "Savings", before, today, Clock.now())
         assertEquals(TxStatus.CLEARED, state().transactions.single { it.id == id }.status); assertTrue(state().dueSoon.isEmpty())
         run.undo(d); assertEquals(TxStatus.PENDING, state().transactions.single { it.id == id }.status)
+    }
+
+    // ---- looks
+
+    @Test
+    fun aThemeOfOnesOwnIsKeptUsedSharedAndDeleted() = runBlocking<Unit> {
+        val looks = app.koin.get<LooksRepository>(); val settings = app.koin.get<SettingsStore>()
+        val made = Themes.of("velvet_sunset")!!.copy(id = "", name = " Mine ", radius = 28)
+        val id = looks.save(made)
+        val kept = looks.themes.first().single(); assertEquals("Mine", kept.name); assertEquals(28, kept.radius); assertEquals(made.hero, kept.hero)
+        looks.change { it.copy(dark = id, timed = id) }
+        assertEquals(setOf(id), settings.now().ownThemes.keys)
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        settings.update { it.copy(theme = ThemeMode.DARK) }
+        assertEquals(id, tokensFor(context, settings.now(), systemDark = false, timed = false).id)
+        // A change is seen at once, also in the copy for the first frame.
+        looks.save(kept.copy(radius = 8)); assertEquals(8, tokensFor(context, settings.now(), false, false).radius)
+        val copy = looks.read("Look: " + ThemeCode.write(kept)); assertEquals("Mine", copy.name); assertTrue(copy.id.isEmpty())
+        assertFailsWith<LedgerException> { looks.read("hello") }
+        val undo = looks.delete(id); assertEquals(Themes.DARK, settings.now().look.dark); assertTrue(settings.now().ownThemes.isEmpty()); assertTrue(looks.themes.first().isEmpty())
+        undo(); assertEquals(id, settings.now().look.dark); assertEquals(id, looks.themes.first().single().id)
+        looks.delete(id)
+    }
+
+    /** What the first frame shows travels with the settings of a copy, and damaged values never stop the app. */
+    @Test
+    fun theLookTravelsWithTheSettings() = runBlocking<Unit> {
+        val settings = app.koin.get<SettingsStore>(); val looks = app.koin.get<LooksRepository>()
+        val id = looks.save(Themes.blank(true).copy(name = "Night"))
+        looks.change { it.copy(dark = id, radius = 8, font = "dm", gradients = 40, nav = NavStyle.PILL) }
+        val before = settings.now(); val text = settings.portable()
+        settings.update { it.copy(look = Appearance(), ownThemes = emptyMap()) }
+        settings.restorePortable(text); assertEquals(before.look, settings.now().look); assertEquals(before.ownThemes, settings.now().ownThemes)
+        settings.restorePortable(org.json.JSONObject().put("look", "radius=999;font=comic;nav=X").put("own_themes", "a\tb\nrubbish").toString())
+        assertEquals(Appearance(), settings.now().look)
+        looks.delete(id); settings.update { it.copy(ownThemes = emptyMap()) }
     }
 
     // ---- joining two ledgers

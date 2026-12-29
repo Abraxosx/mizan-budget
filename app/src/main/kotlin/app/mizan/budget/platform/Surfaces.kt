@@ -44,7 +44,7 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import app.mizan.budget.MainActivity
+import app.mizan.budget.AppActivity
 import app.mizan.budget.QuickAddActivity
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.RoomShoppingRepository
@@ -95,31 +95,26 @@ class SafeToSpendWidget : GlanceAppWidget(), KoinComponent {
             val f = Formatter(strings, s)
             // With an app lock on, the home screen must not show what the lock protects.
             val hidden = s.locked || s.hideBalances
-            Content(
+            Themed(context, s) { Content(
                 f, if (hidden) "••••" else f.money(state.context.safe.total), if (hidden) "" else f.t("Left today: %1", f.money(state.context.safe.leftToday)),
                 !hidden && state.context.safe.total < 0, shortcuts.map { it to ShortcutsWidget.tapAction(context, it, oneTap.ready(it, state)) },
-            )
+            ) }
         }
     }
 
     @Composable
     private fun Content(f: Formatter, amount: String, today: String, negative: Boolean, shortcuts: List<Pair<QuickShortcut, androidx.glance.action.Action>>) {
         val context = LocalContext.current
-        val surface = ColorProvider(Color(0xFFFFFFFF), Color(0xFF1B1D1C))
-        val chip = ColorProvider(Color(0xFFE3F1EE), Color(0xFF243330))
-        val strong = ColorProvider(Color(0xFF17201D), Color(0xFFEFF3F1))
-        val soft = ColorProvider(Color(0xFF5F6B67), Color(0xFFA3AEAA))
-        val accent = ColorProvider(Color(0xFF0F766E), Color(0xFF6FD3C6))
-        val alert = ColorProvider(Color(0xFFB5483A), Color(0xFFF2A093))
-        Column(GlanceModifier.fillMaxSize().background(surface).cornerRadius(22.dp).padding(14.dp).clickable(actionStartActivity(Intent(context, MainActivity::class.java)))) {
+        val chip = tone.heroChip; val strong = tone.heroInk; val soft = tone.heroInk; val accent = tone.heroInk; val alert = tone.heroInk
+        Column(GlanceModifier.fillMaxSize().background(androidx.glance.ImageProvider(tone.heroPicture), androidx.glance.layout.ContentScale.FillBounds).cornerRadius(22.dp).padding(14.dp).clickable(actionStartActivity(Intent(context, AppActivity::class.java)))) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(GlanceModifier.defaultWeight()) {
                     Text(f.t("Safe to spend"), style = TextStyle(color = soft, fontSize = 12.sp))
                     Text(amount, maxLines = 1, style = TextStyle(color = if (negative) alert else strong, fontSize = 22.sp, fontWeight = FontWeight.Bold))
                     if (today.isNotEmpty()) Text(today, maxLines = 1, style = TextStyle(color = soft, fontSize = 12.sp))
                 }
-                Box(GlanceModifier.width(48.dp).height(48.dp).cornerRadius(16.dp).background(accent).clickable(actionStartActivity(quickAddIntent(context))), contentAlignment = Alignment.Center) {
-                    Text("+", style = TextStyle(color = surface, fontSize = 24.sp, fontWeight = FontWeight.Bold))
+                Box(GlanceModifier.width(48.dp).height(48.dp).cornerRadius(16.dp).background(tone.button).clickable(actionStartActivity(quickAddIntent(context))), contentAlignment = Alignment.Center) {
+                    Text("+", style = TextStyle(color = tone.onButton, fontSize = 24.sp, fontWeight = FontWeight.Bold))
                 }
             }
             if (shortcuts.isNotEmpty()) {
@@ -140,27 +135,59 @@ class SafeToSpendWidget : GlanceAppWidget(), KoinComponent {
     }
 }
 
-/** Colours shared by the money widgets. */
-internal object Tone {
-    val chip = ColorProvider(Color(0xFFE3F1EE), Color(0xFF243330))
-    val surface = ColorProvider(Color(0xFFFFFFFF), Color(0xFF1B1D1C))
-    val strong = ColorProvider(Color(0xFF17201D), Color(0xFFEFF3F1))
-    val soft = ColorProvider(Color(0xFF5F6B67), Color(0xFFA3AEAA))
-    val track = ColorProvider(Color(0xFFE1E6E4), Color(0xFF343A38))
-    val good = ColorProvider(Color(0xFF1E7F56), Color(0xFF6FD3A6))
-    val warning = ColorProvider(Color(0xFFA86A00), Color(0xFFF0C36A))
-    val over = ColorProvider(Color(0xFFB5483A), Color(0xFFF2A093))
+/** The colours of the theme for the widgets, by day and by night. */
+internal class Tone(private val day: app.mizan.core.theme.ThemeTokens, private val night: app.mizan.core.theme.ThemeTokens, dark: Boolean, intensity: Int) {
+    private fun pair(get: (app.mizan.core.theme.ThemeTokens) -> Int) = ColorProvider(Color(get(day)), Color(get(night)))
+    val chip = pair { it.selected }
+    val surface = pair { if (it.amoled) it.background else it.card }
+    val strong = pair { it.text }
+    val soft = pair { it.muted }
+    val track = pair { it.track }
+    val good = pair { it.income }
+    val warning = pair { it.warning }
+    val over = pair { it.over }
+    val button = pair { it.button }
+    val onButton = pair { it.onButton }
+    private val now = if (dark) night else day
+    private val hero = now.heroFor(intensity)
+    val heroInk = ColorProvider(Color(hero.second), Color(hero.second))
+    val heroChip = Color(hero.second).copy(alpha = 0.18f).let { ColorProvider(it, it) }
+
+    /** Widgets cannot draw gradients, so it comes as a small picture that is stretched. */
+    val heroPicture: android.graphics.Bitmap by lazy {
+        val w = 160; val h = 80
+        android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+            val g = hero.first
+            val brush = app.mizan.budget.ui.AngleBrush(g.colors.map { Color(it) }, g.angle, g.type, g.stops.map { it / 100f })
+            android.graphics.Canvas(b).drawRect(0f, 0f, w.toFloat(), h.toFloat(), android.graphics.Paint().apply { shader = brush.createShader(androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())) })
+        }
+    }
+
+    companion object {
+        fun of(context: Context, s: app.mizan.budget.data.AppSettings): Tone {
+            val dark = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val c = java.util.Calendar.getInstance(); val timed = s.look.timedAt(c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE))
+            return Tone(app.mizan.budget.ui.tokensFor(context, s, false, timed), app.mizan.budget.ui.tokensFor(context, s, true, timed), dark, s.look.gradients)
+        }
+    }
 }
+
+internal val LocalTone = androidx.compose.runtime.staticCompositionLocalOf<Tone> { error("no theme") }
+internal val tone: Tone @Composable get() = LocalTone.current
+
+@Composable
+internal fun Themed(context: Context, s: app.mizan.budget.data.AppSettings, content: @Composable () -> Unit) =
+    androidx.compose.runtime.CompositionLocalProvider(LocalTone provides androidx.compose.runtime.remember(s.look, s.theme, s.accent, s.ownThemes) { Tone.of(context, s) }, content = content)
 
 /** Title, then either rows or one line that says why there are none. */
 @Composable
 private fun MoneyWidget(title: String, route: String, empty: String?, rows: @Composable () -> Unit) {
     val context = LocalContext.current
-    val open = Intent(context, MainActivity::class.java).putExtra(MainActivity.ROUTE, route).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    Column(GlanceModifier.fillMaxSize().background(Tone.surface).cornerRadius(22.dp).padding(14.dp).clickable(actionStartActivity(open))) {
-        Text(title, maxLines = 1, style = TextStyle(color = Tone.soft, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+    val open = Intent(context, AppActivity::class.java).putExtra(AppActivity.ROUTE, route).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    Column(GlanceModifier.fillMaxSize().background(tone.surface).cornerRadius(22.dp).padding(14.dp).clickable(actionStartActivity(open))) {
+        Text(title, maxLines = 1, style = TextStyle(color = tone.soft, fontSize = 13.sp, fontWeight = FontWeight.Medium))
         Spacer(GlanceModifier.height(6.dp))
-        if (empty != null) Text(empty, style = TextStyle(color = Tone.soft, fontSize = 13.sp)) else rows()
+        if (empty != null) Text(empty, style = TextStyle(color = tone.soft, fontSize = 13.sp)) else rows()
     }
 }
 
@@ -181,20 +208,20 @@ class BudgetsWidget : GlanceAppWidget(), KoinComponent {
             val s = store.state.collectAsState().value ?: first
             val f = Formatter(strings, s.settings)
             val views = s.context.budgets.take(4)
-            MoneyWidget(f.t("Budgets"), "budgets", if (s.settings.locked) f.t("Hidden while the app lock is on") else if (views.isEmpty()) f.t("No budgets yet") else null) {
+            Themed(context, s.settings) { MoneyWidget(f.t("Budgets"), "budgets", if (s.settings.locked) f.t("Hidden while the app lock is on") else if (views.isEmpty()) f.t("No budgets yet") else null) {
                 views.forEach { v ->
                     val st = v.status
-                    val color = when (st.level) { BudgetLevel.OVER -> Tone.over; BudgetLevel.WARNING -> Tone.warning; BudgetLevel.OK -> Tone.good }
+                    val color = when (st.level) { BudgetLevel.OVER -> tone.over; BudgetLevel.WARNING -> tone.warning; BudgetLevel.OK -> tone.good }
                     Column(GlanceModifier.fillMaxWidth().padding(bottom = 7.dp)) {
                         Row(GlanceModifier.fillMaxWidth()) {
-                            Text(f.t(v.budget.name), maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = TextStyle(color = Tone.strong, fontSize = 13.sp))
+                            Text(f.t(v.budget.name), maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = TextStyle(color = tone.strong, fontSize = 13.sp))
                             Text(if (st.remaining >= 0) f.t("%1 left", f.money(st.remaining)) else f.t("%1 over", f.money(-st.remaining)), maxLines = 1, style = TextStyle(color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium))
                         }
                         Spacer(GlanceModifier.height(3.dp))
-                        LinearProgressIndicator((st.usedBps / 10_000f).coerceIn(0f, 1f), GlanceModifier.fillMaxWidth().height(6.dp), color = color, backgroundColor = Tone.track)
+                        LinearProgressIndicator((st.usedBps / 10_000f).coerceIn(0f, 1f), GlanceModifier.fillMaxWidth().height(6.dp), color = color, backgroundColor = tone.track)
                     }
                 }
-            }
+            } }
         }
     }
 }
@@ -216,17 +243,17 @@ class BillsWidget : GlanceAppWidget(), KoinComponent {
             val s = store.state.collectAsState().value ?: first
             val f = Formatter(strings, s.settings)
             val next = ScheduleBuilder.upcoming(s.context.recurring, Period(s.today, s.today.plusDays(30)), s.context.toBase).filter { it.amount < 0 }.take(5)
-            MoneyWidget(f.t("Coming bills"), "recurring", if (s.settings.locked) f.t("Hidden while the app lock is on") else if (next.isEmpty()) f.t("No bills in the next 30 days") else null) {
+            Themed(context, s.settings) { MoneyWidget(f.t("Coming bills"), "recurring", if (s.settings.locked) f.t("Hidden while the app lock is on") else if (next.isEmpty()) f.t("No bills in the next 30 days") else null) {
                 next.forEach { b ->
                     Row(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
                         Column(GlanceModifier.defaultWeight()) {
-                            Text(b.label, maxLines = 1, style = TextStyle(color = Tone.strong, fontSize = 13.sp))
-                            Text(if (b.date == s.today) f.t("Today") else f.date(b.date), maxLines = 1, style = TextStyle(color = Tone.soft, fontSize = 11.sp))
+                            Text(b.label, maxLines = 1, style = TextStyle(color = tone.strong, fontSize = 13.sp))
+                            Text(if (b.date == s.today) f.t("Today") else f.date(b.date), maxLines = 1, style = TextStyle(color = tone.soft, fontSize = 11.sp))
                         }
-                        Text(f.money(-b.amount), maxLines = 1, style = TextStyle(color = Tone.strong, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                        Text(f.money(-b.amount), maxLines = 1, style = TextStyle(color = tone.strong, fontSize = 13.sp, fontWeight = FontWeight.Medium))
                     }
                 }
-            }
+            } }
         }
     }
 }
@@ -237,6 +264,7 @@ object MoneyWidgets {
         ShortcutsWidget.refresh(context)
         runCatching { BudgetsWidget().updateAll(context) }
         runCatching { BillsWidget().updateAll(context) }
+        ShoppingWidget.refresh(context)
     }
 }
 
@@ -262,10 +290,9 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
             // The list with the most to buy is the one that matters now.
             val list = lists.maxByOrNull { l -> all.count { it.listId == l.id && !it.checked } }
             val items = all.filter { it.listId == list?.id && !it.checked }
-            val surface = ColorProvider(Color(0xFFFFFFFF), Color(0xFF1B1D1C))
-            val strong = ColorProvider(Color(0xFF17201D), Color(0xFFEFF3F1))
-            val soft = ColorProvider(Color(0xFF5F6B67), Color(0xFFA3AEAA))
-            val open = Intent(context, MainActivity::class.java).putExtra(MainActivity.ROUTE, "lists").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            Themed(context, s) {
+            val surface = tone.surface; val strong = tone.strong; val soft = tone.soft
+            val open = Intent(context, AppActivity::class.java).putExtra(AppActivity.ROUTE, "lists").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             Column(GlanceModifier.fillMaxSize().background(surface).cornerRadius(22.dp).padding(14.dp)) {
                 Text(if (s.locked || list == null) f.t("Shopping lists") else list.name, maxLines = 1, modifier = GlanceModifier.fillMaxWidth().height(32.dp).clickable(actionStartActivity(open)), style = TextStyle(color = strong, fontSize = 15.sp, fontWeight = FontWeight.Bold))
                 if (s.locked) Text(f.t("Hidden while the app lock is on"), style = TextStyle(color = soft, fontSize = 13.sp))
@@ -273,6 +300,7 @@ class ShoppingWidget : GlanceAppWidget(), KoinComponent {
                 else LazyColumn { items(items, { it.id }) { i ->
                     CheckBox(false, actionRunCallback<TickItem>(actionParametersOf(TickItem.ITEM to i.id)), GlanceModifier.fillMaxWidth().padding(vertical = 6.dp), i.name, style = TextStyle(color = strong, fontSize = 14.sp), maxLines = 1)
                 } }
+            }
             }
         }
     }

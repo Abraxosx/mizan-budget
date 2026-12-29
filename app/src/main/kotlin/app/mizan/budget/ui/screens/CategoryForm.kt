@@ -150,6 +150,7 @@ fun CategoryForm(c: Category, s: FinanceState, plan: PlanViewModel, onDismiss: (
         AnimatedVisibility(looks) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ColorChoice(AccountColors, color) { color = it }
+                app.mizan.budget.ui.look.StyleSection(app.mizan.budget.data.Styled.CATEGORY, c.id, color, name)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     CategoryIcons.all.forEach { (key, image) -> IconButton({ icon = key }) { Icon(image, key, tint = if (icon == key) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) } }
                 }

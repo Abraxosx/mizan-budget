@@ -13,6 +13,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import app.mizan.core.math.BudgetCycle
 import app.mizan.core.math.Weekday
 import app.mizan.core.parsing.DateOrder
+import app.mizan.core.theme.Appearance
+import app.mizan.core.theme.Themes
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -20,7 +22,7 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
+enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED, TIMED }
 enum class Digest { OFF, DAILY, WEEKLY }
 
 enum class HomeCard {
@@ -70,7 +72,10 @@ data class AppSettings(
     /** Empty follows the phone's language. */
     val language: String = "",
     val theme: ThemeMode = ThemeMode.SYSTEM,
-    val dynamicColor: Boolean = false,
+    /** Which themes are used, and everything about the look that is not a colour. */
+    val look: Appearance = Appearance(),
+    /** The codes of the own themes in use, by their id. */
+    val ownThemes: Map<String, String> = emptyMap(),
     val accent: Int = DEFAULT_ACCENT,
     val compact: Boolean = false,
     val hideBalances: Boolean = false,
@@ -242,7 +247,8 @@ class SettingsStore(private val context: Context) {
             p[CYCLE] = s.cycle.encode()
             p[LANGUAGE] = s.language
             p[THEME] = s.theme.name
-            p[DYNAMIC] = s.dynamicColor
+            p[LOOK] = s.look.write()
+            p[OWN_THEMES] = s.ownThemes.entries.joinToString("\n") { it.key + "\t" + it.value }
             p[ACCENT] = s.accent
             p[COMPACT] = s.compact
             p[HIDE] = s.hideBalances
@@ -409,7 +415,9 @@ class SettingsStore(private val context: Context) {
             cycle = p[CYCLE]?.let(BudgetCycle::decode) ?: d.cycle,
             language = p[LANGUAGE] ?: d.language,
             theme = p[THEME].toEnum(d.theme),
-            dynamicColor = p[DYNAMIC] ?: d.dynamicColor,
+            // Whoever used the colours of the wallpaper before there were themes keeps them.
+            look = p[LOOK]?.let(Appearance::read) ?: if (p[DYNAMIC] == true) Appearance(light = Themes.DYNAMIC, dark = Themes.DYNAMIC) else d.look,
+            ownThemes = p[OWN_THEMES].orEmpty().split('\n').filter { '\t' in it }.associate { it.substringBefore('\t') to it.substringAfter('\t') },
             accent = p[ACCENT] ?: d.accent,
             compact = p[COMPACT] ?: d.compact,
             hideBalances = p[HIDE] ?: d.hideBalances,
@@ -536,6 +544,8 @@ class SettingsStore(private val context: Context) {
         val LANGUAGE = string("language")
         val THEME = string("theme")
         val DYNAMIC = boolean("dynamic")
+        val LOOK = string("look")
+        val OWN_THEMES = string("own_themes")
         val ACCENT = int("accent")
         val COMPACT = boolean("compact")
         val HIDE = boolean("hide")

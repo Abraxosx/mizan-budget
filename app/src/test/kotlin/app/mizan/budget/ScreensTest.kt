@@ -1,5 +1,16 @@
 package app.mizan.budget
 
+import app.mizan.budget.data.LooksRepository
+import app.mizan.budget.data.Styled
+import app.mizan.budget.ui.look.AppearanceStudio
+import app.mizan.budget.ui.look.LooksViewModel
+import app.mizan.budget.ui.look.ThemeStudio
+import app.mizan.core.theme.CardLook
+import app.mizan.core.theme.Finish
+import app.mizan.core.theme.IconStyle
+import app.mizan.core.theme.ItemStyle
+import app.mizan.core.theme.NavStyle
+import app.mizan.core.theme.Themes
 import android.app.Application
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
@@ -1687,6 +1698,67 @@ class ScreensTest {
         val saved = runBlocking { ledger.transactions().first() }.first { it.amount == -12_000L }
         assertEquals(TxType.EXPENSE, saved.type)
         assertEquals(Clock.today(), saved.date)
+    }
+
+    /** Home in themes of every collection, and an account, a category and a card in colours of their own. */
+    @Test
+    fun homeWearsManyThemes() {
+        val looks = application.koin.get<LooksRepository>()
+        val cash = runBlocking { ledger.accounts().first().first() }
+        runBlocking { looks.style(Styled.ACCOUNT, cash.id, ItemStyle(second = 0xFF5B3FB8.toInt(), finish = Finish.METAL, emblem = "diamond")) }
+        rule.setContent {
+            KoinIsolatedContext(application) {
+                val ui by app.ui.collectAsStateWithLifecycle(); val styles by looks.styles.collectAsStateWithLifecycle()
+                ui?.let { u -> u.finance?.let { s -> MizanTheme(u.settings, u.formatter, styles) { HomeScreen(s, app, plan, quick, PaddingValues()) {} } } }
+            }
+        }
+        sees("Safe to spend")
+        for (id in listOf("emerald_obsidian", "aurora_borealis", "velvet_sunset", "solar_horizon", "glacier_breeze", "royal_gold_and_onyx", "warm_sand", "hyper_emerald_pulse", "infrared_horizon", "liquid_titanium_gold", "stealth_amber_terminal", "phantom_void")) {
+            val dark = Themes.of(id)!!.dark
+            runBlocking { looks.change { if (dark) it.copy(dark = id) else it.copy(light = id) }; settings.update { it.copy(theme = if (dark) ThemeMode.DARK else ThemeMode.LIGHT) } }
+            rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.settings == runBlocking { settings.now() } }
+            rule.saveScreenshot("theme_home_$id")
+        }
+    }
+
+    @Test
+    fun appearanceIsChangedWithATap() {
+        val vm = application.koin.get<LooksViewModel>()
+        show { s -> AppearanceStudio(s.settings, app, vm, {}) {} }
+        waitFor(hasTestTag("mini_mizan"))
+        rule.saveScreenshot("appearance_light")
+        scrollTo("Hairline"); rule.onNode(hasText("Hairline")).performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.settings?.look?.look == CardLook.HAIRLINE }
+        for (x in listOf("DM Sans", "Floating", "Outlined")) { scrollTo(x); rule.onNode(hasText(x)).performClick(); rule.waitForIdle() }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.settings?.look?.let { it.font == "dm" && it.nav == NavStyle.PILL && it.icons == IconStyle.OUTLINED } == true }
+        rule.saveScreenshot("appearance_changed")
+    }
+
+    @Test
+    fun aThemeIsMadeRepairedAndSaved() {
+        val vm = application.koin.get<LooksViewModel>(); val looks = application.koin.get<LooksRepository>()
+        var left = false
+        show { s -> ThemeStudio("aurora_borealis", s.settings, vm) { left = true } }
+        waitFor(hasTestTag("studio_list"))
+        rule.saveScreenshot("studio_dark")
+        // A text nobody could read is noticed, and one tap repairs it.
+        rule.runOnIdle { vm.change { it.copy(text = 0xFF20242C.toInt()) } }
+        waitFor(hasTestTag("hard_to_read")); rule.saveScreenshot("studio_hard_to_read")
+        rule.onNodeWithTag("fix_contrast").performClick()
+        waitFor(hasTestTag("readable"))
+        rule.onNodeWithTag("theme_undo").performClick(); waitFor(hasTestTag("hard_to_read")); rule.onNodeWithTag("theme_redo").performClick(); waitFor(hasTestTag("readable"))
+        rule.onNodeWithTag("studio_list").performScrollToNode(hasTestTag("field_bg"))
+        rule.onNodeWithTag("field_bg").performClick()
+        waitFor(hasTestTag("color_wheel")); rule.saveScreenshot("color_picker")
+        rule.onNodeWithTag("color_hex").performTextReplacement("#101828"); rule.waitForIdle()
+        rule.onNodeWithTag("form_save").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); vm.draft.value?.tokens?.background == 0xFF101828.toInt() }
+        rule.onNodeWithTag("save_theme").performClick()
+        waitFor(hasTestTag("theme_name")); rule.onNodeWithTag("theme_name").performTextReplacement("Mine"); rule.waitForIdle()
+        rule.onNodeWithTag("form_save").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); left }
+        val made = runBlocking { looks.themes.first() }.single(); assertEquals("Mine", made.name); assertEquals(0xFF101828.toInt(), made.background)
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.settings?.look?.dark == made.id }
     }
 
     private fun show(content: @Composable (FinanceState) -> Unit) = rule.setContent {

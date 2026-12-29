@@ -48,7 +48,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Savings
-import androidx.compose.material3.Button
+import app.mizan.budget.ui.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -430,7 +430,7 @@ private fun CategoryTile(c: Category, s: FinanceState, selected: Boolean, modifi
             .toggleable(selected, role = Role.Checkbox) { onClick() }.then(if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken }).heightIn(min = 76.dp).padding(horizontal = 2.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        CategoryDot(c.icon, c.color, size = 42.dp)
+        CategoryDot(c.icon, c.color, size = 42.dp, id = c.id)
         androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
         Text(f.t(c.name), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
         if (own != null) Text(

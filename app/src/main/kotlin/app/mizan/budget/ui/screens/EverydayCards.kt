@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Payments
-import androidx.compose.material3.Button
+import app.mizan.budget.ui.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -295,7 +295,7 @@ fun BudgetIdeasCard(s: FinanceState, plan: PlanViewModel, f: Formatter) {
         ideas.forEach { (id, limit) ->
             val c = s.category(id)
             ListRow(
-                c?.name?.let(f::t).orEmpty(), subtitle = t("%1 for each period", f.money(limit)), leading = { CategoryDot(c?.icon, c?.color ?: 0) },
+                c?.name?.let(f::t).orEmpty(), subtitle = t("%1 for each period", f.money(limit)), leading = { CategoryDot(c?.icon, c?.color ?: 0, id = c?.id) },
                 trailing = { OutlinedButton({ create(mapOf(id to limit)) }) { Text(t("Add")) } },
             )
         }

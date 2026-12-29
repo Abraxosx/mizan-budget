@@ -603,6 +603,14 @@ data class LoyaltyCardEntity(
 @Entity(tableName = "gift_card_uses", indices = [Index("cardId")], foreignKeys = [ForeignKey(entity = LoyaltyCardEntity::class, parentColumns = ["id"], childColumns = ["cardId"], onDelete = ForeignKey.CASCADE)])
 data class GiftUseEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val cardId: Long, val amount: Long, val date: CalendarDate, val note: String)
 
+/** A theme somebody made, as the same line of text that can be sent to a friend. */
+@Entity(tableName = "custom_themes")
+data class CustomThemeEntity(@PrimaryKey val id: String, val name: String, val code: String, val createdAt: Long, val changedAt: Long)
+
+/** The own colours of one account, category, goal, card, bill or group. [kind] says which table [refId] belongs to. */
+@Entity(tableName = "item_styles", primaryKeys = ["kind", "refId"])
+data class ItemStyleEntity(val kind: String, val refId: Long, val style: String)
+
 /** Something paid in parts. The rhythm is stored like that of a bill. */
 @Entity(tableName = "installments")
 data class InstallmentEntity(

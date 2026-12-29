@@ -466,7 +466,7 @@ private fun AccountsRail(s: FinanceState, plan: PlanViewModel, quick: QuickAddVi
         VSpace(8.dp)
         LazyRow(Modifier.toScreenEdges().fillMaxWidth().testTag("accounts_rail"), state = rail, contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding + 76.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (shown.size > 1) item(key = "total") { MiniAccount(t("Total"), Icons.Rounded.AccountBalanceWallet, null, s.context.netWorth, s.settings.baseCurrency, compact, Modifier.testTag("accounts_total")) { math = true } }
-            items(shown, { it.account.id }) { b -> MiniAccount(b.account.name, CategoryIcons.account(b.account.type), accountColor(b.account, s), b.current, b.account.currency, compact, Modifier.testTag("home_account_${b.account.name}")) { go("accountpage/${b.account.id}") } }
+            items(shown, { it.account.id }) { b -> MiniAccount(b.account.name, accountIcon(b.account), accountColor(b.account, s), b.current, b.account.currency, compact, Modifier.testTag("home_account_${b.account.name}"), app.mizan.budget.ui.itemStyle(app.mizan.budget.data.Styled.ACCOUNT, b.account.id), b.account.cardTail) { go("accountpage/${b.account.id}") } }
             item(key = "deposit") { EndChip(Icons.Rounded.AddCard, t("Deposit"), compact, "home_deposit") { quick.openDeposit() } }
             item(key = "add") { EndChip(Icons.Rounded.Add, t("Add"), compact, "home_add_account") { adding = true } }
         }
@@ -483,20 +483,26 @@ internal fun accountColor(a: app.mizan.core.domain.Account, s: FinanceState): Co
 
 /** Like a bank card: the account's own colour, its sign and its balance. The total in front stays neutral. */
 @Composable
-private fun MiniAccount(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color?, amount: Long, currency: String, compact: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun MiniAccount(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color?, amount: Long, currency: String, compact: Boolean, modifier: Modifier, own: app.mizan.core.theme.ItemStyle? = null, tail: String? = null, onClick: () -> Unit) {
+    val flat = own != null && own.shape != app.mizan.core.theme.CardShape.CARD
     val space = PaddingValues(horizontal = 14.dp, vertical = if (compact) 8.dp else 14.dp)
     // The width does not depend on the figure, so nothing moves when balances are hidden.
     val body: @Composable () -> Unit = {
-        Column(Modifier.widthIn(min = if (compact) 128.dp else 144.dp, max = 220.dp).padding(space), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 10.dp)) {
+        if (flat) Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, null, Modifier.size(18.dp), tint = LocalContentColor.current)
+            Text(name, Modifier.widthIn(max = 120.dp), style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            MoneyText(amount, currency = currency, style = MaterialTheme.typography.titleSmall, color = LocalContentColor.current)
+        } else Column(Modifier.widthIn(min = if (compact) 128.dp else 144.dp, max = 220.dp).padding(space), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(icon, null, Modifier.size(if (compact) 14.dp else 18.dp), tint = LocalContentColor.current)
                 Text(name, style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (tail != null && own?.tail != false) Text("·· " + fmt.digits(tail), style = MaterialTheme.typography.labelSmall, color = LocalContentColor.current.copy(alpha = 0.8f), maxLines = 1)
             }
             MoneyText(amount, currency = currency, style = MaterialTheme.typography.titleMedium, color = LocalContentColor.current)
         }
     }
     if (color == null) Surface(onClick, modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface, content = body)
-    else ColorCard(color, modifier, 0.dp, onClick) { body() }
+    else ColorCard(color, modifier, 0.dp, onClick, own, when (own?.shape) { app.mizan.core.theme.CardShape.PILL -> androidx.compose.foundation.shape.CircleShape; app.mizan.core.theme.CardShape.ROW -> MaterialTheme.shapes.small; else -> MaterialTheme.shapes.large }) { body() }
 }
 
 @Composable

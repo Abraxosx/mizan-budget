@@ -26,7 +26,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
+import app.mizan.budget.ui.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -89,6 +89,8 @@ enum class HelpTopic(val title: String, val steps: List<String>, val start: (Hel
     TOOL("Where do I find something?", listOf("Open Tools, the last tab.", "Type a word into the search, such as gold or PIN.", "Tap what you were looking for."), { it.go("tools") }),
     SAFE_COPY("How do I keep my data safe?", listOf("Open Backup and restore.", "Choose a password and tap Save backup.", "Or log in, and an encrypted copy follows you to a new phone."), { it.go("backup") }),
     SCAN("How do I scan a receipt?", listOf("Tap the + button, then the scan icon.", "Hold the phone above the receipt. It is cut out and straightened.", "Deduct it, choose the category yourself, or only keep the receipt."), { it.expense() }),
+    THEME("How do I change the look?", listOf("Open Tools, then Appearance.", "Tap All themes and choose one.", "Everything below it changes corners, fonts and icons."), { it.go("themes") }),
+    OWN_THEME("How do I make my own theme?", listOf("Open Appearance, then Create your own theme.", "Change any color. The small Home shows it at once.", "Tap Save and use. Share sends it to a friend as a code."), { it.go("theme/new") }),
     AHEAD("How much will I have in a year?", listOf("Open Savings.", "Look under Where this leads.", "Move the slider to see what a little more would do."), { it.go("savings") }),
 }
 
@@ -135,6 +137,7 @@ enum class HelpPage(val title: String, val about: String, val topics: List<HelpT
     ALERTS("Bank alerts", "Mizan can read the messages of your bank on this phone and turn them into entries for you to confirm.", listOf(HelpTopic.CORRECT)),
     ASSISTANT("Ask Mizan", "Ask about your money, have a chart drawn, or ask how the app works. It answers on this phone.", listOf(HelpTopic.CHART)),
     SECURITY("Security and privacy", "Lock the app and decide what others can see.", listOf(HelpTopic.SAFE_COPY)),
+    LOOKS("Appearance", "Choose one of the themes, or make one of your own. Fonts, corners, icons and movement are here as well.", listOf(HelpTopic.THEME, HelpTopic.OWN_THEME)),
     SETTINGS("Settings", "How Mizan looks, reminds you and keeps your data.", listOf(HelpTopic.TOOL, HelpTopic.SAFE_COPY)),
     TRASH("Trash", "What you deleted in the last 30 days. Tap Restore to bring it back.", listOf(HelpTopic.CORRECT)),
     DIVIDE("Divide money", "Give your income a plan: every category gets the amount it may use each month.", listOf(HelpTopic.DIVIDE, HelpTopic.SALARY, HelpTopic.LIMIT)),

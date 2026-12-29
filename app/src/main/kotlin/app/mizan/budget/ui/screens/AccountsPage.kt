@@ -142,8 +142,12 @@ fun AccountsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
 /** The sign of an account on its own colour, the same one its card has on Home. */
 @Composable
 internal fun AccountMark(a: Account, s: FinanceState) = androidx.compose.foundation.layout.Box(
-    Modifier.size(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(13.dp)).background(app.mizan.budget.ui.inkSafe(accountColor(a, s))), contentAlignment = Alignment.Center,
-) { Icon(CategoryIcons.account(a.type), null, Modifier.size(21.dp), tint = androidx.compose.ui.graphics.Color.White) }
+    Modifier.size(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(13.dp)).background(app.mizan.budget.ui.itemPaint(accountColor(a, s), app.mizan.budget.ui.itemStyle(app.mizan.budget.data.Styled.ACCOUNT, a.id)).brush), contentAlignment = Alignment.Center,
+) { Icon(accountIcon(a), null, Modifier.size(21.dp), tint = app.mizan.budget.ui.itemPaint(accountColor(a, s), app.mizan.budget.ui.itemStyle(app.mizan.budget.data.Styled.ACCOUNT, a.id)).ink) }
+
+/** The sign somebody chose for it, or the one of its kind. */
+@Composable
+internal fun accountIcon(a: Account) = app.mizan.budget.ui.itemStyle(app.mizan.budget.data.Styled.ACCOUNT, a.id)?.emblem?.takeIf(CategoryIcons::has)?.let(CategoryIcons::of) ?: CategoryIcons.account(a.type)
 
 @Composable
 private fun AccountRow(b: AccountBalance, s: FinanceState, onClick: () -> Unit) {
@@ -173,8 +177,8 @@ fun AccountPage(id: Long, s: FinanceState, plan: PlanViewModel, wealth: WealthVi
     Screen(a.name, onBack, help = HelpPage.ACCOUNTS, actions = { IconButton({ editing = true }, Modifier.testTag("edit_account")) { Icon(Icons.Rounded.Edit, t("Edit account")) } }) { inner ->
         ScreenList(inner) {
             item(key = "balance") {
-                HeroCard(alarm = b.current < 0 && !a.type.liability, tint = accountColor(a, s)) {
-                    HeroText(f.t(accountTypeName(a.type)))
+                HeroCard(alarm = b.current < 0 && !a.type.liability, tint = accountColor(a, s), own = app.mizan.budget.ui.itemStyle(app.mizan.budget.data.Styled.ACCOUNT, a.id)) {
+                    HeroText(f.t(accountTypeName(a.type)) + (a.cardTail?.let { " ·· " + f.digits(it) } ?: ""))
                     BigMoney(b.current, currency = a.currency, color = LocalContentColor.current)
                     if (a.currency != s.settings.baseCurrency) HeroText(f.money(b.base))
                     if (b.projected != b.current) HeroText(t("After pending entries: %1", f.money(b.projected, a.currency)))
@@ -260,6 +264,7 @@ fun AccountForm(a: Account, plan: PlanViewModel, onDeleted: () -> Unit = {}, onD
         else {
             TextBox(tail, { tail = it }, t("Last 4 digits of the card (optional)"), keyboard = androidx.compose.ui.text.input.KeyboardType.Number)
             ColorChoice(AccountColors, color) { color = it }
+            app.mizan.budget.ui.look.StyleSection(app.mizan.budget.data.Styled.ACCOUNT, a.id, color, name.ifBlank { fallback }, account = true)
             SwitchRow(t("Pin to the front"), pinned) { pinned = it }
             SwitchRow(t("Count in net worth"), worth) { worth = it }
             SwitchRow(t("This is a savings account"), savings, t("Counts in the savings total and history")) { savings = it }

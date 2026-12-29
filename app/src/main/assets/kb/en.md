@@ -20,7 +20,7 @@ Each budget has three choices for the end of the period. Start fresh resets it. 
 
 ## cycle | Budget from payday to payday
 tags: payday, cycle, period, start date, biweekly, salary day, change payday, start of month, monthly start, weekly budget
-Open Settings, Appearance and formats, Budget period. You can start on any day of the month, every week, every two weeks, or on a list of your actual paydays. Day 31 falls back to the last day in shorter months.
+Open Settings, Language and formats, Budget period. You can start on any day of the month, every week, every two weeks, or on a list of your actual paydays. Day 31 falls back to the last day in shorter months.
 
 ## 503020 | The 50/30/20 rule
 tags: 50/30/20, needs, wants, savings, framework
@@ -194,15 +194,30 @@ tags: settings, menu, options, find settings, version, what is new, changelog, u
 open: settings | Settings
 Tap Tools, the last tab at the bottom, and then the gear at the top. Or type what you need into the search on Tools, such as PIN or language; it finds settings as well. In Settings, accounts, categories, bills, goals and debts come first. Bank alerts, automatic rules, templates, exchange rates and the assistant are under Automation. Appearance, security, backup, import, export and trash are at the end. The version number at the very bottom shows what is new.
 
-## look | Colors, digits and date format
-tags: theme, dark mode, night mode, light, black, color, colour, accent, digits, decimals, date format, currency symbol, first day of week, compact, appearance, text size, bigger text, font
-open: appearance | Appearance and formats
-Open Settings, Appearance and formats. Choose System, Light, Dark or OLED black, and an accent color. The same page changes the digits, decimals, separators, the place of the currency symbol, the date order and the first day of the week. Text size follows your phone's own display settings.
+## look | Themes, colors and fonts
+tags: theme, themes, dark mode, night mode, light, black, oled, amoled, color, colour, accent, gradient, font, corners, icon, app icon, compact, appearance, animation, vibration, text size, bigger text
+open: look | Appearance
+Open Tools, then Appearance. Tap All themes and choose one of 31. System follows the phone, Timed puts a theme on between two hours. The same page changes the cards, corners, gradients, font, bottom bar, icons, movement, vibration and the icon of the app. Text size follows your phone's own display settings.
+
+## own-theme | Make a theme of your own
+tags: custom theme, create theme, own theme, color picker, hex, share theme, theme code, import theme, contrast
+open: theme/new | Create your own theme
+Open Appearance, then Create your own theme. Start light, dark or black, from another theme, or from a photo. Every color, gradient, corner and line can be changed, and the small Home on top shows it at once. If something is hard to read, Mizan says so and repairs it with one tap. Share sends the theme as a code; a friend adds it with the paste button on the page of all themes.
+
+## own-colors | A color for an account, category or card
+tags: account color, category color, card color, gradient card, metal, icon of account, color of goal
+open: accounts | Accounts
+Open the account and tap the pencil, then More options. Pick any color, or open Gradient and finish for two colors, metal, a sign and the shape of its card on Home. Categories, goals, loyalty cards, shared bills and groups have the same when you edit them.
+
+## formats | Digits and date format
+tags: digits, decimals, date format, currency symbol, first day of week, separators
+open: appearance | Language and formats
+Open Settings, Language and formats. It changes the digits, decimals, separators, the place of the currency symbol, the date order and the first day of the week.
 
 ## language | Language
 tags: change language, language, arabic, kurdish, english, translate, translation
-open: appearance | Appearance and formats
-Mizan speaks English and Arabic. Open Settings, Appearance and formats, Language. You can type names, notes and amounts in any language, including ٠١٢٣ digits. To show amounts in those digits too, turn on Eastern Arabic digits on the same page.
+open: appearance | Language and formats
+Mizan speaks English and Arabic. Open Settings, Language and formats, Language. You can type names, notes and amounts in any language, including ٠١٢٣ digits. To show amounts in those digits too, turn on Eastern Arabic digits on the same page.
 
 ## hide | Hide amounts on the screen
 tags: cant see my balance, can't see, hide balance, hide balances, hide amounts, show balances, dots, eye, stars, screenshot, screenshots
@@ -307,8 +322,8 @@ Insights has four parts: Overview, Cash flow, Habits and Trends. Choose a range 
 
 ## main-currency | Change the main currency
 tags: change currency, main currency, base currency, default currency
-open: appearance | Appearance and formats
-Open Settings, Appearance and formats, Main currency. Your history is converted with the saved exchange rates, and a safety copy is saved first. If Mizan asks for a rate, add it in Settings, Exchange rates. To use a second currency next to the first, do not change this; add another account in that currency.
+open: appearance | Language and formats
+Open Settings, Language and formats, Main currency. Your history is converted with the saved exchange rates, and a safety copy is saved first. If Mizan asks for a rate, add it in Settings, Exchange rates. To use a second currency next to the first, do not change this; add another account in that currency.
 
 ## savings-rate | Savings rate
 tags: savings rate, percent saved, kept

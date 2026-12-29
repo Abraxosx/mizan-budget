@@ -230,7 +230,7 @@ def prepare():
 
 def begin(pictures=False):
     """Opens the app of the current person and goes through its first start if there is one."""
-    print(shell(f"am start --user {USER} -W -n {PKG}/.MainActivity"))
+    print(shell(f"am start --user {USER} -W -n {PKG}/.AppActivity"))
     for _ in range(20):
         if find("#add") is not None or find("#onboarding_next") is not None:
             break
@@ -353,7 +353,7 @@ def edit_home():
     time.sleep(1)
     shot("edit_home_changed")
     shell(f"am force-stop {PKG}")
-    shell(f"am start -W -n {PKG}/.MainActivity")
+    shell(f"am start -W -n {PKG}/.AppActivity")
     time.sleep(3)
     shot("home_restarted")
     if find("#pill_income") is not None:
@@ -446,7 +446,7 @@ def screens():
     time.sleep(2)
     shot("shared_text")
     back()
-    shell(f"am start -n {PKG}/.MainActivity")
+    shell(f"am start -n {PKG}/.AppActivity")
     time.sleep(1)
 
     tap("#tab_tools")
@@ -485,7 +485,7 @@ def screens():
             shot("setup_changed")
         else:
             back()
-    for row in ("Categories", "Automatic rules", "Bank alerts", "Assistant", "Appearance and formats", "Security and privacy"):
+    for row in ("Categories", "Automatic rules", "Bank alerts", "Assistant", "Appearance", "Language and formats", "Security and privacy"):
         if tap(row, scroll=3, wait=4):
             shot("screen_" + re.sub(r"\W+", "_", row).lower())
             back()
@@ -503,7 +503,7 @@ def screens():
 def look():
     shell("cmd uimode night yes")
     time.sleep(3)
-    shell(f"am start -n {PKG}/.MainActivity")
+    shell(f"am start -n {PKG}/.AppActivity")
     home()
     up()
     shot("home_dark")
@@ -528,8 +528,8 @@ def look():
     back()
     back()
     # Black instead of dark gray, for screens that switch such pixels off.
-    setting("Appearance and formats")
-    tap("OLED black", scroll=2)
+    setting("Appearance")
+    tap("OLED", scroll=3)
     time.sleep(1.5)
     home()
     up()
@@ -540,7 +540,7 @@ def look():
     home()
     shell("settings put system font_scale 1.6")
     time.sleep(3)
-    shell(f"am start -n {PKG}/.MainActivity")
+    shell(f"am start -n {PKG}/.AppActivity")
     time.sleep(2)
     shot("home_large_text")
     tap("#tab_budgets", wait=8)
@@ -598,7 +598,7 @@ def data():
     shell(f"pm clear {PKG}")
     time.sleep(2)
     # Not -W: on a busy emulator it can wait for a window that has long been drawn.
-    print(shell(f"am start -n {PKG}/.MainActivity"))
+    print(shell(f"am start -n {PKG}/.AppActivity"))
     for _ in range(40):
         if find("#onboarding_next") is not None:
             break
@@ -635,7 +635,7 @@ def data():
     tap("Save")
     time.sleep(3)
     shell(f"am force-stop {PKG}")
-    shell(f"am start -W -n {PKG}/.MainActivity")
+    shell(f"am start -W -n {PKG}/.AppActivity")
     time.sleep(3)
     shot("locked")
     if find("IQD 1,487,500") is not None:
@@ -658,7 +658,7 @@ def home():
             break
         back()
         if PKG not in shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'"):
-            shell(f"am start --user {USER} -n {PKG}/.MainActivity")
+            shell(f"am start --user {USER} -n {PKG}/.AppActivity")
             time.sleep(1.5)
     tap("#tab_home")
 
@@ -825,7 +825,7 @@ def wealth():
 
 def arabic():
     """The same app from right to left."""
-    setting("Appearance and formats")
+    setting("Language and formats")
     tap("العربية")
     time.sleep(2)
     shot("ar_appearance")
@@ -910,7 +910,7 @@ def modules():
     shell(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Add 2 kg tomatoes and milk to Bazaar list' -n {PKG}/.QuickAddActivity")
     time.sleep(3)
     shot("shared_shopping")
-    shell(f"am start -n {PKG}/.MainActivity")
+    shell(f"am start -n {PKG}/.AppActivity")
     time.sleep(2)
     hide_keyboard()
     shot("shared_shopping_after")
@@ -1064,7 +1064,7 @@ def smart():
             time.sleep(1)
         shot("launcher_saved")
         expect("Saved: Noori Food", "the widget did not say that it saved")
-    shell(f"am start -n {PKG}/.MainActivity")
+    shell(f"am start -n {PKG}/.AppActivity")
     time.sleep(2.5)
     home()
     up()
@@ -1103,7 +1103,7 @@ def smart():
     shell(f"am crash {PKG}")
     time.sleep(2)
     adb("logcat", "-b", "crash", "-c")
-    shell(f"am start -W -n {PKG}/.MainActivity")
+    shell(f"am start -W -n {PKG}/.AppActivity")
     time.sleep(3)
     shot("crash_question")
     expect("closed by itself", "nobody asked after the crash")
@@ -1149,7 +1149,7 @@ def tool(name, tag):
 def together():
     """What was added in 1.7: the demo, accounts at the start and on Home, several entries at once, reports, bills with friends, installments."""
     shell(f"pm clear {PKG}")
-    shell(f"am start -W -n {PKG}/.MainActivity")
+    shell(f"am start -W -n {PKG}/.AppActivity")
     for _ in range(30):
         if find("#onboarding_demo") is not None:
             break
@@ -1388,7 +1388,7 @@ def random_taps():
     events = rounds = 0
     while time.time() - START < 13 * 60:
         page, seed = pages[rounds % len(pages)], first + rounds
-        shell(f"am start -n {PKG}/.MainActivity --es route {page}")
+        shell(f"am start -n {PKG}/.AppActivity --es route {page}")
         time.sleep(1.5)
         # Other apps stay closed. A process that ends because "Delete everything" was hit is not a crash; those are read from the log.
         out = shell(f"monkey -p {PKG} -s {seed} --throttle 40 --pct-touch 55 --pct-motion 15 --pct-nav 5 --pct-majornav 5 --pct-syskeys 0 --pct-appswitch 5 --pct-anyevent 10 --pct-pinchzoom 5 --pct-trackball 0 --pct-rotation 0 "
@@ -1521,7 +1521,7 @@ def scan():
 
     # The entry has both pages, also after the app was stopped and started again.
     shell(f"am force-stop {PKG}")
-    shell(f"am start -W -n {PKG}/.MainActivity")
+    shell(f"am start -W -n {PKG}/.AppActivity")
     home()
     tap("#tab_transactions")
     time.sleep(1)
@@ -1766,7 +1766,7 @@ def upgrade():
     home()
     swipe_up(3)
     shot("up_home_widgets")
-    setting("Appearance and formats")
+    setting("Language and formats")
     tap("العربية")
     time.sleep(2)
     home()
@@ -1778,6 +1778,170 @@ def upgrade():
     shot("up_ar_outing")
     tool("", "subscriptions")
     shot("up_ar_subscriptions")
+
+
+def frames(name):
+    """How long the frames took since the last reset."""
+    out = shell(f"dumpsys gfxinfo {PKG}")
+    print("frames", name, " ".join(l.strip() for l in out.splitlines() if re.search(r"Total frames|Janky frames:|50th|90th|95th", l)), flush=True)
+
+
+def looks():
+    """Themes: put on, made, sent as a code, and everything else that can be changed about the look."""
+    add("1500000", "Salary", income=True)
+    add("25000", "Groceries")
+    setting("Appearance")
+    time.sleep(1)
+    shot("looks_appearance")
+    shell(f"dumpsys gfxinfo {PKG} reset")
+    swipe_up(5)
+    frames("appearance page")
+    shot("looks_appearance_end")
+
+    def wear(group, tag, name):
+        setting("Appearance")
+        tap("All themes")
+        time.sleep(1)
+        up()
+        for _ in range(8):
+            if (row := find(f"#themes_{group}")) is not None and box(row)[3] < 2150:
+                break
+            shell("input swipe 540 1500 540 900 300")
+            time.sleep(0.7)
+        for _ in range(8):
+            if (n := find(f"#theme_{tag}")) is not None and box(n)[2] - box(n)[0] > 250:
+                break
+            y = sum(box(find(f"#themes_{group}"))[1::2]) // 2
+            shell(f"input swipe 900 {y} 330 {y} 300")
+            time.sleep(0.7)
+        tap(f"#theme_{tag}")
+        time.sleep(1.2)
+        if name == "gallery":
+            return
+        shot("looks_gallery_" + tag) if tag in ("aurora_borealis", "hyper_emerald_pulse") else None
+        home()
+        up()
+        shell(f"dumpsys gfxinfo {PKG} reset")
+        shot("looks_home_" + tag)
+        swipe_up(2)
+        frames("home in " + tag)
+
+    for group, tag in (("CLASSIC", "emerald_obsidian"), ("GRADIENT", "aurora_borealis"), ("GRADIENT", "velvet_sunset"), ("GRADIENT", "solar_horizon"), ("AMOLED", "hyper_emerald_pulse"), ("AMOLED", "liquid_titanium_gold"), ("LUXURY", "british_racing_green"), ("VIBRANT", "lavender_mist")):
+        wear(group, tag, tag)
+    import cv2
+    black = cv2.imread(str(OUT / "looks_home_hyper_emerald_pulse.png"))
+    if black[900, 4].max() > 0:
+        problems.append("an AMOLED theme does not switch the pixels off")
+
+    # A theme of one's own.
+    setting("Appearance")
+    tap("Create your own theme", scroll=3)
+    time.sleep(1.5)
+    shot("looks_studio")
+    tap("#theme_photo", scroll=0, wait=2) if find("#theme_photo") is not None else None
+    if find("#theme_photo") is None:
+        back()
+        time.sleep(1)
+
+    def low(want, times=8):
+        for _ in range(times):
+            if (n := find(want)) is not None and box(n)[3] < 2050:
+                return tap(want)
+            shell("input swipe 540 1900 540 1450 250")
+            time.sleep(0.7)
+        return tap(want)
+
+    low("#field_bg")
+    time.sleep(1)
+    n = box(find("#color_wheel"))
+    shell(f"input tap {n[0] + (n[2] - n[0]) // 5} {(n[1] + n[3]) // 2}")
+    time.sleep(0.8)
+    shot("looks_picker")
+    shell(f"dumpsys gfxinfo {PKG} reset")
+    x1, y1, x2, y2 = box(find("#color_light"))
+    shell(f"input swipe {x1 + 60} {(y1 + y2) // 2} {x1 + (x2 - x1) // 8} {(y1 + y2) // 2} 900")
+    frames("color slider")
+    tap("#form_save")
+    time.sleep(1)
+    shot("looks_studio_changed")
+    if find("#fix_contrast") is not None:
+        tap("#fix_contrast")
+        time.sleep(1)
+    tap("#theme_undo")
+    time.sleep(0.6)
+    tap("#theme_redo")
+    tap("#save_theme")
+    time.sleep(1)
+    fill("#theme_name", "Mine", in_sheet=True)
+    tap("#form_save")
+    time.sleep(2)
+    home()
+    up()
+    shot("looks_home_own")
+    setting("Appearance")
+    tap("All themes")
+    time.sleep(1)
+    expect("Mine", "the own theme is not used")
+    tap("#customize_theme")
+    time.sleep(1.5)
+    tap("#copy_code")
+    time.sleep(1)
+    back()
+    time.sleep(1)
+    tap("#import_theme")
+    time.sleep(1.5)
+    shot("looks_import")
+    tap("#form_save", scroll=2)
+    time.sleep(1.5)
+    shot("looks_imported")
+
+    # The other switches, seen on Home.
+    setting("Appearance")
+    for text in ("Raised", "Floating", "Outlined", "Extra large", "Plus Jakarta Sans"):
+        up()
+        for _ in range(10):
+            if (n := find(text)) is not None and box(n)[3] < 2150:
+                break
+            shell("input swipe 540 1500 540 1000 250")
+            time.sleep(0.6)
+        tap(text)
+        time.sleep(0.8)
+    home()
+    up()
+    shot("looks_home_floating")
+    # An account in two colours.
+    tool("Accounts", "accounts")
+    tap("Cash")
+    time.sleep(1)
+    tap("#edit_account")
+    time.sleep(1)
+    tap("More options", scroll=2)
+    tap("#style_section", scroll=4)
+    time.sleep(1)
+    tap("Two colors", scroll=3)
+    time.sleep(1)
+    tap("Metal", scroll=3)
+    time.sleep(1)
+    shot("looks_account_style")
+    back()
+    home()
+    up()
+    swipe_up()
+    shot("looks_home_account")
+    # Another icon. The app must still start from the launcher afterwards.
+    setting("Appearance")
+    tap("#icon_AURORA", scroll=12)
+    time.sleep(3)
+    shell("input keyevent 3")
+    time.sleep(2)
+    print(shell(f"cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {PKG}"))
+    shell(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
+    if wait_for("#tab_home", 15) is None:
+        problems.append("the app does not start from its new icon")
+    shell(f"am start -n {PKG}/.AppActivity")
+    setting("Appearance")
+    tap("#icon_EMERALD", scroll=12)
+    time.sleep(2)
 
 
 def read_code(name, kind="family"):
@@ -1795,7 +1959,7 @@ def person(user):
     """Brings the app of the other person to the front, on the page where it was."""
     global USER
     USER = user
-    shell(f"am start --user {user} -n {PKG}/.MainActivity")
+    shell(f"am start --user {user} -n {PKG}/.AppActivity")
     time.sleep(1.5)
 
 
@@ -1849,8 +2013,8 @@ def family():
 
         # The other phone has no right to the camera, so the picture of the code comes from the gallery.
         person(0)
-        setting("Appearance and formats")
-        tap("OLED black", scroll=2)
+        setting("Appearance")
+        tap("OLED", scroll=3)
         time.sleep(1.5)
         picture("family_qr_dark.png")
         setting("Family budget")
@@ -2050,6 +2214,8 @@ def family():
 prepare()
 if "scan" in PARTS:
     scan()
+if "looks" in PARTS:
+    looks()
 if "upgrade" in PARTS:
     upgrade()
 if "family" in PARTS:

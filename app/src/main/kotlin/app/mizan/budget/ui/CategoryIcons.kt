@@ -154,6 +154,7 @@ object CategoryIcons {
         "send" to Icons.AutoMirrored.Rounded.Send, "undo" to Icons.AutoMirrored.Rounded.Undo,
     )
 
+    fun has(name: String): Boolean = name in all
     fun of(name: String?): ImageVector = all[name] ?: Icons.Rounded.Category
 
     fun account(type: AccountType): ImageVector = when (type) {

@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -125,7 +126,7 @@ fun CardsScreen(finance: FinanceState, vm: WealthViewModel, open: Long? = null, 
             val l = cards ?: return@ScreenList
             if (l.isEmpty()) { item(key = "none") { EmptyState(Icons.Rounded.CreditCard, t("No cards yet"), t("Keep the barcodes of your loyalty cards here and show them at the till.")) }; return@ScreenList }
             val (old, live) = l.partition { it.archived }
-            @Composable fun Tile(c: LoyaltyCardEntity, modifier: Modifier) = Surface({ shown = c.id }, modifier.testTag("card_${c.name}"), shape = MaterialTheme.shapes.large, color = Color(c.color).copy(alpha = if (c.archived) 0.55f else 1f), contentColor = Color.White) {
+            @Composable fun Tile(c: LoyaltyCardEntity, modifier: Modifier) = app.mizan.budget.ui.ColorCard(Color(c.color), modifier.testTag("card_${c.name}").let { m -> if (c.archived) m.alpha(0.55f) else m }, 0.dp, { shown = c.id }, app.mizan.budget.ui.itemStyle(app.mizan.budget.data.Styled.CARD, c.id)) {
                 Column(Modifier.heightIn(min = 112.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 2)
                     if (c.gift || c.balance != null) Text(f.money(c.balance ?: 0, c.currency.ifEmpty { f.baseCurrency }), style = MaterialTheme.typography.titleSmall)
@@ -227,5 +228,6 @@ private fun CardForm(c: LoyaltyCardEntity, vm: WealthViewModel, onDismiss: () ->
         OutlinedButton(sides.camera, Modifier.testTag("card_sides")) { Text(if (front == null) t("Photograph front and back") else if (back == null) t("Front ✓") else t("Front and back ✓")) }
         TextBox(note, { note = it.take(200) }, t("Note (optional)"))
         ColorChoice(ChartPalette.map { it.toArgb() }, color) { color = it }
+        app.mizan.budget.ui.look.StyleSection(app.mizan.budget.data.Styled.CARD, c.id, color, name)
     }
 }

@@ -87,7 +87,7 @@ fun CategoryBox(s: FinanceState, options: List<Category>, selected: Category?, m
     var open by rememberSaveable { mutableStateOf(false) }
     Surface({ open = true }, modifier.fillMaxWidth().testTag("category_box").semantics { role = Role.DropdownList }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(Modifier.heightIn(min = 60.dp).padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            CategoryDot(selected?.icon, selected?.color ?: 0, size = 38.dp)
+            CategoryDot(selected?.icon, selected?.color ?: 0, size = 38.dp, id = selected?.id)
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(selected?.let { s.fullName(it, f) } ?: none ?: t("Choose a category"), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -130,7 +130,7 @@ private fun HideCategories(s: FinanceState, kinds: Set<CategoryKind>, vm: Catego
         tops.forEach { c ->
             Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).testTag("show_${c.name}").toggleable(c.id !in off, role = Role.Checkbox) { off = if (it) off - c.id else off + c.id }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 androidx.compose.material3.Checkbox(c.id !in off, null)
-                CategoryDot(c.icon, c.color, size = 32.dp)
+                CategoryDot(c.icon, c.color, size = 32.dp, id = c.id)
                 Text(f.t(c.name), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             }
         }
@@ -215,7 +215,7 @@ private fun PickRow(s: FinanceState, c: Category?, name: String, chosen: Boolean
             .clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen }.heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CategoryDot(c?.icon, c?.color ?: 0, size = if (inset > 0.dp) 32.dp else 38.dp)
+        CategoryDot(c?.icon, c?.color ?: 0, size = if (inset > 0.dp) 32.dp else 38.dp, id = c?.id)
         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         c?.let { s.buckets[it.id] }?.let { Text(f.money(it.remaining), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (chosen) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)

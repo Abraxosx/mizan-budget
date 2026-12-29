@@ -75,6 +75,16 @@ class MigrationTest {
     }
 
     @Test
+    fun looksGetTheirTables() {
+        val helper = androidx.room.testing.MigrationTestHelper(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(), MizanDatabase::class.java)
+        helper.createDatabase("migration-eleven", 10).use { old -> old.execSQL("INSERT INTO split_groups (id, name, currency, members, archived, createdAt) VALUES (1, 'Trip', 'IQD', 'Me', 0, 1)") }
+        helper.runMigrationsAndValidate("migration-eleven", 11, true, *MizanDatabase.MIGRATIONS).use { new ->
+            new.execSQL("INSERT INTO item_styles (kind, refId, style) VALUES ('GROUP', 1, 'color=#112233')")
+            new.query("SELECT COUNT(*) FROM custom_themes").use { c -> c.moveToNext(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
+    @Test
     fun theTableListMatchesTheDatabase() {
         val internal = setOf("android_metadata", "room_master_table", "sqlite_sequence")
         val created = column("SELECT name FROM sqlite_master WHERE type = 'table'", "name").filter { it !in internal }

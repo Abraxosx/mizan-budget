@@ -14,6 +14,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -56,11 +57,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
@@ -112,6 +113,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -156,9 +159,11 @@ val ScreenPadding: Dp = 16.dp
 @Composable
 fun SectionCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, color: Color = MaterialTheme.colorScheme.surfaceContainerLow, content: @Composable ColumnScope.() -> Unit) {
     val padding = LocalDensityMode.current.cardPadding
-    val inner: @Composable () -> Unit = { Column(Modifier.fillMaxWidth().padding(padding), content = content) }
-    if (onClick == null) Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, content = inner)
-    else Surface(onClick, modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, content = inner)
+    val s = LocalStyle.current
+    val tint = s.tint?.takeIf { color == MaterialTheme.colorScheme.surfaceContainerLow }
+    val inner: @Composable () -> Unit = { Column(Modifier.fillMaxWidth().let { if (tint != null) it.background(tint) else it }.padding(padding), content = content) }
+    if (onClick == null) Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, border = s.border, shadowElevation = s.elevation, content = inner)
+    else Surface(onClick, modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = color, border = s.border, shadowElevation = s.elevation, content = inner)
 }
 
 /** On Home the titles step back behind the figures. */
@@ -224,29 +229,44 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) = Text(text, modif
 /** An icon on a soft square of its own color. */
 @Composable
 fun IconTile(icon: ImageVector, color: Long, modifier: Modifier = Modifier, size: Dp = 40.dp) {
-    val tint = Color(color).let { c -> if (moneyColors.dark) androidx.compose.ui.graphics.lerp(c, Color.White, 0.45f) else c }
+    val tint = if (color == 0L) MaterialTheme.colorScheme.primary else Color(color).let { c -> if (moneyColors.dark) androidx.compose.ui.graphics.lerp(c, Color.White, 0.45f) else c }
     Box(modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(tint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(size * 0.54f), tint = tint) }
 }
 
 /** The one card of a page that carries its most important figure. Bars and text inside take their colors from it. */
 @Composable
-fun HeroCard(modifier: Modifier = Modifier, alarm: Boolean = false, tint: Color? = null, content: @Composable ColumnScope.() -> Unit) {
-    if (tint != null && !alarm) return ColorCard(tint, modifier.fillMaxWidth(), content = content)
-    val c = MaterialTheme.colorScheme
-    val money = moneyColors
-    val base = if (alarm) c.error else c.primary
-    // The dark theme's own primary is nearly white, so the accent itself is darkened there.
-    val deep = if (alarm) Color(0xFFB5483A) else if (fmt.settings.dynamicColor) c.primaryContainer else Color(fmt.settings.accent)
-    val from = if (money.dark) androidx.compose.ui.graphics.lerp(deep, Color.Black, 0.36f) else base
-    val to = androidx.compose.ui.graphics.lerp(if (money.dark) deep else base, Color.Black, if (money.dark) 0.62f else 0.26f)
-    val ink = if (money.dark) c.onSurface else if (alarm) c.onError else c.onPrimary
-    val light = ink.luminance() > 0.5f
-    androidx.compose.runtime.CompositionLocalProvider(
-        androidx.compose.material3.LocalContentColor provides ink,
-        LocalMoneyColors provides money.copy(income = ink, warning = if (light) Color(0xFFFFD58A) else money.warning, expense = if (light) Color(0xFFFFB9AC) else money.expense, track = ink.copy(alpha = 0.24f)),
-    ) {
-        Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(from, to))).padding(LocalDensityMode.current.cardPadding + 2.dp), content = content)
+fun HeroCard(modifier: Modifier = Modifier, alarm: Boolean = false, tint: Color? = null, own: app.mizan.core.theme.ItemStyle? = null, content: @Composable ColumnScope.() -> Unit) {
+    if (tint != null && !alarm) return ColorCard(tint, modifier.fillMaxWidth(), own = own, content = content)
+    val st = LocalStyle.current
+    val paint = if (alarm) st.alarm else st.hero
+    Painted(paint) {
+        Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(paint.brush).let { m -> st.border?.let { m.border(it, MaterialTheme.shapes.large) } ?: m }.padding(LocalDensityMode.current.cardPadding + 2.dp), content = content)
     }
+}
+
+/** Text, bars and amounts inside take colours that can be read on [paint]. */
+@Composable
+fun Painted(paint: Paint, content: @Composable () -> Unit) {
+    val light = paint.ink.luminance() > 0.5f
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides paint.ink,
+        LocalMoneyColors provides moneyColors.copy(
+            income = paint.ink, warning = if (light) Color(0xFFFFD58A) else Color(0xFF5A3300), expense = if (light) Color(0xFFFFC9BF) else Color(0xFF7A1407), over = if (light) Color(0xFFFFC9BF) else Color(0xFF7A1407), track = paint.ink.copy(alpha = 0.24f), marker = paint.ink,
+        ),
+        content = content,
+    )
+}
+
+/** The main button. A theme may paint it with a gradient. */
+@Composable
+fun Button(
+    onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, shape: androidx.compose.ui.graphics.Shape = androidx.compose.material3.ButtonDefaults.shape, colors: androidx.compose.material3.ButtonColors? = null,
+    contentPadding: PaddingValues = androidx.compose.material3.ButtonDefaults.ContentPadding, content: @Composable RowScope.() -> Unit,
+) {
+    val t = LocalStyle.current
+    val paint = t.action?.takeIf { colors == null && enabled }
+    val own = colors ?: if (paint != null) androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = paint.ink) else androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(t.tokens.button), contentColor = Color(t.tokens.onButton))
+    androidx.compose.material3.Button(onClick, if (paint != null) modifier.background(paint.brush, shape) else modifier, enabled, shape, own, contentPadding = contentPadding, content = content)
 }
 
 /** Second-rank text on a [HeroCard]. */
@@ -281,6 +301,9 @@ fun <T> Segments(options: List<T>, selected: T, label: @Composable (T) -> String
 fun BigMoney(minor: Long, modifier: Modifier = Modifier, currency: String = fmt.baseCurrency, style: TextStyle = MaterialTheme.typography.displayMedium, color: Color = MaterialTheme.colorScheme.onSurface) {
     val f = fmt
     val spoken = if (f.hidden) f.t("Hidden") else f.money(minor, currency)
+    if (!LocalStyle.current.look.rolling || Motion.reduced) return BasicText(
+        f.styledMoney(minor, currency), modifier.clearAndSetSemantics { contentDescription = spoken }, style = style.copy(color = color), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = style.fontSize, stepSize = 1.sp),
+    )
     AnimatedContent(
         targetState = minor, modifier = modifier.clearAndSetSemantics { contentDescription = spoken }, label = "money",
         transitionSpec = {
@@ -316,21 +339,44 @@ fun DeltaChip(bps: Long?, goodWhenUp: Boolean, modifier: Modifier = Modifier) {
 /** White letters stay readable on it: a colour that is too light for them is darkened until they do. */
 internal fun inkSafe(c: Color): Color { var x = c; while (x.luminance() > 0.16f) x = androidx.compose.ui.graphics.lerp(x, Color.Black, 0.06f); return x }
 
-/** A card in a colour of its own, such as that of an account. Everything on it is white. */
+/** A colour that belongs to one thing, with a second one and a finish if somebody chose them. */
 @Composable
-fun ColorCard(color: Color, modifier: Modifier = Modifier, padding: Dp = LocalDensityMode.current.cardPadding + 2.dp, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val from = inkSafe(color)
-    val brush = androidx.compose.runtime.remember(from) { androidx.compose.ui.graphics.Brush.linearGradient(listOf(from, androidx.compose.ui.graphics.lerp(from, Color.Black, 0.30f))) }
-    androidx.compose.runtime.CompositionLocalProvider(
-        androidx.compose.material3.LocalContentColor provides Color.White,
-        LocalMoneyColors provides moneyColors.copy(income = Color.White, warning = Color(0xFFFFD58A), expense = Color(0xFFFFC9BF), track = Color.White.copy(alpha = 0.24f)),
-    ) {
-        Column(modifier.clip(MaterialTheme.shapes.large).background(brush).let { if (onClick != null) it.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick) else it }.padding(padding), content = content)
+fun itemPaint(color: Color, own: app.mizan.core.theme.ItemStyle? = null): Paint {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    return remember(color, own, rtl) {
+        val first = color.toArgb()
+        val two = own?.second?.takeIf { it != 0 }
+        val g = if (two != null) app.mizan.core.theme.Gradient(listOf(first, two), own.angle) else app.mizan.core.theme.Gradient(inkSafe(color).toArgb().let { listOf(it, app.mizan.core.theme.Argb.mix(it, app.mizan.core.theme.Argb.BLACK, 0.30)) })
+        val metal = if (own?.finish == app.mizan.core.theme.Finish.METAL) g.colors.let { l -> app.mizan.core.theme.Gradient(listOf(l[0], app.mizan.core.theme.Argb.mix(l[0], app.mizan.core.theme.Argb.WHITE, 0.22), l[1]), 160, stops = listOf(0, 38, 100)) } else g
+        val ink = app.mizan.core.theme.Contrast.ink(metal.colors)
+        val shown = metal.copy(colors = app.mizan.core.theme.Contrast.under(ink, metal.colors))
+        Paint(shown.brush(rtl), Color(ink), shown.colors.map { Color(it) })
+    }
+}
+
+/** Fine lines across a card, drawn once with it. */
+private fun Modifier.woven(ink: Color): Modifier = drawWithContent {
+    val step = 7.dp.toPx(); var x = -size.height
+    while (x < size.width) { drawLine(ink.copy(alpha = 0.07f), Offset(x, size.height), Offset(x + size.height, 0f), 1.dp.toPx()); x += step }
+    drawContent()
+}
+
+/** A card in a colour of its own, such as that of an account. Everything on it can be read. */
+@Composable
+fun ColorCard(color: Color, modifier: Modifier = Modifier, padding: Dp = LocalDensityMode.current.cardPadding + 2.dp, onClick: (() -> Unit)? = null, own: app.mizan.core.theme.ItemStyle? = null, shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.large, content: @Composable ColumnScope.() -> Unit) {
+    val paint = itemPaint(color, own)
+    Painted(paint) {
+        Column(modifier.clip(shape).background(paint.brush).let { if (own?.finish == app.mizan.core.theme.Finish.TEXTURE) it.woven(paint.ink) else it }.let { if (onClick != null) it.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick) else it }.padding(padding), content = content)
     }
 }
 
 @Composable
-fun CategoryDot(icon: String?, color: Int, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+fun CategoryDot(icon: String?, color: Int, modifier: Modifier = Modifier, size: Dp = 40.dp, id: Long? = null) {
+    val own = itemStyle(app.mizan.budget.data.Styled.CATEGORY, id)
+    if (own != null && own.second != 0 && color != 0) {
+        val paint = itemPaint(Color(color), own)
+        return Box(modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(paint.brush), contentAlignment = Alignment.Center) { Icon(CategoryIcons.of(icon), null, Modifier.size(size * 0.52f), tint = paint.ink) }
+    }
     val tint = if (color == 0) MaterialTheme.colorScheme.onSurfaceVariant else Color(color).let { c -> if (moneyColors.dark) androidx.compose.ui.graphics.lerp(c, Color.White, 0.4f) else c }
     Box(modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(tint.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
         Icon(CategoryIcons.of(icon), null, Modifier.size(size * 0.52f), tint = tint)
@@ -339,11 +385,13 @@ fun CategoryDot(icon: String?, color: Int, modifier: Modifier = Modifier, size: 
 
 /** Thick bar with a tick where an even pace would be today. */
 @Composable
-fun BudgetBar(usedBps: Long, paceBps: Long?, level: BudgetLevel, modifier: Modifier = Modifier, height: Dp = 14.dp) {
+fun BudgetBar(usedBps: Long, paceBps: Long?, level: BudgetLevel, modifier: Modifier = Modifier, height: Dp = 14.dp, own: Paint? = null) {
     val colors = moneyColors
-    val fill = when (level) { BudgetLevel.OK -> colors.income; BudgetLevel.WARNING -> colors.warning; BudgetLevel.OVER -> colors.expense }
+    val fill = when (level) { BudgetLevel.OK -> colors.income; BudgetLevel.WARNING -> colors.warning; BudgetLevel.OVER -> colors.over }
+    // A gradient only while all is well: a warning has to be seen at once.
+    val flow = own?.brush?.takeIf { level == BudgetLevel.OK } ?: LocalStyle.current.progress.takeIf { level == BudgetLevel.OK && androidx.compose.material3.LocalContentColor.current == MaterialTheme.colorScheme.onSurface }
     val progress by animateFloatAsState((usedBps.coerceIn(0, 10_000) / 10_000f), Motion.settle(), label = "budget")
-    val marker = MaterialTheme.colorScheme.onSurface
+    val marker = colors.marker.takeOrElse { MaterialTheme.colorScheme.onSurface }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val spoken = fmt.t("%1 used", fmt.percent(usedBps))
     Canvas(modifier.fillMaxWidth().height(height + 6.dp).clearAndSetSemantics { contentDescription = spoken }) {
@@ -352,7 +400,8 @@ fun BudgetBar(usedBps: Long, paceBps: Long?, level: BudgetLevel, modifier: Modif
         val radius = CornerRadius(bar / 2)
         drawRoundRect(colors.track, Offset(0f, top), Size(size.width, bar), radius)
         val w = size.width * progress
-        if (w > 0) drawRoundRect(fill, Offset(if (rtl) size.width - maxOf(w, bar) else 0f, top), Size(maxOf(w, bar), bar), radius)
+        val at = Offset(if (rtl) size.width - maxOf(w, bar) else 0f, top); val filled = Size(maxOf(w, bar), bar)
+        if (w > 0) if (flow != null) drawRoundRect(flow, at, filled, radius) else drawRoundRect(fill, at, filled, radius)
         if (paceBps != null) {
             val at = size.width * (paceBps.coerceIn(0, 10_000) / 10_000f)
             val x = (if (rtl) size.width - at else at).coerceIn(1.dp.toPx(), size.width - 1.dp.toPx())
@@ -378,21 +427,21 @@ fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.(
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     val button = rememberHideOnScroll()
     Scaffold(
-        modifier = if (add != null) Modifier.nestedScroll(button) else Modifier,
+        modifier = (if (add != null) Modifier.nestedScroll(button) else Modifier).then(LocalStyle.current.let { remember(it) { it.backdrop() } }),
         topBar = {
             TopAppBar(
                 title = titleContent ?: { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("Back")) } },
                 actions = { if (help != null) HelpButton(help); actions() }, scrollBehavior = scroll,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = topBarColor(), scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),
             )
         },
         floatingActionButton = {
             if (add != null) androidx.compose.animation.AnimatedVisibility(button.visible, enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut()) { ExtendedFloatingActionButton(
-                add.onClick, Modifier.semantics { testTagsAsResourceId = true }.testTag(add.tag), containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, shape = MaterialTheme.shapes.large,
+                add.onClick, Modifier.semantics { testTagsAsResourceId = true }.testTag(add.tag), containerColor = Color(LocalStyle.current.tokens.fab), contentColor = Color(LocalStyle.current.tokens.onFab), shape = MaterialTheme.shapes.large,
             ) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text(t(add.label)) } }
         },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (LocalStyle.current.plain) MaterialTheme.colorScheme.background else Color.Transparent,
     ) { inner ->
         // The end of the list stays clear of the button.
         val direction = LocalLayoutDirection.current
@@ -412,6 +461,10 @@ class HideOnScroll : androidx.compose.ui.input.nestedscroll.NestedScrollConnecti
 
 @Composable
 fun rememberHideOnScroll(key: Any? = Unit): HideOnScroll = remember(key) { HideOnScroll() }
+
+/** The bar lets a glow behind it through, unless it was given a colour of its own. */
+@Composable
+fun topBarColor(): Color = LocalStyle.current.let { if (!it.plain && it.tokens.topBar == it.tokens.background) Color.Transparent else Color(it.tokens.topBar) }
 
 /** The main thing to do on a page that holds a list. It always stands at the lower edge, within reach of a thumb. */
 class AddAction(val label: String, val tag: String = "page_add", val onClick: () -> Unit)
@@ -447,7 +500,7 @@ fun ListRow(
 }
 
 @Composable
-fun NavRow(title: String, icon: ImageVector, subtitle: String? = null, color: Long = 0xFF0F766E, onClick: () -> Unit) = ListRow(
+fun NavRow(title: String, icon: ImageVector, subtitle: String? = null, color: Long = 0, onClick: () -> Unit) = ListRow(
     title, subtitle = subtitle, onClick = onClick,
     leading = { IconTile(icon, color, size = 38.dp) },
     trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
@@ -525,6 +578,7 @@ fun TextBox(value: String, onChange: (String) -> Unit, label: String, modifier: 
     OutlinedTextField(
         value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = singleLine, shape = MaterialTheme.shapes.medium,
         isError = error != null, supportingText = error?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(LocalStyle.current.tokens.focus)),
     )
 }
 
@@ -828,7 +882,14 @@ fun Modifier.swipePeriods(onEarlier: () -> Unit, onLater: () -> Unit): Modifier 
 @Composable
 fun ColorChoice(colors: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
     val f = fmt
+    var own by rememberSaveable { mutableStateOf(false) }
+    if (own) app.mizan.budget.ui.look.ColorSheet(t("Color of your own"), selected, { own = false }) { onSelect(it) }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val mine = selected != 0 && selected !in colors
+        Box(Modifier.size(48.dp).clip(CircleShape).selectable(mine, role = Role.Button) { own = true }.testTag("own_color"), contentAlignment = Alignment.Center) {
+            val rainbow = remember { androidx.compose.ui.graphics.Brush.sweepGradient(listOf(0xFFE35D5D, 0xFFE8B04A, 0xFF4CB27A, 0xFF4A90D9, 0xFF9A6BD0, 0xFFE35D5D).map { Color(it) }) }
+            Box(Modifier.size(34.dp).clip(CircleShape).let { if (mine) it.background(Color(selected)) else it.background(rainbow) }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Palette, t("Color of your own"), Modifier.size(18.dp), tint = Color.White) }
+        }
         colors.forEachIndexed { i, c ->
             val name = f.t("Color %1", f.digits("${i + 1}"))
             Box(Modifier.size(48.dp).clip(CircleShape).selectable(c == selected, role = Role.RadioButton) { onSelect(c) }.semantics { contentDescription = name }, contentAlignment = Alignment.Center) {

@@ -487,7 +487,7 @@ internal fun LoyaltyWidget(go: (String) -> Unit) {
         androidx.compose.foundation.lazy.LazyRow(Modifier.toScreenEdges().fillMaxWidth().fadingEdge({ row.canScrollForward }, { row.canScrollBackward }), row, androidx.compose.foundation.layout.PaddingValues(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(l.size, { l[it].id }) { i ->
                 val c = l[i]
-                androidx.compose.material3.Surface({ go("cards?open=${c.id}") }, Modifier.testTag("home_card_${c.name}"), shape = MaterialTheme.shapes.large, color = androidx.compose.ui.graphics.Color(c.color), contentColor = androidx.compose.ui.graphics.Color.White) {
+                app.mizan.budget.ui.ColorCard(androidx.compose.ui.graphics.Color(c.color), Modifier.testTag("home_card_${c.name}"), 0.dp, { go("cards?open=${c.id}") }, app.mizan.budget.ui.itemStyle(app.mizan.budget.data.Styled.CARD, c.id)) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { Text(c.name, style = MaterialTheme.typography.titleSmall, maxLines = 1); Text(c.balance?.let { f.money(it, c.currency.ifEmpty { f.baseCurrency }) } ?: c.points?.let { t("%1 points", f.digits("$it")) } ?: c.code.takeLast(6), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
                 }
             }

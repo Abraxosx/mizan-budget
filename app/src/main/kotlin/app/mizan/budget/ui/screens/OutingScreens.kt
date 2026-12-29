@@ -29,7 +29,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.Button
+import app.mizan.budget.ui.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -176,7 +176,8 @@ fun OutingScreen(id: Long, s: FinanceState, vm: TogetherViewModel, share: ShareV
     }) { inner ->
         ScreenList(inner) {
             item(key = "sum") {
-                HeroCard {
+                val own = app.mizan.budget.ui.itemStyle(app.mizan.budget.data.Styled.OUTING, id)
+                HeroCard(tint = own?.color?.takeIf { it != 0 }?.let { androidx.compose.ui.graphics.Color(it) }, own = own) {
                     HeroText(t("The whole bill"))
                     BigMoney(bill.total, Modifier.testTag("outing_total"), currency = x.currency, color = LocalContentColor.current)
                     HeroText(t("Your share: %1", f.money(x.mine, x.currency)))
@@ -473,6 +474,7 @@ internal fun OutingForm(old: Outing?, s: FinanceState, vm: TogetherViewModel, on
         vm.save(before.copy(name = name, date = day, currency = currency, payer = payer, note = note, cap = cap ?: 0, people = payerPut), old ?: before.copy(people = payerPut), onSaved)
     }, old?.let { x -> { vm.delete(x) { onDismiss(); onDeleted() } } }) {
         TextBox(name, { name = it.take(60) }, t("Where or what, such as Dinner at Noori"), Modifier.testTag("outing_name"))
+        app.mizan.budget.ui.look.StyleSection(app.mizan.budget.data.Styled.OUTING, old?.id ?: 0, 0, name, ownColor = true)
         if (old == null) {
             Text(t("Who was there"), style = MaterialTheme.typography.titleSmall)
             tables.forEach { l -> if (l.any { n -> people.none { it.name.equals(n, true) } }) Chip(l.joinToString(), icon = Icons.Rounded.Groups) { l.forEach(::add) } }

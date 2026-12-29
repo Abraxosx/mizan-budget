@@ -110,12 +110,12 @@ class UiTest {
 
     @Test
     fun galleryInLight() {
-        assertEquals(0xFFF5F7F6.toInt(), gallery("gallery_light", ThemeMode.LIGHT).getPixel(3, 3))
+        assertEquals(0xFFF8F9FA.toInt(), gallery("gallery_light", ThemeMode.LIGHT).getPixel(3, 3))
     }
 
     @Test
     fun galleryInDark() {
-        assertEquals(0xFF121212.toInt(), gallery("gallery_dark", ThemeMode.DARK).getPixel(3, 3))
+        assertEquals(0xFF0E0E10.toInt(), gallery("gallery_dark", ThemeMode.DARK).getPixel(3, 3))
     }
 
     @Test

@@ -66,6 +66,7 @@ class Merger(private val db: SupportSQLiteDatabase) {
             if (now != null) v.put(column, now) else if (PARENT[table]?.first == column || column == "accountId" && table != "quick_shortcuts" && table != "rules" && table != "goals" && table != "debts") return false else v.putNull(column)
         }
         if (table == "budgets") v.put("categoryIds", v.getAsString("categoryIds").split(',').mapNotNull { it.toLongOrNull() }.mapNotNull { numbers["categories"]?.get(it) }.joinToString(","))
+        if (table == "item_styles") v.put("refId", numbers[STYLED[v.getAsString("kind")] ?: return false]?.get(v.getAsLong("refId")) ?: return false)
         if (table == "shared_spaces") v.put("localId", numbers[if (v.getAsString("kind") == "outing") "outings" else "split_groups"]?.get(v.getAsLong("localId")) ?: return false)
         return true
     }
@@ -80,7 +81,8 @@ class Merger(private val db: SupportSQLiteDatabase) {
             "budgets" -> if (s("categoryIds").isEmpty()) s("name") + s("deletedAt") else s("categoryIds") + "|" + s("deletedAt")
             "shopping_lists" -> s("sharedId").ifEmpty { s("name") + "|" + s("createdAt") }
             "outings", "loyalty_gift_cards", "split_groups" -> s("name") + "|" + s("createdAt")
-            "shared_spaces", "family_groups" -> s("id")
+            "shared_spaces", "family_groups", "custom_themes" -> s("id")
+            "item_styles" -> s("kind") + "|" + s("refId")
             "category_allocations", "subscriptions", "asset_days", "transaction_tags" -> (LINKS[table].orEmpty().keys + setOf("periodStart", "day")).joinToString("|") { s(it) }
             else -> v.keySet().sorted().filter { it !in LOOSE }.joinToString("|") { it + "=" + s(it) }
         }
@@ -99,6 +101,8 @@ class Merger(private val db: SupportSQLiteDatabase) {
             "goal_contributions" to ("goalId" to "goals"), "split_costs" to ("groupId" to "split_groups"), "outing_items" to ("outingId" to "outings"), "outing_participants" to ("outingId" to "outings"), "outing_payments" to ("outingId" to "outings"),
             "subscriptions" to ("recurringId" to "recurring"), "recurring_prices" to ("recurringId" to "recurring"), "gift_card_uses" to ("cardId" to "loyalty_gift_cards"), "category_allocations" to ("categoryId" to "categories"), "asset_days" to ("accountId" to "accounts"),
         )
+        /** What the kinds of [app.mizan.budget.data.Styled] stand for. */
+        private val STYLED = mapOf("ACCOUNT" to "accounts", "CATEGORY" to "categories", "GOAL" to "goals", "CARD" to "loyalty_gift_cards", "OUTING" to "outings", "GROUP" to "split_groups")
         private const val A = "accounts"; private const val C = "categories"; private const val T = "transactions"
         /** Every column that holds the number of a row in another table. A test compares this with the foreign keys of the schema. */
         val LINKS: Map<String, Map<String, String>> = mapOf(

@@ -9,7 +9,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInbox
-import androidx.compose.material3.Button
+import app.mizan.budget.ui.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -146,7 +146,7 @@ private fun BucketCard(c: Category, b: BucketBalance, s: FinanceState, vm: Bucke
     val tone = when (b.level) { BucketLevel.EXHAUSTED -> moneyColors.expense; BucketLevel.NEAR -> moneyColors.warning; BucketLevel.OK -> MaterialTheme.colorScheme.onSurface }
     SectionCard(Modifier.padding(start = if (c.parentId != null) 20.dp else 0.dp), onClick = { editing = true }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CategoryDot(c.icon, c.color)
+            CategoryDot(c.icon, c.color, id = c.id)
             HSpace(12.dp)
             Text(f.t(c.name), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text(if (b.remaining >= 0) t("%1 left", f.money(b.remaining)) else t("%1 over", f.money(-b.remaining)), style = MaterialTheme.typography.titleSmall, color = tone)

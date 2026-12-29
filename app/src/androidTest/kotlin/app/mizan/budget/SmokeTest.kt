@@ -24,7 +24,7 @@ class SmokeTest {
     @Test
     fun aFirstExpenseReachesHomeAndEveryTabOpens() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        context.startActivity(Intent(context, AppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
 
         // The app keeps its data between runs on the same device.
         val first = assertNotNull(device.wait(Until.findObject(By.res(Pattern.compile("onboarding_next|onboarding_start|add"))), FIRST_START), "The app did not start. ${onScreen()}")

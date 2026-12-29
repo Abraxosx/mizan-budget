@@ -138,7 +138,8 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, share: Shar
     }) { inner ->
         ScreenList(inner) {
             item(key = "sum") {
-                HeroCard {
+                val own = app.mizan.budget.ui.itemStyle(app.mizan.budget.data.Styled.GROUP, id)
+                HeroCard(tint = own?.color?.takeIf { it != 0 }?.let { androidx.compose.ui.graphics.Color(it) }, own = own) {
                     HeroText(t("Spent together"), style = MaterialTheme.typography.titleMedium)
                     BigMoney(SplitMath.spent(costs), currency = g.currency, color = LocalContentColor.current)
                     HeroText(when { balances[0] > 0 -> t("You get back %1.", f.money(balances[0], g.currency)); balances[0] < 0 -> t("You owe %1.", f.money(-balances[0], g.currency)); else -> t("You are even.") })
@@ -246,6 +247,7 @@ private fun GroupForm(old: SplitGroup?, s: FinanceState, vm: WealthViewModel, on
     val extra = person.isNotBlank()
     FormSheet(if (old == null) t("New group") else t("Edit group"), onDismiss, t("Save"), name.isNotBlank() && people.size + (if (extra) 1 else 0) > 1, { add(); vm.saveGroup((old ?: SplitGroup(name = "", currency = currency, members = emptyList())).copy(name = name, currency = currency, members = people.toList(), archived = archived, cap = cap ?: 0, ratios = if (uneven) ratios.toList() else emptyList()), onSaved) }, if (old == null) null else ({ vm.deleteGroup(old); onDismiss(); onDeleted() })) {
         TextBox(name, { name = it }, t("Name, such as Trip to Erbil"), Modifier.testTag("group_name"))
+        app.mizan.budget.ui.look.StyleSection(app.mizan.budget.data.Styled.GROUP, old?.id ?: 0, 0, name, ownColor = true)
         if (old == null) CurrencyPicker(t("Currency"), Currencies.of(currency)) { currency = it.code }
         Text(t("Who takes part"), style = MaterialTheme.typography.titleSmall)
         people.forEachIndexed { i, p ->

@@ -1,5 +1,7 @@
 package app.mizan.budget
 
+import app.mizan.budget.ui.rememberTokens
+import app.mizan.budget.data.LooksRepository
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
@@ -56,7 +58,6 @@ import app.mizan.budget.ui.MizanNavigation
 import app.mizan.budget.ui.MizanTheme
 import app.mizan.budget.ui.PageOutline
 import app.mizan.budget.ui.TwoChoices
-import app.mizan.budget.ui.isDark
 import app.mizan.budget.ui.screens.CrashQuestion
 import app.mizan.budget.ui.screens.LockScreen
 import app.mizan.budget.ui.screens.QuickAddHost
@@ -98,7 +99,7 @@ abstract class MizanActivity : FragmentActivity() {
             StartupGate.State.READY -> content()
             else -> RecoveryScreen(state == StartupGate.State.KEY_LOST) {
                 gate.startFresh()
-                startActivity(Intent.makeRestartActivityTask(ComponentName(this, MainActivity::class.java)))
+                startActivity(Intent.makeRestartActivityTask(ComponentName(this, AppActivity::class.java)))
                 Runtime.getRuntime().exit(0)
             }
         }
@@ -113,7 +114,7 @@ internal fun FragmentActivity.Shell(app: AppViewModel, lock: AppLock, floating: 
     val kept = rememberSaveableStateHolder()
     val unlocked by lock.unlocked.collectAsStateWithLifecycle()
     val s: AppSettings = state.settings
-    val dark = isDark(s.theme)
+    val dark = rememberTokens(s).dark
     LaunchedEffect(dark, floating) {
         val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(style, style)
@@ -129,7 +130,8 @@ internal fun FragmentActivity.Shell(app: AppViewModel, lock: AppLock, floating: 
         LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (s.locked) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) }
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (s.locked && unlocked && !s.secureScreen) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
-    MizanTheme(s, state.formatter) {
+    val styles by org.koin.compose.koinInject<LooksRepository>().styles.collectAsStateWithLifecycle()
+    MizanTheme(s, state.formatter, styles) {
         Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
             // The holder keeps the open screen and its half-filled forms while the lock covers them.
             if (s.locked && !unlocked) LockScreen(s, lock) else kept.SaveableStateProvider("app") { content(state) }
@@ -153,7 +155,7 @@ internal fun MessageHost(host: SnackbarHostState, f: Formatter, app: AppViewMode
     }
 }
 
-class MainActivity : MizanActivity() {
+class AppActivity : MizanActivity() {
     private val app: AppViewModel by viewModel()
     private val quick: QuickAddViewModel by viewModel()
     private val account: AccountRepository by inject()
@@ -237,10 +239,10 @@ class QuickAddActivity : MizanActivity() {
                 val host = remember { SnackbarHostState() }
                 MessageHost(host, ui.formatter, app)
                 CompositionLocalProvider(LocalMessages provides host) { Box(Modifier.fillMaxSize()) {
-                    if (!ui.settings.onboarded) LaunchedEffect(Unit) { startActivity(Intent(this@QuickAddActivity, MainActivity::class.java)); finish() }
+                    if (!ui.settings.onboarded) LaunchedEffect(Unit) { startActivity(Intent(this@QuickAddActivity, AppActivity::class.java)); finish() }
                     else if (finance != null) {
                         val saved = ui.formatter.t("Saved")
-                        QuickAddHost(quick, finance, { finish() }, onOuting = { id -> startActivity(Intent(this@QuickAddActivity, MainActivity::class.java).putExtra(MainActivity.ROUTE, "outing/$id")) }, onSaved = { Toast.makeText(this@QuickAddActivity, saved, Toast.LENGTH_SHORT).show() })
+                        QuickAddHost(quick, finance, { finish() }, onOuting = { id -> startActivity(Intent(this@QuickAddActivity, AppActivity::class.java).putExtra(AppActivity.ROUTE, "outing/$id")) }, onSaved = { Toast.makeText(this@QuickAddActivity, saved, Toast.LENGTH_SHORT).show() })
                     }
                     MessageBar(host, Modifier.align(Alignment.TopCenter))
                     // There is no form to close after a sentence for the shopping list, only a message with its undo.

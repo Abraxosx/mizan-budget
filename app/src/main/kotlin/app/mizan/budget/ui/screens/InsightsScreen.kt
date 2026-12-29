@@ -249,7 +249,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
                         val c = s.category(x.categoryId)
                         ListRow(
                             x.payee.ifBlank { c?.let { f.t(it.name) } ?: f.t("Uncategorized") }, subtitle = f.date(x.date) + " · " + t("usually %1", f.money(x.usual)), onClick = { go("tx/${x.transactionId}") },
-                            leading = { app.mizan.budget.ui.CategoryDot(c?.icon, c?.color ?: 0) }, trailing = { Text(f.money(x.amount), style = MaterialTheme.typography.titleSmall, color = moneyColors.expense) },
+                            leading = { app.mizan.budget.ui.CategoryDot(c?.icon, c?.color ?: 0, id = c?.id) }, trailing = { Text(f.money(x.amount), style = MaterialTheme.typography.titleSmall, color = moneyColors.expense) },
                         )
                     }
                 }

@@ -16,7 +16,7 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import app.mizan.budget.MainActivity
+import app.mizan.budget.AppActivity
 import app.mizan.budget.R
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.RoomPlanningRepository
@@ -138,7 +138,7 @@ class Notices(private val context: Context) {
     private fun post(id: Int, channel: String, title: String, body: String, route: String) {
         if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val open = PendingIntent.getActivity(
-            context, id, Intent(context, MainActivity::class.java).putExtra(MainActivity.ROUTE, route).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            context, id, Intent(context, AppActivity::class.java).putExtra(AppActivity.ROUTE, route).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         manager.notify(

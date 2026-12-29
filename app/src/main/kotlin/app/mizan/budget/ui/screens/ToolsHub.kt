@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoneyOff
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Psychology
@@ -183,7 +184,8 @@ val settingPlaces: List<Pair<String, List<Place>>> = listOf(
         Place("Changes by the assistant", "changes", Icons.Rounded.History, 0xFF7A6BC4, "undo log audit edited history سجل"),
     ),
     "App" to listOf(
-        Place("Appearance and formats", "appearance", Icons.Rounded.Palette, 0xFFAD5389, "language arabic theme dark currency لغة عربي"),
+        Place("Appearance", "look", Icons.Rounded.Palette, 0xFFAD5389, "theme dark light color gradient font icon oled amoled look design مظهر سمة لون خط داكن"),
+        Place("Language and formats", "appearance", Icons.Rounded.Language, 0xFF3F7CAC, "language arabic currency numbers dates week لغة عربي عملة"),
         Place("Security and privacy", "security", Icons.Rounded.Lock, 0xFF2B6CB0, "pin fingerprint lock رمز"),
     ),
     "Your data" to listOf(

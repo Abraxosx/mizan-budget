@@ -15,7 +15,7 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import app.mizan.budget.ui.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,7 +68,7 @@ internal fun ReceiptChoice(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewMode
         }
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CategoryDot(category?.icon, category?.color ?: 0xFF577590.toInt())
+                CategoryDot(category?.icon, category?.color ?: 0xFF577590.toInt(), id = category?.id)
                 Column(Modifier.weight(1f)) {
                     Text(if (ui.splits.size > 1) t("%1 categories", f.digits("${ui.splits.mapNotNull { it.categoryId }.distinct().size}")) else category?.let { s.fullName(it, f) } ?: t("Uncategorized"), Modifier.testTag("receipt_category"), style = MaterialTheme.typography.titleSmall)
                     Hint(t("from %1", s.account(ui.accountId)?.name.orEmpty()))

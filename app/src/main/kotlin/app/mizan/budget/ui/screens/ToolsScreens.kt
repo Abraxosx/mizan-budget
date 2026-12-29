@@ -49,7 +49,7 @@ import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import app.mizan.budget.ui.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -329,7 +329,8 @@ private fun settingNow(route: String, s: FinanceState): String? {
     val f = fmt
     val c = s.settings
     return when (route) {
-        "appearance" -> (Strings.LANGUAGES.firstOrNull { it.first == f.strings.language }?.second.orEmpty()) + " · " + c.baseCurrency + " · " + f.t(when (c.theme) { ThemeMode.SYSTEM -> "System"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"; ThemeMode.OLED -> "OLED black" })
+        "appearance" -> (Strings.LANGUAGES.firstOrNull { it.first == f.strings.language }?.second.orEmpty()) + " · " + c.baseCurrency
+        "look" -> f.t(app.mizan.budget.ui.rememberTokens(c).name)
         "security" -> f.t(if (c.locked) "Locked with a PIN" else "No lock")
         "backup" -> maxOf(c.lastBackupAt, c.lastDriveBackupAt).let { at -> if (at == 0L) f.t("No backup yet") else f.t("Last backup %1", f.date(app.mizan.core.math.CalendarDate.fromUtcMillis(at, Clock.offset(at)))) }
         "alerts" -> f.t("Bank notifications, SMS and reminders")
@@ -383,6 +384,7 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
 fun ChangelogDialog(onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
     onDismiss, title = { Text(t("What is new")) }, confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
     text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(
+        "31 themes, from calm to vivid, seven of them for OLED screens.", "Make a theme of your own, with a check that everything can be read, and send it to a friend as a code.", "Two colors, a finish and a sign for every account, category, goal and card.", "Choose the font, corners, bottom bar, icons and the icon of the app.",
         "Log in on a new phone or after reinstalling, and everything is back by itself: entries, photos, documents and your Home.", "My outings reads whole restaurant bills with tax, service, tip and discount. Everybody can tap their dishes on their own phone.", "Subscriptions have a page of their own, with ready names, a calendar, free trials and a warning when a price goes up.", "Talk with Mizan: ask out loud, hear the answer, and say apply.", "After a scan you choose: deduct it, sort it yourself, or only keep the receipt with its warranty.", "An IDs Vault behind your fingerprint, with reminders before a document runs out.", "Payday in one go, loyalty and gift cards with balance and points, and ready names on every page.",
         "Your family now syncs by itself over the internet. No more files to send.", "Join with one scan of a QR code, or by pasting the invitation.", "A line on top tells when the family was last synced. Offline changes wait and go out later.",
         "A real scanner for receipts: it finds the paper, straightens it and makes the print crisp. Long receipts can have several pages.", "Arabic receipts are read too, with their digits.", "Add a receipt to any entry afterwards, and look at it on the whole screen.",
@@ -405,21 +407,12 @@ fun AppearanceScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onB
     val c = s.settings
     var newBase by rememberSaveable { mutableStateOf<String?>(null) }
     fun set(change: (AppSettings) -> AppSettings) = app.update(change)
-    Screen(t("Appearance and formats"), onBack, help = HelpPage.SETTINGS) { inner ->
+    Screen(t("Language and formats"), onBack, help = HelpPage.SETTINGS) { inner ->
         ScreenList(inner) {
             if (Strings.LANGUAGES.size > 1) item { SectionCard {
                 CardTitle(t("Language"))
                 VSpace(8.dp)
                 ChoiceChips(listOf("" to f.t("Phone language")) + Strings.LANGUAGES, (listOf("" to f.t("Phone language")) + Strings.LANGUAGES).first { it.first == c.language }, { it.second }) { (code, _) -> set { it.copy(language = code) } }
-            } }
-            item { SectionCard {
-                CardTitle(t("Theme"))
-                VSpace(8.dp)
-                ChoiceChips(ThemeMode.entries.toList(), c.theme, { f.t(when (it) { ThemeMode.SYSTEM -> "System"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"; ThemeMode.OLED -> "OLED black" }) }) { v -> set { it.copy(theme = v) } }
-                if (Build.VERSION.SDK_INT >= 31) SwitchRow(t("Use wallpaper colors"), c.dynamicColor) { v -> set { it.copy(dynamicColor = v) } }
-                if (!c.dynamicColor || Build.VERSION.SDK_INT < 31) { ColorChoice(AccentChoices, c.accent) { v -> set { it.copy(accent = v) } }; HueSlider(c.accent) { v -> set { it.copy(accent = v) } } }
-                SwitchRow(t("Compact layout"), c.compact) { v -> set { it.copy(compact = v) } }
-                SwitchRow(t("Celebrate no-spend days"), c.streaks) { v -> set { it.copy(streaks = v) } }
             } }
             item { SectionCard {
                 CardTitle(t("Numbers and dates"))
