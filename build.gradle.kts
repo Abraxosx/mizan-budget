@@ -18,6 +18,7 @@ tasks.register("coreTest") {
     dependsOn(
         ":core:math:jvmTest",
         ":core:scan:jvmTest",
+        ":core:theme:jvmTest",
         ":core:domain:jvmTest",
         ":core:parsing:jvmTest",
         ":core:data:jvmTest",
