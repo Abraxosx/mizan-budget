@@ -44,10 +44,10 @@ class DesktopServer(private val page: ByteArray, private val address: InetAddres
         val host = head.firstOrNull { it.startsWith("host:", true) }?.substringAfter(':')?.trim()
         when {
             // Another name for this address would let a page from the internet ask in its own name.
-            host != "${address.hostAddress}:$port" || method != "GET" -> send(s, "403 Forbidden", "text/plain", ByteArray(0))
-            path == "/" -> send(s, "200 OK", "text/html; charset=utf-8", page)
-            path == "/data" -> { asked++; send(s, "200 OK", "application/octet-stream", salt + seal(key, figures())) }
-            else -> send(s, "404 Not Found", "text/plain", ByteArray(0))
+            host != "${address.hostAddress}:$port" || method != "GET" -> send(s, 403, "text/plain", ByteArray(0))
+            path == "/" -> send(s, 200, "text/html; charset=utf-8", page)
+            path == "/data" -> { asked++; send(s, 200, "application/octet-stream", salt + seal(key, figures())) }
+            else -> send(s, 404, "text/plain", ByteArray(0))
         }
     }
 
@@ -57,8 +57,8 @@ class DesktopServer(private val page: ByteArray, private val address: InetAddres
         return null
     }
 
-    private fun send(s: Socket, status: String, type: String, body: ByteArray) = s.getOutputStream().run {
-        write(("HTTP/1.1 $status\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n" +
+    private fun send(s: Socket, status: Int, type: String, body: ByteArray) = s.getOutputStream().run {
+        write(("HTTP/1.1 $status ${if (status == 200) "OK" else "No"}\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n" +
             "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'\r\nConnection: close\r\n\r\n").toByteArray())
         write(body); flush()
     }

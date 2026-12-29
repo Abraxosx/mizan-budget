@@ -199,7 +199,7 @@ private fun QuickStart(settings: AppSettings, app: AppViewModel, currency: Strin
         app.finishOnboarding(StarterTemplate.MINIMAL, currency, BudgetCycle.Monthly(1), settings.language, f.strings) { starting = false }
     }) {
         CurrencyPicker(t("Main currency"), Currencies.of(currency)) { onCurrency(it.code) }
-        SwitchRow(t("Simple Mode"), simple, t("Only Home, entries, budgets and settings. Everything else can be switched on later.")) { simple = it }
+        SwitchRow(t("Simple mode"), simple, t("Only Home, entries, limits and the most needed tools. Everything else waits until you switch this off.")) { simple = it }
         Hint(t("You start with one cash account and a few categories. Accounts, payday and a plan can be added at any time."))
     }
 }
