@@ -22,10 +22,15 @@ sealed interface VoiceEvent {
 class VoiceInput(private val context: Context) {
     val available: Boolean get() = SpeechRecognizer.isRecognitionAvailable(context)
 
+    private var current: SpeechRecognizer? = null
+    /** Let go of the button: what was said until now is the sentence. */
+    fun finish() { current?.stopListening() }
+
     /** Must be collected on the main thread. Prefers fully on-device recognition where the phone has it. */
     fun listen(language: String): Flow<VoiceEvent> = callbackFlow {
         val onDevice = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
         val recognizer = if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
+        current = recognizer
         recognizer.setRecognitionListener(object : RecognitionListener {
             private fun best(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             override fun onReadyForSpeech(params: Bundle?) { trySend(VoiceEvent.Listening) }
@@ -50,7 +55,7 @@ class VoiceInput(private val context: Context) {
             override fun onEndOfSpeech() = Unit
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
         })
-        val tag = if (language == "en") "en-US" else language
+        val tag = when (language) { "en" -> "en-US"; "ar" -> "ar-IQ"; "ku" -> "ckb-IQ"; else -> language }
         recognizer.startListening(
             Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -58,6 +63,6 @@ class VoiceInput(private val context: Context) {
                 .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true),
         )
-        awaitClose { recognizer.destroy() }
+        awaitClose { if (current === recognizer) current = null; recognizer.destroy() }
     }
 }

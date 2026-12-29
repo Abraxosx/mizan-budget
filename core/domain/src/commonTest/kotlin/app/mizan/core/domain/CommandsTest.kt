@@ -59,6 +59,29 @@ class CommandsTest {
     private inline fun <reified T : Any> row(s: String): Pair<T?, T?> = assertIs<Change.Row>(one(s)).let { it.before as T? to it.after as T? }
     private fun limits(s: String) = plan(s).changes.map { assertIs<Change.Limit>(it) }.associate { it.name to (it.before to it.after) }
 
+    @Test fun tasksOpenTheRightPlace() {
+        val c = context
+        fun route(q: String) = (AppTasks.read(q, c)?.proposals?.single() as? ActionProposal.Open)?.destination
+        assertEquals("outings?people=12&receipt=1", route("Create a 12-person outing from my last receipt"))
+        assertEquals("outings?people=12&receipt=1", route("make a twelve person outing from the last receipt"))
+        assertEquals("outings?people=5&receipt=0", route("start an outing for 5 people")); assertEquals("outings?people=4&receipt=1", route("سوي طلعة ٤ اشخاص من آخر فاتورة"))
+        assertEquals("vault", route("open my ids vault")); assertEquals("cards", route("show my loyalty cards")); assertEquals("subscriptions", route("Open subscriptions"))
+        assertNull(AppTasks.read("How much did I spend on food this week?", c)); assertNull(AppTasks.read("change my Noori Food shortcut to 8,000 IQD", c)); assertNull(AppTasks.read("show my spending by shop", c)); assertNull(AppTasks.read("open an account at the bank", c))
+    }
+
+    /** The four sentences of the specification, each through the same doors as in the app. */
+    @Test fun spokenQuestionsReachTheirTools() {
+        val c = context
+        fun answer(q: String) = AppTasks.read(q, c) ?: book.answer(q, c)
+        assertTrue(answer("How much did I spend on food this week?").let { !it.open && it.messages.isNotEmpty() })
+        val ahead = answer("What are my projected spendings for the next 7 months?"); assertTrue(!ahead.open && "look ahead" in ahead.messages[0].key, "a forecast, which needs a finished month")
+        assertEquals(lunch.copy(amount = 8_000), row<QuickShortcut>("Change my Noori Food shortcut to 8,000 IQD").second)
+        // Subscriptions are added up for the year.
+        val tv = rent.copy(id = 9, name = "Netflix", amount = 10_000, subscription = true)
+        val a = AppTasks.read("how much do my subscriptions cost me", c.copy(recurring = listOf(rent, tv)))!!
+        assertEquals(listOf(Arg.Count(1), Arg.Money(10_000), Arg.Money(120_000)), a.messages.single().args)
+    }
+
     @Test fun theExamplesOfTheOwner() {
         assertEquals(lunch to lunch.copy(amount = 8_000, note = "lunch meal"), row<QuickShortcut>("Change my Noori Food shortcut to 8,000 IQD and add note 'lunch meal'"))
         val coffee = transactions.first { it.id == 8L }

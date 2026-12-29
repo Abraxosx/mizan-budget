@@ -137,6 +137,16 @@ class TogetherViewModel(private val together: RoomTogetherRepository, private va
         if (x.spaceId != null) share.forget(SharedOuting.KIND, x.id)
         val photos = together.deleteOuting(x.id); Messages.show("Deleted", undo = { together.restoreOuting(x.copy(spaceId = null), photos) })
     }
+    /** A new bill for [people], with the lines of the receipt that was scanned last. The names are filled in afterwards. */
+    fun start(people: Int, fromReceipt: Boolean, f: Formatter, done: (Long) -> Unit) = work {
+        val last = if (fromReceipt) planning.receiptTexts().first().filter { it.text.isNotBlank() }.maxByOrNull { it.createdAt } else null
+        if (fromReceipt && last == null) Messages.show("No scanned receipt was found. Photograph the bill on this page.")
+        val s = store.current()
+        val names = listOf(f.t("Me")) + List(maxOf(1, people - 1)) { f.t("Person %1", f.digits("${it + 2}")) }
+        val empty = Outing(name = last?.merchant?.ifBlank { null } ?: f.t("Shared bill"), date = last?.date ?: s.today, currency = last?.currency ?: s.settings.baseCurrency, people = names.map { OutingPerson(it, uid = app.mizan.budget.data.Uid.new()) }, createdAt = Clock.now())
+        val id = together.saveOuting(if (last == null) empty else empty.with(app.mizan.core.parsing.ReceiptParser.parse(last.text.lines(), last.currency, s.today)))
+        withContext(Dispatchers.Main) { done(id) }
+    }
     fun remove(x: Outing, person: Int) = work {
         val open = x.onlyBy(person)
         share.save(x, x.without(person))

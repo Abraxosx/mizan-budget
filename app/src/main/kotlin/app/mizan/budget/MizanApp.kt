@@ -147,7 +147,7 @@ val appModule: Module = module {
     viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get(), get()) }
     viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
-    viewModel { CopilotViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { CopilotViewModel(get(), get(), get(), get(), get(), get(), get(), app.mizan.budget.ai.Speaker(androidContext())) }
     viewModel { WealthViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { ShoppingViewModel(get(), get(), get(), get()) }
     viewModel { BucketsViewModel(get(), get()) }

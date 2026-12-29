@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,9 +21,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,14 +48,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import app.mizan.budget.ai.LocalLlm
+import app.mizan.budget.ai.Speaker
+import app.mizan.budget.ai.VoiceEvent
+import app.mizan.budget.ai.VoiceInput
 import app.mizan.budget.data.ChangeExecutor
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
@@ -114,6 +125,8 @@ import app.mizan.core.domain.Records
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.ShoppingItem
 import app.mizan.core.domain.SmallTalk
+import app.mizan.core.domain.Spoken
+import app.mizan.core.domain.SpokenOrder
 import app.mizan.core.domain.TelemetryEvent
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxType
@@ -134,6 +147,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
@@ -145,7 +159,11 @@ data class ChatTurn(
     val done: Pair<Int, String>? = null, val undone: Boolean = false, val busy: Boolean = false, val problem: String? = null,
 )
 
-class CopilotViewModel(private val copilot: Copilot, private val store: FinanceStore, private val llm: LocalLlm, private val settings: app.mizan.budget.data.SettingsStore, private val fx: FxRepository, private val desk: ChangeExecutor) : MizanViewModel() {
+/** Where a spoken conversation stands. */
+@Immutable
+data class VoiceTalk(val on: Boolean = false, val hold: Boolean = false, val step: Step = Step.IDLE, val heard: String = "", val problem: String? = null) { enum class Step { IDLE, LISTENING, THINKING, SPEAKING } }
+
+class CopilotViewModel(private val copilot: Copilot, private val store: FinanceStore, private val llm: LocalLlm, private val settings: app.mizan.budget.data.SettingsStore, private val fx: FxRepository, private val desk: ChangeExecutor, private val voice: VoiceInput, private val speaker: Speaker) : MizanViewModel() {
     private val state = MutableStateFlow<List<ChatTurn>>(emptyList())
     val turns: StateFlow<List<ChatTurn>> = state.asStateFlow()
 
@@ -157,14 +175,24 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
 
     fun ask(question: String, f: Formatter) {
         if (question.isBlank()) return
+        // "Apply" and "undo" are answers to the card on the screen, whether they are spoken or typed.
+        val card = state.value.lastOrNull()
+        val offered = card?.answer?.proposals.orEmpty().withIndex().filter { it.value is ActionProposal.Apply }
+        when (SpokenOrder.of(question)) {
+            SpokenOrder.APPLY -> offered.singleOrNull()?.takeIf { card!!.done == null }?.let { (i, p) -> apply(card!!.id, i, p as ActionProposal.Apply, f) { problem -> tell(problem ?: f.t("Done"), f) }; return }
+            SpokenOrder.UNDO -> if (card?.done != null && !card.undone) { undo(card.id); tell(f.t("Taken back. Everything is as it was before."), f); return }
+            SpokenOrder.STOP -> if (talk.value.on) { endVoice(); return }
+            null -> Unit
+        }
         val id = state.value.size
         state.update { it + ChatTurn(id, question.trim()) }
         Diagnostics.event(TelemetryEvent.ASSISTANT_ASKED)
-        work {
+        work({ answered(id, f) }) {
             val s = store.current()
             fun set(change: (ChatTurn) -> ChatTurn) = state.update { l -> l.map { if (it.id == id) change(it) else it } }
             val model = s.settings.llmEnabled && llm.installed
             val records = desk.records(s)
+            app.mizan.core.domain.AppTasks.read(question, s.context)?.let { a -> set { it.copy(answer = a) }; return@work }
             command(question, s, records, model)?.let { a -> set { it.copy(answer = a) }; return@work }
             val topic = copilot.talk.topic(question)?.takeIf { it.fixed || question.none(Char::isDigit) && question.trim().split(' ').size <= 9 }
             if (topic != null && (topic.fixed || !model)) {
@@ -193,6 +221,66 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
             if (!s.settings.hideBalances) llm.reword(question, facts, language)?.let { text -> set { it.copy(reworded = text) } }
         }
     }
+
+    // ---- talking
+
+    private val talk = MutableStateFlow(VoiceTalk())
+    val voiceTalk: StateFlow<VoiceTalk> = talk.asStateFlow()
+    private var hearing: kotlinx.coroutines.Job? = null
+    val voiceAvailable: Boolean get() = voice.available
+
+    /** One sentence with [hold], a whole conversation without: after every answer it listens again until somebody says stop. */
+    fun startVoice(f: Formatter, hold: Boolean = false) { speaker.stop(); talk.value = VoiceTalk(on = true, hold = hold); hear(f) }
+    /** The finger left the button. */
+    fun letGo() { if (talk.value.hold) voice.finish() }
+    fun endVoice() { hearing?.cancel(); hearing = null; speaker.stop(); talk.value = VoiceTalk() }
+    /** One tap cuts the answer short, and the next question can be asked at once. */
+    fun interrupt(f: Formatter) { speaker.stop(); if (talk.value.on && !talk.value.hold) hear(f) else talk.value = VoiceTalk() }
+
+    private fun hear(f: Formatter) {
+        hearing?.cancel()
+        talk.update { it.copy(step = VoiceTalk.Step.LISTENING, heard = "", problem = null) }
+        hearing = viewModelScope.launch {
+            val language = settings.now().voiceLanguage.ifEmpty { f.strings.language }
+            voice.listen(language).collect { e ->
+                when (e) {
+                    VoiceEvent.Listening -> Unit
+                    is VoiceEvent.Partial -> talk.update { it.copy(heard = e.text) }
+                    is VoiceEvent.Failed -> talk.update { it.copy(step = VoiceTalk.Step.IDLE, problem = e.key) }
+                    is VoiceEvent.Done -> { talk.update { it.copy(step = VoiceTalk.Step.THINKING, heard = e.text) }; ask(e.text, f) }
+                }
+            }
+        }
+    }
+
+    /** What the card says, spoken. The figures are the ones on the screen. */
+    private fun answered(id: Int, f: Formatter) {
+        if (!talk.value.on) return
+        val t = state.value.firstOrNull { it.id == id } ?: return
+        val a = t.answer
+        val apply = a?.proposals.orEmpty().filterIsInstance<ActionProposal.Apply>()
+        val text = buildList {
+            t.reworded?.let(::add) ?: a?.messages?.take(3)?.forEach { add(f.message(it)) }
+            if (a != null && a.messages.isEmpty() && t.reworded == null) a.articles.firstOrNull()?.let { add(it.title + ". " + it.body) }
+            if (apply.size == 1) { apply[0].lines.take(3).forEach { x -> add(f.arg(x.title) + ": " + f.t(x.field) + " " + listOfNotNull(x.before?.let(f::arg), x.after?.let(f::arg)).joinToString(" → ")) }; add(f.t("Say \"apply\" to do it.")) }
+            if (a?.breakdown?.isNotEmpty() == true) a.breakdown.take(3).let { l -> add(l.joinToString(", ") { f.t(it.label) + " " + f.money(it.amount) }) }
+        }.joinToString("\n")
+        tell(text, f)
+    }
+
+    private fun tell(text: String, f: Formatter) {
+        if (!talk.value.on) return
+        viewModelScope.launch {
+            val s = settings.now()
+            fun next() { if (talk.value.on && !talk.value.hold) hear(f) else if (talk.value.hold) talk.value = VoiceTalk() }
+            if (!s.voiceReplies) return@launch next()
+            talk.update { it.copy(step = VoiceTalk.Step.SPEAKING) }
+            speaker.say(Spoken.clean(text, f.strings.language), f.strings.language, s.speechRate / 100f, { Messages.show("This phone has no voice for your language. The answer is on the screen.") }) { next() }
+        }
+    }
+
+    fun voice(change: (app.mizan.budget.data.AppSettings) -> app.mizan.budget.data.AppSettings) = work { settings.update(change) }
+    override fun onCleared() { speaker.release() }
 
     /** A request to change something becomes a card with before and after. Null when the sentence is a question. */
     private suspend fun command(question: String, s: FinanceState, records: Records, model: Boolean): CopilotAnswer? {
@@ -225,7 +313,7 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
     private fun turn(id: Int, change: (ChatTurn) -> ChatTurn) = state.update { l -> l.map { if (it.id == id) change(it) else it } }
 
     /** Carries out the steps behind button [index], all of them or none. */
-    fun apply(id: Int, index: Int, p: ActionProposal.Apply, f: Formatter) {
+    fun apply(id: Int, index: Int, p: ActionProposal.Apply, f: Formatter, then: (String?) -> Unit = {}) {
         if (state.value.firstOrNull { it.id == id }?.let { it.busy || it.done != null } != false) return
         turn(id) { it.copy(busy = true, problem = null) }
         work {
@@ -234,7 +322,8 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
                 val batch = desk.apply(p.changes, p.lines.map { x -> LoggedLine(f.arg(x.title), x.field, x.before?.let(f::plain).orEmpty(), x.after?.let(f::plain).orEmpty()) }, s)
                 turn(id) { it.copy(done = index to batch) }
                 Diagnostics.event(TelemetryEvent.ASSISTANT_APPLIED)
-            } catch (e: LedgerException) { turn(id) { it.copy(problem = f.t(e.key)) } } finally { turn(id) { it.copy(busy = false) } }
+                withContext(Dispatchers.Main) { then(null) }
+            } catch (e: LedgerException) { turn(id) { it.copy(problem = f.t(e.key)) }; withContext(Dispatchers.Main) { then(f.t(e.key)) } } finally { turn(id) { it.copy(busy = false) } }
         }
     }
 
@@ -291,25 +380,95 @@ fun KeptChart(question: String, s: FinanceState, onRemove: () -> Unit, go: (Stri
 }
 
 @Composable
-fun CopilotScreen(s: FinanceState, vm: CopilotViewModel, plan: PlanViewModel, onBack: () -> Unit, go: (String) -> Unit) {
+fun CopilotScreen(s: FinanceState, vm: CopilotViewModel, plan: PlanViewModel, startTalking: Boolean = false, onBack: () -> Unit, go: (String) -> Unit) {
     val f = fmt
     val turns by vm.turns.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
     LaunchedEffect(turns.size, turns.lastOrNull()?.answer, turns.lastOrNull()?.reworded) { if (turns.isNotEmpty()) list.animateScrollToItem(turns.size) }
     fun send(q: String) { vm.ask(q, f); text = "" }
+    val talk by vm.voiceTalk.collectAsStateWithLifecycle()
+    val mic = rememberMicrophone(vm, s.settings.voiceNoticeSeen)
+    var begun by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(startTalking) { if (startTalking && !begun) { begun = true; mic(false) } }
+    // Nobody is listened to behind a closed page or a dark screen.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.endVoice() } }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { vm.endVoice() }
     Screen(t("Ask Mizan"), onBack, help = HelpPage.ASSISTANT) { inner ->
         Column(Modifier.fillMaxSize().padding(top = inner.calculateTopPadding()).imePadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             LazyColumn(Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth(), list, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Hint(t("Answers are worked out on this phone from your own entries. They are estimates and general guidelines, not financial advice.")) }
                 items(turns.size, key = { turns[it].id }) { i -> Turn(turns[i], f, plan, vm, go, if (i == turns.lastIndex) ::send else null) }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (talk.on) VoicePanel(talk, s.settings, vm, { vm.interrupt(f) }) { mic(false) }
+            else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("How much can I spend today?", "Chart of my spending by weekday", "Pie chart of my spending by shop", "Compare this month with last month", "Projection of my savings for 5 years", "Burn-down pace of this month", "Show my notes", "Raise my Dining limit to 15%", "Show my cash flow", "Report of all categories", "Tell me a joke", "Forecast 90 days", "Show my spending month by month", "Check my finances", "What if I save 100,000 a month?", "Create a 50/30/20 budget", "Compare with last month", "How is my portfolio?", "How do I import a CSV file?").forEach { q -> f.t(q).let { x -> Chip(x) { send(x) } } }
             }
             Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(text, { text = it }, Modifier.weight(1f).testTag("copilot_input"), placeholder = { Text(t("Ask anything, or have a chart drawn")) }, shape = MaterialTheme.shapes.extraLarge, maxLines = 3, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send(text) }))
-                IconButton({ send(text) }, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, t("Send")) }
+                if (text.isBlank() && !talk.on || talk.hold) TalkButton({ mic(false) }, { mic(true) }) { vm.letGo() }
+                else IconButton({ send(text) }, enabled = text.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, t("Send")) }
+            }
+        }
+    }
+}
+
+/** Asks for the microphone, explains once who may hear it, and then begins. True stands for "while the button is held". */
+@Composable
+private fun rememberMicrophone(vm: CopilotViewModel, accepted: Boolean): (Boolean) -> Unit {
+    val f = fmt
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.startVoice(f) else Messages.show("Microphone access is off. You can turn it on in the phone's settings.") }
+    fun begin(hold: Boolean) { if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) vm.startVoice(f, hold) else ask.launch(android.Manifest.permission.RECORD_AUDIO) }
+    var explaining by remember { mutableStateOf(false) }
+    if (explaining) app.mizan.budget.ui.ConfirmDialog(
+        t("Before you speak"), t("Mizan uses the speech service of your phone and keeps only the text. On some phones that service sends the sound to its provider, such as Google. If you do not want that, type the sentence instead."), t("Continue"), { explaining = false },
+    ) { vm.voice { it.copy(voiceNoticeSeen = true) }; begin(false) }
+    return { hold ->
+        when {
+            !vm.voiceAvailable -> Messages.show("Voice input is not available right now. Type the sentence instead.")
+            !accepted -> explaining = true
+            else -> begin(hold)
+        }
+    }
+}
+
+/** A tap begins a conversation. Holding it listens for as long as the finger stays. */
+@Composable
+private fun TalkButton(onTap: () -> Unit, onHold: () -> Unit, onRelease: () -> Unit) {
+    val tap by androidx.compose.runtime.rememberUpdatedState(onTap); val hold by androidx.compose.runtime.rememberUpdatedState(onHold); val release by androidx.compose.runtime.rememberUpdatedState(onRelease)
+    val label = t("Talk to Mizan")
+    Surface(
+        Modifier.padding(start = 6.dp).size(48.dp).testTag("talk").semantics { role = androidx.compose.ui.semantics.Role.Button; contentDescription = label; onClick(label) { tap(); true } }.pointerInput(Unit) {
+            detectTapGestures(onPress = {
+                val quick = kotlinx.coroutines.withTimeoutOrNull(350) { tryAwaitRelease() }
+                if (quick == null) { hold(); tryAwaitRelease(); release() } else if (quick) tap()
+            })
+        }, shape = androidx.compose.foundation.shape.CircleShape, color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+    ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Mic, null) } }
+}
+
+@Composable
+private fun VoicePanel(talk: VoiceTalk, settings: app.mizan.budget.data.AppSettings, vm: CopilotViewModel, onInterrupt: () -> Unit, onAgain: () -> Unit) {
+    val f = fmt
+    Surface(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp).testTag("voice_panel"), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(when (talk.step) { VoiceTalk.Step.LISTENING -> Icons.Rounded.Mic; VoiceTalk.Step.SPEAKING -> Icons.AutoMirrored.Rounded.VolumeUp; else -> Icons.Rounded.AutoAwesome }, null)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(when (talk.step) { VoiceTalk.Step.LISTENING -> t("Listening…"); VoiceTalk.Step.THINKING -> t("One moment…"); VoiceTalk.Step.SPEAKING -> t("Speaking"); VoiceTalk.Step.IDLE -> t(talk.problem ?: "Tap Speak to go on") }, Modifier.testTag("voice_step"), style = MaterialTheme.typography.titleSmall)
+                    if (talk.heard.isNotBlank()) Text(talk.heard, Modifier.testTag("voice_heard"), style = MaterialTheme.typography.bodyLarge)
+                }
+                IconButton({ vm.endVoice() }, Modifier.testTag("voice_end")) { Icon(Icons.Rounded.Close, t("End the conversation")) }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (talk.step == VoiceTalk.Step.SPEAKING) Chip(t("Stop speaking"), icon = Icons.Rounded.Close, modifier = Modifier.testTag("voice_interrupt"), onClick = onInterrupt)
+                if (talk.step == VoiceTalk.Step.IDLE) Chip(t("Speak"), icon = Icons.Rounded.Mic, modifier = Modifier.testTag("voice_again"), onClick = onAgain)
+                Chip(if (settings.voiceReplies) t("Answers aloud") else t("Answers silent"), settings.voiceReplies, modifier = Modifier.testTag("voice_mute")) { vm.voice { it.copy(voiceReplies = !it.voiceReplies) } }
+                val rates = listOf(75, 100, 125, 150)
+                Chip(t("Speed %1", f.digits((settings.speechRate / 100.0).toString().removeSuffix(".0")) + "×"), modifier = Modifier.testTag("voice_speed")) { vm.voice { it.copy(speechRate = rates[(rates.indexOf(it.speechRate) + 1) % rates.size]) } }
+                val languages = listOf("" to "Language of the app", "en" to "English", "ar" to "Arabic", "ku" to "Kurdish")
+                Chip(t(languages.first { it.first == settings.voiceLanguage }.second), modifier = Modifier.testTag("voice_language")) { vm.voice { s -> s.copy(voiceLanguage = languages[(languages.indexOfFirst { it.first == s.voiceLanguage } + 1) % languages.size].first) } }
             }
         }
     }

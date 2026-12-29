@@ -259,6 +259,7 @@ class Copilot(knowledge: KnowledgeBase) {
 
     /** [amount] is the figure found in the question, if any (for "can I buy a 300,000 phone"). */
     fun answer(question: String, c: FinanceContext, amount: Long? = null, before: String? = null, records: Records = Records()): CopilotAnswer {
+        AppTasks.read(question, c)?.let { return it }
         val payees = payeesOf(c)
         val q = corrected(resolve(question, before, c).lowercase(), c, payees)
         explorer.answer(q, c, records)?.let { return it }
@@ -548,7 +549,7 @@ class Copilot(knowledge: KnowledgeBase) {
         val all = ScheduleBuilder.upcoming(c.recurring, Period(c.today, c.today.plusDays(days)), c.toBase).filter { it.amount < 0 }
         val named = all.filter { hits(q, it.label.lowercase(), true) }
         val list = named.ifEmpty { all }
-        val open = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term("Bills and subscriptions")), "recurring"))
+        val open = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term("Bills and income")), "recurring"))
         if (list.isEmpty()) return CopilotAnswer(listOf(Msg("No bills are due in the next %1 days.", Arg.Count(days.toLong()))), proposals = open)
         val messages = ArrayList<Msg>()
         if (named.isEmpty()) messages += Msg("Bills in the next %1 days add up to %2.", Arg.Count(days.toLong()), Arg.Money(-list.sumOf { it.amount }))

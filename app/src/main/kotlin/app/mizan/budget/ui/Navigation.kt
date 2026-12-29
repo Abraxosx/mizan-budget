@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -320,6 +321,7 @@ private fun AddButton(quick: QuickAddViewModel, go: (String) -> Unit) {
         androidx.compose.material3.DropdownMenu(open, { open = false }) {
             @Composable fun choice(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tag: String, onClick: () -> Unit) =
                 androidx.compose.material3.DropdownMenuItem({ Text(t(name)) }, { open = false; onClick() }, Modifier.testTag(tag), leadingIcon = { Icon(icon, null) })
+            choice("Talk to Mizan", Icons.Rounded.RecordVoiceOver, "menu_talk") { go("copilot?voice=1") }
             choice("Deposit to account", Icons.Rounded.AddCard, "menu_deposit") { quick.openDeposit() }
             choice("Put in savings", Icons.Rounded.Savings, "menu_savings") { quick.openSavings() }
             choice("Move between accounts", Icons.Rounded.SwapHoriz, "menu_move") { quick.openNew(app.mizan.core.domain.TxType.TRANSFER) }
@@ -411,11 +413,11 @@ private fun Graph(
         composable("business") { BusinessScreen(s, plan, back, go) }
         composable("receipts") { ReceiptsScreen(s, plan, back, { quick.openNew(ask = QuickAddUi.AskFor.PHOTO) }, go) }
         composable("trash") { TrashScreen(plan, back) }
-        composable("outings") { OutingsScreen(s, koinViewModel<TogetherViewModel>(), koinViewModel<ShareViewModel>(), back, go) }
+        composable("outings?people={people}&receipt={receipt}") { e -> OutingsScreen(s, koinViewModel<TogetherViewModel>(), koinViewModel<ShareViewModel>(), back, go, e.arguments?.getString("people")?.toIntOrNull(), e.arguments?.getString("receipt") == "1") }
         composable("outing/{id}") { e -> OutingScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<TogetherViewModel>(), koinViewModel<ShareViewModel>(), back, go) }
         composable("commitments") { CommitmentsScreen(s, koinViewModel<TogetherViewModel>(), back, go) }
         composable("changes") { ChangesScreen(plan, back) }
-        composable("copilot") { CopilotScreen(s, koinViewModel<CopilotViewModel>(), plan, back, go) }
+        composable("copilot?voice={voice}") { e -> CopilotScreen(s, koinViewModel<CopilotViewModel>(), plan, e.arguments?.getString("voice") == "1", back, go) }
         composable("calculator") { CalculatorScreen(s, quick, back, go) }
         composable("accountorder") { AccountOrderScreen(s, plan, back) }
         composable("whatif") { WhatIfScreen(s, plan, back) }

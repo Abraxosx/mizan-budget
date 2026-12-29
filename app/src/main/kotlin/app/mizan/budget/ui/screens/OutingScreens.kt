@@ -108,8 +108,11 @@ private fun modeName(m: SplitMode) = when (m) { SplitMode.EQUAL -> "Evenly"; Spl
 internal fun roundSteps(currency: String): List<Long> = when (currency) { "IQD" -> listOf(0, 250, 500, 1_000); "USD", "EUR", "GBP" -> listOf(0, 50, 100, 500); "TRY" -> listOf(0, 100, 500, 1_000); "IRR", "LBP", "SYP" -> listOf(0, 1_000, 5_000, 10_000); else -> listOf(0) }
 
 @Composable
-fun OutingsScreen(s: FinanceState, vm: TogetherViewModel, share: ShareViewModel, onBack: () -> Unit, go: (String) -> Unit) {
+fun OutingsScreen(s: FinanceState, vm: TogetherViewModel, share: ShareViewModel, onBack: () -> Unit, go: (String) -> Unit, people: Int? = null, fromReceipt: Boolean = false) {
     val f = fmt
+    // Asked for in a sentence: "a 12-person outing from my last receipt".
+    var made by rememberSaveable { mutableStateOf(people == null) }
+    androidx.compose.runtime.LaunchedEffect(made) { if (!made) { made = true; vm.start(people!!, fromReceipt, f) { go("outing/$it") } } }
     var adding by rememberSaveable { mutableStateOf(false) }
     val mine = s.outings.groupBy { it.currency }.mapValues { (_, l) -> l.sumOf { it.toMe } }.filterValues { it > 0 }
     val theirs = s.outings.groupBy { it.currency }.mapValues { (_, l) -> l.sumOf { it.owed[0] } }.filterValues { it > 0 }
