@@ -148,12 +148,13 @@ val appModule: Module = module {
     viewModel { TransactionsViewModel(get(), get(), get(), get(), get()) }
     viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { CopilotViewModel(get(), get(), get(), get(), get(), get()) }
-    viewModel { WealthViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { WealthViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { ShoppingViewModel(get(), get(), get(), get()) }
     viewModel { BucketsViewModel(get(), get()) }
     viewModel { CategoryViewModel(get()) }
     viewModel { TogetherViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { app.mizan.budget.ui.screens.ShareViewModel(get(), get(), get(), get()) }
+    viewModel { app.mizan.budget.ui.screens.VaultViewModel(get(), get(), get(), get()) }
     viewModel { FamilyViewModel(get(), get(), get()) }
     viewModel { ImportViewModel(get(), get(), get(), get(), get()) }
     viewModel { ToolsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }

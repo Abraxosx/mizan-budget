@@ -152,6 +152,8 @@ import app.mizan.budget.ui.screens.TransactionScreen
 import app.mizan.budget.ui.screens.TransactionsScreen
 import app.mizan.budget.ui.screens.TransactionsViewModel
 import app.mizan.budget.ui.screens.TrashScreen
+import app.mizan.budget.ui.screens.VaultScreen
+import app.mizan.budget.ui.screens.VaultViewModel
 import app.mizan.budget.ui.screens.WealthViewModel
 import app.mizan.budget.ui.screens.WhatIfScreen
 import app.mizan.budget.ui.screens.YearScreen
@@ -390,7 +392,8 @@ private fun Graph(
         composable("reports/{range}") { e -> ReportsScreen(s, back, e.arguments?.getString("range"), go) }
         composable("groups") { SplitGroupsScreen(s, koinViewModel<WealthViewModel>(), back, go) }
         composable("group/{id}") { e -> SplitGroupScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<WealthViewModel>(), koinViewModel<ShareViewModel>(), back, go) }
-        composable("cards") { CardsScreen(koinViewModel<WealthViewModel>(), back) }
+        composable("cards?open={open}") { e -> CardsScreen(s, koinViewModel<WealthViewModel>(), e.arguments?.getString("open")?.toLongOrNull(), back) }
+        composable("vault") { VaultScreen(s.settings, koinViewModel<VaultViewModel>(), back, go) }
         composable("categories") { BudgetsScreen(s, plan, buckets, PaddingValues(bottom = padding.calculateBottomPadding()), back, go) }
         composable("goals") { GoalsScreen(s, plan, back) { quick.openSavings(it) } }
         composable("debts") { DebtsScreen(s, plan, back) }

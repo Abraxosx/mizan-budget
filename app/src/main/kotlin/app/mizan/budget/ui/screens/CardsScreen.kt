@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -48,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.LoyaltyCardEntity
 import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.ChartPalette
@@ -60,6 +62,7 @@ import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.Screen
 import app.mizan.budget.ui.ScreenList
 import app.mizan.budget.ui.TextBox
+import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.t
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
@@ -75,7 +78,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Draws and reads the codes on shop cards. */
+/** Draws and reads the codes on loyalty and gift cards. */
 object CardCode {
     private val FORMATS = listOf(BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.ITF, BarcodeFormat.CODABAR, BarcodeFormat.QR_CODE, BarcodeFormat.PDF_417, BarcodeFormat.AZTEC, BarcodeFormat.DATA_MATRIX)
     fun square(format: String) = format in setOf("QR_CODE", "AZTEC", "DATA_MATRIX")
@@ -108,50 +111,71 @@ object CardCode {
     }
 }
 
-/** Shop cards without the plastic. */
+/** Loyalty and gift cards without the plastic. */
 @Composable
-fun CardsScreen(vm: WealthViewModel, onBack: () -> Unit) {
+fun CardsScreen(finance: FinanceState, vm: WealthViewModel, open: Long? = null, onBack: () -> Unit) {
+    val f = fmt
     val cards by vm.cards.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<LoyaltyCardEntity?>(null) }
-    var shown by remember { mutableStateOf<LoyaltyCardEntity?>(null) }
-    val fresh = LoyaltyCardEntity(name = "", code = "", format = "CODE_128", color = ChartPalette[(cards?.size ?: 0) % ChartPalette.size].toArgb(), note = "", createdAt = 0)
-    Screen(t("Shop cards"), onBack, help = HelpPage.CARDS, add = AddAction("Add a card", "add_card") { editing = fresh }) { inner ->
+    var shown by rememberSaveable { mutableStateOf(open) }
+    val today = finance.today
+    val fresh = LoyaltyCardEntity(name = "", code = "", format = "CODE_128", color = ChartPalette[(cards?.size ?: 0) % ChartPalette.size].toArgb(), note = "", createdAt = 0, currency = finance.settings.baseCurrency)
+    Screen(t("Loyalty & gift cards"), onBack, help = HelpPage.CARDS, add = AddAction("Add a card", "add_card") { editing = fresh }) { inner ->
         ScreenList(inner) {
             val l = cards ?: return@ScreenList
             if (l.isEmpty()) { item(key = "none") { EmptyState(Icons.Rounded.CreditCard, t("No cards yet"), t("Keep the barcodes of your loyalty cards here and show them at the till.")) }; return@ScreenList }
-            l.chunked(2).forEach { row ->
-                item(key = row[0].id) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { c ->
-                            Surface({ shown = c }, Modifier.weight(1f), shape = MaterialTheme.shapes.large, color = Color(c.color), contentColor = Color.White) {
-                                Column(Modifier.height(112.dp).padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) { Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 2); Text(c.code, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
-                            }
-                        }
-                        if (row.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    }
+            val (old, live) = l.partition { it.archived }
+            @Composable fun Tile(c: LoyaltyCardEntity, modifier: Modifier) = Surface({ shown = c.id }, modifier.testTag("card_${c.name}"), shape = MaterialTheme.shapes.large, color = Color(c.color).copy(alpha = if (c.archived) 0.55f else 1f), contentColor = Color.White) {
+                Column(Modifier.heightIn(min = 112.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+                    if (c.gift || c.balance != null) Text(f.money(c.balance ?: 0, c.currency.ifEmpty { f.baseCurrency }), style = MaterialTheme.typography.titleSmall)
+                    c.points?.let { Text(t("%1 points", f.digits("$it")), style = MaterialTheme.typography.labelLarge) }
+                    c.expires?.let { Text(if (it < today) t("Expired on %1", f.date(it)) else t("Until %1", f.date(it)), style = MaterialTheme.typography.labelMedium) } ?: Text(c.code, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
+            }
+            for ((title, part) in listOf("Loyalty cards" to live.filter { !it.gift }, "Gift cards" to live.filter { it.gift }, "Used up" to old)) {
+                if (part.isEmpty()) continue
+                item(key = title) { app.mizan.budget.ui.SectionLabel(t(title)) }
+                part.chunked(2).forEach { row -> item(key = row[0].id) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { row.forEach { Tile(it, Modifier.weight(1f)) }; if (row.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) } } }
             }
         }
     }
-    shown?.let { c -> CodeSheet(c, { shown = null }) { shown = null; editing = c } }
+    cards?.firstOrNull { it.id == shown }?.let { c -> CodeSheet(c, vm, today, { shown = null }) { shown = null; editing = c } }
     editing?.let { c -> CardForm(c, vm) { editing = null } }
 }
 
 /** White paper and a bright screen, as scanners want it. */
 @Composable
-private fun CodeSheet(c: LoyaltyCardEntity, onDismiss: () -> Unit, onEdit: () -> Unit) {
+private fun CodeSheet(c: LoyaltyCardEntity, vm: WealthViewModel, today: app.mizan.core.math.CalendarDate, onDismiss: () -> Unit, onEdit: () -> Unit) {
     val window = LocalActivity.current?.window
     DisposableEffect(window) {
         val before = window?.attributes?.screenBrightness
         window?.attributes = window?.attributes?.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL }
         onDispose { if (before != null) window.attributes = window.attributes.apply { screenBrightness = before } }
     }
+    val f = fmt
+    val uses by vm.giftUses.collectAsStateWithLifecycle()
+    var spent by rememberSaveable { mutableStateOf<Long?>(null) }
+    var round by rememberSaveable { mutableStateOf(0) }
+    val currency = c.currency.ifEmpty { f.baseCurrency }
     val picture = remember(c) { CardCode.draw(c.code, c.format)?.asImageBitmap() }
     FormSheet(c.name, onDismiss) {
         if (picture != null) Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Color.White).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Image(picture, c.code, if (CardCode.square(c.format)) Modifier.size(240.dp) else Modifier.fillMaxWidth().height(130.dp), contentScale = if (CardCode.square(c.format)) ContentScale.Fit else ContentScale.FillBounds, filterQuality = FilterQuality.None)
             Text(c.code, Modifier.padding(top = 10.dp).testTag("card_code"), color = Color.Black, style = MaterialTheme.typography.titleMedium)
         } else Text(c.code, style = MaterialTheme.typography.headlineMedium)
+        c.points?.let { app.mizan.budget.ui.ListRow(t("%1 points", f.digits("$it"))) }
+        c.expires?.let { Hint(if (it < today) t("Expired on %1", f.date(it)) else t("Until %1", f.date(it))) }
+        if (c.gift) {
+            app.mizan.budget.ui.ListRow(t("Left on the card"), trailing = { Text(f.money(c.balance ?: 0, currency, reveal = true), Modifier.testTag("gift_left"), style = MaterialTheme.typography.titleMedium) })
+            if ((c.balance ?: 0) > 0) {
+                androidx.compose.runtime.key(round) { app.mizan.budget.ui.AmountBox(spent, { spent = it }, t("Paid with it now"), currency, Modifier.testTag("gift_spend")) }
+                OutlinedButton({ vm.spendGift(c, spent!!); spent = null; round++ }, Modifier.fillMaxWidth().testTag("gift_take"), enabled = (spent ?: 0) in 1..(c.balance ?: 0)) { Text(t("Take it off the card")) }
+            }
+            uses.filter { it.cardId == c.id }.take(12).forEach { u -> app.mizan.budget.ui.ListRow(f.date(u.date), subtitle = u.note.ifBlank { null }, trailing = { Text(f.money(-u.amount, currency)) }) }
+        }
+        val sides = listOfNotNull(c.front, c.back)
+        if (sides.isNotEmpty()) ReceiptPages(sides.mapIndexed { i, n -> app.mizan.core.domain.Receipt(id = i.toLong(), transactionId = null, fileName = n, createdAt = c.createdAt, page = i) })
         if (c.note.isNotBlank()) Hint(c.note)
         TextButton(onEdit) { Text(t("Edit")) }
     }
@@ -166,6 +190,13 @@ private fun CardForm(c: LoyaltyCardEntity, vm: WealthViewModel, onDismiss: () ->
     var format by rememberSaveable { mutableStateOf(c.format) }
     var note by rememberSaveable { mutableStateOf(c.note) }
     var color by rememberSaveable { mutableStateOf(c.color) }
+    var gift by rememberSaveable { mutableStateOf(c.gift) }
+    var balance by rememberSaveable { mutableStateOf(c.balance) }
+    var points by rememberSaveable { mutableStateOf(c.points?.toString().orEmpty()) }
+    var expires by remember { mutableStateOf(c.expires) }
+    var front by rememberSaveable { mutableStateOf(c.front) }
+    var back by rememberSaveable { mutableStateOf(c.back) }
+    val sides = rememberScanner { pages -> vm.cardPhotos(pages) { l -> front = l.getOrNull(0) ?: front; back = l.getOrNull(1) ?: back } }
     var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
     fun look(uri: Uri) = scope.launch {
         val found = withContext(Dispatchers.Default) { runCatching { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 2 }) }?.let(CardCode::read) }.getOrNull() }
@@ -181,13 +212,19 @@ private fun CardForm(c: LoyaltyCardEntity, vm: WealthViewModel, onDismiss: () ->
     // Android asks for this because the app has a scanner of its own.
     val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) snap() else Messages.show("Camera access is off. You can choose a photo instead, or turn the camera on in the phone's settings.") }
     val fits = code.isBlank() || CardCode.draw(code.trim(), format, 200) != null
-    FormSheet(if (c.id == 0L) t("Add a card") else t("Edit"), onDismiss, t("Save"), name.isNotBlank() && code.isNotBlank() && fits, { vm.saveCard(c.copy(name = name, code = code, format = format, note = note.trim(), color = color), onDismiss) }, if (c.id == 0L) null else ({ vm.deleteCard(c.id); onDismiss() })) {
+    FormSheet(if (c.id == 0L) t("Add a card") else t("Edit"), onDismiss, t("Save"), name.isNotBlank() && (code.isNotBlank() || front != null) && fits, { vm.saveCard(c.copy(name = name, code = code, format = format, note = note.trim(), color = color, gift = gift, balance = if (gift) balance ?: 0 else null, points = points.toLongOrNull(), expires = expires, front = front, back = back, archived = c.archived && (balance ?: 0) == 0L), onDismiss) }, if (c.id == 0L) null else ({ vm.deleteCard(c.id); onDismiss() })) {
+        app.mizan.budget.ui.Segments(listOf(false, true), gift, { if (it) t("Gift card") else t("Loyalty card") }, { if (it) "card_gift" else "card_loyalty" }) { gift = it }
         TextBox(name, { name = it.take(40) }, t("Shop"), Modifier.testTag("card_name"))
         TextBox(code, { code = it.trim().take(200); format = CardCode.guess(code) }, t("Number on the card"), Modifier.testTag("card_number"), error = if (fits) null else t("This cannot be drawn as a barcode."))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) snap() else allow.launch(android.Manifest.permission.CAMERA) }) { Text(t("Scan with the camera")) }
             OutlinedButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(t("From a photo")) }
         }
+        if (gift) app.mizan.budget.ui.AmountBox(balance, { balance = it }, t("Left on the card"), c.currency.ifEmpty { fmt.baseCurrency }, Modifier.testTag("card_balance"))
+        else TextBox(points, { points = app.mizan.core.parsing.Numerals.normalize(it).filter(Char::isDigit).take(9) }, t("Points (optional)"), Modifier.testTag("card_points"), keyboard = androidx.compose.ui.text.input.KeyboardType.Number)
+        app.mizan.budget.ui.DateBox(t("Valid until (optional)"), expires, clearable = true) { expires = it }
+        if (expires != null) Hint(t("You are reminded two weeks before."))
+        OutlinedButton(sides.camera, Modifier.testTag("card_sides")) { Text(if (front == null) t("Photograph front and back") else if (back == null) t("Front ✓") else t("Front and back ✓")) }
         TextBox(note, { note = it.take(200) }, t("Note (optional)"))
         ColorChoice(ChartPalette.map { it.toArgb() }, color) { color = it }
     }

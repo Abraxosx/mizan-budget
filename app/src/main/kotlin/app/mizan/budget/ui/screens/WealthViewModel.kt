@@ -5,6 +5,7 @@ import app.mizan.budget.data.LoyaltyCardEntity
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomWealthRepository
 import app.mizan.budget.data.SettingsStore
+import app.mizan.budget.data.ShareRepository
 import app.mizan.budget.platform.AssetUpdater
 import app.mizan.budget.platform.Exchange
 import app.mizan.budget.platform.ExchangeKey
@@ -17,21 +18,20 @@ import app.mizan.core.domain.Account
 import app.mizan.core.domain.Chain
 import app.mizan.core.domain.EntryDraft
 import app.mizan.core.domain.Holding
+import app.mizan.core.domain.SharedGroup
 import app.mizan.core.domain.SplitCost
 import app.mizan.core.domain.SplitGroup
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.Fx
-import app.mizan.budget.data.ShareRepository
-import app.mizan.core.domain.SharedGroup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
 /** Investments, shared costs and shop cards. */
-class WealthViewModel(private val wealth: RoomWealthRepository, private val assets: AssetUpdater, private val ledger: RoomLedgerRepository, private val settings: SettingsStore, private val fx: FxRepository, private val share: ShareRepository) : MizanViewModel() {
+class WealthViewModel(private val wealth: RoomWealthRepository, private val assets: AssetUpdater, private val ledger: RoomLedgerRepository, private val settings: SettingsStore, private val fx: FxRepository, private val share: ShareRepository, private val scanner: app.mizan.budget.scan.ReceiptScannerManager) : MizanViewModel() {
     val groups: StateFlow<List<SplitGroup>?> = wealth.groups().keepOrNull()
     val costs: StateFlow<List<SplitCost>?> = wealth.costs().keepOrNull()
     val cards: StateFlow<List<LoyaltyCardEntity>?> = wealth.cards().keepOrNull()
@@ -88,6 +88,10 @@ class WealthViewModel(private val wealth: RoomWealthRepository, private val asse
 
     data class Mine(val accountId: Long, val amount: Long, val categoryId: Long?)
 
+    val giftUses: StateFlow<List<app.mizan.budget.data.GiftUseEntity>> = wealth.giftUses().keep(emptyList())
+    fun spendGift(c: LoyaltyCardEntity, amount: Long) = work { val id = wealth.spendGift(c.id, amount, "", Clock.today()); Messages.show(if (amount == c.balance) "The card is empty and went to the archive" else "Taken off the card", undo = { wealth.unspendGift(c.id, id) }) }
+    /** Front and back, kept encrypted like receipts. */
+    fun cardPhotos(pages: List<app.mizan.budget.scan.ScanPage>, done: (List<String>) -> Unit) = work { val l = scanner.keep(pages.take(2)); scanner.forget(pages); withContext(Dispatchers.Main) { done(l) } }
     fun saveCard(c: LoyaltyCardEntity, done: () -> Unit) = work(done) { wealth.saveCard(c) }
     fun deleteCard(id: Long) = work { wealth.deleteCard(id) }
 
