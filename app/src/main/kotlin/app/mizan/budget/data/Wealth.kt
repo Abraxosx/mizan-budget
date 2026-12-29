@@ -148,6 +148,9 @@ class RoomWealthRepository(private val db: MizanDatabase, private val ledger: Ro
         id
     }
 
+    /** Undo: the group as it was, here and for the others. */
+    suspend fun saveBack(g: SplitGroup, costs: List<SplitCost>) { changed(keepGroup(g, costs)) }
+
     /** Somebody who paid for nothing can go; their part of every cost is taken over by the others. */
     suspend fun leaveGroup(g: SplitGroup, person: Int) = db.withTransaction {
         val costs = SplitMath.without(dao.costsNow(g.id).map { it.toDomain() }, person) ?: throw LedgerException("This person paid for something. Settle that first, or delete those costs.")

@@ -75,6 +75,7 @@ import app.mizan.budget.BuildConfig
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.TransactionFilter
 import app.mizan.budget.platform.Diagnostics
+import app.mizan.budget.ui.screens.ShareViewModel
 import app.mizan.budget.ui.screens.AccountOrderScreen
 import app.mizan.budget.ui.screens.AccountPage
 import app.mizan.budget.ui.screens.AccountScreen
@@ -378,7 +379,7 @@ private fun Graph(
         composable("reports") { ReportsScreen(s, back, null, go) }
         composable("reports/{range}") { e -> ReportsScreen(s, back, e.arguments?.getString("range"), go) }
         composable("groups") { SplitGroupsScreen(s, koinViewModel<WealthViewModel>(), back, go) }
-        composable("group/{id}") { e -> SplitGroupScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<WealthViewModel>(), back, go) }
+        composable("group/{id}") { e -> SplitGroupScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<WealthViewModel>(), koinViewModel<ShareViewModel>(), back, go) }
         composable("cards") { CardsScreen(koinViewModel<WealthViewModel>(), back) }
         composable("categories") { BudgetsScreen(s, plan, buckets, PaddingValues(bottom = padding.calculateBottomPadding()), back, go) }
         composable("goals") { GoalsScreen(s, plan, back) { quick.openSavings(it) } }
@@ -395,8 +396,8 @@ private fun Graph(
         composable("business") { BusinessScreen(s, plan, back, go) }
         composable("receipts") { ReceiptsScreen(s, plan, back, { quick.openNew(ask = QuickAddUi.AskFor.PHOTO) }, go) }
         composable("trash") { TrashScreen(plan, back) }
-        composable("outings") { OutingsScreen(s, koinViewModel<TogetherViewModel>(), back, go) }
-        composable("outing/{id}") { e -> OutingScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<TogetherViewModel>(), back, go) }
+        composable("outings") { OutingsScreen(s, koinViewModel<TogetherViewModel>(), koinViewModel<ShareViewModel>(), back, go) }
+        composable("outing/{id}") { e -> OutingScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<TogetherViewModel>(), koinViewModel<ShareViewModel>(), back, go) }
         composable("commitments") { CommitmentsScreen(s, koinViewModel<TogetherViewModel>(), back, go) }
         composable("changes") { ChangesScreen(plan, back) }
         composable("copilot") { CopilotScreen(s, koinViewModel<CopilotViewModel>(), plan, back, go) }

@@ -1,5 +1,10 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.core.parsing.ParsedReceipt
+import app.mizan.core.domain.Transaction
+import app.mizan.core.domain.SharedOuting
+import app.mizan.core.domain.OutingPayment
+import app.mizan.budget.data.ShareRepository
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -112,7 +117,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** Bills shared with others, things paid in parts, and savings circles. */
-class TogetherViewModel(private val together: RoomTogetherRepository, private val store: FinanceStore, private val scanner: ReceiptScannerManager, private val planning: RoomPlanningRepository, private val family: FamilyRepository) : MizanViewModel() {
+class TogetherViewModel(private val together: RoomTogetherRepository, private val store: FinanceStore, private val scanner: ReceiptScannerManager, private val planning: RoomPlanningRepository, private val family: FamilyRepository, private val share: ShareRepository) : MizanViewModel() {
     private val reading = MutableStateFlow(false)
     /** True while a receipt is being read. */
     val scanning: StateFlow<Boolean> = reading.asStateFlow()
@@ -126,9 +131,28 @@ class TogetherViewModel(private val together: RoomTogetherRepository, private va
     fun pay(x: SavingsCircle) = work { val e = together.payCircle(x.id, Clock.today(), Clock.now()); Messages.show("Payment saved", undo = { together.undoCircle(x.id, e, payout = false) }) }
     fun receive(x: SavingsCircle) = work { val e = together.receiveCircle(x.id, Clock.today(), Clock.now()); Messages.show("The payout is in your account", undo = { together.undoCircle(x.id, e, payout = true) }) }
 
-    fun save(x: Outing, done: (Long) -> Unit) = work { val id = together.saveOuting(x); withContext(Dispatchers.Main) { done(id) } }
-    fun delete(x: Outing, done: () -> Unit) = work(done) { val photos = together.deleteOuting(x.id); Messages.show("Deleted", undo = { together.restoreOuting(x, photos) }) }
-    fun paid(x: Outing, place: Int, paid: Boolean) = work { together.paidBack(x, place, paid, Clock.now()) }
+    /** [before] is what the form or the page showed. What others changed meanwhile stays. */
+    fun save(x: Outing, before: Outing = x, done: (Long) -> Unit = {}) = work { val id = share.save(before, x); withContext(Dispatchers.Main) { done(id) } }
+    fun delete(x: Outing, done: () -> Unit) = work(done) {
+        if (x.spaceId != null) share.forget(SharedOuting.KIND, x.id)
+        val photos = together.deleteOuting(x.id); Messages.show("Deleted", undo = { together.restoreOuting(x.copy(spaceId = null), photos) })
+    }
+    fun remove(x: Outing, person: Int) = work {
+        val open = x.onlyBy(person)
+        share.save(x, x.without(person))
+        if (open.isEmpty()) Messages.show("%1 was removed", x.people[person].name, undo = { together.outingNow(x.id)?.let { share.save(it, x) } })
+        else Messages.show("%1 was removed. Nobody has these now: %2", x.people[person].name, open.joinToString { x.items[it].name }, undo = { together.outingNow(x.id)?.let { share.save(it, x) } })
+    }
+    fun pay(x: Outing, p: OutingPayment) = work { together.pay(x, p, Clock.now()); Messages.show("Payment saved", undo = { together.outingNow(x.id)?.let { now -> now.payments.firstOrNull { q -> x.payments.none { it.uid == q.uid } }?.let { together.unpay(now, it) } } }) }
+    fun unpay(x: Outing, p: OutingPayment) = work { together.unpay(x, p) }
+    fun unpaid(x: Outing, place: Int) = work { together.unpaid(x, place) }
+
+    /** The bill changed after it was written into the ledger. */
+    fun rebook(x: Outing, entry: Transaction) = work {
+        together.unbook(x, entry.id)
+        together.outingNow(x.id)?.let { together.book(it, entry.accountId, entry.splits.firstOrNull { p -> !p.excluded }?.categoryId ?: entry.categoryId, Clock.now()) }
+        Messages.show("Your entry matches the bill again")
+    }
 
     /** Writes the bill into the ledger, and one's own share into the family budget if that was chosen. */
     fun book(x: Outing, accountId: Long, categoryId: Long?, share: Boolean) = work {
@@ -145,7 +169,7 @@ class TogetherViewModel(private val together: RoomTogetherRepository, private va
     fun deletePhoto(r: Receipt) = work { planning.deleteReceipt(r.id); Messages.show("Photo deleted", undo = { planning.saveReceipt(r) }) }
 
     /** The lines of a paper bill. Reading happens on this phone. The photo stays with the bill, encrypted. */
-    fun scan(pages: List<ScanPage>, id: Long, currency: String, found: (List<BillItem>, Long, String?) -> Unit) = work {
+    fun scan(pages: List<ScanPage>, id: Long, currency: String, found: (ParsedReceipt) -> Unit) = work {
         reading.value = true
         try {
             val r = scanner.read(pages, currency, Clock.today())
@@ -153,210 +177,9 @@ class TogetherViewModel(private val together: RoomTogetherRepository, private va
             planning.saveReceipts(scanner.keep(pages).mapIndexed { i, n -> Receipt(transactionId = null, fileName = n, createdAt = now, page = i, outingId = id) })
             scanner.forget(pages)
             if (r.lines.isEmpty()) throw LedgerException("No items could be read. Take the photo from straight above, or type them.")
-            // What the lines do not explain is tax or service.
-            withContext(Dispatchers.Main) { found(r.lines.map { BillItem(it.name.take(60), 1, it.amount, emptySet()) }, maxOf(0L, r.unallocated ?: 0L), r.merchant) }
+            withContext(Dispatchers.Main) { found(r) }
         } catch (e: java.io.IOException) { throw LedgerException("That picture could not be opened.") } finally { reading.value = false }
     }
-}
-
-// ---- shared bills
-
-@Composable
-fun OutingsScreen(s: FinanceState, vm: TogetherViewModel, onBack: () -> Unit, go: (String) -> Unit) {
-    val f = fmt
-    var adding by rememberSaveable { mutableStateOf(false) }
-    val owed = s.outings.filter { it.payer == 0 }.groupBy { it.currency }.mapValues { (_, l) -> l.sumOf { it.open } }.filterValues { it > 0 }
-    Screen(t("My outings"), onBack, help = HelpPage.OUTINGS, add = AddAction("Split a bill", "add_outing") { adding = true }) { inner ->
-        ScreenList(inner) {
-            if (s.outings.isEmpty()) item(key = "none") { EmptyState(Icons.Rounded.Restaurant, t("No shared bills yet"), t("After a meal with friends: photograph the bill, say who had what, and send everyone their part. Tax and service are divided fairly.")) }
-            if (owed.isNotEmpty()) item(key = "sum") { HeroCard { HeroText(t("Friends still owe you")); owed.forEach { (c, v) -> BigMoney(v, currency = c, color = LocalContentColor.current) } } }
-            s.outings.forEach { x ->
-                item(key = x.id) {
-                    SectionCard(onClick = { go("outing/${x.id}") }) {
-                        ListRow(x.name, Modifier.testTag("outing_${x.name}"), subtitle = f.date(x.date) + " · " + x.people.drop(1).joinToString { it.name }, leading = { IconTile(Icons.Rounded.Restaurant, 0xFFC4683C) }, trailing = {
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(f.money(x.bill.total, x.currency), style = MaterialTheme.typography.titleSmall)
-                                Hint(if (x.settled) f.t("settled") else f.t("%1 open", f.money(x.open + x.bill.open, x.currency)))
-                            }
-                        })
-                    }
-                }
-            }
-        }
-    }
-    if (adding) OutingForm(null, s, vm, { adding = false }) { adding = false; go("outing/$it") }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun OutingScreen(id: Long, s: FinanceState, vm: TogetherViewModel, onBack: () -> Unit, go: (String) -> Unit) {
-    val f = fmt
-    val context = LocalContext.current
-    val x = s.outings.firstOrNull { it.id == id } ?: return
-    val bill = x.bill
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var line by remember { mutableStateOf<Int?>(null) }
-    var booking by rememberSaveable { mutableStateOf(false) }
-    val scanning by vm.scanning.collectAsStateWithLifecycle()
-    val entry = s.transactions.firstOrNull { it.id == x.transactionId }
-    fun change(y: Outing) { if (entry != null) Messages.show("This bill is in your entries already. Delete that entry to change it.") else vm.save(y) {} }
-    val latest by androidx.compose.runtime.rememberUpdatedState(x)
-    val scanner = rememberScanner { pages -> vm.scan(pages, id, x.currency) { items, rest, _ -> latest.let { o -> change(o.copy(items = o.items + items, tax = if (o.tax == 0L) rest else o.tax)) } } }
-    val photos by remember(id) { vm.photos(id) }.collectAsStateWithLifecycle(emptyList())
-    Screen(x.name, onBack, help = HelpPage.OUTINGS, add = AddAction("Add an item", "add_item") { line = -1 }, actions = {
-        if (x.items.isNotEmpty()) IconButton({ send(context, x.name, outingText(x, f)) }, Modifier.testTag("share_outing")) { Icon(Icons.Rounded.Share, t("Send everyone their part")) }
-        IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, t("Edit")) }
-    }) { inner ->
-        ScreenList(inner) {
-            item(key = "sum") {
-                HeroCard {
-                    HeroText(t("The whole bill"))
-                    BigMoney(bill.total, currency = x.currency, color = LocalContentColor.current)
-                    HeroText(t("Your share: %1", f.money(x.mine, x.currency)))
-                    HeroText(if (x.payer == 0) t("You paid at the till") else t("Paid at the till by %1", x.people[x.payer].name))
-                }
-            }
-            item(key = "scan") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (entry == null) ScanButtons(scanner, t("Photograph the bill"), scanning)
-                    if (photos.isNotEmpty()) ReceiptPages(photos, vm::deletePhoto)
-                }
-            }
-            item(key = "items") {
-                SectionCard {
-                    CardTitle(t("Who had what"))
-                    if (x.items.isEmpty()) Hint(t("Add what is on the bill, then tap the names of those who had it."))
-                    x.items.forEachIndexed { i, b ->
-                        ListRow((if (b.quantity > 1) f.digits("${b.quantity} × ") else "") + b.name, onClick = { line = i }, trailing = { Text(f.money(b.total, x.currency), style = MaterialTheme.typography.titleSmall) })
-                        FlowRow(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            x.people.forEachIndexed { p, who -> Chip(who.name, p in b.eaters, modifier = Modifier.testTag("eats_${i}_$p")) { change(x.copy(items = x.items.mapIndexed { k, y -> if (k == i) y.copy(eaters = if (p in y.eaters) y.eaters - p else y.eaters + p) else y })) } }
-                            Chip(t("All"), modifier = Modifier.testTag("eats_${i}_all")) { change(x.copy(items = x.items.mapIndexed { k, y -> if (k == i) y.copy(eaters = x.people.indices.toSet()) else y })) }
-                        }
-                    }
-                    if (bill.open > 0) Text(t("Nobody has taken %1 yet.", f.money(bill.open, x.currency)), color = moneyColors.warning, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            item(key = "people") {
-                SectionCard {
-                    CardTitle(t("Who pays what"))
-                    if (x.tax + x.service > 0) Hint(t("With tax and service in proportion"))
-                    x.people.forEachIndexed { i, p ->
-                        val part = bill.shares[i]
-                        ListRow(p.name, subtitle = if (i == x.payer) t("paid at the till") else if (p.paid) t("has paid") else if (part.total == 0L) null else if (x.payer == 0) t("still owes you") else t("still owes %1", x.people[x.payer].name), trailing = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(f.money(part.total, x.currency), Modifier.testTag("share_$i"), style = MaterialTheme.typography.titleSmall)
-                                if (i != x.payer && part.total > 0) IconButton({ vm.paid(x, i, !p.paid) }, Modifier.testTag("paid_$i")) { Icon(Icons.Rounded.CheckCircle, if (p.paid) t("Not paid after all") else t("Has paid"), tint = if (p.paid) moneyColors.income else MaterialTheme.colorScheme.outlineVariant) }
-                            }
-                        })
-                    }
-                }
-            }
-            item(key = "book") {
-                if (entry != null) SectionCard { ListRow(t("In your entries"), subtitle = t("Only your share counts as spending."), leading = { Icon(Icons.Rounded.CheckCircle, null, tint = moneyColors.income) }, onClick = { go("tx/${entry.id}") }) }
-                else if (x.items.isNotEmpty()) Button({ booking = true }, Modifier.fillMaxWidth().testTag("book_outing"), enabled = bill.open == 0L && (x.payer == 0 || x.mine > 0)) { Text(t("Add my share to my entries")) }
-            }
-        }
-    }
-    if (editing) OutingForm(x, s, vm, { editing = false }, onBack) { editing = false }
-    line?.let { i -> ItemForm(x, x.items.getOrNull(i), { line = null }, if (i < 0) null else ({ change(x.copy(items = x.items.filterIndexed { k, _ -> k != i })); line = null })) { b -> change(x.copy(items = if (i < 0) x.items + b else x.items.mapIndexed { k, y -> if (k == i) b else y })); line = null } }
-    if (booking) BookForm(x, s, vm) { booking = false }
-}
-
-@Composable
-private fun ItemForm(x: Outing, old: BillItem?, onDismiss: () -> Unit, onDelete: (() -> Unit)?, onSave: (BillItem) -> Unit) {
-    var name by rememberSaveable { mutableStateOf(old?.name.orEmpty()) }
-    var count by rememberSaveable { mutableStateOf("${old?.quantity ?: 1}") }
-    var price by rememberSaveable { mutableStateOf(old?.price) }
-    val n = count.toIntOrNull() ?: 0
-    FormSheet(if (old == null) t("Add an item") else t("Edit"), onDismiss, t("Save"), name.isNotBlank() && n in 1..999 && (price ?: 0) > 0, { onSave(BillItem(name.trim(), n, price ?: 0, old?.eaters ?: emptySet())) }, onDelete) {
-        TextBox(name, { name = it.take(60) }, t("What it was"), Modifier.testTag("item_name"))
-        AmountBox(price, { price = it }, t("Price of one"), x.currency, Modifier.testTag("item_price"))
-        TextBox(count, { count = Numerals.normalize(it).filter(Char::isDigit).take(3) }, t("How many"), Modifier.testTag("item_count"), keyboard = KeyboardType.Number)
-    }
-}
-
-@Composable
-private fun OutingForm(old: Outing?, s: FinanceState, vm: TogetherViewModel, onDismiss: () -> Unit, onDeleted: () -> Unit = {}, onSaved: (Long) -> Unit) {
-    val f = fmt
-    val me = t("Me")
-    var name by rememberSaveable { mutableStateOf(old?.name.orEmpty()) }
-    var day by remember { mutableStateOf(old?.date ?: s.today) }
-    var tax by rememberSaveable { mutableStateOf(old?.tax?.takeIf { it > 0 }) }
-    var service by rememberSaveable { mutableStateOf(old?.service?.takeIf { it > 0 }) }
-    var payer by rememberSaveable { mutableStateOf(old?.payer ?: 0) }
-    var note by rememberSaveable { mutableStateOf(old?.note.orEmpty()) }
-    var tapped by rememberSaveable { mutableStateOf(0) }
-    var person by rememberSaveable { mutableStateOf("") }
-    val people = remember { mutableStateListOf<OutingPerson>().apply { addAll(old?.people ?: listOf(OutingPerson(me))) } }
-    // Friends from earlier bills are one tap away.
-    val known = remember(s) { s.outings.flatMap { it.people.drop(1).map { p -> p.name } }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(12) }
-    fun add(n: String) { val x = n.trim().take(40); if (x.isNotEmpty() && people.none { it.name.equals(x, true) }) { people += OutingPerson(x); person = "" } }
-    val currency = old?.currency ?: s.settings.baseCurrency
-    val extra = person.isNotBlank()
-    FormSheet(if (old == null) t("Split a bill") else t("Edit"), onDismiss, t("Save"), name.isNotBlank() && people.size + (if (extra) 1 else 0) > 1, {
-        add(person)
-        vm.save((old ?: Outing(name = "", date = day, currency = currency, people = emptyList())).copy(name = name, date = day, tax = tax ?: 0, service = service ?: 0, payer = payer, note = note, people = people.toList()), onSaved)
-    }, old?.let { x -> { vm.delete(x) { onDismiss(); onDeleted() } } }) {
-        TextBox(name, { name = it.take(60) }, t("Where or what, such as Dinner at Noori"), Modifier.testTag("outing_name"))
-        Text(t("Who was there"), style = MaterialTheme.typography.titleSmall)
-        people.forEachIndexed { i, p ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextBox(p.name, { people[i] = p.copy(name = it.take(40)) }, if (i == 0) t("You") else t("Person %1", f.digits("${i + 1}")), Modifier.weight(1f))
-                // Places on the bill point at people, so nobody in the middle can vanish once there are items.
-                if (i > 0 && (old == null || old.items.isEmpty())) IconButton({ people.removeAt(i); if (payer >= people.size) payer = 0 }) { Icon(Icons.Rounded.Close, t("Remove")) }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextBox(person, { person = it.take(40) }, t("Add a person"), Modifier.weight(1f).testTag("outing_person"))
-            OutlinedButton({ add(person) }, Modifier.testTag("outing_add_person"), enabled = extra) { Text(t("Add")) }
-        }
-        known.filter { k -> people.none { it.name.equals(k, true) } }.takeIf { it.isNotEmpty() }?.let { l -> ChoiceChips(l, null, { it }) { add(it) } }
-        if (people.size > 1) { Text(t("Who paid at the till"), style = MaterialTheme.typography.titleSmall); ChoiceChips(people.indices.toList(), payer, { people.getOrNull(it)?.name.orEmpty() }) { payer = it } }
-        AmountBox(tax, { tax = it }, t("Tax (optional)"), currency)
-        // A tapped percentage has to appear in the box, which otherwise keeps what was typed.
-        androidx.compose.runtime.key(tapped) { AmountBox(service, { service = it }, t("Service (optional)"), currency, Modifier.testTag("outing_service")) }
-        if (old != null && old.items.isNotEmpty()) ChoiceChips(listOf(500L, 1_000L, 1_200L, 1_500L), null, { f.t("Service %1", f.percent(it)) }) { service = BillMath.fee(old.items, it); tapped++ }
-        DateBox(t("Date"), day) { day = it ?: s.today }
-        TextBox(note, { note = it.take(500) }, t("Note (optional)"), singleLine = false)
-    }
-}
-
-@Composable
-private fun BookForm(x: Outing, s: FinanceState, vm: TogetherViewModel, onDismiss: () -> Unit) {
-    val f = fmt
-    val wallets = s.activeAccounts.filter { it.currency == x.currency && it.type.liquid }
-    var account by rememberSaveable { mutableStateOf(wallets.firstOrNull()?.id) }
-    var category by rememberSaveable { mutableStateOf(s.activeCategories.firstOrNull { it.name == "Dining" }?.id) }
-    var share by rememberSaveable { mutableStateOf(false) }
-    FormSheet(t("Add my share to my entries"), onDismiss, t("Save"), account != null, { vm.book(x, account!!, category, share); onDismiss() }) {
-        Text(if (x.payer == 0) t("You paid %1. Of that, %2 is your spending; the rest comes back.", f.money(x.bill.total, x.currency), f.money(x.mine, x.currency)) else t("Your share of %1 leaves your account.", f.money(x.mine, x.currency)), style = MaterialTheme.typography.bodyMedium)
-        if (wallets.isEmpty()) Hint(t("You need an account in %1 first.", x.currency))
-        Picker(t("Account"), wallets, s.account(account), { it.name }) { account = it?.id }
-        CategoryBox(s, QuickAddViewModel.categoriesFor(s.activeCategories, TxType.EXPENSE), s.category(category), none = t("Uncategorized")) { category = it?.id }
-        SwitchRow(t("Share with family"), share, t("Your share also appears in the family budget, if you have one.")) { share = it }
-    }
-}
-
-/** What goes to the group chat: each name with a figure, and how it came about. */
-internal fun outingText(x: Outing, f: Formatter): String = buildString {
-    fun money(v: Long) = f.money(v, x.currency, reveal = true)
-    appendLine("🍽 " + x.name + " · " + f.date(x.date))
-    val bill = x.bill
-    x.people.forEachIndexed { i, p ->
-        val part = bill.shares[i]
-        if (part.total == 0L) return@forEachIndexed
-        appendLine()
-        appendLine(p.name + ": " + money(part.total) + if (i == x.payer) " (" + f.t("paid at the till") + ")" else if (p.paid) " ✓" else "")
-        x.items.filter { i in it.eaters }.forEach { b -> appendLine("  • " + (if (b.quantity > 1) "${b.quantity} × " else "") + b.name + if (b.eaters.size > 1) " (" + f.t("shared by %1", f.digits("${b.eaters.size}")) + ")" else "") }
-        if (part.tax + part.service > 0) appendLine("  • " + f.t("Tax and service") + ": " + money(part.tax + part.service))
-    }
-    appendLine()
-    append(f.t("The whole bill") + ": " + money(bill.total))
-    if (x.open > 0) { appendLine(); append(f.t("Please pay %1.", x.people[x.payer].name)) }
-}
-
-private fun send(context: android.content.Context, title: String, text: String) {
-    runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), title)) }.onFailure { Messages.show("No app was found that can take this file.") }
 }
 
 // ---- installments and savings circles

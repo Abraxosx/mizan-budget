@@ -1,5 +1,6 @@
 package app.mizan.core.parsing
 
+import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
 
@@ -342,7 +343,8 @@ object BankAlertParser {
         words.map { Lexicon.wordAt(text, it) }.filter { it >= 0 }.minOrNull() ?: -1
 }
 
-data class ReceiptLine(val name: String, val amount: Long, val categoryHint: String?)
+/** [amount] is the price of the whole line, and [quantity] how many it was. */
+data class ReceiptLine(val name: String, val amount: Long, val categoryHint: String?, val quantity: Int = 1)
 
 data class ParsedReceipt(
     val merchant: String?,
@@ -350,9 +352,19 @@ data class ParsedReceipt(
     val total: Long?,
     val currency: String,
     val lines: List<ReceiptLine>,
+    val subtotal: Long? = null,
+    val tax: Long = 0,
+    val service: Long = 0,
+    val tip: Long = 0,
+    /** Delivery, packaging and the like. */
+    val fees: Long = 0,
+    val discount: Long = 0,
 ) {
     /** Tax, tips or misread lines: whatever the items do not explain. */
     val unallocated: Long? get() = total?.let { it - lines.sumOf { l -> l.amount } }
+    val extras: Long get() = tax + service + tip + fees - discount
+    /** What is left when everything that was read is added up. Zero means that nothing was missed; above zero a line is missing. */
+    val missing: Long? get() = total?.let { it - lines.sumOf { l -> l.amount } - extras }
 }
 
 object ReceiptParser {
@@ -361,6 +373,27 @@ object ReceiptParser {
         "subtotal", "sub total", "sub-total", "tax", "vat", "change", "cash", "card", "visa", "mastercard", "balance", "discount", "tel", "phone",
         "invoice", "receipt", "table", "الباقي", "نقد", "ضريبة", "خصم", "هاتف", "فاتورة", "کاش", "باج",
     )
+    private enum class Extra(val words: List<String>) {
+        SUBTOTAL(listOf("subtotal", "sub total", "sub-total", "المجموع الفرعي", "المجموع قبل", "کۆی لاوەکی", "ara toplam")),
+        TAX(listOf("tax", "vat", "kdv", "ضريبة", "الضريبة", "ضريبه", "باج")), SERVICE(listOf("service charge", "service", "servis", "خدمة", "الخدمة", "رسم الخدمة", "سيرفيس", "خزمەتگوزاری")),
+        TIP(listOf("tip", "tips", "gratuity", "بخشيش", "إكرامية", "اكرامية", "بەخشیش")), FEES(listOf("delivery", "delivery fee", "packaging", "cover charge", "توصيل", "التوصيل", "تغليف", "گەیاندن")),
+        DISCOUNT(listOf("discount", "coupon", "promo", "promotion", "voucher", "خصم", "الخصم", "كوبون", "داشکاندن", "indirim")),
+    }
+    private val percentage = Regex("""(\d{1,2}(?:[.,]\d{1,2})?)\s*[%٪]|[%٪]\s*(\d{1,2}(?:[.,]\d{1,2})?)""")
+    private val before = Regex("""^(\d{1,3})\s*[xX×*]\s*(.*\p{L}.*)$"""); private val leading = Regex("""^(\d{1,2})\s+(\p{L}.*)$"""); private val after = Regex("""^(.*\p{L}.*?)\s*[xX×*]\s*(\d{1,3})$""")
+    private val column = Regex("""^(.*\p{L}.*?)\s+(\d[\d,.]*)\s*[xX×*@]?\s*(\d[\d,.]*)$""")
+
+    /** "2 x Kebab", "Kebab x2", "Kebab 2 12,000": how many it was, and the name without that. */
+    private fun counted(name: String, amount: Long, decimals: Int): Pair<String, Int> {
+        column.find(name)?.let { m ->
+            val (n, a, b) = m.destructured
+            for ((many, one) in listOf(a to b, b to a)) { val q = many.toIntOrNull() ?: continue; val price = AmountParser.parse(one.trimEnd('.', ','), decimals) ?: continue; if (q in 1..200 && price * q == amount) return n.trim() to q }
+        }
+        for (x in listOf(before, leading)) x.find(name)?.let { m -> val q = m.groupValues[1].toInt(); if (q in 1..200 && amount % q == 0L) return m.groupValues[2].trim() to q }
+        after.find(name)?.let { m -> val q = m.groupValues[2].toInt(); if (q in 1..200 && amount % q == 0L) return m.groupValues[1].trim() to q }
+        return name to 1
+    }
+
     /** Currencies whose smallest note is worth hundreds. */
     private val SMALL_UNITS = setOf("IQD", "IRR", "LBP", "SYP")
     private val trailing = Regex("""^(.*?[\p{L}].*?)\s+(?:[$€£₺]\s*)?(-?\d[\d,.]*)\s*(?:[\p{L}$€£₺.]{1,5})?$""")
@@ -380,8 +413,18 @@ object ReceiptParser {
 
         var total: Long? = null
         val found = ArrayList<ReceiptLine>()
+        val sums = HashMap<Extra, Long>(); val rates = HashMap<Extra, Long>()
         lines.forEachIndexed { i, line ->
             val low = mended(line.lowercase())
+            val extra = Extra.entries.firstOrNull { e -> e.words.any { Lexicon.wordAt(low, it) >= 0 } }
+            // "Total incl. tax" is the total, and "Tax no. 12345" is the number of the shop.
+            if (extra != null && (extra == Extra.SUBTOTAL || totalWords.none { Lexicon.wordAt(low, it) >= 0 }) && !NUMBERS.containsMatchIn(low)) {
+                val bare = percentage.replace(line, " ")
+                val sum = lastAmount(bare, decimals) ?: lines.getOrNull(i + 1)?.takeIf { l -> l.none { it.isLetter() } && '%' !in l }?.let { lastAmount(it, decimals) }
+                val rate = percentage.find(line)?.let { m -> AmountParser.parse(m.groupValues[1].ifEmpty { m.groupValues[2] }, 2) }
+                if (sum != null && (currency !in SMALL_UNITS || sum >= 50)) sums[extra] = maxOf(sums[extra] ?: 0L, sum) else if (rate != null) rates[extra] = rate
+                if (sum != null || rate != null || extra == Extra.SUBTOTAL) return@forEachIndexed
+            }
             val excluded = notItems.any { Lexicon.wordAt(low, it) >= 0 }
             if (!excluded && totalWords.any { Lexicon.wordAt(low, it) >= 0 }) {
                 // OCR often puts the figure on the next line.
@@ -397,7 +440,8 @@ object ReceiptParser {
             // "Baghdad Street 14" is an address. Nothing costs 14 dinars.
             if (currency in SMALL_UNITS && amount < 100) return@forEachIndexed
             if (amount <= 0 || name.length < 2 || DateParser.parse(line) != null) return@forEachIndexed
-            found += ReceiptLine(name, amount, categoryOf(name))
+            val (what, many) = counted(name, amount, decimals)
+            found += ReceiptLine(what, amount, categoryOf(what), many)
         }
         // The word for the total could not be read, but one of the figures is exactly what the things above it add up to.
         if (total == null && found.size >= 2) {
@@ -406,16 +450,30 @@ object ReceiptParser {
             if (last * 2 == sum && found.size >= 3) { total = last; found.removeAt(found.lastIndex) }
         }
         val cap = total
-        val kept = if (cap == null) found else found.filter { it.amount <= cap }
+        val discount = sums[Extra.DISCOUNT] ?: 0L
+        var kept: List<ReceiptLine> = if (cap == null) found else found.filter { it.amount <= cap + discount }
+        val food = sums[Extra.SUBTOTAL] ?: kept.sumOf { it.amount }
+        for ((e, rate) in rates) if (e !in sums) sums[e] = MoneyMath.percentOf(food, rate)
+        fun left(l: List<ReceiptLine>, without: Extra? = null) = (cap ?: 0L) - l.sumOf { it.amount } - Extra.entries.filter { it != Extra.SUBTOTAL && it != without }.sumOf { (if (it == Extra.DISCOUNT) -1 else 1) * (sums[it] ?: 0L) }
+        if (cap != null && left(kept) != 0L) {
+            // Some print the price of one next to the number. The total tells which it is.
+            val each = kept.map { it.copy(amount = it.amount * it.quantity) }
+            if (left(each) == 0L) kept = each
+            // And some print the tax that is in the prices already.
+            else for (e in listOf(Extra.TAX, Extra.SERVICE)) if (sums[e] != null && left(kept, e) == 0L) { sums.remove(e); break }
+        }
         return ParsedReceipt(
             merchant = lines.take(4).firstOrNull { l -> l.count { it.isLetter() } >= 3 && lastAmount(l, decimals) == null && notItems.none { Lexicon.wordAt(l.lowercase(), it) >= 0 } },
             date = lines.firstNotNullOfOrNull { l -> DateParser.parse(l)?.takeIf { it <= today && it.year >= 2000 } },
-            total = total ?: kept.sumOf { it.amount }.takeIf { it > 0 },
+            total = total ?: (kept.sumOf { it.amount } + Extra.entries.filter { it != Extra.SUBTOTAL }.sumOf { (if (it == Extra.DISCOUNT) -1 else 1) * (sums[it] ?: 0L) }).takeIf { it > 0 && kept.isNotEmpty() },
             currency = currency,
             lines = kept,
+            subtotal = sums[Extra.SUBTOTAL], tax = sums[Extra.TAX] ?: 0, service = sums[Extra.SERVICE] ?: 0, tip = sums[Extra.TIP] ?: 0, fees = sums[Extra.FEES] ?: 0, discount = sums[Extra.DISCOUNT] ?: 0,
         )
     }
 
+    /** A registration number and not an amount. */
+    private val NUMBERS = Regex("""\b(no|nr|id|reg|number|trn)\b|رقم|#""")
     private val known: List<String> = (totalWords + notItems.filter { it[0] !in 'a'..'z' }).filter { it.length >= 5 && ' ' !in it }
 
     /** Print that is read from a photo has a wrong letter now and then: "T0TAL", "المحموع". Only the words that decide what a line means are mended. */

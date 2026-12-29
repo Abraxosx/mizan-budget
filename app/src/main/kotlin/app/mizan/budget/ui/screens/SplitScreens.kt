@@ -1,5 +1,8 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.core.domain.SharedGroup
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.PersonAdd
 import android.content.Intent
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -108,7 +111,7 @@ fun SplitGroupsScreen(s: FinanceState, vm: WealthViewModel, onBack: () -> Unit, 
 }
 
 @Composable
-fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, onBack: () -> Unit, go: (String) -> Unit) {
+fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, share: ShareViewModel, onBack: () -> Unit, go: (String) -> Unit) {
     val f = fmt
     val context = LocalContext.current
     val groups by vm.groups.collectAsStateWithLifecycle()
@@ -119,9 +122,18 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, onBack: () 
     val plan = remember(balances) { SplitMath.settle(balances) }
     var editing by remember { mutableStateOf<SplitCost?>(null) }
     var changing by rememberSaveable { mutableStateOf(false) }
-    val fresh = SplitCost(groupId = id, title = "", amount = 0, paidBy = 0, shares = g.members.map { 1L }, date = s.today)
+    var part by remember { mutableStateOf<Settlement?>(null) }
+    var proof by rememberSaveable { mutableStateOf<Int?>(null) }
+    var naming by rememberSaveable { mutableStateOf(false) }
+    val spaces by share.spaces.collectAsStateWithLifecycle()
+    val inviting by share.inviting.collectAsStateWithLifecycle()
+    val space = spaces.firstOrNull { it.id == g.spaceId }
+    fun settle(x: Settlement, amount: Long) = vm.saveCost(SplitCost(groupId = id, title = "", amount = amount, paidBy = x.from, shares = List(g.members.size) { if (it == x.to) 1L else 0L }, date = s.today, settlement = true), g, null) {}
+    val fresh = SplitCost(groupId = id, title = "", amount = 0, paidBy = 0, shares = g.usual, date = s.today)
     Screen(g.name, onBack, help = HelpPage.GROUPS, add = AddAction("Add a cost", "add_cost") { editing = fresh }, actions = {
-        if (costs.isNotEmpty()) IconButton({ runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, summary(g, costs, balances, plan, f)), g.name)) }.onFailure { Messages.show("No app was found that can take this file.") } }) { Icon(Icons.Rounded.Share, t("Share the summary")) }
+        IconButton({ share.invite(SharedGroup.KIND, id) }, Modifier.testTag("invite_group")) { Icon(Icons.Rounded.PersonAdd, t("Share live")) }
+        if (costs.isNotEmpty()) IconButton({ sendPicture(context, g.name, summary(g, costs, balances, plan, f), f.strings.rtl) }) { Icon(Icons.Rounded.Image, t("As a picture")) }
+        if (costs.isNotEmpty()) IconButton({ send(context, g.name, summary(g, costs, balances, plan, f)) }) { Icon(Icons.Rounded.Share, t("Share the summary")) }
         IconButton({ changing = true }) { Icon(Icons.Rounded.Edit, t("Edit")) }
     }) { inner ->
         ScreenList(inner) {
@@ -130,8 +142,10 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, onBack: () 
                     HeroText(t("Spent together"), style = MaterialTheme.typography.titleMedium)
                     BigMoney(SplitMath.spent(costs), currency = g.currency, color = LocalContentColor.current)
                     HeroText(when { balances[0] > 0 -> t("You get back %1.", f.money(balances[0], g.currency)); balances[0] < 0 -> t("You owe %1.", f.money(-balances[0], g.currency)); else -> t("You are even.") })
+                    if (g.cap > 0) SplitMath.spent(costs).let { spent -> HeroText(if (spent > g.cap) t("Over the limit of %1", f.money(g.cap, g.currency)) else t("%1 of the limit of %2", f.percent(MoneyMath.ratioBps(spent, g.cap) ?: 0), f.money(g.cap, g.currency)), Modifier.testTag("group_cap")) }
                 }
             }
+            if (space != null) item(key = "live") { ShareLine(space, share) }
             if (costs.isEmpty()) { item(key = "none") { EmptyState(Icons.Rounded.Group, t("No costs yet"), t("Add what somebody paid for the group.")) }; return@ScreenList }
             if (plan.isNotEmpty()) item(key = "settle") {
                 SectionCard {
@@ -143,7 +157,8 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, onBack: () 
                             Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(g.members[x.to], Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                             Text(f.money(x.amount, g.currency), style = MaterialTheme.typography.titleSmall)
-                            TextButton({ vm.saveCost(SplitCost(groupId = id, title = "", amount = x.amount, paidBy = x.from, shares = List(g.members.size) { if (it == x.to) 1L else 0L }, date = s.today, settlement = true), g, null) {} }, Modifier.testTag("settle_${x.from}")) { Text(t("Paid")) }
+                            TextButton({ part = x }) { Text(t("Part")) }
+                            TextButton({ settle(x, x.amount) }, Modifier.testTag("settle_${x.from}")) { Text(t("Paid")) }
                         }
                     }
                 }
@@ -173,19 +188,40 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, onBack: () 
             item(key = "people") {
                 SectionCard {
                     CardTitle(t("Balances"))
-                    g.members.forEachIndexed { i, name -> ListRow(name, trailing = { Text(f.money(balances[i], g.currency, signed = true), style = MaterialTheme.typography.titleSmall, color = if (balances[i] > 0) moneyColors.income else if (balances[i] < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface) }) }
+                    g.members.forEachIndexed { i, name -> ListRow(name, Modifier.testTag("member_$i"), onClick = { proof = i }, trailing = { Text(f.money(balances[i], g.currency, signed = true), style = MaterialTheme.typography.titleSmall, color = if (balances[i] > 0) moneyColors.income else if (balances[i] < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface) }) }
+                    TextButton({ naming = true }, Modifier.testTag("add_member")) { Text(t("Add a person")) }
                 }
             }
             item(key = "costs") {
                 SectionCard {
                     CardTitle(t("Costs"), action = t("Add"), onAction = { editing = fresh })
                     costs.forEach { c ->
-                        ListRow(if (c.settlement) t("%1 paid %2", g.members[c.paidBy], g.members[c.shares.indexOfFirst { it > 0 }.coerceAtLeast(0)]) else c.title, subtitle = f.date(c.date) + if (c.settlement) "" else " · " + t("paid by %1", g.members[c.paidBy]), onClick = { editing = c }, trailing = { Text(f.money(c.amount, g.currency), style = MaterialTheme.typography.titleSmall) })
+                        ListRow(if (c.settlement) t("%1 paid %2", g.members[c.paidBy], g.members[c.shares.indexOfFirst { it > 0 }.coerceAtLeast(0)]) else c.title, subtitle = f.date(c.date) + if (c.settlement) "" else " · " + t("paid by %1", g.members[c.paidBy]) + (c.foreign?.let { " · " + f.money(it, c.foreignCurrency) } ?: ""), onClick = { editing = c }, trailing = { Text(f.money(c.amount, g.currency), style = MaterialTheme.typography.titleSmall) })
                     }
                 }
             }
         }
     }
+    part?.let { x ->
+        var amount by rememberSaveable { mutableStateOf<Long?>(null) }
+        FormSheet(t("%1 pays %2", g.members[x.from], g.members[x.to]), { part = null }, t("Save"), (amount ?: 0) in 1..x.amount, { settle(x, amount!!); part = null }) { AmountBox(amount, { amount = it }, t("How much was paid now"), g.currency, Modifier.testTag("part_amount")); Hint(t("Of %1", f.money(x.amount, g.currency))) }
+    }
+    if (naming) {
+        var name by rememberSaveable { mutableStateOf("") }
+        FormSheet(t("Add a person"), { naming = false }, t("Save"), name.isNotBlank() && g.members.none { it.equals(name.trim(), true) }, { vm.saveGroup(g.copy(members = g.members + name.trim(), ratios = if (g.ratios.isEmpty()) g.ratios else g.ratios + 1L)) {}; naming = false }) { TextBox(name, { name = it.take(40) }, t("Name"), Modifier.testTag("new_member")); Hint(t("Takes part in new costs. Older ones stay as they were divided.")) }
+    }
+    proof?.takeIf { it in g.members.indices }?.let { i ->
+        FormSheet(g.members[i], { proof = null }, onDelete = if (i == 0 || g.members.size < 3) null else ({ vm.leave(g, i); proof = null })) {
+            costs.forEach { c ->
+                val used = if (c.settlement) 0L else SplitMath.parts(c).getOrElse(i) { 0L }
+                val gave = if (c.paidBy == i) c.amount else 0L
+                val got = if (c.settlement && c.shares.getOrElse(i) { 0L } > 0) c.amount else 0L
+                if (used + gave + got > 0) ListRow(if (c.settlement) t("%1 paid %2", g.members[c.paidBy], g.members[c.shares.indexOfFirst { it > 0 }.coerceAtLeast(0)]) else c.title, subtitle = listOfNotNull(if (gave > 0) t("paid %1", f.money(gave, g.currency)) else null, if (used > 0) t("part of %1: %2", f.money(c.amount, g.currency), f.money(used, g.currency)) else null).joinToString(" · ").ifEmpty { null }, trailing = { Text(f.money(gave - used - got, g.currency, signed = true), style = MaterialTheme.typography.titleSmall) })
+            }
+            ListRow(t("Balance"), trailing = { Text(f.money(balances[i], g.currency, signed = true), Modifier.testTag("proof_total"), style = MaterialTheme.typography.titleMedium) })
+        }
+    }
+    inviting?.takeIf { it.kind == SharedGroup.KIND && it.localId == id }?.let { InviteToShare(it, g.name, g.members[0], space, share) }
     if (changing) GroupForm(g, s, vm, { changing = false }, onDeleted = onBack) { changing = false }
     editing?.let { c -> if (c.settlement) SettlementSheet(c, g, vm) { editing = null } else androidx.compose.runtime.key(c.id, c.title) { CostForm(c, g, s, vm, { editing = it }) { editing = null } } }
 }
@@ -202,10 +238,13 @@ private fun GroupForm(old: SplitGroup?, s: FinanceState, vm: WealthViewModel, on
     var currency by rememberSaveable { mutableStateOf(old?.currency ?: s.settings.baseCurrency) }
     var archived by rememberSaveable { mutableStateOf(old?.archived ?: false) }
     var person by rememberSaveable { mutableStateOf("") }
+    var cap by rememberSaveable { mutableStateOf(old?.cap?.takeIf { it > 0 }) }
+    var uneven by rememberSaveable { mutableStateOf(!old?.ratios.isNullOrEmpty()) }
     val people = remember { mutableStateListOf<String>().apply { addAll(old?.members ?: listOf(me)) } }
-    fun add() { val n = person.trim(); if (n.isNotEmpty() && people.none { it.equals(n, true) }) { people += n; person = "" } }
+    val ratios = remember { mutableStateListOf<Long>().apply { addAll(old?.usual ?: listOf(1L)) } }
+    fun add() { val n = person.trim(); if (n.isNotEmpty() && people.none { it.equals(n, true) }) { people += n; ratios += 1L; person = "" } }
     val extra = person.isNotBlank()
-    FormSheet(if (old == null) t("New group") else t("Edit group"), onDismiss, t("Save"), name.isNotBlank() && people.size + (if (extra) 1 else 0) > 1, { add(); vm.saveGroup(SplitGroup(old?.id ?: 0, name, currency, people.toList(), archived), onSaved) }, if (old == null) null else ({ vm.deleteGroup(old.id); onDismiss(); onDeleted() })) {
+    FormSheet(if (old == null) t("New group") else t("Edit group"), onDismiss, t("Save"), name.isNotBlank() && people.size + (if (extra) 1 else 0) > 1, { add(); vm.saveGroup((old ?: SplitGroup(name = "", currency = currency, members = emptyList())).copy(name = name, currency = currency, members = people.toList(), archived = archived, cap = cap ?: 0, ratios = if (uneven) ratios.toList() else emptyList()), onSaved) }, if (old == null) null else ({ vm.deleteGroup(old); onDismiss(); onDeleted() })) {
         TextBox(name, { name = it }, t("Name, such as Trip to Erbil"), Modifier.testTag("group_name"))
         if (old == null) CurrencyPicker(t("Currency"), Currencies.of(currency)) { currency = it.code }
         Text(t("Who takes part"), style = MaterialTheme.typography.titleSmall)
@@ -213,13 +252,22 @@ private fun GroupForm(old: SplitGroup?, s: FinanceState, vm: WealthViewModel, on
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextBox(p, { people[i] = it.take(40) }, if (i == 0) t("You") else t("Person %1", fmt.digits("${i + 1}")), Modifier.weight(1f))
                 // Somebody with costs in the group cannot simply vanish.
-                if (i > 0 && old == null) IconButton({ people.removeAt(i) }) { Icon(Icons.Rounded.Close, t("Remove")) }
+                if (i > 0 && old == null) IconButton({ people.removeAt(i); ratios.removeAt(i) }) { Icon(Icons.Rounded.Close, t("Remove")) }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextBox(person, { person = it.take(40) }, t("Add a person"), Modifier.weight(1f).testTag("group_person"))
             OutlinedButton({ add() }, Modifier.testTag("group_add_person"), enabled = extra) { Text(t("Add")) }
         }
+        SwitchRow(t("Usual shares"), uneven, t("For a flat or a crew: new costs start with these shares instead of evenly.")) { uneven = it }
+        if (uneven) people.forEachIndexed { i, p -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(p, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            TextButton({ if (ratios[i] > 0) ratios[i]-- }) { Text("−") }
+            Text(fmt.digits("${ratios[i]}"), Modifier.testTag("ratio_$i"), style = MaterialTheme.typography.titleMedium)
+            TextButton({ if (ratios[i] < 100) ratios[i]++ }, Modifier.testTag("ratio_more_$i")) { Text("+") }
+        } }
+        AmountBox(cap, { cap = it }, t("Budget for the whole group (optional)"), currency, Modifier.testTag("group_limit"))
+        if (cap != null) Hint(t("You are told when 80% of it is used."))
         if (old != null) SwitchRow(t("Archived"), archived, t("Finished groups move to the end of the list")) { archived = it }
     }
 }
@@ -235,15 +283,16 @@ private fun CostForm(c: SplitCost, g: SplitGroup, s: FinanceState, vm: WealthVie
     var payer by rememberSaveable { mutableStateOf(c.paidBy) }
     var way by rememberSaveable { mutableStateOf(if (c.exact) Way.AMOUNTS else if (c.shares.sum() == SplitMath.WHOLE) Way.PERCENT else if (c.shares.any { it > 1 }) Way.SHARES else Way.EVEN) }
     val shares = remember { mutableStateListOf<Long>().apply { addAll(c.shares) } }
-    var foreign by rememberSaveable { mutableStateOf(false) }
-    var other by rememberSaveable { mutableStateOf<String?>(null) }
+    var foreign by rememberSaveable { mutableStateOf(c.foreign != null) }
+    var other by rememberSaveable { mutableStateOf(c.foreignCurrency.ifEmpty { null }) }
+    var paidThere by rememberSaveable { mutableStateOf(c.foreign) }
     var converted by rememberSaveable { mutableStateOf(0L) }
     var day by remember { mutableStateOf(c.date) }
     var book by rememberSaveable { mutableStateOf(c.id == 0L || c.transactionId != null) }
     val wallets = s.activeAccounts.filter { it.currency == g.currency && it.type.liquid }
     var account by rememberSaveable { mutableStateOf<Long?>(c.transactionId?.let { id -> s.transactions.firstOrNull { it.id == id }?.accountId } ?: wallets.firstOrNull()?.id) }
     var category by rememberSaveable { mutableStateOf(c.transactionId?.let { id -> s.transactions.firstOrNull { it.id == id }?.categoryId }) }
-    val cost = c.copy(title = title, amount = amount ?: 0, paidBy = payer, shares = when (way) { Way.EVEN -> shares.map { minOf(it, 1L) }; else -> shares.toList() }, exact = way == Way.AMOUNTS, date = day)
+    val cost = c.copy(title = title, amount = amount ?: 0, paidBy = payer, shares = when (way) { Way.EVEN -> shares.map { minOf(it, 1L) }; else -> shares.toList() }, exact = way == Way.AMOUNTS, date = day, foreign = paidThere?.takeIf { foreign && other != null }, foreignCurrency = other?.takeIf { foreign && paidThere != null }.orEmpty())
     val ok = SplitMath.valid(cost, n) && (way != Way.PERCENT || shares.sum() == SplitMath.WHOLE)
     val parts = if (ok) SplitMath.parts(cost) else null
     val left = (amount ?: 0) - shares.sum()
@@ -259,7 +308,8 @@ private fun CostForm(c: SplitCost, g: SplitGroup, s: FinanceState, vm: WealthVie
         else {
             CurrencyPicker(t("Currency"), other?.let(Currencies::of), without = g.currency) { other = it.code }
             other?.let { o -> androidx.compose.runtime.key(o) {
-                AmountBox(null, { v -> if (v != null) vm.convert(v, o, g.currency) { amount = it; converted = it } }, t("Amount in %1", o), o, Modifier.testTag("cost_paid"))
+                AmountBox(paidThere, { v -> paidThere = v; if (v != null) vm.convert(v, o, g.currency) { amount = it; converted = it } }, t("Amount in %1", o), o, Modifier.testTag("cost_paid"))
+                Hint(t("The rate of today is kept for this cost. It does not change later."))
             } }
         }
         Text(t("Who paid"), style = MaterialTheme.typography.titleSmall)

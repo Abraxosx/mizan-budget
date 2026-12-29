@@ -23,13 +23,15 @@ import app.mizan.core.domain.TxType
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.Fx
+import app.mizan.budget.data.ShareRepository
+import app.mizan.core.domain.SharedGroup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
 /** Investments, shared costs and shop cards. */
-class WealthViewModel(private val wealth: RoomWealthRepository, private val assets: AssetUpdater, private val ledger: RoomLedgerRepository, private val settings: SettingsStore, private val fx: FxRepository) : MizanViewModel() {
+class WealthViewModel(private val wealth: RoomWealthRepository, private val assets: AssetUpdater, private val ledger: RoomLedgerRepository, private val settings: SettingsStore, private val fx: FxRepository, private val share: ShareRepository) : MizanViewModel() {
     val groups: StateFlow<List<SplitGroup>?> = wealth.groups().keepOrNull()
     val costs: StateFlow<List<SplitCost>?> = wealth.costs().keepOrNull()
     val cards: StateFlow<List<LoyaltyCardEntity>?> = wealth.cards().keepOrNull()
@@ -69,7 +71,12 @@ class WealthViewModel(private val wealth: RoomWealthRepository, private val asse
     }
 
     fun saveGroup(g: SplitGroup, done: (Long) -> Unit) = work { val id = wealth.saveGroup(g); withContext(Dispatchers.Main) { done(id) } }
-    fun deleteGroup(id: Long) = work { wealth.deleteGroup(id) }
+    fun deleteGroup(g: SplitGroup) = work { if (g.spaceId != null) share.forget(SharedGroup.KIND, g.id); wealth.deleteGroup(g.id) }
+    fun leave(g: SplitGroup, person: Int) = work {
+        val before = wealth.groupNow(g.id) ?: return@work
+        wealth.leaveGroup(g, person)
+        Messages.show("%1 was removed", g.members[person], undo = { wealth.saveBack(before.first, before.second) })
+    }
     fun deleteCost(c: SplitCost) = work { wealth.deleteCost(c); c.transactionId?.let { ledger.trashTransactions(setOf(it)) } }
 
     /** [mine] books the owner's own part as an expense, so the budget sees it. Money lent to the others is not spending. */
