@@ -77,6 +77,8 @@ def find(want, exact=True):
 
 
 def tap(want, scroll=0, exact=True, wait=12):
+    if want.startswith("#tool_") and scroll:
+        scroll = max(scroll, 12)  # the page of the tools is long
     end = time.time() + wait
     while time.time() < end or scroll > 0:
         n = find(want, exact)
@@ -317,6 +319,8 @@ def core():
             break
         swipe_up()
     expect("Transportation", "the new category is not in the list")
+    if find("90,000") is None:
+        swipe_up()  # the name can stand at the edge, with its limit below
     expect("90,000", "the new category has no limit")
     shot("core_new_category")
     home()
@@ -508,7 +512,7 @@ def look():
     up()
     shot("home_dark")
     tap("#tab_tools", wait=10)
-    tap("#tool_copilot", scroll=5)
+    tap("#tool_copilot", scroll=12)
     tap("#copilot_input")
     shell("input text 'how%smuch%sdid%sI%sspend%son%sgroceries'")
     tap("Send")
@@ -1644,12 +1648,15 @@ def upgrade():
     time.sleep(1.5)
     fill("#payday_amount", "1500000", in_sheet=True)
     shot("up_payday")
-    expect("1,087,000", "the bills of today are missing in the payday sheet")
+    expect("787,000", "the bills of today are missing in the payday sheet")
     tap("#form_save", scroll=3)
     time.sleep(2)
     home()
     up()
     shot("up_home_after_payday")
+    for _ in range(3):
+        if find("#start_strip") is None:
+            swipe_up()
     if find("#start_strip") is None:
         problems.append("the first steps did not fold away")
 
@@ -1750,7 +1757,7 @@ def upgrade():
     home()
     tap("#tab_tools")
     up()
-    tap("#tool_copilot", scroll=5)
+    tap("#tool_copilot", scroll=12)
     time.sleep(1.5)
     fill("#copilot_input", "how%smuch%sdo%smy%ssubscriptions%scost")
     tap("Send")
@@ -1930,7 +1937,7 @@ def looks():
     time.sleep(1)
     tap("#edit_account")
     time.sleep(1)
-    tap("More", scroll=2)
+    tap("More options", scroll=2)
     tap("#style_section", scroll=4)
     time.sleep(1)
     tap("Two colors", scroll=3)

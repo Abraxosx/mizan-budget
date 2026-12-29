@@ -12,7 +12,7 @@ class HelpersTest {
         fun line(d: List<DueBill> = emptyList(), left: Long = 5, used: Long = 100) = DailyLine.of(d, left, 10, used, 9_000, today)
         assertEquals(DailyLine.Kind.FINE, line().kind); assertEquals(DailyLine(DailyLine.Kind.DUE_SOON, "Rent", 2), line(listOf(due("Water", 5), due("Rent", 2)))); assertEquals("Rent", line(listOf(due("Rent", 0))).name)
         assertEquals(2, line(listOf(due("a", -3), due("b", 0))).days); assertEquals(DailyLine.Kind.OVER, line(listOf(due("a", 0)), left = -1).kind); assertEquals(DailyLine.Kind.AHEAD, DailyLine.of(emptyList(), 5, 10, 6_000, 4_000, today).kind)
-        assertEquals(DailyLine.Kind.NO_INCOME, DailyLine.of(emptyList(), 0, 0, 0, 0, today).kind)
+        assertEquals(DailyLine.Kind.NO_INCOME, DailyLine.of(emptyList(), 0, 0, 0, 0, today).kind); assertEquals(DailyLine(DailyLine.Kind.DUE_TODAY, "Netflix"), DailyLine.of(listOf(due("Netflix", 0)), -13, 0, 0, 0, today))
     }
     @Test fun aRuleShowsWhatItWouldChange() {
         val rule = Rule(name = "Noori", payeeContains = "noori", setCategoryId = 7)

@@ -16,12 +16,14 @@ data class DailyLine(val kind: Kind, val name: String = "", val days: Int = 0) {
         fun of(due: List<DueBill>, left: Long, income: Long, usedBps: Long, evenBps: Long, today: CalendarDate): DailyLine {
             val now = due.filter { it.on <= today }
             val soon = due.filter { it.on > today && today.daysUntil(it.on) <= 3 }.minByOrNull { it.on }
+            // Before the first income there is no plan to be over, but a bill can be due all the same.
+            val fresh = income <= 0 && usedBps == 0L
             return when {
-                income <= 0 && usedBps == 0L -> DailyLine(Kind.NO_INCOME)
-                left < 0 -> DailyLine(Kind.OVER)
+                left < 0 && !fresh -> DailyLine(Kind.OVER)
                 now.size > 1 -> DailyLine(Kind.SEVERAL_TODAY, days = now.size)
                 now.isNotEmpty() -> DailyLine(Kind.DUE_TODAY, now[0].name)
                 soon != null -> DailyLine(Kind.DUE_SOON, soon.name, today.daysUntil(soon.on))
+                fresh -> DailyLine(Kind.NO_INCOME)
                 usedBps > evenBps + 1_500 -> DailyLine(Kind.AHEAD)
                 else -> DailyLine(Kind.FINE)
             }

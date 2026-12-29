@@ -40,6 +40,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
@@ -347,13 +348,9 @@ class ScreensTest {
         // Added at the end, taken away, moved with the buttons, made small.
         reach("add_SHOPPING"); rule.onNodeWithTag("add_SHOPPING").performClick()
         until { shown().last() == HomeCard.SHOPPING }
-        // A row that still moves to its new place slips from under the finger.
-        for (attempt in 1..5) {
-            if (HomeCard.ACCOUNTS !in shown()) break
-            rule.onNodeWithTag("edit_list").performScrollToIndex(0); rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)
-            reach("widget_SHOPPING"); reach("remove_ACCOUNTS"); rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)
-            rule.onNodeWithTag("remove_ACCOUNTS").performClick(); rule.waitForIdle(); Thread.sleep(400)
-        }
+        // The row may stop under the bar at the edge, where a tap at a position hits the bar. The button itself is asked.
+        rule.onNodeWithTag("edit_list").performScrollToIndex(0); reach("remove_ACCOUNTS"); rule.waitForIdle()
+        rule.onNodeWithTag("remove_ACCOUNTS").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         until { HomeCard.ACCOUNTS !in shown() }
         reach("widget_PILLS"); rule.onNodeWithTag("widget_PILLS").performClick()
         waitFor(hasTestTag("up_PILLS"))

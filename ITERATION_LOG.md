@@ -179,6 +179,8 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 173 | Design of the undo history | A log in every function would forget some | – | Triggers of the database note every change; a step is refused when the same rows were changed again later |
 | 174 | The browser view | WebCrypto is missing on a page without HTTPS | Browsers count a Wi-Fi address as unsafe | The page brings its own SHA-256 and ChaCha20-Poly1305, compared with another library in a test |
 | 175 | Run 52619335657 | The unit tests did not start | The package server answered 'too many requests' | Run again |
-| 176 | Unit tests | The test that edits Home could not take out the accounts card | The row lay under the edge of the screen after the new cards were added | The test scrolls to it first |
+| 176 | Unit tests | The test that edits Home could not take out the accounts card | The row lay under the edge of the screen after the new cards were added | The test asks the button itself, not a place on the screen |
 | 177 | Reading the help beside the app | It still said "More options" and "Transactions" | The button is "More" and the tab "Entries" now | Both languages say what is on the screen |
 | 178 | Wish of the owner: no Kurdish for now | – | – | The Sorani texts are kept in `translations/`, outside the app |
+| 179 | Pictures of the full run | Home said "Nothing due today" with a subscription due today, as long as no salary was entered | The missing income was asked about first | A bill that is due comes first |
+| 180 | The same run | Tours stopped at tools that lay further down, and one expected the sum without the savings of the plan | The page of the tools grew; the payday sheet includes the planned savings now | The tours scroll further and expect the new sum |
