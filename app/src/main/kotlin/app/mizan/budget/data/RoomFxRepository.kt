@@ -46,7 +46,9 @@ class RoomFxRepository(db: MizanDatabase, private val today: () -> CalendarDate)
 
     override suspend fun refresh(base: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val rates = SecureHttp.get(URL) { stream -> parse(JsonReader(InputStreamReader(stream, Charsets.UTF_8))) }
+            fun load(url: String) = runCatching { SecureHttp.get(url) { stream -> parse(JsonReader(InputStreamReader(stream, Charsets.UTF_8))) } }.getOrDefault(emptyMap())
+            // The second list has fewer currencies, but it is better than old figures.
+            val rates = load(URL).ifEmpty { load(SECOND) }
             if (rates.isEmpty()) return@runCatching false
             val day = today()
             dao.upsert(rates.map { (code, rate) -> FxRateEntity(PIVOT, code, day, false, rate) })
@@ -58,6 +60,8 @@ class RoomFxRepository(db: MizanDatabase, private val today: () -> CalendarDate)
         const val PIVOT = "USD"
         /** Free, needs no key and covers IQD. Its terms ask for the attribution shown on the rates screen. */
         const val URL = "https://open.er-api.com/v6/latest/USD"
+        /** The rates of the European Central Bank, also free and without a key. The dinar is not among them. */
+        const val SECOND = "https://api.frankfurter.dev/v1/latest?base=USD"
         const val ATTRIBUTION = "https://www.exchangerate-api.com"
 
         /** Reads the numbers as text, so no rate ever passes through floating point. */

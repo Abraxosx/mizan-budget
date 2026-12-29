@@ -69,7 +69,9 @@ import app.mizan.budget.ui.Chip
 import app.mizan.budget.ui.CurrencyPicker
 import app.mizan.budget.ui.HeroCard
 import app.mizan.budget.ui.HeroText
+import app.mizan.budget.ui.FormSheet
 import app.mizan.budget.ui.Hint
+import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.ListRow
 import app.mizan.budget.ui.SectionCard
 import app.mizan.budget.ui.Strings
@@ -85,8 +87,8 @@ import app.mizan.core.domain.StarterTemplate
 import app.mizan.core.math.BudgetCycle
 import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.Currencies
-import app.mizan.core.math.MoneyMath
-import app.mizan.core.math.SavingsMath
+import app.mizan.core.math.MoneyPlan
+import app.mizan.core.math.PlanKind
 import app.mizan.core.math.SmallNotes
 import kotlinx.coroutines.launch
 
@@ -111,8 +113,8 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
     var typed by rememberSaveable { mutableStateOf("") }
     var wallets by rememberSaveable(stateSaver = StartingAccounts) { mutableStateOf(listOf<Account>()) }
     var starting by rememberSaveable { mutableStateOf(false) }
-    // Hundredths of a percent of the income to put aside; zero for not now.
-    var saving by rememberSaveable { mutableStateOf(0L) }
+    var planned by rememberSaveable { mutableStateOf(MoneyPlan.of(PlanKind.FIFTY).write()) }
+    var quick by rememberSaveable { mutableStateOf(false) }
     val loggedIn = settings.accountReady
 
     fun add() {
@@ -129,6 +131,7 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
     LaunchedEffect(pager.settledPage) { focus.clearFocus() }
     BackHandler(pager.currentPage > 0) { open(pages[pager.currentPage - 1]) }
 
+    if (quick) QuickStart(settings, app, currency, { currency = it }) { quick = false }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
@@ -143,7 +146,7 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
                 }
                 HorizontalPager(pager, Modifier.weight(1f).testTag("onboarding_pages")) { index ->
                     when (val page = pages[index]) {
-                        FirstPage.WELCOME -> Welcome(settings, app, { next(page) }, onAccount, onRestore) { starting = true; app.startDemo(f.strings, currency) { starting = false } }
+                        FirstPage.WELCOME -> Welcome(settings, app, { next(page) }, onAccount, onRestore, { quick = true }) { starting = true; app.startDemo(f.strings, currency) { starting = false } }
                         FirstPage.ENTRIES -> Page(page, t("Write down an expense in seconds"), t("Type the amount and tap a category, say it out loud, or scan the receipt. It all works without internet."), ::next) { EntriesExample(settings.baseCurrency) }
                         FirstPage.BUDGETS -> Page(page, t("See what you can still spend"), t("Set a limit for a category and Mizan shows how much is left until your next payday."), ::next) { BudgetsExample(settings.baseCurrency) }
                         FirstPage.GOALS -> Page(page, t("Save for what matters"), t("Goals show how much to put aside each month. Debts, investments, shopping lists and a family budget are there when you need them."), ::next) { GoalsExample(settings.baseCurrency) }
@@ -153,16 +156,15 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
                         FirstPage.ACCOUNTS -> Page(page, t("Where is your money now?"), t("Add your wallet, bank and cards with what is in them. You can skip this and add them later."), ::next) {
                             AccountRows(wallets, currency) { wallets = it }
                         }
-                        FirstPage.MODE -> Page(page, t("Choose your saving mode"), t("You can change this later in Settings, under Starting setup."), ::next) {
-                            TemplateChoice(template) { x -> template = x; skipped = Starter.setup(x).optional.toList() }
-                            VSpace(6.dp)
-                            Text(t("How much of your income do you want to save?"), style = MaterialTheme.typography.titleMedium)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                (listOf(0L) + SavingsMath.SHARES).forEach { x -> Chip(if (x == 0L) t("Not now") else f.percent(x), saving == x, modifier = Modifier.testTag("start_save_${x / 100}")) { saving = x } }
-                            }
-                            Hint(if (saving == 0L) t("You can set or change this later under Savings.") else t("Of a salary of %1 that is %2 a month. Safe to spend leaves it out.", f.money(sampleSalary(currency), currency), f.money(MoneyMath.percentOf(sampleSalary(currency), saving), currency)))
+                        FirstPage.MODE -> Page(page, t("Choose your savings plan"), t("It says how much of your income is for what. You find it again under Budgets and Savings, and can change it any time."), ::next) {
+                            PlanChoice(MoneyPlan.read(planned), sampleSalary(currency), currency) { planned = it.write() }
                         }
                         FirstPage.CATEGORIES -> Page(page, t("Pick your categories"), t("Open a category to see its subcategories. Untick what you do not need, or add your own. You can change all of this later."), { add(); next(it) }) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(StarterTemplate.MINIMAL to "Only a few", StarterTemplate.FIFTY_THIRTY_TWENTY to "The usual ones", StarterTemplate.FREELANCER to "With business and dollars", StarterTemplate.BLANK to "None").forEach { (x, name) ->
+                                    Chip(t(name), template == x, modifier = Modifier.testTag("start_${x.name.lowercase()}")) { template = x; skipped = Starter.setup(x).optional.toList() }
+                                }
+                            }
                             StarterChoice(Starter.setup(template).categories, skipped) { skipped = it }
                             if (added.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 added.forEach { name -> Chip(name, true) { added = added - name } }
@@ -175,7 +177,7 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
                         FirstPage.PAYDAY -> Page(page, t("When do you get paid?"), t("Your budgets start again on that day."), {
                             if (pager.settledPage == page.ordinal) {
                                 add(); starting = true
-                                app.finishOnboarding(template, currency, BudgetCycle.decode(payday), settings.language, f.strings, skipped.toSet(), added, wallets.map { a -> a.copy(id = 0, name = a.name.trim().ifEmpty { f.t(startName(a.type)) }) }, saving.takeIf { it > 0 }) { starting = false }
+                                app.finishOnboarding(template, currency, BudgetCycle.decode(payday), settings.language, f.strings, skipped.toSet(), added, wallets.map { a -> a.copy(id = 0, name = a.name.trim().ifEmpty { f.t(startName(a.type)) }) }, MoneyPlan.read(planned)) { starting = false }
                             }
                         }, enabled = !starting) { CycleEditor(BudgetCycle.decode(payday), Clock.today()) { payday = it.encode() } }
                     }
@@ -185,8 +187,22 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
     }
 }
 
-/** A round salary for the example, in the smallest unit: a million dinars, a thousand of most other currencies. */
-private fun sampleSalary(currency: String): Long { var unit = if (currency == "IQD") 1_000_000L else 1_000L; repeat(Currencies.of(currency).decimals) { unit *= 10 }; return unit }
+/** Everything with a sensible answer already. Only the currency cannot be guessed. */
+@Composable
+private fun QuickStart(settings: AppSettings, app: AppViewModel, currency: String, onCurrency: (String) -> Unit, onDismiss: () -> Unit) {
+    val f = fmt
+    var simple by rememberSaveable { mutableStateOf(true) }
+    var starting by rememberSaveable { mutableStateOf(false) }
+    FormSheet(t("Start in 10 seconds"), onDismiss, t("Start"), !starting, {
+        starting = true
+        app.update { it.copy(simpleMode = simple) }
+        app.finishOnboarding(StarterTemplate.MINIMAL, currency, BudgetCycle.Monthly(1), settings.language, f.strings) { starting = false }
+    }) {
+        CurrencyPicker(t("Main currency"), Currencies.of(currency)) { onCurrency(it.code) }
+        SwitchRow(t("Simple Mode"), simple, t("Only Home, entries, budgets and settings. Everything else can be switched on later.")) { simple = it }
+        Hint(t("You start with one cash account and a few categories. Accounts, payday and a plan can be added at any time."))
+    }
+}
 
 /** How far along the first start is. The welcome page does not count. */
 @Composable
@@ -212,7 +228,7 @@ private fun Page(page: FirstPage, title: String, body: String, onNext: (FirstPag
 }
 
 @Composable
-private fun Welcome(settings: AppSettings, app: AppViewModel, onNext: () -> Unit, onAccount: () -> Unit, onRestore: () -> Unit, onDemo: () -> Unit) {
+private fun Welcome(settings: AppSettings, app: AppViewModel, onNext: () -> Unit, onAccount: () -> Unit, onRestore: () -> Unit, onQuick: () -> Unit, onDemo: () -> Unit) {
     val f = fmt
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
@@ -235,6 +251,7 @@ private fun Welcome(settings: AppSettings, app: AppViewModel, onNext: () -> Unit
                 Chip(t("Logged in as %1", settings.accountEmail), true, Icons.Rounded.AccountCircle, Modifier.testTag("onboarding_account")) { onAccount() }
                 Button(onNext, Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("onboarding_next")) { Text(t("Continue")) }
             }
+            TextButton(onQuick, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("onboarding_quick")) { Text(t("Just pick a currency and start")) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onDemo, Modifier.heightIn(min = 48.dp).testTag("onboarding_demo")) { Text(t("Try the demo household")) }
                 TextButton(onRestore, Modifier.heightIn(min = 48.dp)) { Text(t("I have a backup")) }

@@ -1,5 +1,6 @@
 package app.mizan.budget.data
 
+import app.mizan.core.domain.Averaging
 import app.mizan.core.domain.Account
 import app.mizan.core.domain.Budget
 import app.mizan.core.domain.Category
@@ -53,8 +54,8 @@ fun Goal.toEntity() = GoalEntity(id, name, kind, target, saved, monthly, due, co
 fun DebtEntity.toDomain() = Debt(id, name, balance, aprBps, minimum, accountId, original)
 fun Debt.toEntity() = DebtEntity(id, name, balance, aprBps, minimum, accountId, maxOf(original, balance))
 
-fun RecurringEntity.toDomain() = RecurringItem(id, name, type, amount, accountId, toAccountId, categoryId, Recurrence(frequency, intervalCount, anchor, until), nextDate, autoPost, subscription, active, note)
-fun RecurringItem.toEntity() = RecurringEntity(id, name, type, amount, accountId, toAccountId, categoryId, recurrence.frequency, recurrence.interval, recurrence.anchor, recurrence.until, nextDate, autoPost, subscription, active, note)
+fun RecurringEntity.toDomain() = RecurringItem(id, name, type, amount, accountId, toAccountId, categoryId, Recurrence(frequency, intervalCount, anchor, until), nextDate, autoPost, subscription, active, note, Averaging.entries.getOrElse(averaging) { Averaging.FIXED })
+fun RecurringItem.toEntity() = RecurringEntity(id, name, type, amount, accountId, toAccountId, categoryId, recurrence.frequency, recurrence.interval, recurrence.anchor, recurrence.until, nextDate, autoPost, subscription, active, note, averaging.ordinal)
 
 fun QuickShortcutEntity.toDomain() = QuickShortcut(id, name, type, amount, accountId, categoryId, payee, pinned, note, currency, toAccountId, goalId, suggested, dismissed, uses, lastUsedAt, sortOrder)
 fun QuickShortcut.toEntity() = QuickShortcutEntity(id, name.trim(), type, amount, currency, accountId, toAccountId, goalId, categoryId, payee.trim(), note.trim(), pinned, suggested, dismissed, uses, lastUsedAt, sortOrder)
@@ -76,8 +77,8 @@ fun PlannedPurchase.toEntity() = PlannedPurchaseEntity(id, name, amount, created
 
 fun ReceiptEntity.toDomain() = Receipt(id, transactionId, fileName, createdAt, warrantyUntil, page, outingId, textId)
 fun Receipt.toEntity() = ReceiptEntity(id, transactionId, fileName, createdAt, warrantyUntil, page, outingId, textId)
-fun SubscriptionEntity.toDomain() = SubscriptionInfo(recurringId, preset, trialEnds, pausedOn, remindDays)
-fun SubscriptionInfo.toEntity() = SubscriptionEntity(recurringId, preset, trialEnds, pausedOn, remindDays)
+fun SubscriptionEntity.toDomain() = SubscriptionInfo(recurringId, preset, trialEnds, pausedOn, remindDays, lastUsed)
+fun SubscriptionInfo.toEntity() = SubscriptionEntity(recurringId, preset, trialEnds, pausedOn, remindDays, lastUsed)
 
 fun ShoppingListEntity.toDomain() = ShoppingList(id, name, categoryId, sort, familyId, archived, createdAt)
 fun ShoppingItemEntity.toDomain() = ShoppingItem(id, listId ?: 0, name, quantity, unit, price, categoryId, urgent, note, checked, favorite, boughtOn, sharedId)

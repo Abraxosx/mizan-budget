@@ -161,6 +161,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                 }
                 item(key = "total", contentType = "total") { TotalCard(s, views, running) }
             }
+            if (running) item(key = "plan", contentType = "plan") { YourPlanCard(s, plan, go) }
             item(key = "kind", contentType = "kind") { ChoiceChips(CategoryKind.entries.toList(), kind, { f.t(if (it == CategoryKind.EXPENSE) "Expense" else "Income") }) { kind = it } }
             ordered.forEach { c ->
                 item(key = "c${c.id}", contentType = "category") {

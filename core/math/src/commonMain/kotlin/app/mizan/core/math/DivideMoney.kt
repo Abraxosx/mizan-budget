@@ -9,19 +9,19 @@ object DivideMoney {
      * Half for needs, 30 % for wants and 20 % for savings, and inside each group by weight. Amounts are round figures, and
      * every group with at least one part adds up to its share exactly. The share of an empty group stays undivided.
      */
-    fun fiftyThirtyTwenty(total: Long, parts: List<Part>): Map<Long, Long> {
+    fun fiftyThirtyTwenty(total: Long, parts: List<Part>, shares: Map<Bucket, Long> = FiftyThirtyTwenty.DEFAULT): Map<Long, Long> {
         if (total <= 0) return emptyMap()
-        val shares = MoneyMath.splitByWeights(total, Bucket.entries.map { FiftyThirtyTwenty.DEFAULT.getValue(it) })
+        val targets = MoneyMath.splitByWeights(total, Bucket.entries.map { shares.getValue(it) })
         val step = step(total)
         val out = LinkedHashMap<Long, Long>()
         for (b in Bucket.entries) {
             val group = parts.filter { it.bucket == b }
             if (group.isEmpty()) continue
             val weights = group.map { maxOf(0L, it.weight) }.let { l -> if (l.all { it == 0L }) l.map { 1L } else l }
-            val amounts = MoneyMath.splitByWeights(shares[b.ordinal], weights).map { it / step * step }.toMutableList()
+            val amounts = MoneyMath.splitByWeights(targets[b.ordinal], weights).map { it / step * step }.toMutableList()
             // What rounding left over goes to the largest part, where it is noticed least.
             val largest = weights.indexOf(weights.max())
-            amounts[largest] = MoneyMath.add(amounts[largest], shares[b.ordinal] - amounts.sum())
+            amounts[largest] = MoneyMath.add(amounts[largest], targets[b.ordinal] - amounts.sum())
             group.forEachIndexed { i, p -> out[p.id] = amounts[i] }
         }
         return out

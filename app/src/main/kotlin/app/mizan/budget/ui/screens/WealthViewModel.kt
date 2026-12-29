@@ -77,6 +77,14 @@ class WealthViewModel(private val wealth: RoomWealthRepository, private val asse
         wealth.leaveGroup(g, person)
         Messages.show("%1 was removed", g.members[person], undo = { wealth.saveBack(before.first, before.second) })
     }
+    /** Somebody has settled up. If the owner of the phone is one of the two, the money moves in the chosen account as well. It is no income and no spending. */
+    fun settle(c: SplitCost, g: SplitGroup, accountId: Long?) = work {
+        val out = c.paidBy == 0
+        val id = wealth.saveCost(c, g.members.size)
+        val entry = accountId?.let { ledger.saveLinked(EntryDraft(type = if (out) TxType.EXPENSE else TxType.INCOME, accountId = it, amount = c.amount, date = c.date, utcMillis = Clock.now(), payee = g.members[if (out) c.shares.indexOfFirst { x -> x > 0 } else c.paidBy], note = g.name, excludeFromStats = true), app.mizan.budget.data.LinkKind.GROUP, id) }
+        if (entry != null) wealth.saveCost(c.copy(id = id, transactionId = entry), g.members.size)
+        Messages.show("Settled", undo = { if (entry != null) ledger.trashTransactions(setOf(entry)); wealth.deleteCost(c.copy(id = id)) })
+    }
     fun deleteCost(c: SplitCost) = work { wealth.deleteCost(c); c.transactionId?.let { ledger.trashTransactions(setOf(it)) } }
 
     /** [mine] books the owner's own part as an expense, so the budget sees it. Money lent to the others is not spending. */

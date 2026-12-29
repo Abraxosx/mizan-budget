@@ -31,6 +31,7 @@ import app.mizan.core.domain.Starter
 import app.mizan.core.domain.StarterCategory
 import app.mizan.core.domain.StarterTemplate
 import app.mizan.core.domain.TelemetryEvent
+import app.mizan.core.math.MoneyPlan
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.BudgetCycle
 import kotlinx.coroutines.CancellationException
@@ -173,14 +174,15 @@ class AppViewModel(
 
     fun update(change: (AppSettings) -> AppSettings) = work { settings.update(change) }
 
-    fun finishOnboarding(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String> = emptySet(), added: List<String> = emptyList(), accounts: List<Account> = emptyList(), saving: Long? = null, failed: () -> Unit = {}) = viewModelScope.launch {
-        if (!attempt { applyTemplate(template, currency, cycle, language, strings, skipped, added, accounts, saving) }) failed()
+    fun finishOnboarding(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String> = emptySet(), added: List<String> = emptyList(), accounts: List<Account> = emptyList(), money: MoneyPlan? = null, failed: () -> Unit = {}) = viewModelScope.launch {
+        if (!attempt { applyTemplate(template, currency, cycle, language, strings, skipped, added, accounts, money) }) failed()
     }
 
     /** Runs again safely after it was cut short: what is already there is not added twice. */
-    private suspend fun applyTemplate(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String>, added: List<String>, accounts: List<Account>, saving: Long?) {
+    private suspend fun applyTemplate(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String>, added: List<String>, accounts: List<Account>, money: MoneyPlan?) {
+        val saving = money?.savings?.takeIf { it > 0 }
         val setup = Starter.setup(template)
-        settings.update { it.copy(template = template.name, baseCurrency = currency, language = language, savingsBps = saving ?: if (setup.savingsGoalBps > 0) setup.savingsGoalBps else it.savingsBps, cycle = cycle, seenVersion = app.mizan.budget.BuildConfig.VERSION_CODE) }
+        settings.update { it.copy(template = template.name, moneyPlan = money?.write().orEmpty(), baseCurrency = currency, language = language, savingsBps = saving ?: if (setup.savingsGoalBps > 0) setup.savingsGoalBps else it.savingsBps, cycle = cycle, seenVersion = app.mizan.budget.BuildConfig.VERSION_CODE) }
         if (ledger.accounts().first().isEmpty()) {
             // One lock for the whole list, so that a start cut short does not leave half of the accounts.
             ledger.saveAccounts(accounts.ifEmpty { listOf(Account(name = strings.get("Cash"), type = AccountType.CASH, currency = currency, color = 0xFF2E7D6B.toInt())) })

@@ -84,7 +84,6 @@ class PlanViewModel(
     /** Turns on both live prices: the market from the channel and the international rate to compare it with. */
     fun liveRates(on: Boolean) = work {
         settings.update { it.copy(streetOn = on, streetUsed = on, fxAuto = it.fxAuto || on) }
-        Schedule.street(context, on)
         if (on) refreshStreet(quiet = false)
     }
 
@@ -121,6 +120,12 @@ class PlanViewModel(
 
     /** Which price the person's dollars are counted at. */
     fun useStreet() = work { settings.update { it.copy(streetUsed = true) }; StreetRateCheck.use(settings, fx) }
+    /** Whatever is live for this currency: the market if its price is known, the international list otherwise. */
+    fun useLive() = work {
+        val s = settings.now()
+        if (s.streetCurrency == s.baseCurrency) { settings.update { it.copy(streetOn = true, streetUsed = true, fxAuto = true) }; if (s.street > 0) StreetRateCheck.use(settings, fx) else fx.clearManual("USD", s.baseCurrency); refreshStreet(quiet = true) }
+        else { settings.update { it.copy(fxAuto = true, streetUsed = false) }; fx.clearManual("USD", s.baseCurrency) }
+    }
     fun useInternational() = work { val s = settings.now(); settings.update { it.copy(streetUsed = false) }; fx.clearManual("USD", s.baseCurrency) }
 
     /** [hundred] is the price of 100 dollars in the main currency, as money changers quote it. */
@@ -174,6 +179,14 @@ class PlanViewModel(
         val s = store.current()
         val before = planning.setLimits(emptyMap(), s.context.period.start, savings = if (share != null) MoneyMath.percentOf(s.planIncome, share) else amount, savingsShare = share)
         if (before.changed) Messages.show(if (share == null && amount == 0L) "Savings goal removed" else "Savings goal saved", undo = { planning.undoLimits(before) })
+    }
+
+    /** Takes over a way to divide the income. The part for savings becomes the savings goal, so that Payday and Safe to spend follow it. */
+    fun choosePlan(p: app.mizan.core.math.MoneyPlan) = work {
+        val s = store.current(); val old = s.settings
+        settings.update { it.copy(moneyPlan = p.write(), savingsBps = p.savings) }
+        val before = planning.setLimits(emptyMap(), s.context.period.start, savings = MoneyMath.percentOf(s.planIncome, p.savings), savingsShare = p.savings.takeIf { it > 0 })
+        Messages.show("Your plan is saved", undo = { settings.update { it.copy(moneyPlan = old.moneyPlan, savingsBps = old.savingsBps) }; planning.undoLimits(before) })
     }
 
     /** All limits of a divided income at once. [savings] is what to put aside each month. [shares] are the ones that follow the income. */
@@ -235,6 +248,20 @@ class PlanViewModel(
     fun deleteRule(r: Rule) = work { planning.deleteRule(r.id); Messages.show("Deleted", undo = { planning.saveRule(r) }) }
     fun saveTrip(t: MileageTrip, done: () -> Unit) = work(done) { planning.saveTrip(t) }
     fun deleteTrip(t: MileageTrip) = work { planning.deleteTrip(t.id); Messages.show("Deleted", undo = { planning.saveTrip(t) }) }
+    /** What is paid leaves the account and the debt becomes smaller, in one step. A debt that follows an account gets a transfer. */
+    fun payDebt(d: app.mizan.core.domain.Debt, amount: Long, accountId: Long?) = work {
+        val s = store.current(); val today = Clock.today()
+        if (accountId == null) { planning.saveDebt(d.copy(balance = maxOf(0L, d.balance - amount))); Messages.show("Payment noted", undo = { planning.saveDebt(d) }); return@work }
+        val draft = EntryDraft(type = if (d.accountId != null) TxType.TRANSFER else TxType.EXPENSE, accountId = accountId, toAccountId = d.accountId, amount = amount, date = today, utcMillis = Clock.now(), payee = d.name, categoryId = if (d.accountId != null) null else s.categories.firstOrNull { !it.archived && it.parentId == null && it.name == "Debt payments" }?.id)
+        val id = if (d.accountId != null) ledger.save(draft) else ledger.saveLinked(draft, app.mizan.budget.data.LinkKind.DEBT, d.id)
+        Messages.show("Payment saved", undo = { ledger.trashTransactions(setOf(id)) })
+    }
+    fun payInvoice(i: Invoice, accountId: Long?) = work {
+        val today = Clock.today()
+        if (accountId == null) { planning.saveInvoice(i.copy(paidOn = today)); Messages.show("Marked as paid", undo = { planning.saveInvoice(i) }); return@work }
+        val id = ledger.saveLinked(EntryDraft(type = TxType.INCOME, accountId = accountId, amount = i.amount, date = today, utcMillis = Clock.now(), payee = i.client, note = i.number, scope = app.mizan.core.domain.TxScope.BUSINESS, categoryId = store.current().categories.firstOrNull { !it.archived && it.name == "Business income" }?.id), app.mizan.budget.data.LinkKind.INVOICE, i.id)
+        Messages.show("Marked as paid", undo = { ledger.trashTransactions(setOf(id)) })
+    }
     fun saveInvoice(i: Invoice, done: () -> Unit) = work(done) { planning.saveInvoice(i) }
     fun deleteInvoice(i: Invoice) = work { planning.deleteInvoice(i.id); Messages.show("Deleted", undo = { planning.saveInvoice(i) }) }
     fun saveIou(i: Iou, done: () -> Unit) = work(done) { planning.saveIou(i) }

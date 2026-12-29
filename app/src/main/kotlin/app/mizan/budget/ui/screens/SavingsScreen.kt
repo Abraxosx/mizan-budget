@@ -64,7 +64,7 @@ import kotlinx.collections.immutable.toImmutableList
 private const val CUSTOM = 0
 
 @Composable
-fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, onGoal: (share: Long?, amount: Long) -> Unit = { _, _ -> }, go: (String) -> Unit) {
+fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, onGoal: (share: Long?, amount: Long) -> Unit = { _, _ -> }, plan: PlanViewModel? = null, go: (String) -> Unit) {
     val f = fmt
     val marked = s.accounts.any { it.savings } || s.context.goals.isNotEmpty()
     var basis by rememberSaveable { mutableStateOf(if (marked) SavingsBasis.MOVED else SavingsBasis.KEPT) }
@@ -101,6 +101,7 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, o
                     HeroButton(t("Put in savings"), Icons.Rounded.Savings, Modifier.testTag("savings_add"), onAdd)
                 }
             }
+            if (plan != null) item(key = "plan") { YourPlanCard(s, plan, go) }
             item(key = "rate") { RateCard(s, finished, onGoal) }
             item(key = "places") {
                 SectionCard {

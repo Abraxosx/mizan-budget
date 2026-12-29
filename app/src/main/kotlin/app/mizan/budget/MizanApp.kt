@@ -130,6 +130,7 @@ val appModule: Module = module {
     single { val settings = get<SettingsStore>(); val context = androidContext(); ShareRepository(get(), get(), get(), address = { AccountRepository.address(settings.now()) }) { Schedule.shareNow(context) } }
     single { PeopleRepository(get(), get(), get()) }
     single { DriveBlobStore(get()) }
+    single { app.mizan.budget.data.Journal(get()) }
     single { AccountRepository(get(), get(), get(), keeper = app.mizan.budget.account.BlockStoreKeeper(get())) }
     single { AlertIntake(get(), get()) }
     single { SmsScanner(get(), get(), get()) }
@@ -204,7 +205,7 @@ class MizanApp : Application() {
             settings.update { it.copy(liveChosen = true, fxAuto = true, streetOn = it.streetOn || local, streetUsed = it.streetUsed || local && !own) }
             Schedule.onlineNow(this)
         }
-        Schedule.street(this, settings.now().streetOn)
+        settings.settings.map { it.streetOn || it.fxAuto }.distinctUntilChanged().collect { Schedule.street(this, it) }
     }
 
     override fun onCreate() {
@@ -226,7 +227,7 @@ class MizanApp : Application() {
             // The family stays connected while the app is in front.
             override fun onStart(owner: LifecycleOwner) {
                 lock.onForeground()
-                twin?.cancel(); twin = scope.launch { if (koin.get<StartupGate>().isReady()) while (true) { koin.get<app.mizan.budget.account.AccountRepository>().lookQuietly(); kotlinx.coroutines.delay(30_000) } }
+                twin?.cancel(); twin = scope.launch { if (koin.get<StartupGate>().isReady()) { launch { while (true) { koin.get<app.mizan.budget.account.AccountRepository>().lookQuietly(); kotlinx.coroutines.delay(30_000) } }; while (true) { app.mizan.budget.platform.FreshRates.run(koin.get(), koin.get()); kotlinx.coroutines.delay(60_000) } } }
                 watch?.cancel(); watch = scope.launch { if (koin.get<StartupGate>().isReady()) koin.get<FamilySync>().run { start(); try { kotlinx.coroutines.awaitCancellation() } finally { stop() } } }
             }
             override fun onStop(owner: LifecycleOwner) { lock.onBackground(); watch?.cancel(); twin?.cancel() }
@@ -251,6 +252,7 @@ class MizanApp : Application() {
             val gate = koin.get<StartupGate>()
             gate.open()
             if (!gate.isReady()) return@launch
+            koin.get<app.mizan.budget.data.Journal>().start(this)
             launch { copyAfterChanges(koin.get(), koin.get()) }
             launch { livePrices(koin.get(), koin.get()) }
             launch { koin.get<RoomShoppingRepository>().items().debounce(1_000).collect { ShoppingWidget.refresh(this@MizanApp) } }

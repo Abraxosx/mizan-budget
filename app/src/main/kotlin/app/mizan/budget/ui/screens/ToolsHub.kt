@@ -1,5 +1,10 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.Messages
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -112,62 +117,79 @@ import app.mizan.core.domain.TxType
 import app.mizan.core.math.BudgetLevel
 
 /** One place of the app. [words] are other names somebody may search for. */
-class Place(val name: String, val route: String, val icon: ImageVector, val color: Long, val words: String = "")
+class Place(val name: String, val route: String, val icon: ImageVector, val color: Long, val words: String = "") { /** What it does, in a few plain words. */ val hint: String get() = hints[route].orEmpty() }
 
-/** One colour for each purpose: green brings money in or keeps it, coral takes it out, teal plans, purple is for people and everything else. */
-private const val GREEN = 0xFF2F8F5B
-private const val CORAL = 0xFFC4583C
-private const val TEAL = 0xFF0F766E
-private const val PURPLE = 0xFF7A6BC4
+/** One colour for one kind of thing, everywhere: what is yours, what has to be paid, what is planned, what is looked at, what is shared. */
+private const val EMERALD = 0xFF1F8A5F
+private const val SLATE = 0xFF4A6FA5
+private const val TEAL = 0xFF0F7F7A
+private const val VIOLET = 0xFF6C5CC4
+private const val STEEL = 0xFF2F86B0
+private const val AMBER = 0xFFBF6B3A
+private const val QUIET = 0xFF64748B
+
+private val hints = mapOf(
+    "lists" to "What to buy, with prices", "savings" to "What you put aside", "family" to "A budget for the whole house", "divide" to "Give your income a plan",
+    "accounts" to "Wallets, banks and cards", "subscriptions" to "What renews, and when", "recurring" to "What comes every month", "commitments" to "Paid in parts, or in turns",
+    "debts" to "What you owe, and until when", "goals" to "Save for something", "categories" to "How much for what", "whatif" to "See what a purchase changes",
+    "calculator" to "Sums, tips and shares", "outlook" to "Your money in the next months", "monthcost" to "What living costs you", "blueprints" to "Budgets to copy",
+    "planned" to "Sleep on it, then decide", "shortcuts" to "Save it with one tap", "cash" to "Match your wallet to Mizan", "reports" to "Every category and month",
+    "year" to "Your year on one page", "scan" to "A photo becomes an entry", "receipts" to "Find any receipt again", "assets" to "Gold, coins and shares",
+    "rates" to "What the dollar costs today", "outings" to "Share a restaurant bill", "groups" to "Trips and shared flats", "ious" to "Who owes whom",
+    "business" to "Work, tax and trips", "cards" to "Cards for the till", "vault" to "Passport, ID and papers", "import" to "Bring in a bank file",
+    "export" to "Excel, CSV or PDF", "backup" to "So nothing gets lost", "rules" to "Sorted by themselves", "copilot" to "Ask about your money",
+    "settings" to "Look, lock and language", "zakat" to "What is due on savings", "undo" to "Take back any change", "scenarios" to "Compare two futures",
+    "claims" to "A PDF for the accountant", "attachments" to "Contracts, PDFs and voice notes",
+)
 
 /** Every part of the app, the ones used most first. How the app itself behaves is under [settingPlaces]. */
 val toolGroups: List<Pair<String, List<Place>>> = listOf(
     "Used most" to listOf(
         Place("Shopping lists", "lists", Icons.Rounded.ShoppingBasket, TEAL, "bazaar market groceries بازار"),
-        Place("Savings", "savings", Icons.Rounded.Savings, GREEN, "projection future ادخار"),
-        Place("Family budget", "family", Icons.Rounded.Groups, PURPLE, "household kids عائلة"),
+        Place("Savings", "savings", Icons.Rounded.Savings, EMERALD, "projection future ادخار"),
+        Place("Family budget", "family", Icons.Rounded.Groups, TEAL, "household kids عائلة"),
         Place("Divide money", "divide", Icons.Rounded.CallSplit, TEAL, "assign income limits zero-based 50/30/20 تقسيم"),
-        Place("Accounts", "accounts", Icons.Rounded.AccountBalance, GREEN, "wallet bank card balance net worth محفظة رصيد"),
-        Place("Subscriptions", "subscriptions", Icons.Rounded.Subscriptions, CORAL, "netflix spotify youtube renewal trial اشتراك اشتراكات"),
-        Place("Bills and income", "recurring", Icons.Rounded.EventRepeat, CORAL, "rent salary generator electricity water planned recurring فاتورة راتب إيجار مولدة"),
-        Place("Installments and circles", "commitments", Icons.Rounded.CreditScore, CORAL, "commitments installment plan gam'eya gameya savings circle rosca أقساط قسط جمعية سلفة التزامات"),
-        Place("Debts", "debts", Icons.Rounded.MoneyOff, CORAL, "loan calculator installment payoff قرض قسط دين"),
-        Place("Goals and saving for bills", "goals", Icons.Rounded.Flag, GREEN, "target sinking fund هدف"),
+        Place("Accounts", "accounts", Icons.Rounded.AccountBalance, EMERALD, "wallet bank card balance net worth محفظة رصيد"),
+        Place("Subscriptions", "subscriptions", Icons.Rounded.Subscriptions, SLATE, "netflix spotify youtube renewal trial اشتراك اشتراكات"),
+        Place("Bills and income", "recurring", Icons.Rounded.EventRepeat, SLATE, "rent salary generator electricity water planned recurring فاتورة راتب إيجار مولدة"),
+        Place("Installments and circles", "commitments", Icons.Rounded.CreditScore, SLATE, "commitments installment plan gam'eya gameya savings circle rosca أقساط قسط جمعية سلفة التزامات"),
+        Place("Debts", "debts", Icons.Rounded.MoneyOff, SLATE, "loan calculator installment payoff قرض قسط دين"),
+        Place("Goals and saving for bills", "goals", Icons.Rounded.Flag, EMERALD, "target sinking fund هدف"),
     ),
     "Plan and decide" to listOf(
-        Place("Categories and limits", "categories", Icons.Rounded.Category, TEAL, "budget envelope monthly limit subcategory ميزانية فئات"),
-        Place("Can I buy it?", "whatif", Icons.Rounded.ShoppingCartCheckout, TEAL, "what if afford simulator calculator"),
-        Place("Calculator", "calculator", Icons.Rounded.Calculate, TEAL, "sum tip percent split percentage حاسبة نسبة"),
-        Place("Outlook", "outlook", Icons.Rounded.QueryStats, TEAL, "forecast balance cash flow projection future توقعات"),
-        Place("What a month costs", "monthcost", Icons.Rounded.Calculate, GREEN, "cost of living month ahead cushion covered تكلفة الشهر"),
-        Place("Ready plans", "blueprints", Icons.Rounded.Dashboard, TEAL, "blueprints zero-based 50/30/20"),
-        Place("Wait-first list", "planned", Icons.Rounded.HourglassTop, CORAL, "cooling-off wish impulse"),
-        Place("1-tap shortcuts", "shortcuts", Icons.Rounded.Bolt, TEAL, "template repeat quick speed dial habit preset اختصار قالب"),
-        Place("Cash check", "cash", Icons.Rounded.Payments, GREEN, "count wallet"),
+        Place("Categories and limits", "categories", Icons.Rounded.Category, VIOLET, "budget envelope monthly limit subcategory ميزانية فئات"),
+        Place("Can I buy it?", "whatif", Icons.Rounded.ShoppingCartCheckout, VIOLET, "what if afford simulator calculator"),
+        Place("Calculator", "calculator", Icons.Rounded.Calculate, VIOLET, "sum tip percent split percentage حاسبة نسبة"),
+        Place("Outlook", "outlook", Icons.Rounded.QueryStats, VIOLET, "forecast balance cash flow projection future توقعات"),
+        Place("What a month costs", "monthcost", Icons.Rounded.Calculate, VIOLET, "cost of living month ahead cushion covered تكلفة الشهر"),
+        Place("Ready plans", "blueprints", Icons.Rounded.Dashboard, VIOLET, "blueprints zero-based 50/30/20"),
+        Place("Wait-first list", "planned", Icons.Rounded.HourglassTop, VIOLET, "cooling-off wish impulse"),
+        Place("1-tap shortcuts", "shortcuts", Icons.Rounded.Bolt, VIOLET, "template repeat quick speed dial habit preset اختصار قالب"),
+        Place("Cash check", "cash", Icons.Rounded.Payments, VIOLET, "count wallet"),
     ),
     "Look back" to listOf(
-        Place("Reports", "reports", Icons.Rounded.TableChart, TEAL, "all categories table month statistics تقرير"),
-        Place("Year in review", "year", Icons.Rounded.WorkspacePremium, TEAL, "summary"),
-        Place("Scan a receipt", "scan", Icons.Rounded.DocumentScanner, CORAL, "receipt photo camera ocr bill فاتورة وصل مسح"),
-        Place("Receipts and warranties", "receipts", Icons.Rounded.ReceiptLong, CORAL, "invoice photo scan ocr وصل"),
-        Place("Investments", "assets", Icons.Rounded.TrendingUp, GREEN, "crypto bitcoin gold stocks shares portfolio assets binance ذهب أسهم عملات استثمار"),
-        Place("Exchange rates", "rates", Icons.Rounded.CurrencyExchange, GREEN, "dollar street market telegram دولار صرف"),
+        Place("Reports", "reports", Icons.Rounded.TableChart, STEEL, "all categories table month statistics تقرير"),
+        Place("Year in review", "year", Icons.Rounded.WorkspacePremium, STEEL, "summary"),
+        Place("Scan a receipt", "scan", Icons.Rounded.DocumentScanner, STEEL, "receipt photo camera ocr bill فاتورة وصل مسح"),
+        Place("Receipts and warranties", "receipts", Icons.Rounded.ReceiptLong, STEEL, "invoice photo scan ocr وصل"),
+        Place("Investments", "assets", Icons.Rounded.TrendingUp, STEEL, "crypto bitcoin gold stocks shares portfolio assets binance ذهب أسهم عملات استثمار"),
+        Place("Exchange rates", "rates", Icons.Rounded.CurrencyExchange, STEEL, "dollar street market telegram دولار صرف"),
     ),
     "With others" to listOf(
-        Place("My outings", "outings", Icons.Rounded.Restaurant, PURPLE, "split bill restaurant dinner friends tax service who owes فاتورة مطعم تقسيم الحساب طلعة"),
-        Place("Group costs", "groups", Icons.Rounded.Diversity3, PURPLE, "split trip share friends settle رحلة تقاسم"),
-        Place("Shared bills and IOUs", "ious", Icons.Rounded.Group, CORAL, "friends owe split"),
-        Place("Business and tax", "business", Icons.Rounded.Storefront, PURPLE, "invoice mileage freelance"),
-        Place("Loyalty & gift cards", "cards", Icons.Rounded.CreditCard, PURPLE, "shop cards loyalty barcode points voucher بطاقة نقاط هدية"),
-        Place("IDs Vault", "vault", Icons.Rounded.Badge, PURPLE, "passport id card driver license insurance warranty travel جواز هوية رخصة وثائق"),
+        Place("My outings", "outings", Icons.Rounded.Restaurant, AMBER, "split bill restaurant dinner friends tax service who owes فاتورة مطعم تقسيم الحساب طلعة"),
+        Place("Group costs", "groups", Icons.Rounded.Diversity3, AMBER, "split trip share friends settle رحلة تقاسم"),
+        Place("Shared bills and IOUs", "ious", Icons.Rounded.Group, AMBER, "friends owe split"),
+        Place("Business and tax", "business", Icons.Rounded.Storefront, AMBER, "invoice mileage freelance"),
+        Place("Loyalty & gift cards", "cards", Icons.Rounded.CreditCard, AMBER, "shop cards loyalty barcode points voucher بطاقة نقاط هدية"),
     ),
     "Your data and help" to listOf(
-        Place("Import", "import", Icons.Rounded.FileDownload, PURPLE, "csv excel ofx qif bank statement استيراد"),
-        Place("Export", "export", Icons.Rounded.FileUpload, PURPLE, "csv excel pdf تصدير"),
-        Place("Backup and restore", "backup", Icons.Rounded.Backup, PURPLE, "drive نسخة"),
-        Place("Automatic rules", "rules", Icons.Rounded.AutoFixHigh, TEAL, "engine قاعدة"),
-        Place("Ask Mizan", "copilot", Icons.Rounded.AutoAwesome, PURPLE, "help question assistant ai chart graph chat joke support مساعدة دردشة رسم"),
-        Place("Settings", "settings", Icons.Rounded.Settings, PURPLE, "language security appearance إعدادات"),
+        Place("Import", "import", Icons.Rounded.FileDownload, QUIET, "csv excel ofx qif bank statement استيراد"),
+        Place("Export", "export", Icons.Rounded.FileUpload, QUIET, "csv excel pdf تصدير"),
+        Place("Backup and restore", "backup", Icons.Rounded.Backup, QUIET, "drive نسخة"),
+        Place("IDs Vault", "vault", Icons.Rounded.Badge, QUIET, "passport id card driver license insurance warranty travel جواز هوية رخصة وثائق"),
+        Place("Automatic rules", "rules", Icons.Rounded.AutoFixHigh, QUIET, "engine قاعدة"),
+        Place("Ask Mizan", "copilot", Icons.Rounded.AutoAwesome, QUIET, "help question assistant ai chart graph chat joke support مساعدة دردشة رسم"),
+        Place("Settings", "settings", Icons.Rounded.Settings, QUIET, "language security appearance إعدادات"),
     ),
 )
 
@@ -205,6 +227,8 @@ fun ToolsHubScreen(settings: AppSettings, app: AppViewModel, padding: PaddingVal
     var word by rememberSaveable { mutableStateOf("") }
     val wanted = KnowledgeBase.fold(word.trim().lowercase())
     var pinning by rememberSaveable { mutableStateOf(false) }
+    var menu by remember { mutableStateOf<Place?>(null) }
+    val hidden = remember(settings.hiddenTools) { settings.hiddenTools.split(',').filter { it.isNotEmpty() }.toSet() }
     Screen(t("Tools"), null, help = HelpPage.TOOLS, actions = { IconButton({ go("settings") }, Modifier.testTag("open_settings")) { Icon(Icons.Rounded.Settings, t("Settings")) } }) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             item(key = "search") {
@@ -220,19 +244,67 @@ fun ToolsHubScreen(settings: AppSettings, app: AppViewModel, padding: PaddingVal
                         PlaceGrid(pinnedPlaces(settings), "pin", go)
                     }
                 }
-                toolGroups.forEach { (title, places) ->
-                    item(key = title, contentType = "group") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { SectionLabel(t(title)); PlaceGrid(places, "tool", go) } }
+                toolGroups.forEach { (title, places) -> if (places.any { it.route !in hidden })
+                    item(key = title, contentType = "group") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { SectionLabel(t(title)); PlaceTiles(places.filter { it.route !in hidden }, go) { menu = it } } }
                 }
+                if (hidden.isNotEmpty()) item(key = "hidden") { androidx.compose.material3.TextButton({ app.update { it.copy(hiddenTools = "") } }, Modifier.testTag("show_hidden")) { Text(t("Show %1 hidden tools", f.digits("${hidden.size}"))) } }
                 return@ScreenList
             }
             val account = Place("Account", "account", Icons.Rounded.AccountCircle, 0xFF2B6CB0, "login log in sign up google email phone number telegram password حساب دخول")
             val found = ((toolGroups + settingPlaces).flatMap { it.second } + account).filter { p -> KnowledgeBase.fold((f.t(p.name) + " " + p.name + " " + p.words).lowercase()).contains(wanted) }.distinctBy { it.route }
             if (found.isEmpty()) item(key = "none") { EmptyState(Icons.Rounded.Apps, t("Nothing found"), t("Try another word, or ask Mizan."), action = t("Ask"), onAction = { go("copilot") }) }
-            else item(key = "found") { SectionCard { found.forEach { p -> NavRow(t(p.name), p.icon, color = p.color) { go(p.route) } } } }
+            else item(key = "found") { SectionCard { found.forEach { p -> NavRow(t(p.name), p.icon, p.hint.takeIf { it.isNotEmpty() }?.let { t(it) }, p.color) { go(p.route) } } } }
         }
     }
     if (pinning) PinSheet(settings, app) { pinning = false }
+    menu?.let { p ->
+        FormSheet(t(p.name), { menu = null }) {
+            Hint(t(p.hint))
+            val pins = pinnedPlaces(settings).map { it.route }
+            NavRow(if (p.route in pins) t("Remove from the top") else t("Pin to the top"), Icons.Rounded.PushPin, color = p.color) {
+                val next = if (p.route in pins) pins - p.route else (if (pins.size < PINS) pins else pins.drop(1)) + p.route
+                if (next.isNotEmpty()) app.update { it.copy(pinnedTools = next.joinToString(",")) }; menu = null
+            }
+            if (p.route != "settings") NavRow(t("Hide"), Icons.Rounded.VisibilityOff, t("The search still finds it"), p.color) {
+                val before = settings.hiddenTools
+                app.update { it.copy(hiddenTools = (hidden + p.route).joinToString(",")) }; menu = null
+                Messages.show("Hidden", undo = { app.update { it.copy(hiddenTools = before) } })
+            }
+        }
+    }
 }
+
+/** Two across, each with a few words about what it is for. Holding one offers to pin or hide it. */
+@Composable
+private fun PlaceTiles(places: List<Place>, go: (String) -> Unit, onHold: (Place) -> Unit) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val more = t("Pin or hide")
+    SectionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            places.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { p ->
+                        Row(
+                            Modifier.weight(1f).clip(MaterialTheme.shapes.small).combinedClickable(role = Role.Button, onLongClickLabel = more, onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onHold(p) }) { go(p.route) }
+                                .testTag("tool_${p.route}").heightIn(min = 60.dp).padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            IconTile(p.icon, p.color, size = 40.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text(t(short(p)), style = MaterialTheme.typography.titleSmall.upTo(1.3f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(t(p.hint), style = MaterialTheme.typography.bodySmall.upTo(1.3f), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** The words under the title of a page that is opened from Tools. */
+fun placeHint(route: String?): String? = route?.substringBefore('?')?.let { r -> hints[r] }?.takeIf { it.isNotEmpty() && route != "settings" }
 
 private const val PINS = 4
 private val firstPins = listOf("divide", "savings", "subscriptions", "lists")
@@ -330,7 +402,7 @@ fun StartCard(s: FinanceState, app: AppViewModel, onStep: (String) -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Get started"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 Hint(t("%1 of %2 done", f.digits("$done"), f.digits("${steps.size}")))
-                Icon(Icons.Rounded.ExpandMore, t("Open"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.material3.TextButton({ app.update { it.copy(startHidden = true) }; Messages.show("Hidden for good", undo = { app.update { it.copy(startHidden = false) } }) }, Modifier.testTag("start_forever")) { Text(t("Dismiss forever")) }
             }
             BudgetBar(done * 10_000L / steps.size, null, BudgetLevel.OK, height = 4.dp)
         }

@@ -216,6 +216,7 @@ interface PlanningDao {
     @Query("DELETE FROM budgets WHERE id = :id") suspend fun deleteBudget(id: Long)
 
     @Query("SELECT * FROM debts ORDER BY id") fun debts(): Flow<List<DebtEntity>>
+    @Query("SELECT * FROM debts WHERE id = :id") suspend fun debtNow(id: Long): DebtEntity?
     @Upsert suspend fun upsertDebt(d: DebtEntity): Long
     @Query("DELETE FROM debts WHERE id = :id") suspend fun deleteDebt(id: Long)
 

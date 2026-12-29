@@ -392,7 +392,7 @@ private fun Graph(
         composable("budgets") { BudgetsScreen(s, plan, buckets, padding, go = go) }
         composable("lists") { ShoppingListsScreen(s, koinViewModel<ShoppingViewModel>(), back, go) }
         composable("list/{id}") { e -> ShoppingListScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<ShoppingViewModel>(), back, go) }
-        composable("savings") { SavingsScreen(s, back, { quick.openSavings() }, { share, amount -> plan.setSavingsGoal(share, amount) }, go) }
+        composable("savings") { SavingsScreen(s, back, { quick.openSavings() }, { share, amount -> plan.setSavingsGoal(share, amount) }, plan, go) }
         composable("divide") { DivideScreen(s, plan, back) }
         composable("family") { FamilyScreen(s, koinViewModel<FamilyViewModel>(), back, go) }
         composable("family/members") { FamilyMembersScreen(koinViewModel<FamilyViewModel>(), back) }

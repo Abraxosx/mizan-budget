@@ -171,6 +171,8 @@ data class Debt(
     val paidBps: Long get() = if (original <= 0) 0 else (MoneyMath.ratioBps(original - balance, original) ?: 0).coerceIn(0, 10_000)
 }
 
+enum class Averaging { FIXED, LAST_THREE, LAST_YEAR }
+
 data class RecurringItem(
     val id: Long = 0,
     val name: String,
@@ -187,6 +189,8 @@ data class RecurringItem(
     val active: Boolean = true,
     /** Goes into every entry it writes. */
     val note: String = "",
+    /** How the amount of a bill that changes every month is guessed beforehand. */
+    val averaging: Averaging = Averaging.FIXED,
 )
 
 /**

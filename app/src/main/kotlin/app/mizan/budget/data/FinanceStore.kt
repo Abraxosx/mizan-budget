@@ -173,6 +173,8 @@ data class FinanceState(
     val missingRates: List<String> get() = context.missingRates
     val base: Currency get() = Currencies.of(settings.baseCurrency)
     val analytics: Analytics get() = context.analytics
+    /** The account somebody pays from most of the time, judged by the last weeks. */
+    val usualAccount: Long? by lazy { transactions.asSequence().filter { it.type == app.mizan.core.domain.TxType.EXPENSE }.take(60).groupingBy { it.accountId }.eachCount().filterKeys { id -> accounts.any { it.id == id && !it.archived } }.maxByOrNull { it.value }?.key }
     val activeAccounts: List<Account> get() = accounts.filter { !it.archived }
     val activeCategories: List<Category> get() = categories.filter { !it.archived }
     fun account(id: Long?): Account? = accounts.firstOrNull { it.id == id }

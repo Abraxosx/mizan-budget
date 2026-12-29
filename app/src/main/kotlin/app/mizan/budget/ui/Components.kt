@@ -1,5 +1,6 @@
 package app.mizan.budget.ui
 
+import app.mizan.budget.ui.screens.placeHint
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
@@ -430,7 +431,14 @@ fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.(
         modifier = (if (add != null) Modifier.nestedScroll(button) else Modifier).then(LocalStyle.current.let { remember(it) { it.backdrop() } }),
         topBar = {
             TopAppBar(
-                title = titleContent ?: { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = titleContent ?: {
+                    // A page that was opened from Tools says in a few words what it is for.
+                    val hint = if (onBack == null) null else (androidx.lifecycle.compose.LocalLifecycleOwner.current as? androidx.navigation.NavBackStackEntry)?.destination?.route?.let { placeHint(it) }
+                    Column {
+                        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (hint != null) Text(t(hint), style = MaterialTheme.typography.bodySmall.upTo(1.2f), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                },
                 navigationIcon = { if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("Back")) } },
                 actions = { if (help != null) HelpButton(help); actions() }, scrollBehavior = scroll,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = topBarColor(), scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),

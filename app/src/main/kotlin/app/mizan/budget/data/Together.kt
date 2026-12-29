@@ -112,13 +112,13 @@ class RoomTogetherRepository(private val db: MizanDatabase, private val ledger: 
     suspend fun payInstallment(id: Long, today: CalendarDate, now: Long): Long = db.withTransaction {
         val x = dao.installment(id)?.toDomain() ?: throw LedgerException("This no longer exists.")
         val amount = x.plan.nextAmount ?: throw LedgerException("Everything is paid already.")
-        val entry = ledger.save(EntryDraft(type = TxType.EXPENSE, accountId = x.accountId, amount = amount, date = today, utcMillis = now, categoryId = x.categoryId, payee = x.name, note = x.note.ifBlank { "${x.paid + 1}/${x.count}" }))
-        dao.upsertInstallment(x.copy(paid = x.paid + 1).toEntity())
-        entry
+        ledger.saveLinked(EntryDraft(type = TxType.EXPENSE, accountId = x.accountId, amount = amount, date = today, utcMillis = now, categoryId = x.categoryId, payee = x.name, note = x.note.ifBlank { "${x.paid + 1}/${x.count}" }), LinkKind.INSTALLMENT, id)
     }
     suspend fun unpayInstallment(id: Long, entry: Long) = db.withTransaction {
+        // Entries from before they were linked do not take the payment back by themselves.
+        val linked = db.links().linkOf(entry) != null
         ledger.trashTransactions(setOf(entry))
-        dao.installment(id)?.let { dao.upsertInstallment(it.copy(paid = maxOf(0, it.paid - 1))) }
+        if (!linked) dao.installment(id)?.let { dao.upsertInstallment(it.copy(paid = maxOf(0, it.paid - 1))) }
         Unit
     }
 
@@ -137,21 +137,18 @@ class RoomTogetherRepository(private val db: MizanDatabase, private val ledger: 
         if (x.paid >= x.members) throw LedgerException("Everything is paid already.")
         val there = db.ledger().categoriesNow().map { it.toDomain() }
         val savings = SavingsAnalytics.category(there)?.id ?: ledger.saveCategory(Category(name = "Savings", kind = CategoryKind.EXPENSE, bucket = Bucket.SAVINGS, icon = "savings", color = 0xFF2A9D8F.toInt(), sortOrder = there.size))
-        val entry = ledger.save(EntryDraft(type = TxType.EXPENSE, accountId = x.accountId, amount = x.share, date = today, utcMillis = now, categoryId = savings, payee = x.name, note = x.note.ifBlank { "${x.paid + 1}/${x.members}" }))
-        dao.upsertCircle(x.copy(paid = x.paid + 1).toEntity())
-        entry
+        ledger.saveLinked(EntryDraft(type = TxType.EXPENSE, accountId = x.accountId, amount = x.share, date = today, utcMillis = now, categoryId = savings, payee = x.name, note = x.note.ifBlank { "${x.paid + 1}/${x.members}" }), LinkKind.CIRCLE, id)
     }
     /** The pot is one's own money and that of others, not an income. */
     suspend fun receiveCircle(id: Long, today: CalendarDate, now: Long): Long = db.withTransaction {
         val x = dao.circle(id)?.toDomain() ?: throw LedgerException("This no longer exists.")
         if (x.received) throw LedgerException("You have received this already.")
-        val entry = ledger.save(EntryDraft(type = TxType.INCOME, accountId = x.accountId, amount = x.plan.payout, date = today, utcMillis = now, payee = x.name, note = x.note, excludeFromStats = true))
-        dao.upsertCircle(x.copy(received = true).toEntity())
-        entry
+        ledger.saveLinked(EntryDraft(type = TxType.INCOME, accountId = x.accountId, amount = x.plan.payout, date = today, utcMillis = now, payee = x.name, note = x.note, excludeFromStats = true), LinkKind.POT, id)
     }
     suspend fun undoCircle(id: Long, entry: Long, payout: Boolean) = db.withTransaction {
+        val linked = db.links().linkOf(entry) != null
         ledger.trashTransactions(setOf(entry))
-        dao.circle(id)?.let { dao.upsertCircle(if (payout) it.copy(received = false) else it.copy(paid = maxOf(0, it.paid - 1))) }
+        if (!linked) dao.circle(id)?.let { dao.upsertCircle(if (payout) it.copy(received = false) else it.copy(paid = maxOf(0, it.paid - 1))) }
         Unit
     }
 

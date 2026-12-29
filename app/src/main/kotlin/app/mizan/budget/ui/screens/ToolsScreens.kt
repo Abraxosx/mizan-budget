@@ -289,7 +289,7 @@ class ToolsViewModel(
     }
     fun refreshRates() = busyWork {
         val s = settings.now()
-        if (Clock.now() - s.lastFxAt < 3_600_000L) return@busyWork Messages.show("These rates are less than an hour old.")
+        if (Clock.now() - s.lastFxAt < 120_000L) return@busyWork Messages.show("Rates updated")
         val ok = fx.refresh(s.baseCurrency)
         if (ok) settings.update { it.copy(lastFxAt = Clock.now()) }
         Messages.show(if (ok) "Rates updated" else "Rates could not be downloaded, so the saved ones stay in use. Check your internet connection and try again.")
@@ -660,12 +660,13 @@ fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, plan: Pl
                 val sample = if (base == "USD") quotes.firstOrNull { !it.manual && it.quote == code } else null
                 SectionCard {
                     ListRow(code, onClick = { editing = code }, subtitle = when { live && manual != null -> t("Market price: 1 %1 = %2 %3", manual.base, f.digits(Fx.formatRate(manual.rateNanos)), manual.quote); manual != null -> t("Your own rate: 1 %1 = %2 %3", manual.base, f.digits(Fx.formatRate(manual.rateNanos)), manual.quote); code in s.missingRates -> t("No rate yet"); sample != null -> t("Downloaded on %1", f.date(sample.date)); else -> t("Downloaded rate") }, trailing = { TextButton({ editing = code }) { Text(t("Set my rate")) } })
-                    if (manual != null) TextButton({ vm.clearRate(code, base) }) { Text(t("Use the downloaded rate")) }
+                    LiveOrOwn(live || manual == null, "rate_$code", { if (code == "USD") plan.useLive() else vm.clearRate(code, base) }, { editing = code })
+                    if (live || manual == null) { VSpace(6.dp); FreshBadge(if (live) s.settings.lastStreetAt else s.settings.lastFxAt, true) }
                 }
             }
             item { SectionCard { CurrencyPicker(t("Add a currency"), null, without = base) { c -> editing = c.code } } }
             item { SectionCard {
-                SwitchRow(t("Download rates once a day"), s.settings.fxAuto, t("Optional. Mizan downloads one public list of rates and sends nothing about your money.")) { v -> app.update { it.copy(fxAuto = v) }; if (v) vm.refreshRates() }
+                SwitchRow(t("Keep rates up to date"), s.settings.fxAuto, t("When you open Mizan and from time to time in the background. It downloads one public list and sends nothing about your money.")) { v -> app.update { it.copy(fxAuto = v) }; if (v) vm.refreshRates() }
                 TextButton({ vm.refreshRates() }) { Text(t("Update now")) }
                 TextButton({ runCatching { links.openUri(RoomFxRepository.ATTRIBUTION) } }) { Text("Rates By Exchange Rate API") }
             } }

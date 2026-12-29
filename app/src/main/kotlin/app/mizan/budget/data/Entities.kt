@@ -195,7 +195,7 @@ data class ReceiptTextEntity(
     tableName = "subscriptions",
     foreignKeys = [ForeignKey(entity = RecurringEntity::class, parentColumns = ["id"], childColumns = ["recurringId"], onDelete = ForeignKey.CASCADE)],
 )
-data class SubscriptionEntity(@PrimaryKey val recurringId: Long, val preset: String, val trialEnds: CalendarDate?, val pausedOn: CalendarDate?, val remindDays: Int)
+data class SubscriptionEntity(@PrimaryKey val recurringId: Long, val preset: String, val trialEnds: CalendarDate?, val pausedOn: CalendarDate?, val remindDays: Int, val lastUsed: CalendarDate? = null)
 
 /** What a bill cost and since when. The first row is the price it began with. */
 @Entity(
@@ -306,6 +306,8 @@ data class RecurringEntity(
     val subscription: Boolean,
     val active: Boolean,
     @ColumnInfo(defaultValue = "") val note: String = "",
+    /** 0 the amount as it is, 1 the average of the last three, 2 what it was in the same month a year ago. */
+    @ColumnInfo(defaultValue = "0") val averaging: Int = 0,
 )
 
 /** What one tap writes. [suggested] rows came from a habit; [dismissed] ones only remember that a guess was not wanted. */

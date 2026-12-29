@@ -330,14 +330,14 @@ class AccountWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 }
 
-/** Keeps the market price of the dollar fresh while the app is closed. */
+/** Keeps the rates fresh while the app is closed. */
 class StreetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val settings: SettingsStore by inject()
     private val fx: FxRepository by inject()
     private val gate: StartupGate by inject()
 
     override suspend fun doWork(): Result {
-        if (gate.isReady() && settings.now().streetOn) StreetRateCheck.run(settings, fx)
+        if (gate.isReady()) FreshRates.run(settings, fx)
         return Result.success()
     }
 }

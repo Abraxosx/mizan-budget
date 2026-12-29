@@ -8,7 +8,7 @@ import app.mizan.core.math.Recurrence
 import kotlin.math.abs
 
 /** What a subscription has beyond its payment. During a trial the first payment is due on the day the trial ends. */
-data class SubscriptionInfo(val recurringId: Long, val preset: String = "", val trialEnds: CalendarDate? = null, val pausedOn: CalendarDate? = null, val remindDays: Int = 2) {
+data class SubscriptionInfo(val recurringId: Long, val preset: String = "", val trialEnds: CalendarDate? = null, val pausedOn: CalendarDate? = null, val remindDays: Int = 2, /** The last day somebody said they still use it. */ val lastUsed: CalendarDate? = null) {
     fun inTrial(today: CalendarDate): Boolean = trialEnds != null && trialEnds >= today
 }
 

@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,6 +52,8 @@ import app.mizan.core.domain.CategoryKind
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.DivideMoney
 import app.mizan.core.math.MoneyMath
+import app.mizan.core.math.MoneyPlan
+import app.mizan.core.math.PlanKind
 import app.mizan.core.math.SavingsMath
 
 /** Savings may not have a category of their own yet. */
@@ -93,6 +96,24 @@ fun DivideScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
         if (percent && v > 0) amounts = HashMap(amounts).also { m -> shares.forEach { (id, x) -> m[id] = MoneyMath.percentOf(v, x) } }
     }
 
+    val mine = s.settings.plan ?: MoneyPlan.of(PlanKind.FIFTY)
+    fun apply(p: MoneyPlan) {
+        if (total <= 0) return
+        // A category is never given less than what its parts already have.
+        fun weight(c: Category) = maxOf(amounts[c.id] ?: 0L, usual[c.id] ?: 0L, MoneyMath.sum(amounts.filterKeys { parents[it] == c.id }.values))
+        val mains = categories.filter { it.parentId == null }
+        val parts = Bucket.entries.flatMap { b ->
+            val group = mains.filter { it.bucket == b }
+            // Without any figures yet, an ordinary household is the example.
+            val known = group.any { weight(it) > 0 }
+            group.map { DivideMoney.Part(it.id, b, if (known) weight(it) else typical[it.name] ?: 0L) }.filter { it.weight > 0 }
+        }
+        // Limits of subcategories lie inside those of their category and stay as they are.
+        fill(amounts.filterKeys { parents[it] != null } + DivideMoney.fiftyThirtyTwenty(total, parts.filter { it.bucket != Bucket.SAVINGS } + DivideMoney.Part(SAVINGS, Bucket.SAVINGS, 1), p.shares))
+    }
+    // Nothing divided yet: the plan makes the first proposal. Nothing is kept before Save.
+    LaunchedEffect(Unit) { if (s.settings.plan != null && saved.none { (id, v) -> id != SAVINGS && v > 0 } && amounts.none { (id, v) -> id != SAVINGS && v > 0 }) apply(mine) }
+
     // What has an amount or was used comes first. The rest is one tap away.
     val front = remember(filled) { categories.filter { c -> (amounts[c.id] ?: 0L) > 0 || (c.parentId == null && ((usual[c.id] ?: 0L) > 0 || c.name in typical)) } }
     val rest = categories.filter { it.parentId == null && it !in front }
@@ -119,21 +140,7 @@ fun DivideScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
                             if (on != percent) { if (on) shares = HashMap(amounts.mapNotNull { (id, v) -> partOf(v)?.let { id to it } }.toMap()); percent = on; filled++ }
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Chip(t("Apply 50/30/20"), modifier = Modifier.testTag("divide_502030")) {
-                                if (total > 0) {
-                                    // A category is never given less than what its parts already have.
-                                    fun weight(c: Category) = maxOf(amounts[c.id] ?: 0L, usual[c.id] ?: 0L, MoneyMath.sum(amounts.filterKeys { parents[it] == c.id }.values))
-                                    val mains = categories.filter { it.parentId == null }
-                                    val parts = Bucket.entries.flatMap { b ->
-                                        val group = mains.filter { it.bucket == b }
-                                        // Without any figures yet, an ordinary household is the example.
-                                        val known = group.any { weight(it) > 0 }
-                                        group.map { DivideMoney.Part(it.id, b, if (known) weight(it) else typical[it.name] ?: 0L) }.filter { it.weight > 0 }
-                                    }
-                                    // Limits of subcategories lie inside those of their category and stay as they are.
-                                    fill(amounts.filterKeys { parents[it] != null } + DivideMoney.fiftyThirtyTwenty(total, parts.filter { it.bucket != Bucket.SAVINGS } + DivideMoney.Part(SAVINGS, Bucket.SAVINGS, 1)))
-                                }
-                            }
+                            Chip(if (mine.kind == PlanKind.FIFTY) t("Apply 50/30/20") else t("Apply my plan"), modifier = Modifier.testTag("divide_502030")) { apply(mine) }
                             if (saved.values.any { it > 0 }) Chip(t("Use last month's limits"), modifier = Modifier.testTag("divide_last")) { fill(saved) }
                             if (usual.isNotEmpty()) Chip(t("What I usually spend"), modifier = Modifier.testTag("divide_usual")) { fill(amounts.filterKeys { parents[it] != null } + usual + (SAVINGS to (amounts[SAVINGS] ?: 0L))) }
                             if (amounts.values.any { it > 0 }) Chip(t("Clear")) { fill(emptyMap()) }

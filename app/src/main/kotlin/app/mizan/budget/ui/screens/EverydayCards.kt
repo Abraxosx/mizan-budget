@@ -1,10 +1,12 @@
 package app.mizan.budget.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -23,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -95,6 +98,26 @@ fun streetWhen(c: AppSettings): String {
     return if (c.streetCity.isBlank()) t("Market price, %1", time) else t("Market in %1, %2", f.t(c.streetCity), time)
 }
 
+/** "Updated 2 min ago · Live". Where the figure comes from is said elsewhere. */
+@Composable
+fun FreshBadge(at: Long, live: Boolean, modifier: Modifier = Modifier) {
+    val f = fmt
+    val minutes by androidx.compose.runtime.produceState(ago(at), at) { while (true) { value = ago(at); kotlinx.coroutines.delay(20_000) } }
+    if (at <= 0) return
+    val age = when { minutes < 1 -> t("Updated just now"); minutes < 60 -> t("Updated %1 min ago", f.digits("$minutes")); minutes < 60 * 24 -> t("Updated %1 h ago", f.digits("${minutes / 60}")); else -> t("Updated %1 days ago", f.digits("${minutes / 60 / 24}")) }
+    // More than a day old is no longer live, whatever the switch says.
+    val fresh = live && minutes < 60 * 26
+    Row(modifier.testTag("fresh_badge"), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.layout.Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (fresh) moneyColors.income else MaterialTheme.colorScheme.outline))
+        Text(age + " · " + if (!live) t("My rate") else if (fresh) t("Live") else t("Last known"), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+private fun ago(at: Long): Long = maxOf(0L, Clock.now() - at) / 60_000
+
+/** Live follows the market, or the international list where no market is known. Custom keeps the figure somebody typed. */
+@Composable
+fun LiveOrOwn(live: Boolean, tag: String, onLive: () -> Unit, onOwn: () -> Unit) = app.mizan.budget.ui.Segments(listOf(true, false), live, { if (it) t("Live rate") else t("My rate") }, { if (it) "${tag}_live" else "${tag}_own" }) { if (it != live) { if (it) onLive() else onOwn() } }
+
 /** Home shows only the price and how far it is from the international one. Everything else is one tap away. */
 @Composable
 fun DollarGlance(s: FinanceState, plan: PlanViewModel, go: (String) -> Unit) {
@@ -147,7 +170,9 @@ fun DollarCard(s: FinanceState, plan: PlanViewModel) {
     val used = when { c.streetUsed && street != null -> hundred(street); own != null -> rates.hundred(own); official != null -> rates.hundred(official); else -> null }
     SectionCard {
         CardTitle(t("Price of 100 dollars"), action = t("Today's rate"), onAction = { editing = true })
-        val shown = street?.let(::hundred) ?: used
+        val shown = if (own != null) rates.hundred(own) else street?.let(::hundred) ?: used
+        LiveOrOwn(own == null, "dollar", { plan.useLive() }, { editing = true })
+        VSpace(8.dp)
         if (shown == null) Hint(if (c.streetOn) t("The price is loaded as soon as there is a connection.") else t("Enter the market rate you see today. It is used for your dollars."))
         else {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -157,12 +182,13 @@ fun DollarCard(s: FinanceState, plan: PlanViewModel) {
                     Text(f.money(step, signed = true, reveal = true), Modifier.padding(horizontal = 10.dp).testTag("dollar_step"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
                 }
             }
-            Hint(when { street != null -> streetWhen(c); own != null -> t("Your market rate from %1", f.date(own.date)); else -> t("International rate from %1", f.date(official!!.date)) })
+            FreshBadge(if (own != null) 0 else if (street != null) c.lastStreetAt else c.lastFxAt, true)
+            Hint(when { own != null -> t("Your market rate from %1", f.date(own.date)); street != null -> streetWhen(c); own != null -> t("Your market rate from %1", f.date(own.date)); else -> t("International rate from %1", f.date(official!!.date)) })
         }
         if (official != null && (street != null || own != null)) {
             val theirs = rates.hundred(official)
             ListRow(t("International rate"), subtitle = f.date(official.date), trailing = { Text(f.money(theirs, reveal = true), style = MaterialTheme.typography.titleSmall) })
-            MoneyMath.deltaBps(shown!!, theirs)?.takeIf { it != 0L }?.let { Hint(if (it > 0) t("The market is %1 higher.", f.percent(it)) else t("The market is %1 lower.", f.percent(-it))) }
+            MoneyMath.deltaBps(street?.let(::hundred) ?: shown!!, theirs)?.takeIf { it != 0L }?.let { Hint(if (it > 0) t("The market is %1 higher.", f.percent(it)) else t("The market is %1 lower.", f.percent(-it))) }
         }
         if (street != null && own != null) ListRow(t("Your own rate"), subtitle = f.date(own.date), trailing = { Text(f.money(rates.hundred(own), reveal = true), style = MaterialTheme.typography.titleSmall) })
         if (street != null) {

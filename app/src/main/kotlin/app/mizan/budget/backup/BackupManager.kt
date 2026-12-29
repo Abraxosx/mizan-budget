@@ -16,6 +16,7 @@ import android.util.JsonToken
 import android.util.JsonWriter
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.mizan.budget.data.MizanDatabase
+import app.mizan.budget.data.rest
 import app.mizan.budget.data.ReceiptVault
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.security.KeystoreCipher
@@ -307,6 +308,7 @@ class BackupManager(
         db.runInTransaction {
             raw.execSQL("PRAGMA defer_foreign_keys = ON")
             val mine = before()
+            db.rest(true)
             for (t in MizanDatabase.TABLES.reversed()) raw.execSQL("DELETE FROM `$t`")
             val dump = TableDump(raw)
             ZipInputStream(input.buffered()).use { zip ->
@@ -331,6 +333,7 @@ class BackupManager(
             }
             if (!sawSchema) throw BackupException(BackupCrypto.NOT_A_BACKUP)
             after(mine)
+            db.rest(false)
         }
         locks?.let(keys::add)
         db.invalidationTracker.refreshVersionsAsync()
@@ -424,8 +427,10 @@ class BackupManager(
             raw.execSQL("PRAGMA defer_foreign_keys = ON")
             val mine = MizanDatabase.TABLES.associateWith { t -> raw.query("SELECT * FROM `$t`").use(TableDump::rows) }
             val merged = LedgerSync(shape).merge(base.rows, mine, theirs.rows)
+            db.rest(true)
             for (t in MizanDatabase.TABLES.reversed()) raw.execSQL("DELETE FROM `$t`")
             for (t in MizanDatabase.TABLES) merged[t].orEmpty().forEach { r -> TableDump.insert(raw, t, r) }
+            db.rest(false)
         }
         theirs.keys?.let(keys::add)
         db.invalidationTracker.refreshVersionsAsync()
@@ -436,6 +441,7 @@ class BackupManager(
     private fun relink(table: String, row: SyncRow, at: (String, Long) -> Long): SyncRow = when (table) {
         "budgets" -> row + ("categoryIds" to "${row["categoryIds"]}".split(',').mapNotNull { it.toLongOrNull() }.joinToString(",") { "${at("categories", it)}" })
         "item_styles" -> Merger.STYLED["${row["kind"]}"]?.let { t -> row + ("refId" to at(t, row["refId"] as Long)) } ?: row
+        "entry_links", "attachments" -> Merger.LINKED["${row["kind"]}"]?.let { t -> row + ("refId" to at(t, row["refId"] as Long)) } ?: row
         "shared_spaces" -> row + ("localId" to at(if (row["kind"] == "outing") "outings" else "split_groups", row["localId"] as Long))
         else -> row
     }
@@ -453,7 +459,7 @@ class BackupManager(
 
     companion object {
         /** Rates and worths of a day are worked out on every phone. */
-        private val OWN = setOf("fx_rates", "asset_days")
+        private val OWN = setOf("fx_rates", "asset_days", "undo_log")
         /** The family has a sync of its own. */
         private val FAMILY = MizanDatabase.TABLES.filter { it.startsWith("family_") }.toSet()
         const val EXPORT = "export.tmp"

@@ -1,0 +1,92 @@
+package app.mizan.budget.data
+
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Upsert
+import app.mizan.core.math.MoneyMath
+import kotlinx.coroutines.flow.Flow
+
+/** Which tool wrote an entry. */
+enum class LinkKind { INSTALLMENT, CIRCLE, POT, DEBT, INVOICE, IOU, GROUP, ROUNDUP, SWEEP }
+
+/** Ties an entry to what it paid for. Whoever deletes, restores or changes the entry anywhere moves the other side along. */
+@Entity(
+    tableName = "entry_links", indices = [Index("kind", "refId")],
+    foreignKeys = [ForeignKey(entity = TransactionEntity::class, parentColumns = ["id"], childColumns = ["transactionId"], onDelete = ForeignKey.CASCADE)],
+)
+data class EntryLinkEntity(@PrimaryKey val transactionId: Long, val kind: String, val refId: Long, val amount: Long)
+
+/** A contract, an invoice or a voice memo. The file itself lies sealed in the vault for receipts. [kind] and [refId] say what it belongs to. */
+@Entity(tableName = "attachments", indices = [Index("kind", "refId")])
+data class AttachmentEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val kind: String, val refId: Long, val name: String, val mime: String, val file: String, val bytes: Long, val createdAt: Long)
+
+/** What the scanner always reads wrong in the shops of this person, and what it should be. */
+@Entity(tableName = "ocr_words")
+data class OcrWordEntity(@PrimaryKey val wrong: String, val right: String, val createdAt: Long)
+
+/** One step that can be taken back. [payload] holds how the changed rows looked before and after, see [Journal]. */
+@Entity(tableName = "undo_log", indices = [Index("atUtcMillis")])
+data class UndoStepEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val atUtcMillis: Long, val title: String, val detail: String, val payload: String, @ColumnInfo(defaultValue = "0") val undone: Boolean = false)
+
+@Dao
+interface LinksDao {
+    @Upsert suspend fun link(x: EntryLinkEntity)
+    @Query("SELECT * FROM entry_links") fun links(): Flow<List<EntryLinkEntity>>
+    @Query("SELECT * FROM entry_links WHERE transactionId = :id") suspend fun linkOf(id: Long): EntryLinkEntity?
+    @Query("SELECT id FROM transactions WHERE id IN (:ids) AND deletedAt IS NOT NULL") suspend fun deleted(ids: List<Long>): List<Long>
+    @Query("UPDATE invoices SET paidOn = :on WHERE id = :id") suspend fun payInvoice(id: Long, on: String?)
+    @Query("UPDATE ious SET settledOn = :on WHERE id = :id") suspend fun settleIou(id: Long, on: String?)
+    @Query("DELETE FROM split_costs WHERE id = :id") suspend fun dropCost(id: Long)
+
+    @Query("SELECT * FROM attachments ORDER BY createdAt DESC") fun attachments(): Flow<List<AttachmentEntity>>
+    @Query("SELECT file FROM attachments") suspend fun attachmentFiles(): List<String>
+    @Upsert suspend fun attach(x: AttachmentEntity): Long
+    @Query("DELETE FROM attachments WHERE id = :id") suspend fun detach(id: Long)
+
+    @Query("SELECT * FROM ocr_words") fun words(): Flow<List<OcrWordEntity>>
+    @Upsert suspend fun learnWord(x: OcrWordEntity)
+    @Query("DELETE FROM ocr_words WHERE wrong = :wrong") suspend fun forgetWord(wrong: String)
+
+    @Insert suspend fun addStep(x: UndoStepEntity): Long
+    @Query("SELECT id, atUtcMillis, title, detail, '' AS payload, undone FROM undo_log ORDER BY id DESC LIMIT 300") fun steps(): Flow<List<UndoStepEntity>>
+    @Query("SELECT * FROM undo_log WHERE id = :id") suspend fun step(id: Long): UndoStepEntity?
+    @Query("UPDATE undo_log SET undone = :on WHERE id = :id") suspend fun markStep(id: Long, on: Boolean)
+    @Query("DELETE FROM undo_log WHERE atUtcMillis < :before OR id NOT IN (SELECT id FROM undo_log ORDER BY id DESC LIMIT 300)") suspend fun tidySteps(before: Long)
+}
+
+/**
+ * Moves the other side of entries that go to the trash ([back] false) or come back from it. Runs inside the transaction that
+ * changes the entries, so that a balance and what it paid for can never disagree.
+ */
+internal suspend fun MizanDatabase.followLinks(ids: Collection<Long>, back: Boolean) {
+    for (id in ids) {
+        val x = links().linkOf(id) ?: continue
+        val sign = if (back) 1 else -1
+        val day = ledger().transaction(id)?.tx?.date
+        when (LinkKind.valueOf(x.kind)) {
+            LinkKind.INSTALLMENT -> together().installment(x.refId)?.let { together().upsertInstallment(it.copy(paid = (it.paid + sign).coerceIn(0, it.count))) }
+            LinkKind.CIRCLE -> together().circle(x.refId)?.let { together().upsertCircle(it.copy(paid = (it.paid + sign).coerceIn(0, it.members))) }
+            LinkKind.POT -> together().circle(x.refId)?.let { together().upsertCircle(it.copy(received = back)) }
+            LinkKind.DEBT -> planning().debtNow(x.refId)?.let { planning().upsertDebt(it.copy(balance = maxOf(0L, MoneyMath.sub(it.balance, sign * x.amount)))) }
+            LinkKind.INVOICE -> links().payInvoice(x.refId, if (back) day?.toString() else null)
+            LinkKind.IOU -> links().settleIou(x.refId, if (back) day?.toString() else null)
+            // A settlement that never happened leaves the group as well.
+            LinkKind.GROUP -> if (!back) links().dropCost(x.refId)
+            LinkKind.ROUNDUP, LinkKind.SWEEP -> Unit
+        }
+    }
+}
+
+/** The amount of a linked entry was corrected: the debt it paid follows. */
+internal suspend fun MizanDatabase.linkChanged(id: Long, amount: Long) {
+    val x = links().linkOf(id) ?: return
+    if (x.amount == amount) return
+    if (x.kind == LinkKind.DEBT.name) planning().debtNow(x.refId)?.let { planning().upsertDebt(it.copy(balance = maxOf(0L, MoneyMath.add(it.balance, x.amount - amount)))) }
+    links().link(x.copy(amount = amount))
+}

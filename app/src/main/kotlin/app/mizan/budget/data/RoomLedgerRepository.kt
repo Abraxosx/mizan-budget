@@ -204,6 +204,7 @@ class RoomLedgerRepository(
             dao.insertAudit(changes(old.tx, entity, stamp))
             dao.clearSplits(d.id)
             dao.clearTags(d.id)
+            db.linkChanged(d.id, MoneyMath.abs(entity.baseAmount))
             d.id
         }
         if (d.splits.isNotEmpty()) dao.insertSplits(d.splits.map { SplitEntity(0, id, it.categoryId, it.amount, it.note, it.tagId, it.excluded) })
@@ -343,7 +344,9 @@ class RoomLedgerRepository(
     override suspend fun trashTransactions(ids: Set<Long>): Set<Long> = db.withTransaction {
         val all = ids + dao.linkedLegs(ids.toList())
         val stamp = now()
+        val gone = all.chunked(500).flatMap { db.links().deleted(it) }.toSet()
         dao.setDeleted(all.toList(), stamp, stamp)
+        db.followLinks(all - gone, back = false)
         db.syncGoals()
         all
     }
@@ -351,7 +354,9 @@ class RoomLedgerRepository(
     override suspend fun restoreTransactions(ids: Set<Long>) = db.withTransaction {
         val all = (ids + dao.linkedLegs(ids.toList())).toList()
         if (all.chunked(500).flatMap { dao.accountsOf(it) }.any { dao.openAccount(it) == null }) throw LedgerException("The account of this entry is in the trash. Restore the account first.")
+        val gone = all.chunked(500).flatMap { db.links().deleted(it) }
         dao.setDeleted(all, null, now())
+        db.followLinks(gone, back = true)
         db.syncGoals()
     }
 
@@ -384,6 +389,15 @@ class RoomLedgerRepository(
     suspend fun settle(iou: Iou, draft: EntryDraft, on: CalendarDate): Long = db.withTransaction {
         val id = save(draft)
         db.planning().upsertIou(iou.copy(settledOn = on).toEntity())
+        if (iou.id != 0L) db.links().link(EntryLinkEntity(id, LinkKind.IOU.name, iou.id, draft.amount))
+        id
+    }
+
+    /** An entry that pays for something a tool keeps track of. Both change together, also when the entry is deleted or corrected later. */
+    suspend fun saveLinked(draft: EntryDraft, kind: LinkKind, ref: Long): Long = db.withTransaction {
+        val id = save(draft)
+        db.links().link(EntryLinkEntity(id, kind.name, ref, MoneyMath.abs(dao.transaction(id)!!.tx.baseAmount)))
+        db.followLinks(listOf(id), back = true)
         id
     }
 

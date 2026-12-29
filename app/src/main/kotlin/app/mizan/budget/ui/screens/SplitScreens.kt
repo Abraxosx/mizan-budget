@@ -128,7 +128,10 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, share: Shar
     val spaces by share.spaces.collectAsStateWithLifecycle()
     val inviting by share.inviting.collectAsStateWithLifecycle()
     val space = spaces.firstOrNull { it.id == g.spaceId }
-    fun settle(x: Settlement, amount: Long) = vm.saveCost(SplitCost(groupId = id, title = "", amount = amount, paidBy = x.from, shares = List(g.members.size) { if (it == x.to) 1L else 0L }, date = s.today, settlement = true), g, null) {}
+    var moving by remember { mutableStateOf<Pair<Settlement, Long>?>(null) }
+    fun note(x: Settlement, amount: Long, account: Long?) = vm.settle(SplitCost(groupId = id, title = "", amount = amount, paidBy = x.from, shares = List(g.members.size) { if (it == x.to) 1L else 0L }, date = s.today, settlement = true), g, account)
+    // Only money that comes to or from the owner of this phone can move in an account here.
+    fun settle(x: Settlement, amount: Long) { if (x.from == 0 || x.to == 0) moving = x to amount else note(x, amount, null) }
     val fresh = SplitCost(groupId = id, title = "", amount = 0, paidBy = 0, shares = g.usual, date = s.today)
     Screen(g.name, onBack, help = HelpPage.GROUPS, add = AddAction("Add a cost", "add_cost") { editing = fresh }, actions = {
         IconButton({ share.invite(SharedGroup.KIND, id) }, Modifier.testTag("invite_group")) { Icon(Icons.Rounded.PersonAdd, t("Share live")) }
@@ -203,6 +206,7 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, share: Shar
             }
         }
     }
+    moving?.let { (x, amount) -> MoneyMoveSheet(s, t("%1 pays %2", g.members[x.from], g.members[x.to]), amount, g.currency, into = x.to == 0, fixed = true, onDismiss = { moving = null }) { v, account -> note(x, v, account); moving = null } }
     part?.let { x ->
         var amount by rememberSaveable { mutableStateOf<Long?>(null) }
         FormSheet(t("%1 pays %2", g.members[x.from], g.members[x.to]), { part = null }, t("Save"), (amount ?: 0) in 1..x.amount, { settle(x, amount!!); part = null }) { AmountBox(amount, { amount = it }, t("How much was paid now"), g.currency, Modifier.testTag("part_amount")); Hint(t("Of %1", f.money(x.amount, g.currency))) }

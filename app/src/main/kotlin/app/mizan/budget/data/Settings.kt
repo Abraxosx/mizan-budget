@@ -193,6 +193,12 @@ data class AppSettings(
     val findByEmail: Boolean = false,
     /** Routes of the tools in the first row, with commas. Empty shows the usual ones. */
     val pinnedTools: String = "",
+    /** Only what is needed every day. Everything else is one switch away and nothing is deleted. */
+    val simpleMode: Boolean = false,
+    /** How the income is divided, see [app.mizan.core.math.MoneyPlan]. Empty without a plan. */
+    val moneyPlan: String = "",
+    /** Routes of the tools somebody never wants to see, with commas. */
+    val hiddenTools: String = "",
     /** Which money the big card on Home counts: ALL, CASH or BANK. */
     val heroScope: String = "ALL",
     /** The assistant says its answers out loud in voice chat. */
@@ -304,6 +310,9 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             p[K_HANDLE] = s.handle
             p[K_FIND] = s.findByEmail
             p[K_PINNED] = s.pinnedTools
+            p[K_SIMPLE_MODE] = s.simpleMode
+            p[K_MONEY_PLAN] = s.moneyPlan
+            p[K_HIDDEN_TOOLS] = s.hiddenTools
             p[K_HERO] = s.heroScope
             p[K_VOICE] = s.voiceReplies
             p[K_RATE] = s.speechRate
@@ -479,6 +488,9 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             handle = p[K_HANDLE] ?: d.handle,
             findByEmail = p[K_FIND] ?: d.findByEmail,
             pinnedTools = p[K_PINNED] ?: d.pinnedTools,
+            simpleMode = p[K_SIMPLE_MODE] ?: d.simpleMode,
+            moneyPlan = p[K_MONEY_PLAN] ?: d.moneyPlan,
+            hiddenTools = p[K_HIDDEN_TOOLS] ?: d.hiddenTools,
             heroScope = p[K_HERO] ?: d.heroScope,
             voiceReplies = p[K_VOICE] ?: d.voiceReplies,
             speechRate = p[K_RATE] ?: d.speechRate,
@@ -591,6 +603,9 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val K_HANDLE = string("handle")
         val K_FIND = boolean("find_email")
         val K_PINNED = string("pinned_tools")
+        val K_SIMPLE_MODE = boolean("simple_mode")
+        val K_MONEY_PLAN = string("money_plan")
+        val K_HIDDEN_TOOLS = string("hidden_tools")
         val K_HERO = string("hero_scope")
         val K_VOICE = boolean("voice_replies")
         val K_RATE = int("speech_rate")

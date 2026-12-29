@@ -130,6 +130,20 @@ object LooksMigration : Migration(10, 11) {
     }
 }
 
+object LinksMigration : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) = listOf(
+        "CREATE TABLE IF NOT EXISTS `entry_links` (`transactionId` INTEGER NOT NULL, `kind` TEXT NOT NULL, `refId` INTEGER NOT NULL, `amount` INTEGER NOT NULL, PRIMARY KEY(`transactionId`), FOREIGN KEY(`transactionId`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_entry_links_kind_refId` ON `entry_links` (`kind`, `refId`)",
+        "CREATE TABLE IF NOT EXISTS `attachments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `refId` INTEGER NOT NULL, `name` TEXT NOT NULL, `mime` TEXT NOT NULL, `file` TEXT NOT NULL, `bytes` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_attachments_kind_refId` ON `attachments` (`kind`, `refId`)",
+        "CREATE TABLE IF NOT EXISTS `ocr_words` (`wrong` TEXT NOT NULL, `right` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`wrong`))",
+        "CREATE TABLE IF NOT EXISTS `undo_log` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `atUtcMillis` INTEGER NOT NULL, `title` TEXT NOT NULL, `detail` TEXT NOT NULL, `payload` TEXT NOT NULL, `undone` INTEGER NOT NULL DEFAULT 0)",
+        "CREATE INDEX IF NOT EXISTS `index_undo_log_atUtcMillis` ON `undo_log` (`atUtcMillis`)",
+        "ALTER TABLE `subscriptions` ADD COLUMN `lastUsed` TEXT",
+        "ALTER TABLE `recurring` ADD COLUMN `averaging` INTEGER NOT NULL DEFAULT 0",
+    ).forEach(db::execSQL)
+}
+
 object VaultMigration : Migration(9, 10) {
     override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS.forEach(db::execSQL)
 

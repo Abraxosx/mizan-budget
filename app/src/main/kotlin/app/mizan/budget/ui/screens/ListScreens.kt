@@ -217,10 +217,13 @@ fun DebtsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val f = fmt
     val debts = s.context.debts
     var editing by remember { mutableStateOf<Debt?>(null) }
+    var paying by remember { mutableStateOf<Debt?>(null) }
+    var chosen by rememberSaveable { mutableStateOf(false) }
     var extra by rememberSaveable { mutableStateOf<Long?>(0) }
     val fresh = Debt(name = "", balance = 0, aprBps = 0, minimum = 0)
     Screen(t("Debts"), onBack, help = HelpPage.DEBTS, add = AddAction("Add debt") { editing = fresh }) { inner ->
         ScreenList(inner) {
+            if (debts.isNotEmpty()) item(key = "pay") { Button({ paying = debts.maxByOrNull { it.aprBps } }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("pay_debt")) { Text(t("Pay something off")) } }
             if (debts.isEmpty()) { item { EmptyState(Icons.Rounded.MoneyOff, t("No debts recorded"), t("Add what you owe to compare two ways to pay it off.")) }; item(key = "loan") { LoanCalculator(s) }; return@ScreenList }
             item(key = "owed") { app.mizan.budget.ui.HeroCard { app.mizan.budget.ui.HeroText(t("Owed in all"), style = MaterialTheme.typography.titleMedium); app.mizan.budget.ui.BigMoney(debts.sumOf { it.balance }, color = androidx.compose.material3.LocalContentColor.current); app.mizan.budget.ui.HeroText(t("%1 a month at least, %2 of it interest now", f.money(debts.sumOf { it.minimum }), f.money(debts.sumOf { DebtMath.monthlyInterest(it.balance, it.aprBps) }))) } }
             items(debts.size, key = { debts[it].id }) { i -> debts[i].let { d -> SectionCard(onClick = { editing = d }) { ListRow(d.name, subtitle = t("%1 interest a year · minimum %2", f.percent(d.aprBps), f.money(d.minimum)), trailing = { MoneyText(d.balance) }); DebtBar(d) } } }
@@ -247,6 +250,10 @@ fun DebtsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             if (snow != null && ava != null) item { Hint(if (snow.totalInterest > ava.totalInterest) t("Avalanche costs %1 less in interest. Snowball clears the first debt sooner, which some people find easier to stick with.", f.money(snow.totalInterest - ava.totalInterest)) else t("Both plans cost the same here, so pick the one you like."), Modifier.padding(8.dp)) }
             item(key = "loan") { LoanCalculator(s) }
         }
+    }
+    paying?.let { d ->
+        if (debts.size > 1 && !chosen) FormSheet(t("Which debt?"), { paying = null }) { debts.forEach { x -> ListRow(x.name, onClick = { paying = x; chosen = true }, trailing = { MoneyText(x.balance) }) } }
+        else MoneyMoveSheet(s, t("Pay %1", d.name), minOf(d.balance, d.minimum.takeIf { it > 0 } ?: d.balance), s.settings.baseCurrency, into = false, max = d.balance, onDismiss = { paying = null; chosen = false }) { amount, account -> plan.payDebt(d, amount, account); paying = null; chosen = false }
     }
     editing?.let { d ->
         var name by rememberSaveable { mutableStateOf(d.name) }
@@ -516,6 +523,7 @@ fun BusinessScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
     val invoices by plan.invoices.collectAsStateWithLifecycle()
     var trip by remember { mutableStateOf<MileageTrip?>(null) }
     var invoice by remember { mutableStateOf<Invoice?>(null) }
+    var received by remember { mutableStateOf<Invoice?>(null) }
     val year = Period(CalendarDate.of(s.today.year, 1, 1), CalendarDate.of(s.today.year, 12, 31))
     val mine = s.transactions.filter { it.date in year }
     val business = mine.filter { it.scope == TxScope.BUSINESS && it.type != TxType.TRANSFER }
@@ -557,6 +565,7 @@ fun BusinessScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
             TextBox(km, { km = it }, t("Distance in km"), keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal); TextBox(purpose, { purpose = it }, t("Purpose")); AmountBox(rate, { rate = it }, t("Rate per km"), s.settings.baseCurrency); DateBox(t("Date"), date) { d -> d?.let { date = it } }
         }
     }
+    received?.let { x -> MoneyMoveSheet(s, t("%1 has paid", x.client), x.amount, x.currency, into = true, fixed = true, onDismiss = { received = null }) { _, account -> plan.payInvoice(x, account); received = null } }
     invoice?.let { x ->
         var number by rememberSaveable { mutableStateOf(x.number) }
         var client by rememberSaveable { mutableStateOf(x.client) }
@@ -568,6 +577,7 @@ fun BusinessScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
         FormSheet(if (x.id == 0L) t("Add invoice") else t("Edit invoice"), { invoice = null }, t("Save"), client.isNotBlank() && (amount ?: 0) > 0, { plan.saveInvoice(x.copy(number = number, client = client.trim(), amount = amount ?: 0, currency = currency, issued = issued, due = due, paidOn = paid)) { invoice = null } }, if (x.id == 0L) null else ({ plan.deleteInvoice(x); invoice = null })) {
             TextBox(number, { number = it }, t("Number")); TextBox(client, { client = it }, t("Client")); AmountBox(amount, { amount = it }, t("Amount"), currency)
             CurrencyPicker(t("Currency"), Currencies.of(currency)) { currency = it.code }
+            if (x.id != 0L && x.paidOn == null) Button({ invoice = null; received = x }, Modifier.fillMaxWidth().testTag("invoice_paid")) { Text(t("The money has arrived")) }
             DateBox(t("Issued"), issued) { d -> d?.let { issued = it } }; DateBox(t("Due"), due) { d -> d?.let { due = it } }; DateBox(t("Paid on"), paid, clearable = true) { paid = it }
         }
     }
