@@ -131,7 +131,7 @@ fun ReviewScreen(ui: ScanUi, vm: ScanViewModel, onCamera: () -> Unit, onGallery:
                     if (ui.corners) {
                         Chip(t("Find the paper"), icon = Icons.Rounded.AutoFixHigh, modifier = Modifier.testTag("scan_find")) { vm.find() }
                         Chip(t("Whole photo"), icon = Icons.Rounded.CropFree, modifier = Modifier.testTag("scan_whole")) { vm.whole() }
-                    } else for (x in listOf(ScanFilter.ENHANCE, ScanFilter.ORIGINAL, ScanFilter.GRAY, ScanFilter.BLACK_WHITE)) Chip(filterName(x), page.filter == x, modifier = Modifier.testTag("filter_$x")) { vm.filter(x) }
+                    } else for (x in listOf(ScanFilter.ENHANCE, ScanFilter.ORIGINAL, ScanFilter.THERMAL, ScanFilter.GRAY, ScanFilter.BLACK_WHITE)) Chip(filterName(x), page.filter == x, modifier = Modifier.testTag("filter_$x")) { vm.filter(x) }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     IconButton({ vm.turn() }, Modifier.testTag("scan_turn")) { Icon(Icons.AutoMirrored.Rounded.RotateRight, t("Turn the page")) }
@@ -148,7 +148,7 @@ fun ReviewScreen(ui: ScanUi, vm: ScanViewModel, onCamera: () -> Unit, onGallery:
 }
 
 @Composable
-fun filterName(f: ScanFilter): String = when (f) { ScanFilter.ENHANCE -> t("Crisp text"); ScanFilter.ORIGINAL -> t("Original"); ScanFilter.GRAY -> t("Grayscale"); ScanFilter.BLACK_WHITE -> t("Black and white") }
+fun filterName(f: ScanFilter): String = when (f) { ScanFilter.ENHANCE -> t("Crisp text"); ScanFilter.ORIGINAL -> t("Original"); ScanFilter.THERMAL -> t("Faded receipt"); ScanFilter.GRAY -> t("Grayscale"); ScanFilter.BLACK_WHITE -> t("Black and white") }
 
 @Composable
 private fun Strip(ui: ScanUi, vm: ScanViewModel, onCamera: () -> Unit, onGallery: () -> Unit) {

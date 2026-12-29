@@ -264,6 +264,9 @@ class PlanViewModel(
     }
     fun decide(p: PlannedPurchase, status: PlannedStatus) = work { planning.savePlanned(p.copy(status = status)) }
 
+    val receiptTexts: StateFlow<List<app.mizan.budget.data.ReceiptTextEntity>> = planning.receiptTexts().keep(emptyList())
+    fun changeKept(x: app.mizan.budget.data.ReceiptTextEntity, done: () -> Unit) = work(done) { planning.changeKept(x) }
+    fun dropKept(x: app.mizan.budget.data.ReceiptTextEntity) = work { val pages = planning.dropKept(x); Messages.show("Deleted", undo = { planning.restoreKept(x, pages) }) }
     fun deleteReceipt(r: Receipt) = work { planning.deleteReceipt(r.id); Messages.show("Photo deleted", undo = { planning.saveReceipt(r) }) }
 
     fun dismissSuggestion(s: SuggestionEntity) = work { planning.removeSuggestion(s.id); Messages.show("Dismissed", undo = { planning.addSuggestion(s) }) }

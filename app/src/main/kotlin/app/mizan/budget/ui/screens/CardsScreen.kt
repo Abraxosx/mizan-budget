@@ -146,7 +146,7 @@ fun CardsScreen(finance: FinanceState, vm: WealthViewModel, open: Long? = null, 
 
 /** White paper and a bright screen, as scanners want it. */
 @Composable
-private fun CodeSheet(c: LoyaltyCardEntity, vm: WealthViewModel, today: app.mizan.core.math.CalendarDate, onDismiss: () -> Unit, onEdit: () -> Unit) {
+internal fun CodeSheet(c: LoyaltyCardEntity, vm: WealthViewModel, today: app.mizan.core.math.CalendarDate, onDismiss: () -> Unit, onEdit: () -> Unit) {
     val window = LocalActivity.current?.window
     DisposableEffect(window) {
         val before = window?.attributes?.screenBrightness

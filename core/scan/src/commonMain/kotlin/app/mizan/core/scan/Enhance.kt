@@ -1,7 +1,7 @@
 package app.mizan.core.scan
 
-/** How a flattened scan is made readable. */
-enum class ScanFilter { ORIGINAL, ENHANCE, GRAY, BLACK_WHITE }
+/** How a flattened scan is made readable. THERMAL is for receipts whose print has faded to a pale grey. */
+enum class ScanFilter { ORIGINAL, ENHANCE, GRAY, BLACK_WHITE, THERMAL }
 
 /**
  * Turns a photo of paper into something that looks scanned: even white where the light was uneven, dark print where the
@@ -102,9 +102,10 @@ class Enhancer(private val filter: ScanFilter, private val width: Int, private v
         fun part(of: Int): Int { var s = 0L; for (v in 0..255) { s += counts[v]; if (s >= n.toLong() * of / 1_000) return v }; return 255 }
         val paper = part(500).coerceIn(150, 250)
         // The darkest hundredth is print. On an empty sheet it is only noise, and that must not turn black.
-        val ink = minOf(part(12), paper * 78 / 100)
-        val dark = when (filter) { ScanFilter.GRAY -> ink * 6 / 10; else -> ink * 9 / 10 }
-        val white = when (filter) { ScanFilter.GRAY -> paper; else -> paper * 95 / 100 }
+        val pale = filter == ScanFilter.THERMAL
+        val ink = minOf(part(12), paper * (if (pale) 91 else 78) / 100)
+        val dark = when (filter) { ScanFilter.GRAY -> ink * 6 / 10; ScanFilter.THERMAL -> ink + (paper - ink) * 30 / 100; else -> ink * 9 / 10 }
+        val white = when (filter) { ScanFilter.GRAY -> paper; ScanFilter.THERMAL -> ink + (paper - ink) * 72 / 100; else -> paper * 95 / 100 }
         for (v in 0..255) levels[v] = ((v - dark) * 255 / maxOf(1, white - dark)).coerceIn(0, 255)
         cut = ink + (paper - ink) * 52 / 100
     }
@@ -119,6 +120,8 @@ class Enhancer(private val filter: ScanFilter, private val width: Int, private v
                 ScanFilter.ENHANCE -> (levels[crisp(0)] shl 16) or (levels[crisp(1)] shl 8) or levels[crisp(2)]
                 ScanFilter.GRAY -> levels[gray(even[0][x], even[1][x], even[2][x])].let { it shl 16 or (it shl 8) or it }
                 ScanFilter.BLACK_WHITE -> if (gray(calm(0), calm(1), calm(2)) > cut) 0xFFFFFF else 0
+                // Pale print is close to the grain of the paper, so it is calmed first and then pulled apart.
+                ScanFilter.THERMAL -> levels[gray(calm(0), calm(1), calm(2))].let { it shl 16 or (it shl 8) or it }
                 ScanFilter.ORIGINAL -> out[at + x]
             }
         }

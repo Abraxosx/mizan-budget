@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mizan.budget.data.FinanceState
+import app.mizan.budget.data.ReceiptTextEntity
 import app.mizan.budget.data.ReceiptVault
 import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.AmountBox
@@ -595,21 +596,56 @@ fun TrashScreen(plan: PlanViewModel, onBack: () -> Unit) {
 @Composable
 fun ReceiptsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onScan: () -> Unit = {}, go: (String) -> Unit) {
     val all by plan.receipts.collectAsStateWithLifecycle()
-    val scans = remember(all) { all.groupBy { Triple(it.transactionId, it.outingId, it.createdAt) }.values.toList() }
+    val texts by plan.receiptTexts.collectAsStateWithLifecycle()
+    var word by rememberSaveable { mutableStateOf("") }
+    var kept by remember { mutableStateOf<ReceiptTextEntity?>(null) }
     val f = fmt
+    val scans = remember(all) { all.groupBy { listOf(it.transactionId, it.outingId, it.textId, it.createdAt) }.values.sortedByDescending { it[0].createdAt } }
+    val words = remember(texts) { texts.associateBy { it.id } to texts.filter { it.transactionId != null }.associateBy { it.transactionId } }
+    fun textOf(r: Receipt): ReceiptTextEntity? = r.textId?.let { words.first[it] } ?: r.transactionId?.let { words.second[it] }
+    val wanted = app.mizan.core.domain.KnowledgeBase.fold(word.trim().lowercase())
+    val shown = remember(scans, words, wanted, s.transactions) {
+        if (wanted.isEmpty()) scans else scans.filter { l ->
+            val r = l[0]; val t = textOf(r); val x = s.transactions.firstOrNull { it.id == r.transactionId }
+            app.mizan.core.domain.KnowledgeBase.fold(listOfNotNull(t?.merchant, t?.text, t?.note, x?.payee, x?.note, s.outings.firstOrNull { it.id == r.outingId }?.let { o -> o.name + " " + o.items.joinToString(" ") { it.name } }).joinToString(" ").lowercase()).contains(wanted)
+        }
+    }
     Screen(t("Receipts and warranties"), onBack, help = HelpPage.RECEIPTS, add = AddAction("Scan receipt", onClick = onScan)) { inner ->
         ScreenList(inner) {
             if (all.isEmpty()) item { EmptyState(Icons.Rounded.ReceiptLong, t("No receipts yet"), t("Photograph a receipt. Mizan reads the total, and the photo stays encrypted on this phone.")) }
-            items(scans.size, key = { scans[it][0].id }) { i ->
-                val l = scans[i]; val r = l[0]
+            else item(key = "search") { TextBox(word, { word = it }, t("Search in the words on receipts"), Modifier.fillMaxWidth().testTag("receipt_search")) }
+            if (all.isNotEmpty() && shown.isEmpty()) item(key = "none") { Hint(t("No receipt has this word on it.")) }
+            items(shown.size, key = { shown[it][0].id }) { i ->
+                val l = shown[i]; val r = l[0]
                 val x = s.transactions.firstOrNull { it.id == r.transactionId }
                 val bill = s.outings.firstOrNull { it.id == r.outingId }
-                SectionCard(onClick = x?.let { { go("tx/${it.id}") } } ?: bill?.let { { go("outing/${it.id}") } }) {
+                val text = textOf(r)
+                val only = text?.takeIf { x == null && bill == null }
+                val until = text?.warrantyUntil ?: l.firstNotNullOfOrNull { it.warrantyUntil }
+                SectionCard(onClick = x?.let { { go("tx/${it.id}") } } ?: bill?.let { { go("outing/${it.id}") } } ?: only?.let { { kept = it } }) {
                     ReceiptPages(l) { plan.deleteReceipt(it) }
-                    ListRow(x?.payee?.ifBlank { null } ?: bill?.name ?: t("Receipt"), subtitle = listOfNotNull(x?.date?.let(f::date), l.firstNotNullOfOrNull { it.warrantyUntil }?.let { t("Warranty until %1", f.date(it)) }).joinToString(" · "), trailing = { x?.let { MoneyText(it.amount, currency = it.currency) } })
+                    ListRow(x?.payee?.ifBlank { null } ?: bill?.name ?: text?.merchant?.ifBlank { null } ?: t("Receipt"), subtitle = listOfNotNull((x?.date ?: text?.date)?.let(f::date), if (only != null) t("kept only") else null, until?.let { if (it < s.today) t("Warranty ended %1", f.date(it)) else t("Warranty until %1", f.date(it)) }).joinToString(" · "), trailing = { if (x != null) MoneyText(x.amount, currency = x.currency) else only?.amount?.let { Text(f.money(it, only.currency), style = MaterialTheme.typography.titleSmall) } })
+                    if (wanted.isNotEmpty() && text != null) text.text.lines().firstOrNull { app.mizan.core.domain.KnowledgeBase.fold(it.lowercase()).contains(wanted) }?.let { Hint("“${it.trim()}”", Modifier.testTag("receipt_match")) }
                 }
             }
         }
+    }
+    kept?.let { x -> KeptForm(x, plan) { kept = null } }
+}
+
+/** A receipt that was only kept: its shop, note and warranty can change, and no balance is touched. */
+@Composable
+private fun KeptForm(x: ReceiptTextEntity, plan: PlanViewModel, onDismiss: () -> Unit) {
+    var merchant by rememberSaveable { mutableStateOf(x.merchant) }
+    var note by rememberSaveable { mutableStateOf(x.note) }
+    var date by remember { mutableStateOf(x.date) }
+    var until by remember { mutableStateOf(x.warrantyUntil) }
+    FormSheet(t("Receipt"), onDismiss, t("Save"), true, { plan.changeKept(x.copy(merchant = merchant.trim(), note = note.trim(), date = date, warrantyUntil = until), onDismiss) }, { plan.dropKept(x); onDismiss() }) {
+        TextBox(merchant, { merchant = it.take(60) }, t("Shop"), Modifier.testTag("kept_shop"))
+        DateBox(t("Date"), date) { d -> d?.let { date = it } }
+        WarrantyPicker(date, until) { until = it }
+        TextBox(note, { note = it.take(500) }, t("Note (optional)"), singleLine = false)
+        if (x.text.isNotBlank()) SectionCard { Hint(t("Words on the receipt")); Text(x.text.take(1_500), style = MaterialTheme.typography.bodySmall) }
     }
 }
 

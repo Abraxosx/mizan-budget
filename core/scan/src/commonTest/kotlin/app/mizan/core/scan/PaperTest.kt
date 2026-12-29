@@ -71,6 +71,19 @@ class PaperTest {
         assertTrue(Enhancer.small(Size(300, 8_000)).let { it.width * it.height < 400_000 })
     }
 
+    /** Print that is only a tenth darker than the paper comes out black, and the paper around it white. */
+    @Test fun fadedThermalPrintIsReadableAgain() {
+        val w = 240; val h = 240; val r = kotlin.random.Random(3)
+        fun print(x: Int, y: Int) = y % 24 in 8..13 && x % 12 in 3..7 && x in 20..220
+        val page = IntArray(w * h) { i -> val v = (if (print(i % w, i / w)) 186 else 212) + r.nextInt(-3, 4); (0xFF shl 24) or (v shl 16) or (v shl 8) or v }
+        val out = filtered(ScanFilter.THERMAL, w, h, page)
+        val inside = (0 until w * h).filter { val x = it % w; val y = it / w; y % 24 in 9..12 && x % 12 in 4..6 && x in 24..216 }.map { out[it] and 255 }
+        val paper = (0 until w * h).filter { it / w % 24 in 17..23 }.map { out[it] and 255 }
+        assertTrue(inside.average() < 70, "print ${inside.average()}"); assertTrue(paper.average() > 235, "paper ${paper.average()}")
+        val gray = filtered(ScanFilter.GRAY, w, h, page).let { g -> (0 until w * h).filter { val x = it % w; val y = it / w; y % 24 in 9..12 && x % 12 in 4..6 && x in 24..216 }.map { g[it] and 255 }.average() }
+        assertTrue(inside.average() < gray)
+    }
+
     @Test fun piecesOfInkAreFoundWhole() {
         val art = listOf("..#...#....", "..#...#..##", "..#####..##", "...........", "####.......")
         val ink = Ink(11, 5, BooleanArray(55) { art[it / 11][it % 11] == '#' })

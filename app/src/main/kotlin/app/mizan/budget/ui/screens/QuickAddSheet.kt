@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCard
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -141,6 +142,19 @@ fun QuickAddHost(vm: QuickAddViewModel, finance: FinanceState, onClosed: () -> U
     }
 }
 
+/** The shop has a card of its own in the app: a quiet reminder with its code one tap away. */
+@Composable
+private fun CardNudge(payee: String) {
+    if (payee.trim().length < 3) return
+    val f = fmt
+    val wealth = org.koin.androidx.compose.koinViewModel<WealthViewModel>()
+    val cards by wealth.cards.collectAsStateWithLifecycle()
+    val c = cards.orEmpty().firstOrNull { c -> !c.archived && (c.name.contains(payee.trim(), true) || payee.contains(c.name, true)) } ?: return
+    var open by rememberSaveable { mutableStateOf(false) }
+    app.mizan.budget.ui.Chip((if (c.gift) t("Gift card: %1 left", f.money(c.balance ?: 0, c.currency.ifEmpty { f.baseCurrency })) else c.points?.let { t("Your card here has %1 points", f.digits("$it")) } ?: t("You have a card for this shop")), icon = Icons.Rounded.CreditCard, modifier = Modifier.testTag("card_nudge")) { open = true }
+    if (open) CodeSheet(c, wealth, app.mizan.budget.data.Clock.today(), { open = false }) { open = false }
+}
+
 @Composable
 private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, onDone: () -> Unit) {
     val f = fmt
@@ -230,6 +244,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
                 ChoiceChips(accounts, s.account(ui.accountId), { it.name }) { a -> vm.account(a.id, s) }
                 if (ui.splits.isEmpty()) CategoryPicker(s, ui.type, ui.categoryId) { id -> vm.set { it.copy(categoryId = id, coverFrom = null) } }
                 TextBox(ui.payee, vm::payee, if (ui.type == TxType.INCOME) t("Received from") else t("Paid to"))
+                if (ui.type == TxType.EXPENSE) CardNudge(ui.payee)
                 if (ui.suggestions.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ui.suggestions.take(5).forEach { x -> Chip(x.payee) { vm.choose(x, s) } }
                 }
