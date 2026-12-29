@@ -161,7 +161,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                 }
                 item(key = "total", contentType = "total") { TotalCard(s, views, running) { go("divide") } }
             }
-            if (running) item(key = "plan", contentType = "plan") { YourPlanCard(s, plan, go) }
+            if (running && s.settings.plan != null) item(key = "plan", contentType = "plan") { YourPlanCard(s, plan, go) }
             if (running) { item(key = "left") { LeftOverCard(s, plan) }; item(key = "cards") { CardPaymentCard(s) { id, owed -> go("pay/$id?amount=$owed") } } }
             item(key = "kind", contentType = "kind") { ChoiceChips(CategoryKind.entries.toList(), kind, { f.t(if (it == CategoryKind.EXPENSE) "Expense" else "Income") }) { kind = it } }
             ordered.forEach { c ->
@@ -190,6 +190,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                     TextButton({ editing = fresh }, Modifier.testTag("add_budget")) { Text(t("Add a limit for several categories or all spending")) }
                 }
             }
+            if (running && s.settings.plan == null) item(key = "plan", contentType = "plan") { YourPlanCard(s, plan, go) }
             item(key = "shortcuts", contentType = "shortcuts") { Shortcuts(planShortcuts, all = false, go) }
             item(key = "more") {
                 SectionCard {

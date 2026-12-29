@@ -235,7 +235,8 @@ class PlanViewModel(
     /** What the last period left in its limits, and the period it belongs to. Null when there is nothing to move or it was answered already. */
     fun leftOver(s: FinanceState): Pair<Long, app.mizan.core.math.Period>? {
         val now = s.context.period; val before = s.context.cycle.previous(now)
-        if (s.settings.sweepDone >= now.start.epochDay || s.context.budgets.isEmpty() || (s.analytics.earliest ?: s.today) > before.start) return null
+        // A question for the first days. Later it would only be in the way.
+        if (now.dayIndex(s.today) > 10 || s.settings.sweepDone >= now.start.epochDay || s.context.budgets.isEmpty() || (s.analytics.earliest ?: s.today) > before.start) return null
         val kept = app.mizan.core.domain.Sweep.left(s.budgetsIn(before), s.categories, s.savingsCategory?.id)
         // Never more than there really is.
         return minOf(kept, maxOf(0L, s.context.safe.total)).takeIf { it > 0 }?.let { it to before }

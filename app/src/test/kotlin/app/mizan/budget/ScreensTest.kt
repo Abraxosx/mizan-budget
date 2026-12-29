@@ -351,7 +351,7 @@ class ScreensTest {
         for (attempt in 1..5) {
             if (HomeCard.ACCOUNTS !in shown()) break
             rule.onNodeWithTag("edit_list").performScrollToIndex(0); rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)
-            reach("widget_DUE"); reach("remove_ACCOUNTS"); rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)
+            reach("widget_SHOPPING"); reach("remove_ACCOUNTS"); rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)
             rule.onNodeWithTag("remove_ACCOUNTS").performClick(); rule.waitForIdle(); Thread.sleep(400)
         }
         until { HomeCard.ACCOUNTS !in shown() }
