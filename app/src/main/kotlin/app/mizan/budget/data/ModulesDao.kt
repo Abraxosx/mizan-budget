@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ModulesDao {
     // Shopping
-    @Query("SELECT * FROM shopping_lists WHERE archived = 0 ORDER BY createdAt, id") fun lists(): Flow<List<ShoppingListEntity>>
+    @Query("SELECT * FROM shopping_lists WHERE archived = 0 AND (sharedId IS NULL OR sharedId <> 'mizan-kids') ORDER BY createdAt, id") fun lists(): Flow<List<ShoppingListEntity>>
     @Query("SELECT * FROM shopping_lists WHERE id = :id") suspend fun list(id: Long): ShoppingListEntity?
     @Query("SELECT * FROM shopping_lists WHERE sharedId = :id") suspend fun sharedList(id: String): ShoppingListEntity?
     @Query("SELECT * FROM shopping_lists WHERE familyId IS NOT NULL") suspend fun familyLists(): List<ShoppingListEntity>
@@ -24,6 +24,8 @@ interface ModulesDao {
     @Query("SELECT * FROM shopping_items WHERE id = :id") suspend fun item(id: Long): ShoppingItemEntity?
     @Query("SELECT * FROM shopping_items WHERE id IN (:ids)") suspend fun itemsById(ids: List<Long>): List<ShoppingItemEntity>
     @Query("SELECT * FROM shopping_items WHERE sharedId = :id") suspend fun sharedItem(id: String): ShoppingItemEntity?
+    /** Chores and the rules for a child, which share the way of a list and are shown elsewhere. */
+    @Query("SELECT i.* FROM shopping_items i JOIN shopping_lists l ON l.id = i.listId WHERE l.sharedId = 'mizan-kids'") fun kids(): Flow<List<ShoppingItemEntity>>
     @Query("SELECT * FROM shopping_items WHERE sharedId IS NOT NULL AND boughtOn IS NULL") suspend fun sharedItems(): List<ShoppingItemEntity>
     @Upsert suspend fun upsertItem(i: ShoppingItemEntity): Long
     @Query("DELETE FROM shopping_items WHERE id = :id") suspend fun deleteItem(id: Long)

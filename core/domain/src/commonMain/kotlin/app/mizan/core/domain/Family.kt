@@ -244,6 +244,8 @@ object FamilyReducer {
                 FamilyOp.ITEM -> {
                     if (!allowed(false, false)) return false
                     val list = f.getValue("list")
+                    // A child cannot raise its own reward.
+                    if (list == Kids.LIST && role == FamilyRole.CHILD) return false
                     if (list in deleted) return true
                     items[e.target] = FamilyShoppingItem(
                         e.target, list,
@@ -254,7 +256,7 @@ object FamilyReducer {
                     )
                 }
                 FamilyOp.TICK -> { if (!allowed(true, false)) return false; items[e.target]?.let { items[e.target] = it.copy(item = it.item.copy(checked = f["checked"] == "1")) } }
-                FamilyOp.ITEM_DELETE -> return remove(items) { null }
+                FamilyOp.ITEM_DELETE -> return if (items[e.target]?.listId == Kids.LIST && role == FamilyRole.CHILD) false else remove(items) { null }
             }
             return true
         }
@@ -283,7 +285,9 @@ object FamilyPrivacy {
         }
         FamilyOp.CONTRIBUTION, FamilyOp.CONTRIBUTION_DELETE -> {
             val goal = fields["goal"] ?: state.contributions.firstOrNull { it.id == target }?.goalId
-            if (state.goals.any { it.id == goal && it.childVisible }) Audience.ALL else Audience.ADULTS
+            // What was put aside for a child is the business of that child too.
+            val child = (fields["paidBy"] ?: state.contributions.firstOrNull { it.id == target }?.memberId)?.takeIf { state.members[it]?.role == FamilyRole.CHILD }
+            if (state.goals.any { it.id == goal && it.childVisible }) Audience.ALL else if (child != null) Audience.child(child) else Audience.ADULTS
         }
         // Hiding a record again has to reach the children too.
         FamilyOp.BUDGET, FamilyOp.BUDGET_DELETE -> if (fields["children"] == "1" || state.budgets.any { it.id == target && it.childVisible }) Audience.ALL else Audience.ADULTS
@@ -298,7 +302,7 @@ object FamilyPrivacy {
         val goalIds = goals.map { it.id }.toSet()
         return state.copy(
             entries = state.entries.filter { it.childId == memberId && it.kind == FamilyKind.EXPENSE }, budgets = state.budgets.filter { it.childVisible }, goals = goals,
-            contributions = state.contributions.filter { it.goalId in goalIds }, split = emptyMap(),
+            contributions = state.contributions.filter { it.goalId in goalIds || it.memberId == memberId }, split = emptyMap(),
             members = state.members.mapValues { (id, m) -> if (id == memberId) m else m.copy(allowance = null) },
         )
     }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Sync
+import app.mizan.budget.ui.sideScroll
 import app.mizan.budget.ui.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -102,6 +104,9 @@ import app.mizan.core.data.FamilyAccess
 import app.mizan.core.data.FamilySpace
 import app.mizan.core.data.LedgerException
 import app.mizan.core.domain.CategoryKind
+import app.mizan.core.domain.Chore
+import app.mizan.core.domain.Kids
+import app.mizan.core.domain.KidRules
 import app.mizan.core.domain.FamilyBudget
 import app.mizan.core.domain.FamilyContribution
 import app.mizan.core.domain.FamilyEntry
@@ -169,6 +174,13 @@ class FamilyViewModel(private val context: Context, private val family: FamilyRe
     fun leave(done: () -> Unit) = busyWork(done) { family.leave(); Messages.show("You left the family space") }
 
     fun record(op: FamilyOp, target: String?, fields: Map<String, String>, done: () -> Unit = {}) = work(done) { if (target == null) family.add(op, fields) else family.record(op, target, fields) }
+    fun chore(child: String, name: String, reward: Long, done: () -> Unit) = busyWork(done) { family.forKid(app.mizan.budget.data.Uid.new(), Kids.chore(child, name, reward)) }
+    fun tickChore(c: Chore) = work { family.record(FamilyOp.TICK, c.id, mapOf("checked" to if (c.done) "0" else "1")) }
+    /** Paid, and ready for the next time. */
+    fun payChore(c: Chore) = work { family.forKid(app.mizan.budget.data.Uid.new(), Kids.reward(c.childId, c.name, c.reward, app.mizan.budget.data.Clock.today())); family.forKid(c.id, Kids.chore(c.childId, c.name, c.reward)); Messages.show("Paid") }
+    fun dropChore(c: Chore) = work { family.record(FamilyOp.ITEM_DELETE, c.id); Messages.show("Deleted", undo = { family.forKid(c.id, Kids.chore(c.childId, c.name, c.reward, c.done)) }) }
+    fun kidRules(child: String, r: KidRules) = work { Kids.rules(child, r).let { (id, f) -> family.forKid(id, f) } }
+    fun match(child: String, amount: Long, goal: String?) = work { family.add(FamilyOp.CONTRIBUTION, buildMap { put("amount", "$amount"); put("date", "${app.mizan.budget.data.Clock.today()}"); goal?.let { put("goal", it) }; put("note", Kids.matched(child)) }); Messages.show("Saved") }
     fun deleteEntry(e: FamilyEntry) = work { family.record(FamilyOp.ENTRY_DELETE, e.id); Messages.show("Deleted") }
     fun deleteContribution(c: FamilyContribution) = work { family.record(FamilyOp.CONTRIBUTION_DELETE, c.id); Messages.show("Deleted") }
 
@@ -397,6 +409,8 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
                     }
                 }
             }
+            val kids = if (x.role == FamilyRole.CHILD) listOfNotNull(x.state.members[x.myId]) else x.state.active.filter { it.role == FamilyRole.CHILD }
+            kids.forEach { k -> item(key = "kid${k.id}") { KidCard(x, k, period, s.today, vm) } }
             if (r.budgets.isNotEmpty() || can(FamilyAction.EDIT_BUDGET)) item(key = "budgets") {
                 SectionCard {
                     CardTitle(t("Monthly budgets"), action = if (can(FamilyAction.EDIT_BUDGET)) t("Add") else null) { budget = FamilyBudget("", "", "", 0, 8_000) }
@@ -470,6 +484,49 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
     budget?.let { b -> FamilyBudgetForm(b, x, s, vm) { budget = null } }
     goal?.let { g -> FamilyGoalForm(g, x, vm) { goal = null } }
     if (split) SplitForm(x, vm) { split = false }
+}
+
+/** The pocket money of one child: what is left, what can be earned, and what the parents add to savings. */
+@Composable
+private fun KidCard(x: FamilySpace, k: FamilyMember, month: app.mizan.core.math.Period, today: CalendarDate, vm: FamilyViewModel) {
+    val f = fmt; val currency = x.state.currency
+    val adult = x.role != FamilyRole.CHILD
+    val p = remember(x.state, month, today) { Kids.pocket(x.state, k.id, month, today) }
+    val rules = Kids.rules(x.state, k.id)
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var ruling by rememberSaveable { mutableStateOf(false) }
+    SectionCard(Modifier.testTag("kid_${k.name}")) {
+        CardTitle(if (adult) t("Pocket money of %1", k.name) else t("Your pocket money"), action = if (adult) t("Rules") else null) { ruling = true }
+        BigMoney(p.left, currency = currency, style = MaterialTheme.typography.headlineMedium)
+        Hint(listOfNotNull(t("Allowance %1", f.money(p.credited, currency)), p.earned.takeIf { it > 0 }?.let { t("earned %1", f.money(it, currency)) }, p.spent.takeIf { it > 0 }?.let { t("spent %1", f.money(it, currency)) }, p.saved.takeIf { it > 0 }?.let { t("saved %1", f.money(it, currency)) }).joinToString(" · "))
+        val chores = Kids.chores(x.state, k.id)
+        if (chores.isNotEmpty() || adult) Text(t("Chores"), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleSmall)
+        chores.forEach { c ->
+            ListRow(c.name, subtitle = if (c.done) t("Done, waits for a parent") else null, leading = { androidx.compose.material3.Checkbox(c.done, { vm.tickChore(c) }) }, trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(f.money(c.reward, currency), style = MaterialTheme.typography.titleSmall)
+                    if (adult) { if (c.done) TextButton({ vm.payChore(c) }, Modifier.testTag("pay_chore")) { Text(t("Pay")) } else IconButton({ vm.dropChore(c) }) { Icon(Icons.Rounded.Close, t("Delete")) } }
+                }
+            })
+        }
+        if (adult) TextButton({ adding = true }, Modifier.testTag("add_chore")) { Text(t("Add a chore")) }
+        val due = if (adult) Kids.match(x.state, k.id, month) else 0L
+        if (due > 0) ListRow(t("Your part of the savings"), subtitle = t("%1 saved %2", k.name, f.money(p.saved, currency)), trailing = { TextButton({ vm.match(k.id, due, x.state.contributions.firstOrNull { it.memberId == k.id && it.date in month }?.goalId) }, Modifier.testTag("match")) { Text(t("Add %1", f.money(due, currency))) } })
+        else if (rules.matchBps > 0) Hint(t("The parents add %1 to everything that is saved.", f.percent(rules.matchBps)))
+    }
+    if (adding) {
+        var name by rememberSaveable { mutableStateOf("") }; var reward by rememberSaveable { mutableStateOf<Long?>(null) }
+        FormSheet(t("Add a chore"), { adding = false }, t("Save"), name.isNotBlank() && (reward ?: 0) > 0, { vm.chore(k.id, name, reward ?: 0) { adding = false } }) {
+            Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Wash the dishes", "Tidy the room", "Take out the trash", "Homework").forEach { n -> val w = t(n); app.mizan.budget.ui.Chip(w) { name = w } } }
+            TextBox(name, { name = it.take(60) }, t("Name"), Modifier.testTag("chore_name")); AmountBox(reward, { reward = it }, t("Reward"), currency, Modifier.testTag("chore_reward"))
+        }
+    }
+    if (ruling) FormSheet(t("Pocket money of %1", k.name), { ruling = false }) {
+        Hint(t("The amount of the allowance is under Members."))
+        app.mizan.budget.ui.SwitchRow(t("Pay it out every week"), rules.weekly, t("A part each week instead of everything on the first day")) { v -> vm.kidRules(k.id, rules.copy(weekly = v)) }
+        Text(t("Add to what is saved"), style = MaterialTheme.typography.titleSmall)
+        ChoiceChips(listOf(0L, 2_500L, 5_000L, 10_000L), rules.matchBps, { if (it == 0L) f.t("Nothing") else f.percent(it) }) { v -> vm.kidRules(k.id, rules.copy(matchBps = v)) }
+    }
 }
 
 @Composable
@@ -560,7 +617,7 @@ private fun ContributionForm(x: FamilySpace, vm: FamilyViewModel, goal: FamilyGo
     var by by rememberSaveable { mutableStateOf(x.myId) }
     FormSheet(if (goal != null) t("Add to %1", goal.name) else t("Contribute to the pot"), onDismiss, t("Save"), (amount ?: 0) > 0, { vm.record(FamilyOp.CONTRIBUTION, null, buildMap { put("amount", "${amount ?: 0}"); put("date", Clock.today().toString()); put("note", note); put("paidBy", by); goal?.let { put("goal", it.id) } }, onDismiss) }) {
         AmountBox(amount, { amount = it }, t("Amount"), x.state.currency)
-        Picker(t("From"), x.state.active.filter { it.role != FamilyRole.CHILD }, x.state.members[by], { it.name }) { it?.let { m -> by = m.id } }
+        Picker(t("From"), x.state.active.filter { goal != null || it.role != FamilyRole.CHILD }, x.state.members[by], { it.name }) { it?.let { m -> by = m.id } }
         TextBox(note, { note = it }, t("Note"))
         Hint(t("This is noted in the family space only. Your own accounts do not change."))
     }

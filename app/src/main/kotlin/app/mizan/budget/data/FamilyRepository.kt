@@ -15,6 +15,8 @@ import app.mizan.core.data.FamilyPacket
 import app.mizan.core.data.FamilySpace
 import app.mizan.core.data.FamilySyncRepository
 import app.mizan.core.data.LedgerException
+import app.mizan.core.domain.FamilyShoppingItem
+import app.mizan.core.domain.Kids
 import app.mizan.core.domain.Audience
 import app.mizan.core.domain.FamilyCodec
 import app.mizan.core.domain.FamilyEvent
@@ -66,12 +68,12 @@ class FamilyRepository(
 
     override val space: Flow<FamilySpace?> = dao.group().flatMapLatest { g ->
         if (g == null) flowOf(null) else {
-            val people = combine(dao.members(g.id), dao.waiting(g.id)) { m, w -> m to w }
-            combine(people, dao.entries(g.id), dao.contributions(g.id), dao.budgets(g.id), dao.goals(g.id)) { (m, waiting), e, c, b, goals ->
+            val people = combine(dao.members(g.id), dao.waiting(g.id), dao.kids()) { m, w, k -> Triple(m, w, k) }
+            combine(people, dao.entries(g.id), dao.contributions(g.id), dao.budgets(g.id), dao.goals(g.id)) { (m, waiting, kids), e, c, b, goals ->
                 val members = m.associate { it.id to it.toDomain() }
                 val secrets = FamilySecrets.fromJson(g.secrets)
                 val state = FamilyState(
-                    g.name, g.currency, g.founder, members, m.mapNotNull { x -> x.agreedBps?.let { x.id to it } }.toMap(), e.map { it.toDomain() }, c.map { it.toDomain() }, b.map { it.toDomain() }, goals.map { it.toDomain() },
+                    g.name, g.currency, g.founder, members, m.mapNotNull { x -> x.agreedBps?.let { x.id to it } }.toMap(), e.map { it.toDomain() }, c.map { it.toDomain() }, b.map { it.toDomain() }, goals.map { it.toDomain() }, items = kids.mapNotNull { i -> i.sharedId?.let { FamilyShoppingItem(it, Kids.LIST, i.toDomain()) } },
                 )
                 FamilySpace(g.id, g.myId, state, members[g.myId]?.takeIf { it.active }?.role, g.demo, secrets.linked, if (!g.demo && g.service.isEmpty() && g.myId != g.founder) FamilyAccess.OLD else secrets.access, if (g.demo) 0 else waiting, g.lastSync)
             }
@@ -129,6 +131,11 @@ class FamilyRepository(
 
     override suspend fun record(op: FamilyOp, target: String, fields: Map<String, String>): String = lock.withLock { write(group().id, op, target, fields) }.also { onChange() }
     suspend fun record(op: FamilyOp, target: String): String = record(op, target, emptyMap())
+    /** A line for a child: a chore, a reward or a rule. */
+    suspend fun forKid(target: String, fields: Map<String, String>) {
+        if (dao.sharedList(Kids.LIST) == null) record(FamilyOp.LIST, Kids.LIST, mapOf("name" to "Kids"))
+        record(FamilyOp.ITEM, target, fields)
+    }
     suspend fun add(op: FamilyOp, fields: Map<String, String>): String = UUID.randomUUID().toString().also { record(op, it, fields) }
 
     private suspend fun readable(familyId: String): List<FamilyEvent> = dao.eventsNow(familyId).mapNotNull { FamilyCodec.decode(it.body) }

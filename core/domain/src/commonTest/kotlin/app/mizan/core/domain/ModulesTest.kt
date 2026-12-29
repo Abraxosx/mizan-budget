@@ -112,6 +112,25 @@ class FamilyTest {
         add("mum", FamilyOp.MEMBER, "kid", "name" to "Kid", "role" to "CHILD", "sign" to "s3", "box" to "b3", "allowance" to "20000")
     }
 
+    @Test fun aChildEarnsAndSavesAndCannotChangeItsReward() {
+        family()
+        fun put(author: String, id: String, f: Map<String, String>) = add(author, FamilyOp.ITEM, id, *f.toList().toTypedArray())
+        add("mum", FamilyOp.LIST, Kids.LIST, "name" to "Kids")
+        put("mum", "d", Kids.chore("kid", "Dishes", 2_000)); put("kid", "d", Kids.chore("kid", "Dishes", 90_000)); add("kid", FamilyOp.TICK, "d", "checked" to "1")
+        assertEquals(listOf(Chore("d", "kid", "Dishes", 2_000, true)), Kids.chores(state, "kid")); assertEquals(1, state.refused)
+        val month = TimeRanges.monthOf(CalendarDate.of(2026, 12, 1))
+        put("mum", "w", Kids.reward("kid", "Dishes", 2_000, CalendarDate.of(2026, 12, 4)))
+        add("mum", FamilyOp.ENTRY, "e", *entry(3_000, "mum", child = "kid")); add("mum", FamilyOp.CONTRIBUTION, "c", "amount" to "5000", "date" to "2026-12-06", "paidBy" to "kid"); assertEquals(1, FamilyPrivacy.viewFor(state, "kid").contributions.size)
+        assertEquals(Pocket(20_000, 2_000, 3_000, 5_000), Kids.pocket(state, "kid", month, CalendarDate.of(2026, 12, 6))); assertEquals(14_000, Kids.pocket(state, "kid", month, CalendarDate.of(2026, 12, 6)).left)
+        Kids.rules("kid", KidRules(true, 5_000)).let { (id, f) -> put("mum", id, f) }
+        assertEquals(KidRules(true, 5_000), Kids.rules(state, "kid"))
+        // December has five weeks that begin in it.
+        assertEquals(listOf(4_000L, 8_000L, 20_000L), listOf(1, 8, 31).map { Kids.pocket(state, "kid", month, CalendarDate.of(2026, 12, it)).credited })
+        assertEquals(2_500, Kids.match(state, "kid", month))
+        add("mum", FamilyOp.CONTRIBUTION, "m", "amount" to "2500", "date" to "2026-12-07", "note" to Kids.matched("kid")); assertEquals(0, Kids.match(state, "kid", month))
+        add("kid", FamilyOp.ITEM_DELETE, "d"); assertEquals(1, Kids.chores(state, "kid").size)
+    }
+
     @Test fun everyOrderGivesTheSameFamily() {
         family()
         add("dad", FamilyOp.ENTRY, "e1", *entry(5_000, "dad"))
