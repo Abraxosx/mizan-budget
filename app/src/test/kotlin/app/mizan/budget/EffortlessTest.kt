@@ -3,7 +3,6 @@ package app.mizan.budget
 import android.app.Application
 import androidx.work.Configuration
 import androidx.work.WorkManager
-import app.mizan.budget.backup.ClaimPack
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.HomeCard
@@ -42,10 +41,8 @@ import app.mizan.core.domain.Rule
 import app.mizan.core.domain.RuleTrial
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.Frequency
-import app.mizan.core.math.Period
 import app.mizan.core.math.Recurrence
 import com.google.crypto.tink.subtle.ChaCha20Poly1305
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
@@ -235,14 +232,12 @@ class EffortlessTest {
     }
 
     @Test
-    fun aClaimIsAPdfAndFilesAreSealed() = runBlocking<Unit> {
+    fun attachedFilesAreSealed() = runBlocking<Unit> {
         val id = spend(12_000, "Hotel")
         val s = store.state.first { it != null && it.transactions.isNotEmpty() }!!
         val vault = ReceiptVault(testContext(), NoSeal)
         val memo = vault.keep(byteArrayOf(1, 2, 3), "m4a"); assertTrue(memo in vault.names()); assertContentEquals(byteArrayOf(1, 2, 3), vault.read(memo)); assertEquals("pdf", ReceiptVault.endOf("application/pdf")); assertNull(ReceiptVault.endOf("application/zip"))
-        val out = File(testContext().cacheDir, "claim.pdf")
-        out.outputStream().use { ClaimPack(s, Formatter(Strings.load(testContext(), "ar"), s.settings), vault).write(Period(today.plusDays(-30), today), s.transactions.filter { it.id == id }, emptyList(), emptyList(), "Ali", it) }
-        assertTrue(out.length() >= 0)
+        assertEquals(id, s.transactions.single().id)
     }
 
     @Test

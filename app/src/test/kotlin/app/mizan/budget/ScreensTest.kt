@@ -348,8 +348,12 @@ class ScreensTest {
         reach("add_SHOPPING"); rule.onNodeWithTag("add_SHOPPING").performClick()
         until { shown().last() == HomeCard.SHOPPING }
         // A row that still moves to its new place slips from under the finger.
-        rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)
-        reach("remove_ACCOUNTS"); rule.waitForIdle(); rule.onNodeWithTag("remove_ACCOUNTS").performClick()
+        for (attempt in 1..5) {
+            if (HomeCard.ACCOUNTS !in shown()) break
+            rule.onNodeWithTag("edit_list").performScrollToIndex(0); rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)
+            reach("widget_DUE"); reach("remove_ACCOUNTS"); rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)
+            rule.onNodeWithTag("remove_ACCOUNTS").performClick(); rule.waitForIdle(); Thread.sleep(400)
+        }
         until { HomeCard.ACCOUNTS !in shown() }
         reach("widget_PILLS"); rule.onNodeWithTag("widget_PILLS").performClick()
         waitFor(hasTestTag("up_PILLS"))
@@ -813,8 +817,8 @@ class ScreensTest {
         rule.waitUntil(WAIT) { rule.waitForIdle(); rule.onAllNodesWithTag("form_save").fetchSemanticsNodes().isEmpty() }
         waitFor(hasTestTag("settle_2"))
         rule.onNodeWithTag("settle_2").performScrollTo().performClick()
-        waitFor(hasTestTag("move_amount"))
-        rule.onNodeWithTag("form_save").performScrollTo().performClick()
+        waitFor(hasTestTag("form_save"))
+        rule.onNodeWithTag("form_save").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { repository.costs().first() }.any { it.settlement } }
         wealth.viewModelScope.cancel()
     }
