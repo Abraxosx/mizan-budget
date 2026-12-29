@@ -1060,7 +1060,6 @@ class ScreensTest {
     @Test
     fun starterCategoriesCanBeChangedBeforeStarting() {
         show { s -> OnboardingScreen(s.settings, app, {}) {} }
-        fun tap(text: String) = rule.onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
         fun next(title: String) { rule.waitForIdle(); rule.onNodeWithTag("onboarding_next").performClick(); sees(title); rule.waitForIdle() }
         sees("Know what you can spend")
         rule.onNodeWithTag("onboarding_account").assertExists()
@@ -1085,12 +1084,13 @@ class ScreensTest {
         rule.onNodeWithTag("start_add_account").performScrollTo().performClick()
         rule.onNodeWithTag("start_type_1_card").performScrollTo().performClick()
         rule.saveScreenshot("start_5_accounts")
-        next("Choose your saving mode")
-        sees("You can change this later in Settings, under Starting setup.")
-        tap("Freelancer or multi-currency")
-        rule.onNodeWithTag("start_save_15").performScrollTo().performClick()
+        next("Choose your savings plan")
+        rule.onNodeWithTag("plan_custom").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("plan_save_15").performScrollTo().performClick()
         rule.saveScreenshot("start_6_mode")
         next("Pick your categories")
+        rule.onNodeWithTag("start_freelancer").performScrollTo().performClick()
         rule.saveScreenshot("start_7_categories")
         // The test household has every category but this one, which comes chosen. Only one of its parts is wanted.
         rule.onNodeWithTag("take_Business").performScrollTo().performClick()

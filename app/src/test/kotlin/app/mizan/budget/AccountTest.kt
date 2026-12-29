@@ -262,6 +262,8 @@ class AccountTest {
         newPhone()
         account.logIn(email, "correct horse")
         assertNotEquals(phone, settings.phoneId())
+        // The same state again would not be copied a second time.
+        wallet("Another")
         account.backUp()
         // The copies of the other phone stay.
         assertEquals(4, account.copies().size)

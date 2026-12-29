@@ -85,6 +85,16 @@ class MigrationTest {
     }
 
     @Test
+    fun entriesLearnWhatTheyPaidFor() {
+        val helper = androidx.room.testing.MigrationTestHelper(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(), MizanDatabase::class.java)
+        helper.createDatabase("migration-twelve", 11).use { old -> old.execSQL("INSERT INTO split_groups (id, name, currency, members, archived, createdAt) VALUES (1, 'Trip', 'IQD', 'Me', 0, 1)") }
+        helper.runMigrationsAndValidate("migration-twelve", 12, true, *MizanDatabase.MIGRATIONS).use { new ->
+            new.execSQL("INSERT INTO attachments (kind, refId, name, mime, file, bytes, createdAt) VALUES ('ENTRY', 1, 'a.pdf', 'application/pdf', 'x.pdf', 3, 1)")
+            for (t in listOf("entry_links", "undo_log", "ocr_words")) new.query("SELECT COUNT(*) FROM $t").use { c -> c.moveToNext(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
+    @Test
     fun theTableListMatchesTheDatabase() {
         val internal = setOf("android_metadata", "room_master_table", "sqlite_sequence")
         val created = column("SELECT name FROM sqlite_master WHERE type = 'table'", "name").filter { it !in internal }
