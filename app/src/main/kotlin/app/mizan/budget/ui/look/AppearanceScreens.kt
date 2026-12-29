@@ -306,8 +306,9 @@ fun ThemeStudio(id: String, c: AppSettings, vm: LooksViewModel, onBack: () -> Un
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(top = inner.calculateTopPadding()).navigationBarsPadding()) {
             Box(Modifier.weight(0.45f).padding(horizontal = ScreenPadding).verticalScroll(rememberScrollState())) { MiniMizan(x, c.look) }
+            // A warning stays in sight, wherever the list below was scrolled to.
+            Box(Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp)) { Readable(x) { vm.change { it.readable() } } }
             LazyColumn(Modifier.weight(0.55f).testTag("studio_list"), contentPadding = PaddingValues(ScreenPadding, 10.dp, ScreenPadding, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item(key = "contrast") { Readable(x) { vm.change { it.readable() } } }
                 item(key = "start") { SectionCard {
                     CardTitle(t("Start from")); VSpace(6.dp)
                     ChoiceChips(listOf(0, 1, 2), if (x.amoled) 2 else if (x.dark) 1 else 0, { f.t(when (it) { 0 -> "Light"; 1 -> "Dark"; else -> "OLED black" }) }) { k -> vm.change { Themes.blank(k > 0, k == 2).copy(id = it.id, name = it.name) } }
@@ -321,7 +322,7 @@ fun ThemeStudio(id: String, c: AppSettings, vm: LooksViewModel, onBack: () -> Un
                     ThemeField.entries.filter { it.part == part }.forEach { y -> ListRow(t(y.title), Modifier.testTag("field_${y.key}"), subtitle = Argb.hex(y.get(x)), onClick = { field = y }, trailing = { Swatch(Color(y.get(x))) }) }
                     when (part) {
                         ThemeField.Part.CANVAS -> {
-                            SwitchRow(t("Pure black, pixels off"), x.background == Argb.BLACK) { on -> vm.change { if (on) it.copy(background = Argb.BLACK, topBar = Argb.BLACK, navBar = Argb.BLACK, canvas = null, glow = false, dark = true).readable() else Themes.blank(true).let { b -> it.copy(background = b.background, topBar = b.topBar, navBar = b.navBar) } } }
+                            SwitchRow(t("Pure black, pixels off"), x.background == Argb.BLACK) { on -> vm.change { if (on) it.withPage(Argb.BLACK).copy(topBar = Argb.BLACK, navBar = Argb.BLACK, canvas = null, glow = false).readable() else Themes.blank(true).let { b -> it.copy(background = b.background, topBar = b.topBar, navBar = b.navBar) } } }
                             SwitchRow(t("Glow behind the top"), x.glow, enabled = !x.amoled) { on -> vm.change { it.copy(glow = on) } }
                         }
                         ThemeField.Part.CARDS -> {
@@ -354,7 +355,7 @@ fun ThemeStudio(id: String, c: AppSettings, vm: LooksViewModel, onBack: () -> Un
         }
     }
     field?.let { y -> ColorSheet(t(y.title), y.get(x), { field = null }, against = when (y) { ThemeField.TEXT, ThemeField.MUTED, ThemeField.PRIMARY, ThemeField.INCOME, ThemeField.EXPENSE, ThemeField.SAVINGS, ThemeField.WARNING, ThemeField.OVER, ThemeField.TRANSFER -> x.card; ThemeField.ON_BUTTON -> x.button; ThemeField.ON_FAB -> x.fab; ThemeField.BACKGROUND, ThemeField.CARD, ThemeField.RAISED, ThemeField.SHEET -> x.text; else -> null }) { v ->
-        vm.change { val out = y.set(it, v); if (y == ThemeField.BACKGROUND && it.topBar == it.background) out.copy(topBar = v) else if (y == ThemeField.BUTTON && it.autoInk) out.copy(onButton = Contrast.ink(listOf(v))) else if (y == ThemeField.FAB && it.autoInk) out.copy(onFab = Contrast.ink(listOf(v))) else out }
+        vm.change { val out = y.set(it, v); if (y == ThemeField.BUTTON && it.autoInk) out.copy(onButton = Contrast.ink(listOf(v))) else if (y == ThemeField.FAB && it.autoInk) out.copy(onFab = Contrast.ink(listOf(v))) else out }
     } }
     if (naming) {
         var name by rememberSaveable { mutableStateOf(if (Themes.of(x.id) == null) x.name else f.t(x.name) + " 2") }

@@ -41,6 +41,15 @@ class ThemeTest {
         assertTrue(Argb.contrast(Contrast.fix(0xFF808080.toInt(), listOf(0xFF777777.toInt())), 0xFF777777.toInt()) >= 4.4)
     }
 
+    @Test fun cardsFollowThePageIntoTheDark() {
+        for (t in Themes.all) for (page in listOf(0xFF061818, 0xFFFDF6E3, 0xFF000000, 0xFFFFFFFF, 0xFF3A2A4A)) {
+            val x = ThemeField.BACKGROUND.set(t, page.toInt()); assertEquals(page.toInt(), x.background); val y = x.readable(); assertTrue(y.hardToRead().isEmpty(), "${t.name} on ${Argb.hex(page.toInt())}: ${y.hardToRead()}"); assertEquals(page.toInt(), y.background)
+        }
+        // Whatever somebody mixes, one tap makes it readable.
+        val r = kotlin.random.Random(7)
+        repeat(3_000) { var t = Themes.all[r.nextInt(31)]; repeat(6) { t = ThemeField.entries[r.nextInt(ThemeField.entries.size)].set(t, r.nextInt() or Argb.BLACK) }; val y = t.readable(); assertTrue(y.hardToRead().isEmpty(), "$t -> ${y.hardToRead().joinToString { p -> p.ink + " on " + p.on + " " + p.ratio }}") }
+    }
+
     @Test fun everyThemeSurvivesItsCode() {
         for (t in Themes.all) { val own = t.copy(id = "own", name = "Mine \"${t.name}\" \\ أنا", group = ThemeGroup.CUSTOM, dynamic = false, canvas = t.hero.copy(type = GradientType.SWEEP, strength = 40)); assertEquals(own, ThemeCode.read(ThemeCode.write(own), "own")) }
         assertEquals("own", ThemeCode.read("Look at my theme: " + ThemeCode.write(Themes.blank(true).copy(name = "x")), "own")!!.id)

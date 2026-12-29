@@ -62,15 +62,35 @@ data class ThemeTokens(
 
     fun hardToRead(): List<Pairing> = pairs().filter { it.ratio < it.needed }
 
+    /**
+     * Another page. When it goes from light to dark or back, cards, bars and texts go with it: no text can be read on a black page
+     * and on a white card at once.
+     */
+    fun withPage(c: Int): ThemeTokens {
+        val night = Argb.contrast(Argb.WHITE, c) >= Argb.contrast(Argb.BLACK, c)
+        if (night == dark) return copy(background = c, topBar = if (topBar == background) c else topBar, navBar = if (navBar == background) c else navBar)
+        val from = if (night) (if (c == Argb.BLACK) Themes.OLED else Themes.DARK) else Themes.LIGHT; val b = Themes.of(from)!!
+        val paper = if (night) Argb.mix(c, Argb.WHITE, 0.07) else Argb.mix(c, Argb.WHITE, 0.75)
+        return copy(
+            dark = night, background = c, topBar = c, navBar = if (c == Argb.BLACK) c else paper, card = paper, raised = Argb.mix(paper, b.text, if (night) 0.07 else 0.05), sheet = if (night) paper else c, line = b.line, lineAlpha = b.lineAlpha,
+            text = b.text, muted = b.muted, hint = b.hint, marker = b.marker, track = Argb.mix(paper, b.text, if (night) 0.13 else 0.10), selected = Argb.mix(paper, primary, if (night) 0.20 else 0.13), income = b.income, expense = b.expense, savings = b.savings, warning = b.warning, over = b.over, transfer = b.transfer,
+        ).readable()
+    }
+
     /** The same look with every text moved just as far as it takes to read it. */
     fun readable(): ThemeTokens {
+        // Either white or black can be read on the page. Every surface on which that one cannot be read moves towards the page,
+        // because no text can be read on a black page and on a white card at once.
+        val pole = if (Argb.contrast(Argb.WHITE, background) >= Argb.contrast(Argb.BLACK, background)) Argb.WHITE else Argb.BLACK
+        fun near(x: Int) = (0..20).map { Argb.mix(x, background, it / 20.0) }.first { Argb.contrast(pole, it) >= Contrast.AA }
+        val card = near(card); val raised = near(raised); val sheet = near(sheet); val topBar = near(topBar); val nav = near(navBar); val chosen = near(selected)
         val papers = listOf(background, card, raised, sheet, topBar)
-        val ink = Contrast.fix(text, papers + selected, Contrast.AA)
+        val ink = Contrast.fix(text, papers + chosen, Contrast.AA)
         fun money(c: Int) = Contrast.fix(c, listOf(card, background))
         return copy(
-            text = ink, muted = Contrast.fix(muted, listOf(background, card, raised, navBar)), hint = Contrast.fix(hint, listOf(background, card), Contrast.LARGE), primary = Contrast.fix(primary, listOf(background, card)),
+            dark = pole == Argb.WHITE, card = card, raised = raised, sheet = sheet, topBar = topBar, text = ink, selected = chosen, navBar = nav, muted = Contrast.fix(muted, listOf(background, card, raised, nav)), hint = Contrast.fix(hint, listOf(background, card), Contrast.LARGE), primary = Contrast.fix(primary, listOf(background, card)),
             secondary = Contrast.fix(secondary, listOf(background, card), Contrast.LARGE), onButton = Contrast.fix(if (autoInk) Contrast.ink(listOf(button)) else onButton, listOf(button)), onFab = Contrast.fix(if (autoInk) Contrast.ink(listOf(fab)) else onFab, listOf(fab)),
-            navActive = Contrast.fix(navActive, listOf(navBar), Contrast.LARGE), income = money(income), expense = money(expense), savings = money(savings), warning = money(warning), over = money(over), transfer = money(transfer),
+            navActive = Contrast.fix(navActive, listOf(nav), Contrast.LARGE), income = money(income), expense = money(expense), savings = money(savings), warning = money(warning), over = money(over), transfer = money(transfer),
         )
     }
 

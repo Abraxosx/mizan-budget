@@ -40,7 +40,9 @@ object ThemeCode {
         fun optional(k: String): Pair<Boolean, Gradient?> = m[k]?.let { gradientOf(it).let { g -> (g != null) to g } } ?: (true to null)
         val dark = number("dark", 0..1) ?: return null
         var out = Themes.blank(dark == 1)
-        for (f in ThemeField.entries) out = f.set(out, Argb.parse(m[f.key] ?: return null) ?: return null)
+        val page = Argb.parse(m[ThemeField.BACKGROUND.key] ?: return null) ?: return null
+        for (f in ThemeField.entries - ThemeField.BACKGROUND) out = f.set(out, Argb.parse(m[f.key] ?: return null) ?: return null)
+        out = out.copy(background = page)
         val chart = m["chart"]?.split(',')?.map { Argb.parse(it) ?: return null }?.takeIf { it.size in 1..8 } ?: return null
         val hero = m["hero"]?.let(::gradientOf) ?: return null
         val (a, action) = optional("action"); val (p, progress) = optional("progress"); val (c, canvas) = optional("canvas"); if (!a || !p || !c) return null
@@ -76,7 +78,7 @@ object ThemeCode {
 
 /** Every single colour somebody can change, with where it is found in the studio. */
 enum class ThemeField(val key: String, val title: String, val part: Part, val get: (ThemeTokens) -> Int, val set: (ThemeTokens, Int) -> ThemeTokens) {
-    BACKGROUND("bg", "Page", Part.CANVAS, { it.background }, { t, c -> t.copy(background = c) }),
+    BACKGROUND("bg", "Page", Part.CANVAS, { it.background }, { t, c -> t.withPage(c) }),
     TOP_BAR("top", "Top bar", Part.CANVAS, { it.topBar }, { t, c -> t.copy(topBar = c) }),
     NAV_BAR("nav", "Bottom bar", Part.CANVAS, { it.navBar }, { t, c -> t.copy(navBar = c) }),
     CARD("card", "Cards", Part.CARDS, { it.card }, { t, c -> t.copy(card = c) }),

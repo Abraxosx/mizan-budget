@@ -153,6 +153,12 @@ private fun Wheel(hue: Double, sat: Double, light: Double, onChange: (Double, Do
 
 /** A small copy is enough to find colours in, and it cannot fill the memory. */
 internal fun smallPicture(context: android.content.Context, uri: Uri, most: Int): Bitmap? = runCatching {
+    if (android.os.Build.VERSION.SDK_INT < 28) {
+        val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, size) }
+        val o = android.graphics.BitmapFactory.Options().apply { inSampleSize = (maxOf(size.outWidth, size.outHeight) / most).coerceAtLeast(1) }
+        return@runCatching context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+    }
     android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(context.contentResolver, uri)) { d, info, _ ->
         val part = min(1f, most.toFloat() / maxOf(info.size.width, info.size.height)); d.setTargetSize((info.size.width * part).toInt().coerceAtLeast(1), (info.size.height * part).toInt().coerceAtLeast(1)); d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
     }

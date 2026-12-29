@@ -1838,10 +1838,6 @@ def looks():
     tap("Create your own theme", scroll=3)
     time.sleep(1.5)
     shot("looks_studio")
-    tap("#theme_photo", scroll=0, wait=2) if find("#theme_photo") is not None else None
-    if find("#theme_photo") is None:
-        back()
-        time.sleep(1)
 
     def low(want, times=8):
         for _ in range(times):
@@ -1897,12 +1893,18 @@ def looks():
 
     # The other switches, seen on Home.
     setting("Appearance")
-    for text in ("Raised", "Floating", "Outlined", "Extra large", "Plus Jakarta Sans"):
+    for near, text in (("As in the theme", "Raised"), ("Inter", "Plus Jakarta Sans"), ("Standard", "Extra large"), ("Solid", "Floating"), ("Filled", "Outlined")):
         up()
-        for _ in range(10):
-            if (n := find(text)) is not None and box(n)[3] < 2150:
+        for _ in range(12):
+            if (n := find(near)) is not None and box(n)[3] < 2100:
                 break
-            shell("input swipe 540 1500 540 1000 250")
+            shell("input swipe 540 1500 540 1100 250")
+            time.sleep(0.6)
+        for _ in range(5):  # some choices wait at the side
+            if (n := find(text)) is not None and box(n)[2] < 1060:
+                break
+            y = sum(box(find(near) or find("Hairline") or find(text))[1::2]) // 2
+            shell(f"input swipe 900 {y} 350 {y} 300")
             time.sleep(0.6)
         tap(text)
         time.sleep(0.8)
@@ -1936,9 +1938,9 @@ def looks():
     time.sleep(2)
     print(shell(f"cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {PKG}"))
     shell(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
-    if wait_for("#tab_home", 15) is None:
+    time.sleep(3)
+    if PKG not in shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'"):
         problems.append("the app does not start from its new icon")
-    shell(f"am start -n {PKG}/.AppActivity")
     setting("Appearance")
     tap("#icon_EMERALD", scroll=12)
     time.sleep(2)
