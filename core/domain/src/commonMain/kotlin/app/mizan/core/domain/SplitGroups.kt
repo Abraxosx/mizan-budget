@@ -4,12 +4,21 @@ import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.MoneyMath
 
 /** A trip, a flat or a dinner that several people pay for. [members] are names; the first one is the owner of this phone. */
-data class SplitGroup(val id: Long = 0, val name: String, val currency: String, val members: List<String>, val archived: Boolean = false, val createdAt: Long = 0)
+/**
+ * [ratios] are the usual shares of a flat or a crew, used for every new cost; empty means evenly. [cap] is the most the group wants to
+ * spend, and [uids] tell its members apart on every phone.
+ */
+data class SplitGroup(
+    val id: Long = 0, val name: String, val currency: String, val members: List<String>, val archived: Boolean = false, val createdAt: Long = 0,
+    val ratios: List<Long> = emptyList(), val cap: Long = 0, val uids: List<String> = emptyList(), val spaceId: String? = null,
+) { val usual: List<Long> get() = if (ratios.size == members.size && ratios.any { it > 0 }) ratios else members.map { 1L } }
 
 /** [shares] holds one number for every member: a weight, or an exact amount when [exact]. A settlement moves money from [paidBy] to the only member with a share. */
 data class SplitCost(
     val id: Long = 0, val groupId: Long, val title: String, val amount: Long, val paidBy: Int, val shares: List<Long>, val exact: Boolean = false,
     val date: CalendarDate, val settlement: Boolean = false, val transactionId: Long? = null,
+    /** What was paid in another currency, at the rate of that day. [amount] is already in the currency of the group and stays. */
+    val foreign: Long? = null, val foreignCurrency: String = "", val uid: String = "",
 )
 
 data class Settlement(val from: Int, val to: Int, val amount: Long)
@@ -31,8 +40,36 @@ object SplitMath {
         return out.toList()
     }
 
-    /** Few payments that settle everything: whoever owes most pays whoever gets most. Never more than one less than the number of people. */
+    /**
+     * As few payments as possible. A set of people who are even among themselves needs one payment less than it has people, so the
+     * most such sets give the fewest payments. That is worked out exactly for up to [EXACT] people with an open balance; in larger
+     * groups whoever owes most pays whoever gets most.
+     */
     fun settle(balances: List<Long>): List<Settlement> {
+        val open = balances.indices.filter { balances[it] != 0L }
+        if (open.size !in 3..EXACT || open.fold(0L) { a, i -> a + balances[i] } != 0L) return greedy(balances)
+        val all = (1 shl open.size) - 1
+        val sums = LongArray(all + 1)
+        for (m in 1..all) { val low = m.countTrailingZeroBits(); sums[m] = sums[m and (m - 1)] + balances[open[low]] }
+        // How many even sets a set can be cut into, and the person whose removal leads there.
+        val sets = IntArray(all + 1); val from = IntArray(all + 1)
+        for (m in 1..all) {
+            var best = -1
+            for (i in open.indices) if (m shr i and 1 == 1) { val n = sets[m xor (1 shl i)]; if (n > best) { best = n; from[m] = i } }
+            sets[m] = best + if (sums[m] == 0L) 1 else 0
+        }
+        val out = ArrayList<Settlement>()
+        var m = all; var group = ArrayList<Int>()
+        while (m != 0) {
+            if (sums[m] == 0L && group.isNotEmpty()) { out += greedy(balances.mapIndexed { i, x -> if (i in group) x else 0L }); group = ArrayList() }
+            group += open[from[m]]; m = m xor (1 shl from[m])
+        }
+        return out + greedy(balances.mapIndexed { i, x -> if (i in group) x else 0L })
+    }
+
+    private const val EXACT = 14
+
+    private fun greedy(balances: List<Long>): List<Settlement> {
         val left = balances.toMutableList()
         val out = ArrayList<Settlement>()
         while (true) {
@@ -47,6 +84,22 @@ object SplitMath {
             out += Settlement(from, receiver, amount)
         }
         return out
+    }
+
+    /** Null when this person paid for something, because then the others still owe them. Their part of every cost goes to the others. */
+    fun without(costs: List<SplitCost>, person: Int): List<SplitCost>? {
+        if (costs.any { it.paidBy == person || it.settlement && it.shares.getOrElse(person) { 0L } > 0 }) return null
+        return costs.map { c ->
+            val rest = c.shares.filterIndexed { i, _ -> i != person }
+            val shares = when {
+                rest.all { it == 0L } -> if (c.exact) MoneyMath.splitEvenly(c.amount, rest.size) else rest.map { 1L }
+                c.exact -> MoneyMath.splitByWeights(c.amount, rest)
+                // Percentages still have to add up to a hundred.
+                c.shares.sum() == WHOLE -> MoneyMath.splitByWeights(WHOLE, rest)
+                else -> rest
+            }
+            c.copy(paidBy = if (c.paidBy > person) c.paidBy - 1 else c.paidBy, shares = shares)
+        }
     }
 
     /** Weights for percentages: 10 000 stands for the whole, so what is missing or too much can be shown. */

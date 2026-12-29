@@ -1,40 +1,118 @@
 package app.mizan.core.math
 
-/** One line of a shared bill. [eaters] are the places of the people who had it; nobody means that it is still open. */
-data class BillItem(val name: String, val quantity: Int, val price: Long, val eaters: Set<Int>) {
+/** How one line is divided. PIECES counts plates, the others say how the whole line is shared. */
+enum class SplitMode { EQUAL, PIECES, WEIGHTS, AMOUNTS, PERCENT }
+
+/**
+ * One line of a shared bill. [eaters] are the places of the people who had it; nobody means that it is still open.
+ * With another [mode] than EQUAL, [parts] says how much: pieces in 60ths, weights, amounts, or hundredths of a percent.
+ */
+data class BillItem(val name: String, val quantity: Int, val price: Long, val eaters: Set<Int>, val mode: SplitMode = SplitMode.EQUAL, val parts: Map<Int, Long> = emptyMap(), val uid: String = "") {
     init { require(quantity > 0 && price >= 0) }
     val total: Long get() = MoneyMath.mulDiv(price, quantity.toLong(), 1)
+
+    /** Everybody who has a part in it, in whatever way. */
+    val who: Set<Int> get() = if (mode == SplitMode.EQUAL) eaters else parts.filterValues { it > 0 }.keys
+
+    /** Without somebody, and with everyone behind them one place further up. */
+    fun without(place: Int): BillItem {
+        fun up(i: Int) = if (i > place) i - 1 else i
+        return copy(eaters = eaters.filter { it != place }.map(::up).toSet(), parts = parts.filterKeys { it != place }.mapKeys { up(it.key) })
+    }
+
+    companion object {
+        /** A half, a third, a quarter, a fifth and a sixth of a plate are all whole numbers of these. */
+        const val PIECE = 60L
+        const val WHOLE = 10_000L
+    }
 }
 
-/** What one person owes: the food, and the part of tax and service that belongs to it. */
-data class BillShare(val items: Long, val tax: Long, val service: Long) { val total: Long get() = MoneyMath.add(items, MoneyMath.add(tax, service)) }
+/** What stands under the lines of a bill. [fees] are delivery and the like. */
+data class BillExtras(val tax: Long = 0, val service: Long = 0, val tip: Long = 0, val fees: Long = 0, val discount: Long = 0) {
+    init { require(tax >= 0 && service >= 0 && tip >= 0 && fees >= 0 && discount >= 0) }
+    val added: Long get() = MoneyMath.sum(listOf(tax, service, tip, fees))
+    val sum: Long get() = MoneyMath.sub(added, discount)
+    val none: Boolean get() = added == 0L && discount == 0L
+}
 
+/** What one person owes: the food, and the part of everything else that belongs to it. [adjusted] is a change by hand or a rounding. */
+data class BillShare(val items: Long, val tax: Long, val service: Long, val tip: Long = 0, val fees: Long = 0, val discount: Long = 0, val adjusted: Long = 0) {
+    val total: Long get() = MoneyMath.add(MoneyMath.sub(MoneyMath.sum(listOf(items, tax, service, tip, fees)), discount), adjusted)
+}
+
+/** [open] is what nobody has taken yet. Below zero, more was typed than there is on the paper. */
 data class BillSplit(val shares: List<BillShare>, val open: Long) {
     /** What is on the paper: every share, and what nobody has taken yet. */
     val total: Long get() = MoneyMath.add(MoneyMath.sum(shares.map { it.total }), open)
 }
 
 object BillMath {
+    fun split(items: List<BillItem>, people: Int, tax: Long, service: Long): BillSplit = split(items, people, BillExtras(tax, service))
+
     /**
-     * Everybody pays what they had. Tax and service are divided in the same proportion, and not a single unit is lost: the parts
-     * always add up to the bill. As long as something is [open][BillSplit.open], its part of tax and service stays with the others.
+     * Everybody pays what they had. Tax, service, tip, fees and the discount are divided in the same proportion, and not a single
+     * unit is lost: the parts always add up to the bill. As long as something is [open][BillSplit.open], its part of the extras
+     * stays with the others. Nobody in [exempt] pays a part of anything they did not have. [fixed] shares were set by hand, and
+     * the others carry the difference.
      */
-    fun split(items: List<BillItem>, people: Int, tax: Long, service: Long): BillSplit {
-        require(people > 0 && tax >= 0 && service >= 0)
+    fun split(items: List<BillItem>, people: Int, extras: BillExtras, exempt: Set<Int> = emptySet(), fixed: Map<Int, Long> = emptyMap()): BillSplit {
+        require(people > 0)
         val eaten = LongArray(people)
         var open = 0L
-        items.forEachIndexed { n, item ->
-            val who = item.eaters.filter { it in 0 until people }.sorted()
-            if (who.isEmpty()) open = MoneyMath.add(open, item.total)
-            // The leftover unit goes to somebody else with every line, so it is not always the first person who pays it.
-            else MoneyMath.splitEvenly(item.total, who.size).forEachIndexed { i, part -> who[(i + n) % who.size].let { eaten[it] = MoneyMath.add(eaten[it], part) } }
+        items.forEachIndexed { n, item -> val (parts, rest) = parts(item, people, n); parts.forEach { (i, x) -> eaten[i] = MoneyMath.add(eaten[i], x) }; open = MoneyMath.add(open, rest) }
+        val food = eaten.toList()
+        // Before anything is chosen, the extras belong to all alike.
+        val fair = if (food.all { it == 0L }) List(people) { if (it in exempt && exempt.size < people) 0L else 1L } else food
+        val taxes = MoneyMath.splitByWeights(extras.tax, fair); val services = MoneyMath.splitByWeights(extras.service, fair)
+        val tips = MoneyMath.splitByWeights(extras.tip, fair); val fees = MoneyMath.splitByWeights(extras.fees, fair)
+        // Nobody can get back more than they pay, so a discount larger than everything taken so far waits with what is open.
+        val before = List(people) { MoneyMath.sum(listOf(food[it], taxes[it], services[it], tips[it], fees[it])) }
+        val used = minOf(extras.discount, MoneyMath.sum(before))
+        open = MoneyMath.sub(open, MoneyMath.sub(extras.discount, used))
+        val off = if (used == 0L) List(people) { 0L } else MoneyMath.splitByWeights(used, if (used <= MoneyMath.sum(food)) food else before)
+        val shares = List(people) { BillShare(food[it], taxes[it], services[it], tips[it], fees[it], off[it]) }
+        return adjust(BillSplit(shares, open), exempt, fixed.filterKeys { it in 0 until people })
+    }
+
+    /** What each one has of a line, and what is left of it. [turn] moves the leftover unit on, so it is not always the first who pays it. */
+    fun parts(item: BillItem, people: Int, turn: Int = 0): Pair<Map<Int, Long>, Long> {
+        val who = item.who.filter { it in 0 until people }.sorted()
+        if (who.isEmpty()) return emptyMap<Int, Long>() to item.total
+        val given = who.map { item.parts[it] ?: 0L }
+        fun weighed(whole: Long): Pair<Map<Int, Long>, Long> {
+            val rest = maxOf(0L, whole - MoneyMath.sum(given))
+            val l = MoneyMath.splitByWeights(item.total, given + rest)
+            return who.zip(l).toMap() to l.last()
         }
-        val weights = eaten.toList()
-        // Before anything is chosen, tax and service belong to all alike.
-        val fair = if (weights.all { it == 0L }) List(people) { 1L } else weights
-        val taxes = MoneyMath.splitByWeights(tax, fair)
-        val services = MoneyMath.splitByWeights(service, fair)
-        return BillSplit(List(people) { BillShare(eaten[it], taxes[it], services[it]) }, open)
+        return when (item.mode) {
+            SplitMode.EQUAL -> MoneyMath.splitEvenly(item.total, who.size).mapIndexed { i, part -> who[(i + turn) % who.size] to part }.toMap() to 0L
+            SplitMode.WEIGHTS -> who.zip(MoneyMath.splitByWeights(item.total, given)).toMap() to 0L
+            SplitMode.PIECES -> weighed(item.quantity * BillItem.PIECE)
+            SplitMode.PERCENT -> weighed(BillItem.WHOLE)
+            SplitMode.AMOUNTS -> who.zip(given).toMap() to MoneyMath.sub(item.total, MoneyMath.sum(given))
+        }
+    }
+
+    private fun adjust(s: BillSplit, exempt: Set<Int>, fixed: Map<Int, Long>): BillSplit {
+        if (fixed.isEmpty()) return s
+        val totals = s.shares.map { it.total }
+        val gap = MoneyMath.sum(fixed.map { (i, x) -> MoneyMath.sub(totals[i], x) })
+        val others = totals.indices.filter { it !in fixed && it !in exempt }
+        val weights = others.map { totals[it] }
+        // Whoever is left pays the difference in proportion, but nobody can owe less than nothing.
+        val moved = if (others.isEmpty()) 0L else if (gap < 0) maxOf(gap, -MoneyMath.sum(weights)) else gap
+        val parts = if (moved == 0L) others.map { 0L } else MoneyMath.splitByWeights(moved, if (weights.all { it == 0L }) weights.map { 1L } else weights)
+        val more = others.zip(parts).toMap() + fixed.mapValues { (i, x) -> MoneyMath.sub(x, totals[i]) }
+        return BillSplit(s.shares.mapIndexed { i, x -> x.copy(adjusted = more[i] ?: 0L) }, MoneyMath.add(s.open, MoneyMath.sub(gap, moved)))
+    }
+
+    /** Every share as a round sum. [keeper], who paid at the till, takes what is left over or missing. */
+    fun rounded(s: BillSplit, step: Long, keeper: Int): BillSplit {
+        if (step <= 1) return s
+        val changes = s.shares.mapIndexed { i, x -> if (i == keeper) 0L else MoneyMath.sub(MoneyMath.mulDiv(MoneyMath.mulDiv(x.total, 1, step), step, 1), x.total) }
+        val kept = MoneyMath.sub(s.shares[keeper].total, MoneyMath.sum(changes))
+        if (kept < 0) return s
+        return s.copy(shares = s.shares.mapIndexed { i, x -> x.copy(adjusted = MoneyMath.add(x.adjusted, if (i == keeper) -MoneyMath.sum(changes) else changes[i])) })
     }
 
     /** "10%" on the paper as an amount. */
