@@ -912,6 +912,7 @@ def modules():
     shot("shared_shopping")
     shell(f"am start -n {PKG}/.MainActivity")
     time.sleep(2)
+    hide_keyboard()
     shot("shared_shopping_after")
     if wait_for("Tomatoes", 10) is None:
         print("on screen:", [n.get("text") for n in nodes()][:60], shell("dumpsys activity activities | grep -m3 Resumed"))
