@@ -18,10 +18,16 @@ let seq = 0;
 before(async () => {
   // The parts Supabase brings along.
   await db.exec(`create role anon; create role authenticated; create schema auth; grant usage on schema auth, public to anon, authenticated;
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.uid', true), '')::uuid $$; grant execute on function auth.uid() to anon, authenticated;`);
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.uid', true), '')::uuid $$; grant execute on function auth.uid() to anon, authenticated;
+    create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('is_anonymous', coalesce(current_setting('app.anon', true), '') = 'yes') $$; grant execute on function auth.jwt() to anon, authenticated;
+    create table auth.users (id uuid primary key, email text);`);
+  for (const n in users) await db.query("insert into auth.users values ($1, $2)", [uid(n), `${n}@example.com`]);
   const rules = readFileSync(new URL("../../docs/family.sql", import.meta.url), "utf8");
   await db.exec(rules);
   await db.exec(rules); // Running it twice has to be harmless.
+  const people = readFileSync(new URL("../../docs/people.sql", import.meta.url), "utf8");
+  await db.exec(people);
+  await db.exec(people);
 });
 
 async function as(user, sql, params = []) {
@@ -119,4 +125,54 @@ test("whoever is removed or leaves is out, and the owner takes the family along"
   assert.deepEqual(await sees("kid"), []);
   await call("mum", "family_leave", F);
   for (const t of ["spaces", "devices", "invites", "packets"]) assert.equal((await db.query(`select count(*)::int as c from public.family_${t}`)).rows[0].c, 0, t);
+});
+
+test("one code lets a whole table in, until it is used up or cancelled", async () => {
+  const T = "f" + "t".repeat(22);
+  await call("mum", "family_create", T, M("mum"), secret("mum"));
+  await call("mum", "family_invite", T, hash("table"), "ADULT", "locked", later, 2);
+  assert.equal((await call("dad", "family_join", T, "table", M("dad"), secret("dad"))).wrapped, "locked");
+  assert.equal((await call("dad", "family_join", T, "table", M("dad"), secret("dad"))).wrapped, "locked");
+  await refused(call("stranger", "family_join", T, "table", M("dad"), secret("stranger")), "invite_used");
+  assert.equal((await call("kid", "family_join", T, "table", M("kid"), secret("kid"))).role, "ADULT");
+  await refused(call("late", "family_join", T, "table", M("late"), secret("late")), "invite_used");
+  await call("mum", "family_invite", T, hash("again"), "ADULT", "locked", later, 40);
+  await call("late", "family_join", T, "again", M("late"), secret("late"));
+  await call("mum", "family_revoke", T);
+  await refused(call("stranger", "family_join", T, "again", M("stranger"), secret("stranger")), "invite_expired");
+});
+
+test("a friend is found only if they want to be, and only they get the letter", async () => {
+  const box = (n) => n.padEnd(60, "x");
+  await refused(call("mum", "people_find", "dad@example.com"), "publish_first");
+  await call("mum", "people_publish", "mum_1", false, box("mum"));
+  assert.equal(await call("mum", "people_find", "dad@example.com"), null);
+  await call("dad", "people_publish", "", true, box("dad"));
+  const found = await call("mum", "people_find", " Dad@Example.com ");
+  assert.deepEqual(found, { id: uid("dad"), box: box("dad") });
+  assert.equal(await call("dad", "people_find", "mum@example.com"), null);
+  assert.equal((await call("dad", "people_find", "MUM_1")).id, uid("mum"));
+  await refused(call("dad", "people_publish", "mum_1", true, box("dad")), "handle_taken");
+  await call("mum", "people_send", found.id, "sealed");
+  await refused(call("mum", "people_send", uid("kid"), "sealed"), "not_found");
+  assert.deepEqual(await call("mum", "people_letters"), []);
+  const letters = await call("dad", "people_letters");
+  assert.equal(letters[0].body, "sealed");
+  await call("mum", "people_read", letters[0].id);
+  assert.equal((await call("dad", "people_letters")).length, 1);
+  await call("dad", "people_read", letters[0].id);
+  assert.deepEqual(await call("dad", "people_letters"), []);
+  await refused(as("dad", "select * from public.people_cards"));
+  await refused(as("dad", "select * from public.people_inbox"));
+  await refused(call(null, "people_letters"));
+  for (let i = 0; i < 38; i++) await call("mum", "people_find", `guess${i}`);
+  await refused(call("mum", "people_find", "one more"), "too_many_looks");
+  await call("dad", "people_publish", "", false, box("dad"));
+  await refused(call("mum", "people_send", uid("dad"), "sealed"), "not_found");
+});
+
+test("a sign-in without a name has no card", async () => {
+  await db.exec("set app.anon = 'yes'");
+  await refused(call("late", "people_publish", "late", true, "x".repeat(60)), "sign_in_first");
+  await db.exec("set app.anon = ''");
 });
