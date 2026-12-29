@@ -1242,6 +1242,9 @@ def together():
     while find("#accounts_rail") is None and down < 5:
         swipe_up()
         down += 1
+    if (rail := find("#accounts_rail")) is not None and box(rail)[3] - box(rail)[1] < 150:  # only its edge looks out from below
+        shell("input swipe 540 1500 540 1100 400")
+        time.sleep(1)
     shot("home_accounts")
     seen = ""
     for _ in range(7):  # the accounts are one row to swipe through

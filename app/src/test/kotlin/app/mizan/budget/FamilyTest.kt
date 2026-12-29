@@ -210,11 +210,11 @@ class FamilyTest {
         val old = dad.secrets().keys.values.map(FamilyCrypto::decode)
         mum.offline = true; refused("This needs an internet connection.") { mum.family.removeMember(dad.space().myId) }; assertEquals(3, mum.names().size); mum.offline = false
         mum.family.removeMember(dad.space().myId)
-        mum.family.add(FamilyOp.ENTRY, entry(5_000, mum.space().myId)); sync(mum, son)
+        mum.family.add(FamilyOp.ENTRY, entry(987_654_321, mum.space().myId)); sync(mum, son)
         assertFalse(dad.family.sync()); assertEquals(FamilyAccess.REMOVED, dad.space().access); assertTrue(dad.space().state.entries.isEmpty())
         assertEquals(1, son.space().state.entries.size); assertEquals(listOf("Mum", "Son"), son.names().sorted())
         // Even with every packet in hand the old keys open nothing new.
-        val packets = mum.db.modules().eventsNow(mum.space().id).filter { "5000" in it.body }.map { PacketText.fromJson(JSONObject(it.packet)) }
+        val packets = mum.db.modules().eventsNow(mum.space().id).filter { "987654321" in it.body }.map { PacketText.fromJson(JSONObject(it.packet)) }
         assertTrue(packets.isNotEmpty() && packets.none { p -> old.any { FamilyCrypto.open(p, it) != null } })
         // The phone may close that family and join again with a new invitation.
         dad.family.leave(); dad.join(mum, "Dad again", FamilyRole.ADULT); sync(mum); assertTrue("Dad again" in mum.names())
