@@ -72,6 +72,7 @@ import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanTheme
 import app.mizan.budget.ui.ShortTour
 import app.mizan.budget.ui.UiMessage
+import app.mizan.budget.ui.screens.ShareViewModel
 import app.mizan.budget.ui.screens.AccountOrderScreen
 import app.mizan.budget.ui.screens.AccountPage
 import app.mizan.budget.ui.screens.AccountScreen
@@ -694,7 +695,7 @@ class ScreensTest {
 
     @Test
     fun investmentsCountInTheNetWorth() {
-        val wealth = WealthViewModel(application.koin.get(), AssetUpdater(testContext(), application.koin.get(), ledger, application.koin.get<RoomFxRepository>(), settings, FakePrices, NoSeal), ledger, settings, application.koin.get<RoomFxRepository>())
+        val wealth = WealthViewModel(application.koin.get(), AssetUpdater(testContext(), application.koin.get(), ledger, application.koin.get<RoomFxRepository>(), settings, FakePrices, NoSeal), ledger, settings, application.koin.get<RoomFxRepository>(), application.koin.get(), application.koin.get())
         val before = waitState().context.netWorth
         show { s -> InvestmentsScreen(s, wealth) {} }
         sees("Nothing here yet")
@@ -774,7 +775,7 @@ class ScreensTest {
             repository.saveCost(SplitCost(groupId = g, title = "Fuel", amount = 30_000, paidBy = 1, shares = listOf(1, 1, 1), date = Clock.today()), 3)
             g
         }
-        show { s -> SplitGroupScreen(id, s, wealth, {}) {} }
+        show { s -> SplitGroupScreen(id, s, wealth, application.koin.get(), {}) {} }
         sees("Who pays whom")
         inBothThemes("group")
         scrollTo("Who paid and who used")
@@ -809,7 +810,7 @@ class ScreensTest {
         assertEquals("CODE_128", CardCode.guess("4006381333932"))
         val wealth = application.koin.get<WealthViewModel>()
         runBlocking { application.koin.get<RoomWealthRepository>().saveCard(LoyaltyCardEntity(name = "Carrefour", code = "4006381333931", format = "EAN_13", color = 0xFF2B6CB0.toInt(), note = "", createdAt = 0)) }
-        show { _ -> CardsScreen(wealth) {} }
+        show { s -> CardsScreen(s, wealth) {} }
         sees("Carrefour")
         rule.onNodeWithText("Carrefour").performClick()
         waitFor(hasTestTag("card_code"))
@@ -820,7 +821,7 @@ class ScreensTest {
     @Test
     fun theAssistantDrawsPictures() {
         val copilot = application.koin.get<CopilotViewModel>()
-        show { s -> CopilotScreen(s, copilot, plan, {}) {} }
+        show { s -> CopilotScreen(s, copilot, plan, false, {}) {} }
         rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance != null }
         fun ask(q: String, part: String) { copilot.ask(q, app.ui.value!!.formatter); waitFor(hasText(part, substring = true)); rule.waitForIdle() }
         ask("show my cash flow", "On average")
@@ -842,7 +843,7 @@ class ScreensTest {
     fun theAssistantShowsBeforeAndAfterAndTakesItBack() {
         val copilot = application.koin.get<CopilotViewModel>()
         val opened = ArrayList<String>()
-        show { s -> CopilotScreen(s, copilot, plan, {}) { opened += it } }
+        show { s -> CopilotScreen(s, copilot, plan, false, {}) { opened += it } }
         rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance != null }
         fun ask(q: String) { copilot.ask(q, app.ui.value!!.formatter); rule.waitUntil(WAIT) { rule.waitForIdle(); copilot.turns.value.last().answer != null } }
         fun shortcut() = runBlocking { application.koin.get<RoomPlanningRepository>().shortcuts().first().single() }
@@ -937,7 +938,7 @@ class ScreensTest {
     @Test
     fun theAssistantTalksWithoutAModel() {
         val copilot = application.koin.get<CopilotViewModel>()
-        show { s -> CopilotScreen(s, copilot, plan, {}) {} }
+        show { s -> CopilotScreen(s, copilot, plan, false, {}) {} }
         rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance != null }
         fun said(q: String): String { copilot.ask(q, app.ui.value!!.formatter); rule.waitUntil(WAIT) { rule.waitForIdle(); copilot.turns.value.last().answer != null }; return copilot.turns.value.last().reworded.orEmpty() }
         val jokes = List(4) { said("tell me a joke") }
@@ -981,7 +982,7 @@ class ScreensTest {
     fun theAccountPageLeadsFromLoginToCopies() {
         runBlocking { settings.update { it.copy(accountServer = "https://fake.example|public-key-of-the-project") } }
         val server = FakeAccountServer()
-        val account = AccountViewModel(testContext(), AccountRepository(testContext(), settings, application.koin.get(), server, NoSeal, 1_000), settings, db, application.koin.get())
+        val account = AccountViewModel(testContext(), AccountRepository(testContext(), settings, application.koin.get(), server, NoSeal, 1_000), settings, db, application.koin.get(), application.koin.get(), application.koin.get())
         var left = 0
         show { s -> AccountScreen(s.settings, account) { left++ } }
         sees("Continue with Google")
@@ -1100,7 +1101,7 @@ class ScreensTest {
     @Test
     fun anAccountCanBeSkippedInTheFirstStart() {
         var skipped = 0
-        val account = AccountViewModel(testContext(), AccountRepository(testContext(), settings, application.koin.get(), FakeAccountServer(), NoSeal, 1_000), settings, db, application.koin.get())
+        val account = AccountViewModel(testContext(), AccountRepository(testContext(), settings, application.koin.get(), FakeAccountServer(), NoSeal, 1_000), settings, db, application.koin.get(), application.koin.get(), application.koin.get())
         show { s -> if (skipped == 0) AccountScreen(s.settings, account, { skipped++ }) {} else OnboardingScreen(s.settings, app, {}, ahead = true) {} }
         waitFor(hasTestTag("account_skip"))
         rule.saveScreenshot("account_skip_light")
@@ -1112,13 +1113,13 @@ class ScreensTest {
     @Test
     fun aBillIsSplitAndSent() {
         val vm = application.koin.get<TogetherViewModel>()
+        val share = application.koin.get<ShareViewModel>()
         var opened by mutableStateOf(0L)
-        show { s -> if (opened == 0L) OutingsScreen(s, vm, {}) { opened = it.substringAfterLast('/').toLong() } else OutingScreen(opened, s, vm, {}) {} }
+        show { s -> if (opened == 0L) OutingsScreen(s, vm, share, {}, { opened = it.substringAfterLast('/').toLong() }) else OutingScreen(opened, s, vm, share, {}) {} }
         sees("No shared bills yet")
         rule.onNodeWithTag("add_outing").performClick()
         rule.onNodeWithTag("outing_name").performTextInput("Dinner at Noori")
         for (n in listOf("Sara", "Omar")) { rule.onNodeWithTag("outing_person").performScrollTo().performTextInput(n); rule.onNodeWithTag("outing_add_person").performClick() }
-        rule.onNodeWithTag("outing_service").performScrollTo().performTextInput("5000")
         rule.onNodeWithTag("form_save").performClick()
         waitFor(hasTestTag("add_item"))
         fun item(name: String, price: String, count: String) {
@@ -1133,6 +1134,11 @@ class ScreensTest {
         fun tap(tag: String, done: (Outing) -> Boolean) { rule.onNodeWithTag(tag).performScrollTo().performClick(); rule.waitUntil(WAIT) { rule.waitForIdle(); done(app.ui.value!!.finance!!.outings.single()) } }
         tap("eats_0_all") { it.items[0].eaters.size == 3 }
         tap("eats_1_1") { it.items[1].eaters == setOf(1) }
+        rule.onNodeWithTag("extras").performScrollTo().performClick()
+        waitFor(hasTestTag("extra_1"))
+        rule.onNodeWithTag("extra_1").performScrollTo().performTextInput("5000")
+        rule.onNodeWithTag("form_save").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.outings.single().service == 5_000L }
         inBothThemes("outing")
         val x = app.ui.value!!.finance!!.outings.single()
         assertEquals(listOf(11_000L, 33_000L, 11_000L), x.bill.shares.map { it.total })
@@ -1291,7 +1297,7 @@ class ScreensTest {
     @Test
     fun generatorBillFollowsThePriceOfAnAmpere() {
         val account = runBlocking { ledger.accounts().first().first().id }
-        show { s -> RecurringScreen(s, plan) {} }
+        show { s -> RecurringScreen(s, plan, {}, {}) }
         sees("Generator bill")
         rule.onNode(hasText("Generator bill")).performClick()
         waitFor(hasTestTag("amps"))
@@ -1344,7 +1350,7 @@ class ScreensTest {
                 "settings" -> SettingsScreen(s, tools, {}) {}
                 "year" -> YearScreen(s, {}) {}
                 "alerts" -> AlertsScreen(s, app, tools, {}) {}
-                "bills" -> RecurringScreen(s, plan) {}
+                "bills" -> RecurringScreen(s, plan, {}, {})
                 "setup" -> SetupScreen(s, app, {}) {}
                 "account" -> AccountScreen(s.settings, application.koin.get()) {}
                 "onboarding" -> OnboardingScreen(s.settings, app, {}) {}
@@ -1445,7 +1451,7 @@ class ScreensTest {
     @Test
     fun everyToolIsFoundOnOnePage() {
         var opened = ""
-        show { _ -> ToolsHubScreen(PaddingValues()) { opened = it } }
+        show { s -> ToolsHubScreen(s.settings, app, PaddingValues()) { opened = it } }
         sees("Used most")
         scrollTo("Rules")
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("tools_search"))

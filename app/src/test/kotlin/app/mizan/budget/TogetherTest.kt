@@ -20,6 +20,7 @@ import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.Installment
 import app.mizan.core.domain.Outing
+import app.mizan.core.domain.OutingPayment
 import app.mizan.core.domain.OutingPerson
 import app.mizan.core.domain.SavingsCircle
 import app.mizan.core.domain.TxType
@@ -114,10 +115,13 @@ class TogetherTest {
         val spent = ledger.transaction(entry)!!
         assertEquals(11_000, spent.splits.single { !it.excluded }.amount)
         assertFailsWith<LedgerException> { together.book(now(), cash, dining, Clock.now()) }
-        together.paidBack(now(), 1, true, Clock.now())
+        // Half of it now, the rest later. Then it is taken back.
+        together.pay(now(), OutingPayment(1, 0, 10_000, today), Clock.now())
+        assertEquals(-45_000, balance(cash)); assertEquals(shares[1] - 10_000 + shares[2], now().open)
+        together.pay(now(), OutingPayment(1, 0, shares[1] - 10_000, today), Clock.now())
         assertEquals(-55_000 + shares[1], balance(cash))
-        assertTrue(now().people[1].paid); assertEquals(shares[2], now().open)
-        together.paidBack(now(), 1, false, Clock.now())
+        assertEquals(0L, now().owed[1]); assertEquals(shares[2], now().open)
+        repeat(2) { together.unpay(now(), now().payments.first()) }
         assertEquals(-55_000, balance(cash))
         // Thrown away by hand, the bill can be booked again.
         ledger.trashTransactions(setOf(entry))
@@ -130,7 +134,7 @@ class TogetherTest {
         val before = balance(cash)
         together.outings.first().single { it.id == theirs }.let { together.book(it, cash, dining, Clock.now()) }
         assertEquals(before - 9_000, balance(cash))
-        assertTrue(together.outings.first().single { it.id == theirs }.people[0].paid)
+        assertEquals(0L, together.outings.first().single { it.id == theirs }.owed[0])
     }
 
     @Test

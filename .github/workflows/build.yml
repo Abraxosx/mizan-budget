@@ -158,6 +158,7 @@ jobs:
           # Running it a second time has to be harmless.
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/docs/account.sql"
           for i in 1 2; do psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/docs/family.sql"; done
+          for i in 1 2; do psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/docs/people.sql"; done
           # Crash summaries: code lines get in and are counted, anything else is refused. Twice, because running it again has to be harmless.
           for i in 1 2; do psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/docs/diagnostics.sql"; done
           psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f "$GITHUB_WORKSPACE/tools/diagnostics_test.sql"
@@ -169,7 +170,7 @@ jobs:
           echo "ACCOUNT_TEST_URL=$API_URL" >> "$GITHUB_ENV"
           echo "ACCOUNT_TEST_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}" >> "$GITHUB_ENV"
       - name: Account and family tests
-        run: ./gradlew :app:testDebugUnitTest --tests '*AccountTest' --tests '*FamilyTest' --stacktrace
+        run: ./gradlew :app:testDebugUnitTest --tests '*AccountTest' --tests '*FamilyTest' --tests '*UpgradeTest' --stacktrace
       - name: What the server said
         if: failure()
         run: |

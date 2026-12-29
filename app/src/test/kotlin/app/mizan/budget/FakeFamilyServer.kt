@@ -12,7 +12,7 @@ import org.json.JSONObject
 /** The rules of docs/family.sql in memory. The job "account" runs the same tests against the real ones. */
 class FakeFamilyServer : AccountHttp {
     private class Device(val member: String, var user: String, var role: String, val secret: String)
-    private class Invite(val role: String, var wrapped: String, var expires: Long, var usedBy: String? = null)
+    private class Invite(val role: String, var wrapped: String, var expires: Long, var uses: Int = 1) { val members = LinkedHashSet<String>(); val usedBy: String? get() = members.lastOrNull(); val full: Boolean get() = members.size >= uses }
     private class Family { val devices = ArrayList<Device>(); val invites = HashMap<String, Invite>(); val packets = ArrayList<JSONObject>() }
     private val tokens = HashMap<String, String>()
     private val families = HashMap<String, Family>()
@@ -71,12 +71,12 @@ class FakeFamilyServer : AccountHttp {
         fun secret() = hash(a.getString("p_secret"))
         when (path.substringAfter("family_")) {
             "create" -> if (f == null) families[id] = Family().also { it.devices += Device(a.getString("p_member"), user, "OWNER", secret()) } else (f.devices.firstOrNull { it.role == "OWNER" && it.member == a.getString("p_member") && it.secret == secret() } ?: fail(400, "family_taken")).user = user
-            "invite" -> { owner(); f!!.invites.getOrPut(a.getString("p_hash")) { Invite(a.getString("p_role"), a.getString("p_wrapped"), a.getLong("p_expires")) } }
-            "revoke" -> { owner(); f!!.invites.values.filter { it.usedBy == null }.forEach { it.expires = 0; it.wrapped = "" } }
+            "invite" -> { owner(); f!!.invites.getOrPut(a.getString("p_hash")) { Invite(a.getString("p_role"), a.getString("p_wrapped"), a.getLong("p_expires"), a.optInt("p_uses", 1)) } }
+            "revoke" -> { owner(); f!!.invites.values.filter { !it.full }.forEach { it.expires = 0; it.wrapped = "" } }
             "join" -> {
                 val i = f?.invites?.get(hash(a.getString("p_token"))) ?: fail(400, "invite_unknown"); val member = a.getString("p_member")
-                if (i.usedBy != null) (f.devices.firstOrNull { it.member == member && i.usedBy == member && it.role != "REMOVED" && it.secret == secret() } ?: fail(400, "invite_used")).user = user
-                else { if (i.expires < Clock.now()) fail(400, "invite_expired"); f.devices += Device(member, user, i.role, secret()); i.usedBy = member }
+                if (member in i.members || i.full) (f.devices.firstOrNull { it.member == member && member in i.members && it.role != "REMOVED" && it.secret == secret() } ?: fail(400, "invite_used")).user = user
+                else { if (i.expires < Clock.now()) fail(400, "invite_expired"); f.devices += Device(member, user, i.role, secret()); i.members += member }
                 return JSONObject().put("role", i.role).put("wrapped", i.wrapped).toString()
             }
             "reclaim" -> f?.devices?.firstOrNull { it.member == a.getString("p_member") && it.secret == secret() }?.user = user

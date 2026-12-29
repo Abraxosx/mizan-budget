@@ -19,6 +19,11 @@ import app.mizan.budget.security.Sealer
 import app.mizan.core.data.LedgerException
 import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountType
+import app.mizan.budget.data.PeopleRepository
+import app.mizan.budget.vault.IdDocument
+import app.mizan.budget.vault.IdKind
+import app.mizan.budget.vault.IdVault
+import app.mizan.budget.vault.VaultKeys
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -65,10 +70,10 @@ class AccountTest {
     /** Nothing is left of the phone before. */
     private fun newPhone() = runBlocking {
         db.close(); db = inMemoryDatabase()
-        listOf("account.key", "account.login").forEach { File(context.noBackupFilesDir, it).delete() }
+        listOf("account.key", "account.login", "vault.keys").forEach { File(context.noBackupFilesDir, it).delete() }
         settings.clear()
         settings.update { it.copy(accountServer = address, onboarded = true) }
-        account = AccountRepository(context, settings, BackupManager(context, db, ReceiptVault(context), settings, NoSeal), http, NoSeal, 1_000)
+        account = AccountRepository(context, settings, BackupManager(context, db, ReceiptVault(context, NoSeal), settings, NoSeal, VaultKeys(context, NoSeal)), http, NoSeal, 1_000)
     }
 
     private fun ledger() = RoomLedgerRepository(db, RoomFxRepository(db) { Clock.today() }, flowOf("IQD")) { Clock.now() }
@@ -96,6 +101,70 @@ class AccountTest {
         assertEquals(listOf("نقد"), wallets())
         // The account of this phone is not part of the copy.
         assertEquals(email, settings.now().accountEmail)
+    }
+
+    /** After a reinstall nothing is asked: one login, and all of it is back, photos and documents included. */
+    @Test
+    fun aReinstallBringsEverythingBackByItself() = runBlocking {
+        account.signUp(email, "correct horse")
+        assertEquals(null, account.welcomeBack())
+        wallet("Cash")
+        settings.update { it.copy(hiddenCards = setOf(app.mizan.budget.data.HomeCard.RECENT), pinnedTools = "vault,cards") }
+        val vault = IdVault(db, ReceiptVault(context, NoSeal), VaultKeys(context, NoSeal))
+        val face = android.graphics.Bitmap.createBitmap(60, 40, android.graphics.Bitmap.Config.ARGB_8888)
+        vault.save(IdDocument(kind = IdKind.PASSPORT, name = "Ali", number = "A1234567", front = vault.keep(face)))
+        account.backUp()
+
+        newPhone(); settings.update { it.copy(onboarded = false) }
+        account.logIn(email, "correct horse")
+        val w = account.welcomeBack()!!
+        assertTrue(w.rows > 0); assertEquals(0, w.added)
+        assertEquals(listOf("Cash"), wallets())
+        settings.now().let { assertTrue(it.onboarded); assertEquals("vault,cards", it.pinnedTools); assertTrue(app.mizan.budget.data.HomeCard.RECENT in it.hiddenCards) }
+        val again = IdVault(db, ReceiptVault(context, NoSeal), VaultKeys(context, NoSeal))
+        val d = again.documents().first().single()
+        assertEquals("A1234567", d.number); assertEquals(60, again.picture(d.front!!)!!.width)
+    }
+
+    /** What a guest wrote joins the ledger of the account. What both have is there once. */
+    @Test
+    fun aGuestKeepsEverythingAfterLoggingIn() = runBlocking {
+        suspend fun spend(on: Long, amount: Long, payee: String) = ledger().save(app.mizan.core.domain.EntryDraft(type = app.mizan.core.domain.TxType.EXPENSE, accountId = on, amount = amount, date = Clock.today(), utcMillis = Clock.now(), payee = payee))
+        account.signUp(email, "correct horse")
+        spend(wallet("Cash"), 5_000, "Old shop"); wallet("Bank"); account.backUp()
+
+        newPhone()
+        spend(wallet("Cash"), 7_000, "New shop"); wallet("Dollars")
+        account.logIn(email, "correct horse")
+        val w = account.welcomeBack()!!
+        assertTrue(w.added > 0)
+        assertEquals(listOf("Bank", "Cash", "Dollars"), wallets().sorted())
+        val entries = ledger().transactions().first()
+        assertEquals(setOf("Old shop", "New shop"), entries.map { it.payee }.toSet()); assertEquals(1, entries.map { it.accountId }.distinct().size)
+        // A second login changes nothing.
+        account.backUp()
+        assertEquals(0, account.welcomeBack()!!.added)
+        assertEquals(2, ledger().transactions().first().size)
+    }
+
+    @Test
+    fun aFriendIsFoundOnlyIfTheyWantTo() = runBlocking {
+        val keys = VaultKeys(context, NoSeal); val people = PeopleRepository(account, keys, settings)
+        val name = "omar" + kotlin.random.Random.nextInt(1_000_000)
+        account.signUp(email, "correct horse"); people.publish(name, byEmail = false)
+        val omar = listOf("account.key", "vault.keys").associateWith { File(context.noBackupFilesDir, it).readBytes() }
+        newPhone(); File(context.noBackupFilesDir, "vault.keys").delete()
+        account.signUp("sara-$email", "correct horse")
+        assertFailsWith<LedgerException> { people.invite(name, "Sara", "Dinner", "mizan://share/join?x") }
+        people.publish("", byEmail = true)
+        assertFailsWith<LedgerException>("found by an address that is not shared") { people.invite(email, "Sara", "Dinner", "mizan://share/join?x") }
+        people.invite("@$name", "Sara", "Dinner", "mizan://share/join?x")
+        newPhone(); omar.forEach { (n, b) -> File(context.noBackupFilesDir, n).writeBytes(b) }
+        settings.update { it.copy(accountEmail = email, accountReady = true, handle = name) }
+        people.check()
+        val x = people.letters.value.single()
+        assertEquals(Triple("Sara", "Dinner", "mizan://share/join?x"), Triple(x.from, x.what, x.link))
+        people.done(x); people.check(); assertEquals(emptyList(), people.letters.value)
     }
 
     @Test
@@ -314,6 +383,8 @@ class FakeAccountServer : AccountHttp {
     private val waiting = mutableMapOf<String, String>()
     private val files = sortedMapOf<String, ByteArray>()
     val seen = mutableListOf<ByteArray>()
+    private val cards = mutableMapOf<String, Triple<String, Boolean, String>>()
+    private val letters = mutableListOf<Triple<Long, String, String>>()
 
     /** What Google and the server do in the browser. Returns the code of the link back to the app. */
     fun google(email: String, page: String): String {
@@ -348,6 +419,11 @@ class FakeAccountServer : AccountHttp {
             path == "/auth/v1/settings" -> """{"external":{"google":true}}""".toByteArray()
             path == "/auth/v1/user" -> { user!!.secret = o().getString("password"); "{}".toByteArray() }
             path.startsWith("/auth/v1/logout") -> ByteArray(0)
+            path == "/rest/v1/rpc/people_publish" -> { val b = o(); val h = b.getString("p_handle"); if (h.isNotEmpty() && cards.any { it.key != user!!.id && it.value.first == h }) fail(400, "handle_taken"); if (h.isEmpty() && !b.getBoolean("p_by_email")) cards.remove(user!!.id) else cards[user!!.id] = Triple(h, b.getBoolean("p_by_email"), b.getString("p_box")); ByteArray(0) }
+            path == "/rest/v1/rpc/people_find" -> { val w = o().getString("p_who"); if (user!!.id !in cards) fail(400, "publish_first"); val hit = cards.entries.firstOrNull { (id, c) -> id != user.id && (c.first == w || c.second && users.first { it.id == id }.email == w) }; (hit?.let { JSONObject().put("id", it.key).put("box", it.value.third).toString() } ?: "null").toByteArray() }
+            path == "/rest/v1/rpc/people_send" -> { val b = o(); letters += Triple(letters.size + 1L, b.getString("p_to"), b.getString("p_body")); ByteArray(0) }
+            path == "/rest/v1/rpc/people_letters" -> JSONArray(letters.filter { it.second == user!!.id }.map { JSONObject().put("id", it.first).put("body", it.third) }).toString().toByteArray()
+            path == "/rest/v1/rpc/people_read" -> { val n = o().getLong("p_until"); letters.removeAll { it.second == user!!.id && it.first <= n }; ByteArray(0) }
             path == "/rest/v1/rpc/delete_account" -> { users.remove(user); ByteArray(0) }
             path == folder + "list/backups" -> { val p = o().getString("prefix") + "/"; JSONArray(files.filterKeys { it.startsWith(p) && mine(it) }.map { (k, v) -> JSONObject().put("name", k.removePrefix(p)).put("metadata", JSONObject().put("size", v.size)) }).toString().toByteArray() }
             method == "DELETE" -> { val a = o().getJSONArray("prefixes"); for (i in 0 until a.length()) if (mine(a.getString(i))) files.remove(a.getString(i)); "[]".toByteArray() }
