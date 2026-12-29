@@ -294,7 +294,7 @@ internal fun RowScope.Shortcut(icon: ImageVector, color: Long, label: String, mo
     Column(modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         IconTile(icon, color, size = 44.dp)
         VSpace(6.dp)
-        Text(label, style = MaterialTheme.typography.labelMedium.upTo(1.2f), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelMedium.upTo(if (label.length > 12 && " " !in label) 1f else 1.2f), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

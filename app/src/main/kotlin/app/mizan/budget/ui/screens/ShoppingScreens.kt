@@ -268,12 +268,14 @@ fun ShoppingListScreen(id: Long, s: FinanceState, vm: ShoppingViewModel, onBack:
 @Composable
 private fun Shelves(there: Set<String>, first: Boolean, onAdd: (String) -> Unit) {
     val f = fmt
-    var shelf by rememberSaveable { mutableStateOf(if (first) "Vegetables" else null) }
+    // Open on an empty list. Once something is on it, the list itself matters more, unless a shelf was tapped.
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val shelf = (chosen ?: if (first) "Vegetables" else null)?.ifEmpty { null }
     SectionCard {
         CardTitle(t("Add without typing"))
-        ChoiceChips(app.mizan.core.domain.Presets.bazaar.map { it.first }, shelf, { f.t(it) }) { shelf = if (shelf == it) null else it }
+        ChoiceChips(app.mizan.core.domain.Presets.bazaar.map { it.first }, shelf, { f.t(it) }) { chosen = if (shelf == it) "" else it }
         app.mizan.core.domain.Presets.bazaar.firstOrNull { it.first == shelf }?.second?.filter { f.t(it).lowercase() !in there }?.let { l ->
-            androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { l.forEach { n -> Chip(f.t(n), modifier = Modifier.testTag("shelf_$n")) { onAdd(f.t(n)) } } }
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { l.forEach { n -> Chip(f.t(n), modifier = Modifier.testTag("shelf_$n")) { chosen = shelf; onAdd(f.t(n)) } } }
         }
     }
 }
