@@ -1,6 +1,8 @@
 pluginManagement {
     repositories {
         google()
+        // The same files as Maven Central, from the mirror of Google. The original sometimes turns build servers away.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -10,6 +12,8 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // The same files as Maven Central, from the mirror of Google. The original sometimes turns build servers away.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         // Only for the reader of Arabic print, which is published nowhere else.
         exclusiveContent {
