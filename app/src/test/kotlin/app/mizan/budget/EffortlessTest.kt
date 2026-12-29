@@ -89,7 +89,7 @@ class EffortlessTest {
     private var food = 0L
 
     @Before
-    fun start() = runBlocking {
+    fun start() = runBlocking<Unit> {
         if (!WorkManager.isInitialized()) WorkManager.initialize(testContext(), Configuration.Builder().build())
         db = inMemoryDatabase()
         app = koinApplication { androidContext(testContext()); modules(appModule, module { single { db } }) }
@@ -108,7 +108,7 @@ class EffortlessTest {
     private suspend fun saved(id: Long) = planning.goals().first().first { it.id == id }.saved
 
     @Test
-    fun whatAToolPaidGoesBackWithTheEntry() = runBlocking {
+    fun whatAToolPaidGoesBackWithTheEntry() = runBlocking<Unit> {
         val together = app.koin.get<RoomTogetherRepository>()
         val plan = together.saveInstallment(Installment(name = "Phone", total = 300_000, count = 3, paid = 0, every = Recurrence(Frequency.MONTHLY, 1, today), accountId = cash))
         val paid = together.payInstallment(plan, today, Clock.now())
@@ -124,7 +124,7 @@ class EffortlessTest {
     }
 
     @Test
-    fun smallChangeGoesToTheGoalAndComesBack() = runBlocking {
+    fun smallChangeGoesToTheGoalAndComesBack() = runBlocking<Unit> {
         val car = goal()
         val id = spend(4_300)
         assertEquals(700, planning.roundUp(id, car, 1_000)); assertEquals(700, saved(car)); assertEquals(0, planning.roundUp(id, car, 1_000), "never twice")
@@ -134,7 +134,7 @@ class EffortlessTest {
     }
 
     @Test
-    fun everythingCanBeTakenBackFromTheHistory() = runBlocking {
+    fun everythingCanBeTakenBackFromTheHistory() = runBlocking<Unit> {
         val journal = Journal(db); assumeTrue(journal.watch())
         val id = spend(4_000, "Nali"); journal.collect()
         ledger.bulkEdit(setOf(id), BulkEdit(categoryId = null, date = today.plusDays(-1))); journal.collect()
@@ -152,7 +152,7 @@ class EffortlessTest {
     }
 
     @Test
-    fun aRuleReachesBackAndCanBeUndone() = runBlocking {
+    fun aRuleReachesBackAndCanBeUndone() = runBlocking<Unit> {
         val fuel = ledger.saveCategory(Category(name = "Fuel", kind = CategoryKind.EXPENSE))
         repeat(3) { spend(1_000L + it, "Total station $it") }; spend(500, "Bakery")
         val before = ledger.transactions(null).first()
@@ -174,7 +174,7 @@ class EffortlessTest {
     }
 
     @Test
-    fun ratesRefreshThemselvesAndSurviveBeingOffline() = runBlocking {
+    fun ratesRefreshThemselvesAndSurviveBeingOffline() = runBlocking<Unit> {
         settings.update { it.copy(fxAuto = true, streetOn = true, lastFxAt = 0, lastStreetAt = 0) }
         val list = Rates(true); var street = 0
         suspend fun run(at: Long) = FreshRates.run(settings, list, at, metals = { true }) { s, _ -> street++; s.update { it.copy(lastStreetAt = at) }; StreetRateCheck.Result.OFFLINE.let { StreetRateCheck.Result.entries.first { r -> r != StreetRateCheck.Result.OFFLINE } } }
@@ -190,7 +190,7 @@ class EffortlessTest {
     }
 
     @Test
-    fun aBillThatChangesCountsWithItsAverage() = runBlocking {
+    fun aBillThatChangesCountsWithItsAverage() = runBlocking<Unit> {
         for ((back, v) in listOf(95 to 30_000L, 62 to 60_000L, 31 to 90_000L)) spend(v, "Generator", back = back)
         planning.saveRecurring(RecurringItem(name = "Generator", type = TxType.EXPENSE, amount = 10_000, accountId = cash, recurrence = Recurrence(Frequency.MONTHLY, 1, today.plusDays(3)), nextDate = today.plusDays(3), averaging = Averaging.LAST_THREE))
         val s = store.state.first { it != null && it.context.recurring.isNotEmpty() }!!
@@ -198,7 +198,7 @@ class EffortlessTest {
     }
 
     @Test
-    fun theSearchForgives() = runBlocking {
+    fun theSearchForgives() = runBlocking<Unit> {
         spend(3_000, "Coffee House"); spend(75_000, "Carrefour", back = 2); spend(2_000, "قهوة الصباح", back = 40)
         val s = store.state.first { it != null && it.transactions.size == 3 }!!
         fun find(q: String) = ledger.search(q, s) { if (it == "Groceries") "بقالة" else it }.let { (ids, only) -> s.transactions.filter { it.id in ids }.map { it.payee } to only }
@@ -210,14 +210,14 @@ class EffortlessTest {
     }
 
     @Test
-    fun theWatchWritesOneSentence() = runBlocking {
+    fun theWatchWritesOneSentence() = runBlocking<Unit> {
         spend(1_000, "Bakery")
         val s = store.state.first { it != null && it.transactions.isNotEmpty() }!!
         val id = assertNotNull(WatchLink.write("taxi 3000", s, ledger)); assertEquals(-3_000, ledger.transaction(id)!!.amount); assertNull(WatchLink.write("hello there", s, ledger))
     }
 
     @Test
-    fun theBrowserSeesOnlyWhatTheCodeOpens() = runBlocking {
+    fun theBrowserSeesOnlyWhatTheCodeOpens() = runBlocking<Unit> {
         spend(3_000, "Coffee House")
         val s = store.state.first { it != null && it.transactions.isNotEmpty() }!!
         val f = Formatter(Strings.load(testContext(), "en"), s.settings)
@@ -235,7 +235,7 @@ class EffortlessTest {
     }
 
     @Test
-    fun aClaimIsAPdfAndFilesAreSealed() = runBlocking {
+    fun aClaimIsAPdfAndFilesAreSealed() = runBlocking<Unit> {
         val id = spend(12_000, "Hotel")
         val s = store.state.first { it != null && it.transactions.isNotEmpty() }!!
         val vault = ReceiptVault(testContext(), NoSeal)

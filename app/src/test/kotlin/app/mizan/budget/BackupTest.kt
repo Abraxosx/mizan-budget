@@ -251,6 +251,11 @@ class BackupTest {
         planning.keepReceipt(app.mizan.budget.data.ReceiptTextEntity(transactionId = null, merchant = "متجر", date = day, amount = null, currency = "IQD", note = "", text = "HDMI\nكيبل", warrantyUntil = day, createdAt = 3), listOf("c.jpg"))
         db.documents().upsert(app.mizan.budget.data.IdItemEntity(kind = "PASSPORT", expires = day, sealed = "id1:abc", front = null, back = null, remind = true, createdAt = 1, updatedAt = 2))
         db.sharing().upsertSpace(app.mizan.budget.data.SharedSpaceEntity("s1", "outing", 1, "u1", true, "{}", 4, 5, "OPEN", 6))
+        val entry = db.ledger().allRaw().first().id
+        db.links().link(app.mizan.budget.data.EntryLinkEntity(entry, "INSTALLMENT", 1, 5))
+        db.links().attach(app.mizan.budget.data.AttachmentEntity(kind = "ENTRY", refId = entry, name = "عقد.pdf", mime = "application/pdf", file = "a.pdf", bytes = 9, createdAt = 1))
+        db.links().learnWord(app.mizan.budget.data.OcrWordEntity("Carrefoor", "Carrefour", 1))
+        db.links().addStep(app.mizan.budget.data.UndoStepEntity(atUtcMillis = 1, title = "Entry added", detail = "x", payload = "[]"))
         db.sharing().upsertValues(listOf(app.mizan.budget.data.SharedValueEntity("s1", "p/u1", "علي", 7, "m", false)))
         db.looks().save(app.mizan.budget.data.CustomThemeEntity("own_1", "ليلي \"أنا\"", app.mizan.core.theme.ThemeCode.write(app.mizan.core.theme.Themes.blank(true).copy(name = "ليلي")), 1, 2))
         db.looks().save(app.mizan.budget.data.ItemStyleEntity("ACCOUNT", cash, app.mizan.core.theme.ItemStyle(second = -5).write()))

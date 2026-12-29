@@ -318,7 +318,7 @@ class ScreensTest {
         sees("Safe to spend")
         fun through(name: String) = homeWidgets.map { it.card }.sortedBy { c -> runBlocking { settings.now().homeCards }.indexOf(c) }.forEachIndexed { i, card ->
             // Notices are not on the page while there is nothing to say, and the first steps stand in for a few empty cards.
-            val silent = setOf(HomeCard.ALERTS, HomeCard.CASH, HomeCard.TEMPLATES, HomeCard.CONSCIENCE, HomeCard.DISCOVER, HomeCard.DUE) + if (name != "widgets_new") setOf(HomeCard.START) else setOf(HomeCard.SPEED, HomeCard.BUDGETS, HomeCard.UPCOMING, HomeCard.RECENT, HomeCard.NARRATIVE, HomeCard.RATE)
+            val silent = setOf(HomeCard.ALERTS, HomeCard.CASH, HomeCard.TEMPLATES, HomeCard.CONSCIENCE, HomeCard.DISCOVER, HomeCard.DUE, HomeCard.CHECKIN, HomeCard.CHART) + if (name != "widgets_new") setOf(HomeCard.START) else setOf(HomeCard.SPEED, HomeCard.BUDGETS, HomeCard.UPCOMING, HomeCard.RECENT, HomeCard.NARRATIVE, HomeCard.RATE)
             if (card in silent) return@forEachIndexed
             rule.onNodeWithTag("home_cards").performScrollToKey(card.name)
             rule.waitForIdle()
@@ -347,7 +347,9 @@ class ScreensTest {
         // Added at the end, taken away, moved with the buttons, made small.
         reach("add_SHOPPING"); rule.onNodeWithTag("add_SHOPPING").performClick()
         until { shown().last() == HomeCard.SHOPPING }
-        reach("remove_ACCOUNTS"); rule.onNodeWithTag("remove_ACCOUNTS").performClick()
+        // A row that still moves to its new place slips from under the finger.
+        rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)
+        reach("remove_ACCOUNTS"); rule.waitForIdle(); rule.onNodeWithTag("remove_ACCOUNTS").performClick()
         until { HomeCard.ACCOUNTS !in shown() }
         reach("widget_PILLS"); rule.onNodeWithTag("widget_PILLS").performClick()
         waitFor(hasTestTag("up_PILLS"))
@@ -811,6 +813,8 @@ class ScreensTest {
         rule.waitUntil(WAIT) { rule.waitForIdle(); rule.onAllNodesWithTag("form_save").fetchSemanticsNodes().isEmpty() }
         waitFor(hasTestTag("settle_2"))
         rule.onNodeWithTag("settle_2").performScrollTo().performClick()
+        waitFor(hasTestTag("move_amount"))
+        rule.onNodeWithTag("form_save").performScrollTo().performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { repository.costs().first() }.any { it.settlement } }
         wealth.viewModelScope.cancel()
     }
@@ -1011,7 +1015,7 @@ class ScreensTest {
         rule.saveScreenshot("account_password_light")
         // Nobody is held up here: the login stays, and the copies wait for a password.
         rule.onNodeWithTag("password_skip").performScrollTo().performClick()
-        rule.runOnIdle { assertEquals(1, left) }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); left == 1 }
         assertEquals(true, runBlocking { settings.now() }.let { it.accountEmail.isNotEmpty() && !it.accountReady })
         rule.onNodeWithText("Log out").performScrollTo().performClick()
         sees("Continue with Google")
