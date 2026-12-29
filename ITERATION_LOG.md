@@ -186,3 +186,5 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 180 | The same run | Tours stopped at tools that lay further down, and one expected the sum without the savings of the plan | The page of the tools grew; the payday sheet includes the planned savings now | The tours scroll further and expect the new sum |
 | 181 | The same pictures | "Undo" on the dark message could hardly be read | The colour of the light theme stood on a dark bar | It is corrected for that bar; the contrast test checks it in every theme |
 | 182 | Tour of the family | Without a network the page kept saying "Syncing" for a long while | Every try waited for its time to run out | No network is known at once and said at once |
+| 183 | Unit tests, once in many runs | "Only the original thread can touch its views" in the test of the account page | Compose's test clock ran a frame on the thread that had just sent new figures; on a phone frames only run on the main thread | Run again |
+| 184 | Tour of the new pages | The page for the computer did not answer a forwarded port | It only listens in the Wi-Fi, which is wanted | The phone asks its own address |

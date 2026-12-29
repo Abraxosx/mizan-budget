@@ -113,8 +113,8 @@ def swipe_up(times=1):
 
 
 def up():
-    # Edit Home is the longest page. It needs seven swipes from the end to the top.
-    for _ in range(7):
+    # Edit Home is the longest page. It needs eleven swipes from the end to the top.
+    for _ in range(11):
         shell("input swipe 540 800 540 1900 150")
     time.sleep(0.5)
 
@@ -1636,15 +1636,12 @@ def extras():
     if address is None:
         problems.append("the address for the computer is not shown")
     else:
-        adb("forward", "tcp:18080", "tcp:" + address.group(1))
-        try:
-            import urllib.request
-            page = urllib.request.urlopen("http://127.0.0.1:18080/", timeout=10).read().decode()
-            if "<title>Mizan" not in page:
-                problems.append("the page for the computer is another one")
-            print("computer page:", len(page), "characters")
-        except Exception as e:
-            problems.append(f"the computer cannot open the page: {e}")
+        # The phone asks itself. The page only listens on the address in the Wi-Fi, so a forwarded port does not reach it.
+        host = re.search(r"http://([\d.]+):", address.string).group(1)
+        page = shell(f"printf 'GET / HTTP/1.1\\r\\nHost: {host}:{address.group(1)}\\r\\nConnection: close\\r\\n\\r\\n' | nc -w 5 {host} {address.group(1)}")
+        print("computer page:", len(page), "characters:", page[:60].replace("\r\n", " "))
+        if "<title>Mizan" not in page:
+            problems.append("the computer cannot open the page")
     home()
     tap("#tab_tools")
     up()
