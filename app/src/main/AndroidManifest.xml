@@ -23,6 +23,7 @@
         <!-- Lets the person pick which of their apps may be read for bank alerts. -->
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
     </queries>
 

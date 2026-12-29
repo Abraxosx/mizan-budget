@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCard
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -118,6 +119,7 @@ import app.mizan.budget.ui.upTo
 import app.mizan.budget.ui.withShownOrder
 import app.mizan.core.domain.Conscience
 import app.mizan.core.domain.Copilot
+import app.mizan.core.domain.Payday
 import app.mizan.core.domain.ScheduleBuilder
 import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.CalendarDate
@@ -181,6 +183,14 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
             if (s.missingRates.isNotEmpty()) item(key = "rates", contentType = "notice") {
                 SectionCard(onClick = { go("rates") }, color = MaterialTheme.colorScheme.errorContainer) {
                     Text(t("Add a rate for %1 so its balance counts in your totals.", s.missingRates.joinToString()), color = MaterialTheme.colorScheme.onErrorContainer)
+                }
+            }
+            if (Payday.due(s.transactions, s.categories, s.settings.lastPayday, s.context.period, s.today)) item(key = "payday", contentType = "notice") {
+                SectionCard(Modifier.testTag("payday_notice"), onClick = { go("payday") }, color = MaterialTheme.colorScheme.primaryContainer) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text(t("Payday"), style = MaterialTheme.typography.titleSmall); Text(t("Is your salary there? One tap pays what is due and puts savings aside."), style = MaterialTheme.typography.bodyMedium) }
+                        IconButton({ app.update { it.copy(lastPayday = s.today.epochDay) } }, Modifier.testTag("payday_later")) { Icon(Icons.Rounded.Close, t("Not now")) }
+                    }
                 }
             }
             order.forEach { card ->

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -47,6 +48,7 @@ import app.mizan.budget.data.RoomShoppingRepository
 import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.BigMoney
+import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.Chip
 import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.ConfirmDialog
@@ -230,6 +232,7 @@ fun ShoppingListScreen(id: Long, s: FinanceState, vm: ShoppingViewModel, onBack:
                     if (again.isNotEmpty()) { VSpace(8.dp); Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { again.forEach { x -> Chip(x.name, icon = if (x.favorite) Icons.Rounded.Star else null) { vm.addAgain(x, list); text = "" } } } }
                 }
             }
+            if (manage) item(key = "shelves") { Shelves(items.map { it.name.lowercase() }.toSet(), items.isEmpty()) { vm.add(it, list) } }
             if (items.isNotEmpty()) item(key = "total") { TotalCard(list, items, s) }
             if (items.size > 1) item(key = "sort") { ChoiceChips(ShoppingSort.entries.toList(), list.sort, { f.t(when (it) { ShoppingSort.UNCHECKED_FIRST -> "Open first"; ShoppingSort.CATEGORY -> "By category"; ShoppingSort.NAME -> "A to Z"; ShoppingSort.PRIORITY -> "Urgent first" }) }) { v -> vm.saveList(list.copy(sort = v)) {} } }
             items.forEach { i ->
@@ -260,6 +263,21 @@ fun ShoppingListScreen(id: Long, s: FinanceState, vm: ShoppingViewModel, onBack:
 }
 
 /** "25% more than on 12/12", or nothing when the price has not changed. */
+/** What most lists hold, shelf by shelf. One tap puts it on the list. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun Shelves(there: Set<String>, first: Boolean, onAdd: (String) -> Unit) {
+    val f = fmt
+    var shelf by rememberSaveable { mutableStateOf(if (first) "Vegetables" else null) }
+    SectionCard {
+        CardTitle(t("Add without typing"))
+        ChoiceChips(app.mizan.core.domain.Presets.bazaar.map { it.first }, shelf, { f.t(it) }) { shelf = if (shelf == it) null else it }
+        app.mizan.core.domain.Presets.bazaar.firstOrNull { it.first == shelf }?.second?.filter { f.t(it).lowercase() !in there }?.let { l ->
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { l.forEach { n -> Chip(f.t(n), modifier = Modifier.testTag("shelf_$n")) { onAdd(f.t(n)) } } }
+        }
+    }
+}
+
 private fun priceNote(i: ShoppingItem, prices: Map<String, PriceMemory>, f: Formatter): String? {
     val memory = prices[Prices.key(i.name, i.unit)] ?: return null
     val now = i.price ?: return f.t("Last time: %1 on %2", f.money(memory.last.price), f.date(memory.last.date))

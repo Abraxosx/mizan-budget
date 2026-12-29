@@ -220,6 +220,7 @@ fun ShortcutsScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewMod
 }
 
 /** Money put aside is one of the three kinds, as in the add form. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ShortcutForm(x: QuickShortcut, s: FinanceState, plan: PlanViewModel, onDismiss: () -> Unit) {
     val f = fmt
@@ -243,6 +244,9 @@ private fun ShortcutForm(x: QuickShortcut, s: FinanceState, plan: PlanViewModel,
         if (x.id == 0L) null else ({ plan.deleteShortcut(x); onDismiss() }), missing = t(if (name.isBlank()) "Type a name first" else "Choose where it goes"),
     ) {
         ChoiceChips(listOf(TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER), type, { f.t(if (it == TxType.TRANSFER) "Savings" else f.typeName(it)) }) { type = it; category = null }
+        if (x.id == 0L && type == TxType.EXPENSE) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            app.mizan.core.domain.Presets.quick.forEach { p -> app.mizan.budget.ui.Chip(f.t(p.name), name == f.t(p.name), app.mizan.budget.ui.CategoryIcons.of(p.icon), Modifier.testTag("quick_${p.name}")) { name = f.t(p.name); category = app.mizan.core.domain.Presets.categoryFor(p, s.activeCategories) } }
+        }
         TextBox(name, { name = it.take(60) }, t("Name"))
         AmountBox(amount, { amount = it }, t("Amount"), currency)
         if (amount == null) Hint(t("Without an amount the tap opens the form."))

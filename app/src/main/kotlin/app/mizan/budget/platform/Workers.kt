@@ -160,6 +160,8 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
     private val vault: ReceiptVault by inject()
     private val backup: BackupManager by inject()
     private val family: FamilyRepository by inject()
+    private val wealth: app.mizan.budget.data.RoomWealthRepository by inject()
+    private val documents: app.mizan.budget.vault.IdVault by inject()
     private val gate: StartupGate by inject()
 
     override suspend fun doWork(): Result {
@@ -189,7 +191,7 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
         val due = planning.planned().first().filter { it.status == PlannedStatus.WAITING && it.decideAt <= now }
         for (p in due) if ("${p.id}" !in s.notifiedPlanned) notices.reminder(1_000 + p.id.toInt(), f.t("Still want it?"), f.t("The waiting time for %1 is over.", p.name), "planned")
         val shown = due.map { "${it.id}" }.toSet()
-        if (shown != s.notifiedPlanned.filterNot { it.startsWith("m") }.toSet()) settings.update { it.copy(notifiedPlanned = shown + it.notifiedPlanned.filter { k -> k.startsWith("m") }) }
+        if (shown != s.notifiedPlanned.filter { it[0].isDigit() }.toSet()) settings.update { it.copy(notifiedPlanned = shown + it.notifiedPlanned.filterNot { k -> k[0].isDigit() }) }
         if (s.nudges) {
             val found = Nudges.find(state.context, state.buckets.values, AnomalyDetector.scan(state.analytics, state.transactions, state.context.period, state.context.cycle, state.today, state.context.recurring)) + listOfNotNull(if (s.conscience) Conscience.speak(state.context)?.let { Nudge("conscience:${it.key}", Msg("A friendly word"), it.text, "reports/THIS_MONTH") } else null)
             val fresh = found.filter { it.key !in s.notifiedNudges }
@@ -205,6 +207,11 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
         }
         val rounds = promised.map { "m${it.key}" }.toSet()
         if (s.notifiedPlanned.filter { it.startsWith("m") }.toSet() != rounds) settings.update { it.copy(notifiedPlanned = it.notifiedPlanned.filterNot { k -> k.startsWith("m") }.toSet() + rounds) }
+        // Renewals, free trials, warranties, documents, cards, limits of trips and payday, each occasion once.
+        val occasions = Reminders.find(state, wealth.cards().first(), planning.receiptTexts().first(), documents.ending(), wealth.groups().first(), wealth.costs().first(), state.today, f)
+        for (o in occasions) if ("n${o.key}" !in s.notifiedPlanned) notices.reminder(20_000 + (o.key.hashCode() and 0xFFFF), o.title, o.body, o.route)
+        val told = occasions.map { "n${it.key}" }.toSet()
+        if (s.notifiedPlanned.filter { it.startsWith("n") }.toSet() != told) settings.update { it.copy(notifiedPlanned = it.notifiedPlanned.filterNot { k -> k.startsWith("n") }.toSet() + told) }
         if (s.cashCheck && state.balances.any { it.account.type == AccountType.CASH && !it.account.archived } && now - maxOf(s.lastCashCheckAt, s.lastCashNoticeAt) > 7 * DAY) {
             notices.reminder(6, f.t("Time to count your cash"), f.t("Compare your wallet with Mizan and find what was forgotten."), "cash")
             settings.update { it.copy(lastCashNoticeAt = now) }
@@ -361,10 +368,23 @@ class FamilyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 /** Shared bills and groups, when their page is not open or was offline. */
 class ShareWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val share: ShareRepository by inject()
+    private val people: app.mizan.budget.data.PeopleRepository by inject()
+    private val settings: SettingsStore by inject()
+
+    /** Somebody shares a bill with this account. It is told once and waits on the page of the outings. */
+    private suspend fun letters() {
+        val s = settings.now()
+        if (s.accountEmail.isEmpty()) return
+        val known = people.letters.value.map { it.id }.toSet()
+        people.check()
+        val f = Formatter(Strings.load(applicationContext, s.language), s)
+        for (x in people.letters.value) if (x.id !in known && "l${x.id}" !in s.notifiedPlanned) { Notices(applicationContext).reminder(19_000 + (x.id % 500).toInt(), x.what, f.t("%1 shares \"%2\" with you", x.from, x.what), "outings"); settings.update { it.copy(notifiedPlanned = it.notifiedPlanned + "l${x.id}") } }
+    }
     private val gate: StartupGate by inject()
 
     override suspend fun doWork(): Result {
         if (!gate.isReady()) return Result.success()
+        runCatching { letters() }
         return try { share.syncAll(); Result.success() } catch (e: IOException) { if (runAttemptCount >= 8) Result.success() else Result.retry() } catch (_: app.mizan.core.data.LedgerException) { Result.success() }
     }
 }

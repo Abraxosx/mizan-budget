@@ -122,6 +122,9 @@ fun CategoryForm(c: Category, s: FinanceState, plan: PlanViewModel, onDismiss: (
         if (c.id == 0L && parentName != null) Starter.library.firstOrNull { it.name.equals(parentName, true) }?.children?.filter { it.name.lowercase() !in taken }?.takeIf { it.isNotEmpty() }?.let { l ->
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { l.forEach { x -> Chip(f.t(x.name), name == f.t(x.name), CategoryIcons.of(x.icon)) { name = f.t(x.name); icon = x.icon } } }
         }
+        if (c.id == 0L && parent == null) Starter.library.filter { x -> x.kind == kind && x.name.lowercase() !in taken }.takeIf { it.isNotEmpty() }?.let { l ->
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { l.forEach { x -> Chip(f.t(x.name), name == f.t(x.name), CategoryIcons.of(x.icon), Modifier.testTag("ready_${x.name}")) { name = f.t(x.name); icon = x.icon; color = x.color; bucket = x.bucket } } }
+        }
         if (c.id == 0L && parent == null) ChoiceChips(CategoryKind.entries.toList(), kind, { f.t(if (it == CategoryKind.EXPENSE) "Expense" else "Income") }) { kind = it }
         if (spending) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             LimitBox(limit, share, s, t(limitName(s)) + " · " + t("optional"), "category_limit") { a, b -> limit = a; share = b }

@@ -131,6 +131,18 @@ data class PaydayStep(val key: String, val name: String, val amount: Long, val a
 data class PaydayPlan(val amount: Long, val accountId: Long?, val categoryId: Long?, val payee: String, val steps: List<PaydayStep>, val limits: List<Pair<String, Long>>)
 
 object Payday {
+    private fun salaries(entries: List<Transaction>, categories: List<Category>): List<Transaction> {
+        val names = categories.associateBy { it.id }
+        return entries.filter { it.type == TxType.INCOME && !it.excludeFromStats && names[it.categoryId]?.let { c -> c.name.equals("Salary", true) || names[c.parentId]?.name.equals("Salary", true) || c.icon == "work" } == true }
+    }
+
+    /** About a month after the last salary, while the next one has not been written down. [done] is the day of the last payday sheet. */
+    fun due(entries: List<Transaction>, categories: List<Category>, done: Long, period: Period, today: CalendarDate): Boolean {
+        val last = salaries(entries, categories).maxByOrNull { it.date } ?: return false
+        val next = last.date.plusMonths(1)
+        return next.daysUntil(today) in -1..10 && (done == 0L || CalendarDate(done).daysUntil(today) > 15)
+    }
+
     /** Everything that is due before the next payday, and the savings goal. */
     fun plan(accounts: List<Account>, categories: List<Category>, entries: List<Transaction>, recurring: List<RecurringItem>, installments: List<Installment>, circles: List<SavingsCircle>, budgets: List<Budget>, savingsCategory: Long?, period: Period, today: CalendarDate, salaryNow: Long? = null): PaydayPlan {
         val names = categories.associateBy { it.id }

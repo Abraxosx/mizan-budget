@@ -54,6 +54,7 @@ import app.mizan.budget.ui.BigMoney
 import app.mizan.budget.ui.BudgetBar
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.CategoryDot
+import app.mizan.budget.ui.CategoryIcons
 import app.mizan.budget.ui.Chip
 import app.mizan.budget.ui.ChoiceChips
 import app.mizan.budget.ui.EmptyState
@@ -383,6 +384,7 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onSave
         var due by remember { mutableStateOf(g.due) }
         var account by rememberSaveable { mutableStateOf(g.accountId) }
         FormSheet(if (g.id == 0L) t("Add goal") else t("Edit goal"), { editing = null }, t("Save"), name.isNotBlank() && (target ?: 0) > 0, { plan.saveGoal(g.copy(name = name, kind = kind, target = target ?: 0, monthly = monthly ?: 0, due = due, accountId = account)) { editing = null } }, if (g.id == 0L) null else ({ plan.trash(TrashKind.GOAL, g.id, g.name); editing = null })) {
+            if (g.id == 0L) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { app.mizan.core.domain.Presets.goals.forEach { (n, icon, k) -> Chip(f.t(n), name == f.t(n), CategoryIcons.of(icon), Modifier.testTag("goal_$n")) { name = f.t(n); kind = k } } }
             ChoiceChips(app.mizan.core.domain.GoalKind.entries.toList(), kind, { f.t(kindName(it)) }) { kind = it }
             TextBox(name, { name = it }, t("Name"))
             AmountBox(target, { target = it }, t("Target"), s.settings.baseCurrency)
