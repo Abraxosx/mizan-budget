@@ -96,7 +96,8 @@ data class AngleBrush(val colors: List<Color>, val angle: Int, val type: Gradien
         val c = Offset(size.width / 2, size.height / 2)
         return when (type) {
             GradientType.LINEAR -> {
-                val r = Math.toRadians(angle.toDouble()); val x = cos(r).toFloat(); val y = sin(r).toFloat()
+                // 90 degrees go from left to right and 180 down, the way designers count.
+                val r = Math.toRadians(angle - 90.0); val x = cos(r).toFloat(); val y = sin(r).toFloat()
                 val half = (abs(size.width * x) + abs(size.height * y)) / 2
                 LinearGradientShader(Offset(c.x - x * half, c.y - y * half), Offset(c.x + x * half, c.y + y * half), colors, stops)
             }
@@ -108,7 +109,7 @@ data class AngleBrush(val colors: List<Color>, val angle: Int, val type: Gradien
 }
 
 /** Right-to-left pages show a gradient mirrored, like everything else on them. */
-fun Gradient.brush(rtl: Boolean = false): Brush = AngleBrush(colors.map(::Color), if (rtl) (540 - angle) % 360 else angle, type, stops.map { it / 100f })
+fun Gradient.brush(rtl: Boolean = false): Brush = AngleBrush(colors.map(::Color), if (rtl) (360 - angle) % 360 else angle, type, stops.map { it / 100f })
 
 /** Something painted, and the colour that can be read on it. */
 @Immutable
@@ -212,7 +213,7 @@ internal fun scheme(t: ThemeTokens): ColorScheme {
         secondary = c(t.secondary), onSecondary = ink(t.secondary), secondaryContainer = c(t.selected), onSecondaryContainer = c(t.text), tertiary = c(t.warning), onTertiary = ink(t.warning),
         background = c(t.background), onBackground = c(t.text), surface = c(t.sheet), onSurface = c(t.text), surfaceVariant = c(t.raised), onSurfaceVariant = c(t.muted), surfaceTint = Color.Transparent,
         surfaceBright = c(t.raised), surfaceDim = c(t.background), surfaceContainerLowest = c(if (t.dark) t.background else t.card), surfaceContainerLow = c(t.card),
-        surfaceContainer = c(Argb.mix(t.background, t.raised, if (t.amoled) 1.0 else 0.8)), surfaceContainerHigh = c(t.raised), surfaceContainerHighest = c(raisedMore),
+        surfaceContainer = c(if (t.dark) Argb.mix(t.background, t.raised, if (t.amoled) 1.0 else 0.8) else Argb.mix(t.background, t.text, 0.045)), surfaceContainerHigh = c(t.raised), surfaceContainerHighest = c(raisedMore),
         outline = c(Contrast.fix(t.hint, listOf(t.background, t.card), Contrast.LARGE)), outlineVariant = c(Argb.over(Argb.withAlpha(t.line, t.lineAlpha.coerceIn(12, 40)), t.card)),
         error = c(t.expense), onError = ink(t.expense), errorContainer = c(bad), onErrorContainer = c(Contrast.fix(t.text, listOf(bad))), inversePrimary = c(t.primary),
     )

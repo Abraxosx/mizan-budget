@@ -169,12 +169,15 @@ fun AppearanceStudio(c: AppSettings, app: AppViewModel, vm: LooksViewModel, onBa
                     CardTitle(t("Font and figures")); VSpace(8.dp)
                     Text(sample(), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.displaySmall, maxLines = 1)
                     ChoiceChips(Appearance.FONTS, a.font, { f.t(fontName(it)) }) { v -> vm.set { it.copy(font = v) } }
+                    VSpace(8.dp)
                     ChoiceChips(FigureSize.entries.toList(), a.figures, { f.t(when (it) { FigureSize.STANDARD -> "Standard"; FigureSize.BOLD -> "Bold"; FigureSize.EXTRA -> "Extra large" }) }) { v -> vm.set { it.copy(figures = v) } }
+                    VSpace(8.dp)
                     ChoiceChips(CurrencyStyle.entries.toList(), a.currency, { f.t(when (it) { CurrencyStyle.SMALLER -> "Smaller currency"; CurrencyStyle.SAME -> "Same size"; CurrencyStyle.CODE -> "Code, such as USD" }) }) { v -> vm.set { it.copy(currency = v) } }
                 } }
                 item(key = "nav") { SectionCard {
                     CardTitle(t("Bottom bar and icons")); VSpace(8.dp)
                     ChoiceChips(NavStyle.entries.toList(), a.nav, { f.t(when (it) { NavStyle.DOCKED -> "Solid"; NavStyle.PILL -> "Floating"; NavStyle.ICONS -> "Only icons" }) }) { v -> vm.set { it.copy(nav = v) } }
+                    VSpace(8.dp)
                     ChoiceChips(IconStyle.entries.toList(), a.icons, { f.t(when (it) { IconStyle.FILLED -> "Filled"; IconStyle.OUTLINED -> "Outlined"; IconStyle.TWO_TONE -> "Two tones" }) }) { v -> vm.set { it.copy(icons = v) } }
                 } }
                 item(key = "density") { SectionCard {

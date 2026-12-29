@@ -1,6 +1,7 @@
 package app.mizan.budget.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -408,10 +409,14 @@ private fun MonthCard(s: FinanceState, p: Period, quick: QuickAddViewModel, comp
 private fun RowScope.Figure(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, amount: Long, share: Long?, change: Long?, goodWhenUp: Boolean, compact: Boolean, tag: String, onClick: () -> Unit) {
     val dark = moneyColors.dark
     val base = MaterialTheme.colorScheme.surfaceContainerLow
-    val brush = remember(tint, base, dark) { androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint.copy(alpha = if (dark) 0.24f else 0.18f).compositeOver(base), tint.copy(alpha = if (dark) 0.10f else 0.06f).compositeOver(base))) }
+    val st = app.mizan.budget.ui.style
+    // On a screen that switches its pixels off, a breath of the colour is enough.
+    val black = st.tokens.amoled
+    val brush = remember(tint, base, dark, black) { androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint.copy(alpha = if (black) 0.13f else if (dark) 0.24f else 0.18f).compositeOver(base), tint.copy(alpha = if (black) 0.03f else if (dark) 0.10f else 0.06f).compositeOver(base))) }
+    val edge = st.border?.let { androidx.compose.foundation.BorderStroke(it.width, tint.copy(alpha = 0.28f)) }
     val alarm = amount < 0
     Column(
-        Modifier.weight(1f).clip(MaterialTheme.shapes.large).background(brush).clickable(role = Role.Button, onClick = onClick).testTag(tag).padding(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 8.dp else 14.dp),
+        Modifier.weight(1f).clip(MaterialTheme.shapes.large).background(brush).let { m -> if (edge != null) m.border(edge, MaterialTheme.shapes.large) else m }.clickable(role = Role.Button, onClick = onClick).testTag(tag).padding(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 8.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

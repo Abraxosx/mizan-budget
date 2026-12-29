@@ -36,6 +36,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,7 +66,7 @@ fun MiniMizan(tokens: ThemeTokens, look: Appearance, modifier: Modifier = Modifi
     val s = style; val label = t("Preview")
     val back = remember(s) { s.backdrop() }
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(s.background).then(back).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp)).padding(top = 12.dp).clearAndSetSemantics { contentDescription = label }.testTag("mini_mizan"),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(s.background).then(back).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp)).padding(top = 12.dp).testTag("mini_mizan").clearAndSetSemantics { contentDescription = label },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -109,7 +111,7 @@ internal fun ThemeTile(x: ThemeTokens, chosen: Boolean, modifier: Modifier = Mod
     val action = remember(x) { (x.action ?: x.progress)?.brush() }
     val name = t(x.name)
     Column(
-        modifier.width(132.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.RadioButton, onClick = onClick).clearAndSetSemantics { contentDescription = name; selected = chosen }.testTag("theme_${x.id}"),
+        modifier.width(132.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.RadioButton, onClick = onClick).testTag("theme_${x.id}").clearAndSetSemantics { contentDescription = name; selected = chosen; role = Role.RadioButton; onClick { onClick(); true } },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(18.dp)).background(Color(x.background)).border(if (chosen) 2.5.dp else 1.dp, if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp)).padding(9.dp)) {
