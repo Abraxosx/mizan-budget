@@ -260,7 +260,15 @@ class MizanApp : Application() {
             koin.get<FinanceStore>().state.filterNotNull()
                 .distinctUntilChangedBy { listOf(it.context.safe.total, it.context.safe.leftToday, it.settings, it.context.budgets, it.buckets, it.context.recurring, it.allShortcuts, it.transactions.size) }
                 .debounce(1_000)
-                .collect { MoneyWidgets.refresh(this@MizanApp) }
+                .collect { s -> MoneyWidgets.refresh(this@MizanApp); watch(s) }
         }
+    }
+
+    private var toldWatch = false
+    /** Only while somebody wants it, and once more to clear the watch when it is switched off. */
+    private fun watch(s: app.mizan.budget.data.FinanceState) {
+        if (!s.settings.watchOn && !toldWatch) return
+        toldWatch = s.settings.watchOn
+        app.mizan.budget.platform.WatchLink.show(this, s, app.mizan.budget.ui.Formatter(app.mizan.budget.ui.Strings.load(this, s.settings.language), s.settings))
     }
 }

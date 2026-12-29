@@ -85,7 +85,7 @@ jobs:
           MIZAN_KEY_ALIAS: ${{ secrets.MIZAN_KEY_ALIAS }}
           MIZAN_KEY_PASSWORD: ${{ secrets.MIZAN_KEY_PASSWORD }}
         run: |
-          ./gradlew :app:assembleRelease --stacktrace
+          ./gradlew :app:assembleRelease :wear:assembleRelease --stacktrace
           ./gradlew :app:bundleRelease --stacktrace
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/*universal*.apk | grep SHA-1
 
@@ -99,6 +99,7 @@ jobs:
           path: |
             app/build/outputs/apk/**/*.apk
             app/build/outputs/bundle/release/*.aab
+            wear/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

@@ -195,6 +195,8 @@ data class AppSettings(
     val findByEmail: Boolean = false,
     /** Routes of the tools in the first row, with commas. Empty shows the usual ones. */
     val pinnedTools: String = "",
+    /** The watch gets what is left and three shortcuts. */
+    val watchOn: Boolean = false,
     /** What a period leaves in its limits goes to that goal by itself. */
     val sweepAuto: Boolean = false,
     val metalsAt: Long = 0,
@@ -339,6 +341,7 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             p[K_HANDLE] = s.handle
             p[K_FIND] = s.findByEmail
             p[K_PINNED] = s.pinnedTools
+            p[K_WATCH_ON] = s.watchOn
             p[K_SWEEP_AUTO] = s.sweepAuto
             p[K_METALS_AT] = s.metalsAt
             p[K_SILVER_GRAM] = s.silverGram
@@ -533,6 +536,7 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             handle = p[K_HANDLE] ?: d.handle,
             findByEmail = p[K_FIND] ?: d.findByEmail,
             pinnedTools = p[K_PINNED] ?: d.pinnedTools,
+            watchOn = p[K_WATCH_ON] ?: d.watchOn,
             sweepAuto = p[K_SWEEP_AUTO] ?: d.sweepAuto,
             metalsAt = p[K_METALS_AT] ?: d.metalsAt,
             silverGram = p[K_SILVER_GRAM] ?: d.silverGram,
@@ -664,6 +668,7 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val K_HANDLE = string("handle")
         val K_FIND = boolean("find_email")
         val K_PINNED = string("pinned_tools")
+        val K_WATCH_ON = boolean("watch_on")
         val K_SWEEP_AUTO = boolean("sweep_auto")
         val K_METALS_AT = long("metals_at")
         val K_SILVER_GRAM = long("silver_gram")

@@ -282,6 +282,7 @@ class ToolsViewModel(
     }
     fun clearRate(from: String, to: String) = work { if ("USD" in listOf(from, to)) settings.update { it.copy(streetUsed = false) }; fx.clearManual(from, to) }
     /** The free service asks not to be called more often than its rates change. */
+    fun setWatch(on: Boolean) = work { settings.update { it.copy(watchOn = on) } }
     fun setSimple(on: Boolean) = work { settings.update { it.copy(simpleMode = on) }; Messages.show(if (on) "Simple mode is on" else "Everything is back", undo = { settings.update { it.copy(simpleMode = !on) } }) }
     fun setUpdateCheck(on: Boolean) = work { settings.update { it.copy(updateCheck = on) }; if (on) checkUpdate() }
     fun checkUpdate() = busyWork {
@@ -372,6 +373,7 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
                 }
             }
             item { SectionCard {
+                SwitchRow(t("Show Mizan on my watch"), s.settings.watchOn, t("For watches with Wear OS and the Mizan app for watches. The watch gets what is left and three shortcuts.")) { v -> vm.setWatch(v) }
                 SwitchRow(t("Tell me about new versions"), s.settings.updateCheck, t("Asks GitHub once a day. Nothing about you or your money is sent.")) { v -> vm.setUpdateCheck(v) }
                 TextButton({ vm.checkUpdate() }) { Text(t("Check now")) }
             } }

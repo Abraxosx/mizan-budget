@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Mizan</string>
+    <string name="tile">Safe to spend</string>
+    <string name="tile_about">What is left, your shortcuts, and a microphone</string>
+    <string name="open_phone">Open Mizan on your phone and switch on the watch</string>
+    <string name="say">What did you spend?</string>
+    <string name="sent">Sent to your phone</string>
+    <string name="far">Your phone is not near</string>
+</resources>

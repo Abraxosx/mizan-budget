@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">ميزان</string>
+    <string name="tile">المتاح للإنفاق</string>
+    <string name="tile_about">ما بقي لك واختصاراتك وميكروفون</string>
+    <string name="open_phone">افتح ميزان على هاتفك وفعّل الساعة</string>
+    <string name="say">ماذا أنفقت؟</string>
+    <string name="sent">أُرسل إلى هاتفك</string>
+    <string name="far">هاتفك ليس قريبًا</string>
+</resources>
