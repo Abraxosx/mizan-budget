@@ -510,20 +510,479 @@ def look():
     tap("#tab_tools", wait=10)
     tap("#tool_copilot", scroll=5)
     tap("#copilot_input")
-    typed = lambda: plain(n.get("text", "")).strip() if (n := find("#copilot_input")) is not None else ""
+    shell("input text 'how%smuch%sdid%sI%sspend%son%sgroceries'")
+    tap("Send")
+    time.sleep(2)
+    shell("input keyevent 111")
+    shot("assistant_dark")
+    if find("IQD 85,000", exact=False) is None:
+        problems.append("the assistant did not answer with the groceries total")
+    tap("#copilot_input")
+    shell("input text 'pie%schart%sof%smy%sspending%sby%scategory'")
+    tap("Send")
+    time.sleep(2)
+    shell("input keyevent 111")
+    shot("assistant_chart")
+    if find("#keep_chart") is None:
+        problems.append("the assistant did not draw the chart")
+    back()
+    back()
+    # Black instead of dark gray, for screens that switch such pixels off.
+    setting("Appearance")
+    tap("OLED", scroll=3)
+    time.sleep(1.5)
+    home()
+    up()
+    shot("home_oled")
+    tap("#tab_tools")
+    time.sleep(1)
+    shot("tools_oled")
+    home()
+    shell("settings put system font_scale 1.6")
+    time.sleep(3)
+    shell(f"am start -n {PKG}/.AppActivity")
+    time.sleep(2)
+    shot("home_large_text")
+    tap("#tab_budgets", wait=8)
+    shot("budgets_large_text")
+    tap("#open_divide")
+    time.sleep(1.5)
+    shot("divide_large_text")
+    back()
+    tap("#tab_tools")
+    time.sleep(1)
+    shot("tools_large_text")
+    home()
+    tap("#edit_home")
+    time.sleep(1)
+    shot("edit_home_large_text")
+    back()
+    home()
+    tap("#add")
+    time.sleep(1)
+    shot("quick_add_large_text")
+    back()
+    shell("settings put system font_scale 1.0")
+    shell("cmd uimode night no")
+    time.sleep(2)
+
+
+def data():
+    """Backup, export, restore on a wiped app, and the PIN lock."""
+    add("1500000", "Salary", income=True)
+    add("12500", "Dining > Coffee")
+    # Save an encrypted backup, start again as on a new phone, restore it, and look for the old figures.
+    setting("Backup and restore")
+    fill("Backup password, at least 8 characters", "tour-pass-1")
+    fill("Repeat the password", "tour-pass-1")
+    tap("Save backup")
+    time.sleep(3)
+    shot("backup_save_dialog")
+    tap("SAVE") if find("SAVE") is not None else tap("Save")
+    for _ in range(60):  # stretching the password is slow on an emulator, on purpose
+        if find("Last backup", exact=False) is not None:
+            break
+        time.sleep(1)
+    else:
+        problems.append("the backup was not saved")
+    shot("backup_saved")
+    back()
+    tap("Export", scroll=2, wait=3)
+    for _ in range(2):  # the lowest one: the button, then the one in the warning
+        x1, y1, x2, y2 = max((box(n) for n in nodes() if n.get("text") == "Export"), key=lambda b: b[3], default=[0, 0, 0, 0])
+        shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        time.sleep(2)
+    tap("SAVE") if find("SAVE") is not None else tap("Save")
+    time.sleep(4)
+    shot("export_done")
+    shell(f"pm clear {PKG}")
+    time.sleep(2)
+    # Not -W: on a busy emulator it can wait for a window that has long been drawn.
+    print(shell(f"am start -n {PKG}/.AppActivity"))
+    for _ in range(40):
+        if find("#onboarding_next") is not None:
+            break
+        time.sleep(1)
+    else:
+        print("on screen:", [n.get("text") for n in nodes() if n.get("text")][:20])
+        print(adb("logcat", "-d", "-t", "400")[-20000:])
+        problems.append("the app did not start again after it was wiped")
+    shot("onboarding")
+    tap("I have a backup", scroll=4, wait=3)
+    tap("Choose backup file")
+    time.sleep(4)
+    shot("restore_picker")
+    file = next((n for n in nodes() if n.get("text", "").endswith(".bak")), None)  # not the preview icon, which only names it
+    if file is None:
+        problems.append("the backup is not in the file picker")
+    else:
+        x1, y1, x2, y2 = box(file)
+        shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        time.sleep(3)
+    fill("Backup password", "tour-pass-1", in_sheet=True)
+    shot("restore_password")
+    tap("Restore")
+    time.sleep(6)
+    shot("restored")
+    if find("IQD 1,487,500") is None:
+        problems.append("the restored total is not on Home")
+
+    setting("Security and privacy")
+    tap("Lock with a PIN")
+    fill("PIN, at least 4 digits", "4821", in_sheet=True)
+    fill("Repeat the PIN", "4821", in_sheet=True)
+    shot("pin_form")
+    tap("Save")
+    time.sleep(3)
+    shell(f"am force-stop {PKG}")
+    shell(f"am start -W -n {PKG}/.AppActivity")
+    time.sleep(3)
+    shot("locked")
+    if find("IQD 1,487,500") is not None:
+        problems.append("the locked app shows the balance")
+    for k in "4821":
+        tap(k)
+    tap("Unlock")
+    time.sleep(3)
+    if find("IQD 1,487,500") is None:
+        problems.append("the right PIN did not open the app")
+
+
+def home():
+    for _ in range(6):
+        # A sheet that is still closing hides the tabs for a moment, and one "back" too many leaves the app.
+        end = time.time() + 2.5
+        while time.time() < end and find("#tab_home") is None:
+            time.sleep(0.3)
+        if find("#tab_home") is not None:
+            break
+        back()
+        if PKG not in shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'"):
+            shell(f"am start --user {USER} -n {PKG}/.AppActivity")
+            time.sleep(1.5)
+    tap("#tab_home")
+
+
+TOOLS = {  # in the order of the page, so that one way down passes all of them
+    "Shopping lists": "lists", "Savings": "savings", "Family budget": "family", "Accounts": "accounts", "Subscriptions": "subscriptions", "Bills and income": "recurring", "Installments and circles": "commitments", "Debts": "debts", "Goals and saving for bills": "goals",
+    "Outlook": "outlook", "What a month costs": "monthcost", "Wait-first list": "planned", "1-tap shortcuts": "shortcuts", "Cash check": "cash",
+    "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Investments": "assets", "Exchange rates": "rates",
+    "My outings": "outings", "Group costs": "groups", "Shared bills and IOUs": "ious", "Business and tax": "business", "Loyalty & gift cards": "cards", "IDs Vault": "vault", "Ask Mizan": "copilot",
+}
+
+
+def setting(row):
+    home()
+    for _ in range(3):
+        shell("input swipe 540 800 540 1900 150")
+    tap("#tab_tools")
+    time.sleep(0.6)
+    up()
+    if row not in TOOLS:
+        tap("#open_settings", wait=3)
+        time.sleep(0.6)
+    tap("#tool_" + TOOLS[row] if row in TOOLS else row, scroll=4, wait=3)
+
+
+def expect(text, problem):
+    if find(text, exact=False) is None:
+        problems.append(problem)
+        print("on screen:", [n.get("text") for n in nodes() if n.get("text")][:30])
+
+
+def everyday():
+    """What was added in 1.1: dollar price, generator, cash check and the year."""
+    setting("Exchange rates")
+    tap("Today's rate", scroll=1, wait=3)
+    fill("100 dollars cost", "150000", in_sheet=True)
+    tap("#form_save", scroll=1)
+    time.sleep(1.5)
+    expect("150,000", "the typed dollar price is not on the rates page")
+    shot("dollar_rate")
+    home()
+    if find("Hide") is not None:
+        tap("Hide")
+        time.sleep(1)
+
+    # The real channel, over the network of the test machine. Live prices are on by themselves, but a typed rate stays in use.
+    setting("Exchange rates")
+    tap("#use_street", scroll=2, wait=20)
+    for i in range(20):
+        if find("Market in Sulaymaniyah", exact=False) is not None:
+            break
+        time.sleep(1)
+    expect("Sulaymaniyah", "the market price did not arrive")
+    shot("dollar_live")
+    setting("Exchange rates")
+    expect("USD", "no dollar on the rates screen")
+    shot("rates_live")
+    home()
+    setting("Categories")
+    time.sleep(1)
+    shot("categories")
+    tap("Ready categories", scroll=22)
+    time.sleep(1)
+    shot("category_library")
+    setting("Bills and income")
+    tap("#preset_generator" if find("#preset_generator") is not None else "Generator bill", scroll=3)
+    fill("Amperes", "5", in_sheet=True)
+    fill("Price of 1 ampere", "12000", in_sheet=True)
+    expect("60,000", "five amperes at 12,000 are not 60,000")
+    shot("generator_form")
+    tap("#form_save", scroll=3)
+    time.sleep(1.5)
+    shot("generator_bill")
+    expect("60,000", "the generator bill was not saved")
+
+    setting("Cash check")
+    fill("Counted", "1400000")
+    hide_keyboard()
+    shot("cash_check")
+    expect("is missing", "the gap is not shown")
+    tap("#cash_done", scroll=1)
+    time.sleep(1.5)
+    home()
+    expect("1,400,000", "the counted cash is not the balance")
+
+    setting("Year in review")
+    shot("year_review")
+    swipe_up(2)
+    shot("year_review_lower")
+
+
+def wealth():
+    """What was added in 1.2: accounts, live prices, linked wallets, outlook, reports, groups and cards."""
+    setting("Accounts")
+    shot("accounts")
+    tap("#add_account")
+    tap("#type_loan", scroll=1)
+    fill("#account_opening", "250000", in_sheet=True)
+    tap("#form_save", scroll=1)
+    time.sleep(2)
+    expect("Loans", "the loan has no group")
+    shot("accounts_loan")
+
+    # Real prices over the network of the test machine.
+    setting("Investments")
+    tap("#add_asset")
+    fill("#coin_search", "btc", in_sheet=True)
+    fill("#asset_quantity", "0.01", in_sheet=True)
+    tap("#form_save", scroll=1)
+    for _ in range(25):
+        if find("#assets_total") is not None and find("no price yet") is None and find("%", exact=False) is not None:
+            break
+        time.sleep(1)
+    expect("0.01 BTC", "the coin was not added")
+    expect("%", "the coin has no live price")
+    tap("#add_asset")
+    tap("#kind_gold")
+    fill("#asset_quantity", "10", in_sheet=True)
+    tap("#form_save", scroll=2)
+    time.sleep(6)
+    expect("21 karat", "the gold was not added")
+    tap("Link a wallet or an exchange", scroll=2)
+    fill("#wallet_address", "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8", in_sheet=True)
+    shot("link_wallet")
+    tap("#form_save", scroll=1)
+    for _ in range(25):
+        if find("linked", exact=False) is not None:
+            break
+        time.sleep(1)
+    expect("TRX", "the wallet was not linked")
+    shot("investments")
+
+    setting("Outlook")
+    time.sleep(1)
+    shot("outlook")
+    setting("Reports")
+    time.sleep(1)
+    shot("reports")
+    setting("Group costs")
+    tap("#add_group")
+    fill("#group_name", "Trip", in_sheet=True)
+    fill("#group_person", "Sara", in_sheet=True)
+    tap("#form_save", scroll=1)
+    time.sleep(1.5)
+    tap("#add_cost")
+    fill("#cost_title", "Hotel", in_sheet=True)
+    fill("#cost_amount", "90000", in_sheet=True)
+    tap("#form_save", scroll=2)
+    time.sleep(1.5)
+    expect("45,000", "half of the hotel is not owed")
+    shot("group")
+    setting("Loyalty & gift cards")
+    tap("#add_card")
+    fill("#card_name", "Carrefour", in_sheet=True)
+    fill("#card_number", "4006381333931", in_sheet=True)
+    tap("#form_save", scroll=1)
+    time.sleep(1.5)
+    tap("Carrefour")
+    time.sleep(1)
+    shot("shop_card")
+    back()
+    home()
+
+
+def arabic():
+    """The same app from right to left."""
+    setting("Language and formats")
+    tap("العربية")
+    time.sleep(2)
+    shot("ar_appearance")
+    home()
+    time.sleep(1)
+    shot("ar_home")
+    expect("المتاح للصرف", "Home is not in Arabic")
+    if any("..." in (n.get("text") or "") or "…" in (n.get("text") or "") for n in nodes()):
+        problems.append("a text is cut off in Arabic")
+    swipe_up()
+    shot("ar_home_lower")
+    for tab in ("transactions", "budgets", "insights"):
+        tap(f"#tab_{tab}")
+        time.sleep(1)
+        shot(f"ar_{tab}")
+        if tab == "budgets":
+            if find("#mode_limits") is not None:
+                tap("#mode_limits")
+                time.sleep(1)
+            tap("#open_divide")
+            time.sleep(1.5)
+            shot("ar_divide")
+            back()
+            time.sleep(0.8)
+            tap("#help")
+            time.sleep(1)
+            shot("ar_help")
+            back()
+    swipe_up(2)
+    shot("ar_insights_lower")
+    tap("#add")
+    for k in ("2", "5"):
+        tap(f"#key_{k}")
+    shot("ar_quick_add")
+    tap("#thousands")
+    expect("25,000", "25 did not become 25,000")
+    back()
+    home()
+    tap("#tab_tools")
+    time.sleep(1)
+    shot("ar_tools")
+    tap("#open_settings")
+    shot("ar_settings")
+    home()
+    tap("#edit_home")
+    time.sleep(1)
+    shot("ar_edit_home")
+    tap("#widget_SAFE")
+    time.sleep(1)
+    shot("ar_edit_home_row")
+    home()
+
+
+def modules():
+    """Shopping lists, buckets, savings and the family space."""
+    add("1500000", "Salary", income=True)
+    setting("Shopping lists")
+    tap("#add_list")
+    tap("Weekly bazaar")
+    tap("#form_save")
+    tap("#add_item")
+    shell("input text '2%skg%srice,bread'")
+    tap("#add_item_button")
+    time.sleep(1)
+    hide_keyboard()
+    time.sleep(1.5)  # the rows move down while the keyboard leaves
+    tap("Rice")
+    time.sleep(1.5)
+    fill("Price of one (kg)", "1500", in_sheet=True)
+    shot("item_form")
+    tap("#form_save", scroll=2)
+    time.sleep(1)
+    hide_keyboard()
+    shot("shopping_list")
+    if find("IQD 3,000", exact=False) is None:
+        problems.append("the list does not add up to 3,000")
+    tap("#finish_shopping", scroll=1)
+    shot("shopping_finish")
+    tap("#form_save", scroll=2)
+    time.sleep(1)
+    # A sentence for the list, shared from another app, must not open an expense.
+    shell(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Add 2 kg tomatoes and milk to Bazaar list' -n {PKG}/.QuickAddActivity")
+    time.sleep(3)
+    shot("shared_shopping")
+    shell(f"am start -n {PKG}/.AppActivity")
+    time.sleep(2)
+    hide_keyboard()
+    shot("shared_shopping_after")
+    if wait_for("Tomatoes", 10) is None:
+        print("on screen:", [n.get("text") for n in nodes()][:60], shell("dumpsys activity activities | grep -m3 Resumed"))
+        problems.append("the shared sentence did not reach the list")
+    home()
+
+    tap("#tab_budgets")
+    tap("#mode_buckets", scroll=22)
+    tap("#divide")
+    time.sleep(1)
+    fill("Groceries", "20000", in_sheet=True)
+    shot("fill_buckets")
+    tap("#form_save", scroll=8, wait=2)
+    time.sleep(1)
+    shot("buckets")
+    tap("#add")
+    for k in ("2", "5", "000"):
+        tap(f"#key_{k}")
+    tap("Groceries", exact=False)
+    if find("#deduction") is None:
+        problems.append("the bucket was not shown before saving")
+    shot("bucket_warning")
+    tap("#quick_save")
+    time.sleep(1)
+    shot("bucket_over")
+
+    setting("Savings")
+    shot("savings")
+    swipe_up(2)
+    shot("savings_projection")
+
+    everyday()
+    wealth()
+
+    setting("Family budget")
+    shot("family_welcome")
+    tap("#family_demo", scroll=2)
+    time.sleep(3)
+    shot("family_owner")
+    tap("#family_expense")
+    fill("Amount", "15000", in_sheet=True)
+    shot("family_expense")
+    tap("#form_save", scroll=3)
+    time.sleep(2)
+    if find("IQD 525,000") is None:
+        problems.append("the family expense is not in the total")
+    swipe_up(3)
+    shot("family_charts")
+    tap("#family_members")
+    shot("family_members")
+    back()
+    arabic()
+
+
+def ask(text):
+    """Types a sentence for the assistant and sends it."""
+    tap("#copilot_input")
     shell("input text '" + text.replace(" ", "%s") + "'")
     before, still = "", 0
     for _ in range(40):  # letters still arrive on a slow machine
         time.sleep(0.6)
-        now = typed()
-        if now == text:
+        n = find("#copilot_input")
+        now = plain(n.get("text", "")) if n is not None else ""
+        if now.strip() == text:
             break
         still = still + 1 if now == before else 0
         before = now
         if still == 4 and now and text.startswith(now):  # adb gave up in the middle of the sentence
             print("typed again from:", now)
-            rest = text[len(now):]
-            shell("input text '" + rest.replace(" ", "%s") + "'")
+            shell("input text '" + text[len(now):].replace(" ", "%s") + "'")
             still = 0
     else:
         problems.append(f"the machine did not type: {text}")
