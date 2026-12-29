@@ -912,7 +912,9 @@ def modules():
     shot("shared_shopping")
     shell(f"am start -n {PKG}/.MainActivity")
     time.sleep(2)
-    if find("Tomatoes") is None:
+    shot("shared_shopping_after")
+    if wait_for("Tomatoes", 10) is None:
+        print("on screen:", [n.get("text") for n in nodes()][:60], shell("dumpsys activity activities | grep -m3 Resumed"))
         problems.append("the shared sentence did not reach the list")
     home()
 
@@ -1139,7 +1141,7 @@ def tool(name, tag):
     tap("#tab_tools")
     time.sleep(0.6)
     up()
-    tap("#tool_" + tag, scroll=5, wait=3)
+    tap("#tool_" + tag, scroll=8, wait=3)
     time.sleep(1.2)
 
 

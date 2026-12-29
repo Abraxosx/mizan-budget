@@ -462,6 +462,9 @@ class QuickAddViewModel(
     }
 
     /** "Add 2 kg tomatoes to the Bazaar list" is not an expense yet. */
+    /** Something went to a shopping list instead of into the form. */
+    val listed = MutableStateFlow(false)
+
     private suspend fun shoppingFrom(text: String): Unit? {
         val lists = shopping.lists().first()
         val said = ShoppingParser.parse(text, lists.map { it.name }) ?: return null
@@ -478,6 +481,7 @@ class QuickAddViewModel(
         }
         Messages.show("Added to %1: %2", list.name, said.items.joinToString { it.name }, undo = { ids.forEach { shopping.deleteItem(it) } })
         if (!state.value.started) reset()
+        listed.value = true
         return Unit
     }
 

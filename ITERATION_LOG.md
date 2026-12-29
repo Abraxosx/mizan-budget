@@ -158,3 +158,4 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 152 | Two phones, one bill, real server | The guest read "Paid at the till by Me" | The owner had never typed a name | Sharing asks for it once and remembers it from earlier bills |
 | 153 | Emulator tour | The amount of a new shortcut was far below a wall of suggestions | They stayed after a name was typed | The name comes first, and the suggestions leave when there is one. The same for goals |
 | 154 | Emulator pictures | The list of the bazaar began below a wall of suggestions | The first shelf stayed open | It closes by itself once something is on the list |
+| 155 | Emulator tour | After a sentence was shared to the shopping list, a dark empty window stayed in front | The window waits for its form to close, and there is none for a list | It leaves after its message |

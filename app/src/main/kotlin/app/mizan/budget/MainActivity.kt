@@ -243,6 +243,9 @@ class QuickAddActivity : MizanActivity() {
                         QuickAddHost(quick, finance, { finish() }, onOuting = { id -> startActivity(Intent(this@QuickAddActivity, MainActivity::class.java).putExtra(MainActivity.ROUTE, "outing/$id")) }, onSaved = { Toast.makeText(this@QuickAddActivity, saved, Toast.LENGTH_SHORT).show() })
                     }
                     MessageBar(host, Modifier.align(Alignment.TopCenter))
+                    // There is no form to close after a sentence for the shopping list, only a message with its undo.
+                    val listed by quick.listed.collectAsStateWithLifecycle()
+                    LaunchedEffect(listed) { if (listed) { kotlinx.coroutines.delay(4_000); finish() } }
                 } }
             } }
         }
@@ -250,6 +253,7 @@ class QuickAddActivity : MizanActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        quick.listed.value = false
         handle(intent)
     }
 
