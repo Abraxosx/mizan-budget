@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -75,7 +76,6 @@ import app.mizan.budget.BuildConfig
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.TransactionFilter
 import app.mizan.budget.platform.Diagnostics
-import app.mizan.budget.ui.screens.ShareViewModel
 import app.mizan.budget.ui.screens.AccountOrderScreen
 import app.mizan.budget.ui.screens.AccountPage
 import app.mizan.budget.ui.screens.AccountScreen
@@ -136,12 +136,14 @@ import app.mizan.budget.ui.screens.SavingsScreen
 import app.mizan.budget.ui.screens.SecurityScreen
 import app.mizan.budget.ui.screens.SettingsScreen
 import app.mizan.budget.ui.screens.SetupScreen
+import app.mizan.budget.ui.screens.ShareViewModel
 import app.mizan.budget.ui.screens.ShoppingListScreen
 import app.mizan.budget.ui.screens.ShoppingListsScreen
 import app.mizan.budget.ui.screens.ShoppingViewModel
 import app.mizan.budget.ui.screens.ShortcutsScreen
 import app.mizan.budget.ui.screens.SplitGroupScreen
 import app.mizan.budget.ui.screens.SplitGroupsScreen
+import app.mizan.budget.ui.screens.SubscriptionsScreen
 import app.mizan.budget.ui.screens.TagsScreen
 import app.mizan.budget.ui.screens.TogetherViewModel
 import app.mizan.budget.ui.screens.ToolsHubScreen
@@ -257,17 +259,25 @@ object MizanNavigation {
             if (wide) NavigationRail(containerColor = MaterialTheme.colorScheme.background, header = { AddButton(quick, ::go) }) {
                 tabs.forEach { x -> NavigationRailItem(x.route == here, { if (x.route == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x.route) }, { Icon(x.icon, null) }, Modifier.testTag("tab_${x.route}"), label = { Text(t(x.label), maxLines = 1) }) }
             }
-            Box(Modifier.weight(1f)) {
+            var visible by rememberSaveable(here) { mutableStateOf(true) }
+            // Downwards the button gets out of the way of the last row; any move back up brings it again.
+            val hiding = remember(here) { object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                    if (consumed.y < -3f) visible = false else if (consumed.y > 3f || available.y > 3f) visible = true
+                    return androidx.compose.ui.geometry.Offset.Zero
+                }
+            } }
+            Box(Modifier.weight(1f).then(if (onTab && !wide) Modifier.nestedScroll(hiding) else Modifier)) {
                 val bottom = if (onTab && !wide) 80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 Graph(nav, s, app, quick, ledger, tools, PaddingValues(bottom = bottom), wide, ::go)
                 if (onTab && !wide) {
                     BottomBar(here, Modifier.align(Alignment.BottomCenter)) { x -> if (x == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x) }
                     // Low and at the side, where a thumb is, and above the five tabs instead of between them.
-                    if (here != "tools") Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 14.dp)) { AddButton(quick, ::go) }
+                    if (here != "tools") androidx.compose.animation.AnimatedVisibility(visible, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 14.dp), enter = androidx.compose.animation.scaleIn() + fadeIn(), exit = androidx.compose.animation.scaleOut() + fadeOut()) { AddButton(quick, ::go) }
                 }
             }
         } } }
-        QuickAddHost(quick, s)
+        QuickAddHost(quick, s, onOuting = { go("outing/$it") })
         val adding by quick.ui.collectAsStateWithLifecycle()
         val divide by quick.divide.collectAsStateWithLifecycle()
         if (divide && !adding.open) DivideOffer(quick.arrived, ui.settings.baseCurrency, { quick.dividingAnswered() }, { part -> quick.dividingAnswered(); quick.openSavings(amount = part) }) { quick.dividingAnswered(); go("divide") }
@@ -384,7 +394,9 @@ private fun Graph(
         composable("categories") { BudgetsScreen(s, plan, buckets, PaddingValues(bottom = padding.calculateBottomPadding()), back, go) }
         composable("goals") { GoalsScreen(s, plan, back) { quick.openSavings(it) } }
         composable("debts") { DebtsScreen(s, plan, back) }
-        composable("recurring") { RecurringScreen(s, plan, back) }
+        composable("recurring") { RecurringScreen(s, plan, back, go) }
+        composable("payday") { RecurringScreen(s, plan, back, go, payday = true) }
+        composable("subscriptions") { SubscriptionsScreen(s, plan, back, go) }
         composable("ious") { IousScreen(s, plan, back) }
         composable("rules") { RulesScreen(s, plan, back) }
         composable("shortcuts") { ShortcutsScreen(s, plan, quick, back) }
@@ -411,7 +423,7 @@ private fun Graph(
         composable("account") { AccountScreen(s.settings, koinViewModel<AccountViewModel>(), onBack = back) }
         composable("setup") { SetupScreen(s, app, back, go) }
         composable("integrity") { IntegrityScreen(tools, back) }
-        composable("tools") { ToolsHubScreen(padding, go) }
+        composable("tools") { ToolsHubScreen(s.settings, app, padding, go) }
         composable("customize") { EditHomeScreen(s.settings, app, back) }
         composable("settings") { SettingsScreen(s, tools, back, go) }
         composable("appearance") { AppearanceScreen(s, app, tools, back) }

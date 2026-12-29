@@ -158,6 +158,7 @@ class MainActivity : MizanActivity() {
     private val quick: QuickAddViewModel by viewModel()
     private val account: AccountRepository by inject()
     private val family: FamilyRepository by inject()
+    private val share: app.mizan.budget.data.ShareRepository by inject()
     private val route = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -196,7 +197,9 @@ class MainActivity : MizanActivity() {
     private fun open(intent: Intent) {
         val link = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW && it.scheme == "mizan" && it.host == "login" }
         val invite = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW && it.scheme == "mizan" && it.host == "family" }
-        if (invite != null) { family.arrived.value = invite.toString(); route.value = "family" }
+        val bill = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW && it.scheme == "mizan" && it.host == "share" }
+        if (bill != null) { share.arrived.value = bill.toString(); route.value = "outings" }
+        else if (invite != null) { family.arrived.value = invite.toString(); route.value = "family" }
         else if (link != null) { account.arrived.value = link; route.value = "account" }
         else route.value = intent.getStringExtra(ROUTE)?.takeIf(::known)
     }
@@ -212,8 +215,8 @@ class MainActivity : MizanActivity() {
 
     companion object {
         const val ROUTE = "route"
-        private val ROUTES = setOf("home", "review", "planned", "backup", "family", "lists", "budgets", "insights", "accounts", "recurring", "settings", "cash", "account", "export", "shortcuts", "commitments", "outings", "reports", "reports/THIS_MONTH")
-        private val ENTRY = Regex("tx/[0-9]{1,18}")
+        private val ROUTES = setOf("home", "review", "planned", "backup", "family", "lists", "budgets", "insights", "accounts", "recurring", "settings", "cash", "account", "export", "shortcuts", "commitments", "subscriptions", "vault", "copilot?voice=1", "cards", "groups", "outings", "reports", "reports/THIS_MONTH")
+        private val ENTRY = Regex("(tx|outing|group)/[0-9]{1,18}")
         private fun known(route: String) = route in ROUTES || ENTRY.matches(route)
     }
 }
@@ -237,7 +240,7 @@ class QuickAddActivity : MizanActivity() {
                     if (!ui.settings.onboarded) LaunchedEffect(Unit) { startActivity(Intent(this@QuickAddActivity, MainActivity::class.java)); finish() }
                     else if (finance != null) {
                         val saved = ui.formatter.t("Saved")
-                        QuickAddHost(quick, finance, { finish() }) { Toast.makeText(this@QuickAddActivity, saved, Toast.LENGTH_SHORT).show() }
+                        QuickAddHost(quick, finance, { finish() }, onOuting = { id -> startActivity(Intent(this@QuickAddActivity, MainActivity::class.java).putExtra(MainActivity.ROUTE, "outing/$id")) }, onSaved = { Toast.makeText(this@QuickAddActivity, saved, Toast.LENGTH_SHORT).show() })
                     }
                     MessageBar(host, Modifier.align(Alignment.TopCenter))
                 } }

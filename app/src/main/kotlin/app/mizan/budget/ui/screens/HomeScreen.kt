@@ -111,6 +111,7 @@ import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.moved
 import app.mizan.budget.ui.rememberReorderState
 import app.mizan.budget.ui.reorderItem
+import app.mizan.budget.ui.swipePeriods
 import app.mizan.budget.ui.t
 import app.mizan.budget.ui.toScreenEdges
 import app.mizan.budget.ui.upTo
@@ -139,6 +140,8 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
         card !in s.settings.hiddenCards && when (card) {
             HomeCard.ALERTS -> waiting.isNotEmpty()
             HomeCard.TEMPLATES -> s.activeAccounts.any { it.pinned } || s.activeCategories.any { it.pinned } || s.settings.savedFilters.isNotEmpty()
+            HomeCard.START -> start
+            HomeCard.DUE -> s.dueSoon.isNotEmpty()
             HomeCard.CASH -> cashCheckDue(s)
             HomeCard.SPEED -> s.shortcuts.any { it.pinned } || habits.isNotEmpty()
             HomeCard.RATE -> wantsDollarRate(s)
@@ -180,11 +183,6 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
                     Text(t("Add a rate for %1 so its balance counts in your totals.", s.missingRates.joinToString()), color = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
-            fun first() = item(key = "start", contentType = "start") {
-                StartCard(s, app) { step -> when (step) { "add" -> quick.openNew(); "salary" -> quick.openSalary(); "savings" -> quick.openSavings(); else -> go(step) } }
-            }
-            val anchor = listOf(HomeCard.PILLS, HomeCard.ACTIONS).firstOrNull { it in order }
-            if (start && anchor == null) first()
             order.forEach { card ->
                 item(key = card.name, contentType = card.name) {
                     val held = reorder.dragged == card.name
@@ -195,7 +193,6 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
                     val place = if (held) Modifier.zIndex(1f).graphicsLayer { translationY = reorder.shift; scaleX = 1.02f; scaleY = 1.02f; if (raised) { shadowElevation = 10.dp.toPx(); shape = corners } } else Modifier.animateItem()
                     Box(Modifier.reorderItem(reorder, card.name).then(place)) { HomeCardContent(card, s, period, app, plan, quick, habits, go) }
                 }
-                if (start && card == anchor) first()
             }
 if (folded.isNotEmpty()) item(key = "more", contentType = "more") { MoreRow(folded.size, s.settings.moreOpen) { app.update { it.copy(moreOpen = !it.moreOpen) } } }
             if (s.settings.moreOpen) folded.forEach { card -> item(key = card.name, contentType = card.name) { Box(Modifier.animateItem()) { HomeCardContent(card, s, period, app, plan, quick, habits, go) } } }
@@ -208,7 +205,7 @@ private fun HomeCardContent(card: HomeCard, s: FinanceState, period: Period, app
     val compact = s.settings.compact || card in s.settings.compactCards
     CompositionLocalProvider(LocalQuietTitles provides true) {
         when (card) {
-            HomeCard.SAFE -> SafeCard(s, period, compact)
+            HomeCard.SAFE -> SafeCard(s, period, compact) { scope -> app.update { it.copy(heroScope = scope) } }
             HomeCard.CONSCIENCE -> remember(s) { Conscience.speak(s.context) }?.let { ConscienceCard(it, app, go) }
             HomeCard.DISCOVER -> DiscoverCard(s, app, go)
             HomeCard.ACTIONS -> ActionsRow(quick, compact, go)
@@ -220,6 +217,13 @@ private fun HomeCardContent(card: HomeCard, s: FinanceState, period: Period, app
             HomeCard.ACCOUNTS -> AccountsRail(s, plan, quick, compact, go)
             HomeCard.PACE -> PaceCard(s, compact, go)
             HomeCard.CASH -> CashCard(go)
+            HomeCard.START -> StartCard(s, app) { step -> when (step) { "add" -> quick.openNew(); "salary" -> quick.openSalary(); "savings" -> quick.openSavings(); else -> go(step) } }
+            HomeCard.DUE -> DueStrip(s, go)
+            HomeCard.SUBSCRIPTIONS -> SubscriptionsWidget(s, compact, go)
+            HomeCard.INSTALLMENTS -> InstallmentsWidget(s, compact, go)
+            HomeCard.OUTINGS -> OutingsWidget(s, compact, go)
+            HomeCard.GROUPS -> GroupsWidget(compact, go)
+            HomeCard.LOYALTY -> LoyaltyWidget(go)
             HomeCard.RATE -> DollarGlance(s, plan, go)
             HomeCard.BUDGETS -> WatchCard(s, period, compact, go)
             HomeCard.UPCOMING -> UpcomingCard(s, compact, go)
@@ -242,7 +246,7 @@ private fun HomeCardContent(card: HomeCard, s: FinanceState, period: Period, app
 }
 
 /** Widgets without a surface of their own. */
-private val bare = setOf(HomeCard.TEMPLATES, HomeCard.ACTIONS, HomeCard.SPEED, HomeCard.ACCOUNTS)
+private val bare = setOf(HomeCard.TEMPLATES, HomeCard.DUE, HomeCard.LOYALTY, HomeCard.ACTIONS, HomeCard.SPEED, HomeCard.ACCOUNTS)
 
 /** "Dec 2026", or the two days between which a period from payday to payday runs. */
 internal fun periodName(p: Period, f: Formatter): String {
@@ -284,14 +288,22 @@ internal fun RailTitle(text: String, action: String, onAction: () -> Unit) = Box
 
 /** The one figure that matters: what can still be spent, how much of that a day, and whether that is more than an even pace. */
 @Composable
-private fun SafeCard(s: FinanceState, period: Period, compact: Boolean) {
+private fun SafeCard(s: FinanceState, period: Period, compact: Boolean, onScope: (String) -> Unit) {
     val f = fmt
     val safe = s.context.safe
     val running = period == s.context.period
     var math by rememberSaveable { mutableStateOf(false) }
-    val left = if (running) safe.total else s.analytics.income(period) - s.analytics.spend(period) - s.moved(period)
-    HeroCard(alarm = left < 0) {
-        HeroText(if (running) t("Safe to spend") else t("What remained"), style = MaterialTheme.typography.titleSmall)
+    val all = if (running) safe.total else s.analytics.income(period) - s.analytics.spend(period) - s.moved(period)
+    // A swipe looks at one kind of money only: what of the safe amount is there in cash, or in the bank.
+    val cash = remember(s) { s.balances.filter { !it.account.archived && !it.account.savings && it.account.type == app.mizan.core.domain.AccountType.CASH }.sumOf { it.base } }
+    val bank = remember(s) { s.balances.filter { !it.account.archived && !it.account.savings && it.account.type.liquid && it.account.type != app.mizan.core.domain.AccountType.CASH }.sumOf { it.base } }
+    val scopes = if (running && s.activeAccounts.count { !it.savings && it.type.liquid } > 1) listOf("ALL", "CASH", "BANK") else listOf("ALL")
+    val scope = s.settings.heroScope.takeIf { it in scopes } ?: "ALL"
+    val there = if (scope == "CASH") cash else if (scope == "BANK") bank else null
+    val left = there?.let { minOf(all, maxOf(0L, it)) } ?: all
+    fun turn(by: Int) { val at = scopes.indexOf(scope) + by; if (at in scopes.indices) onScope(scopes[at]) }
+    HeroCard(if (scopes.size > 1) Modifier.swipePeriods({ turn(-1) }) { turn(1) }.testTag("safe_card") else Modifier, alarm = all < 0) {
+        HeroText(if (!running) t("What remained") else when (scope) { "CASH" -> t("Safe to spend in cash"); "BANK" -> t("Safe to spend from the bank"); else -> t("Safe to spend") }, style = MaterialTheme.typography.titleSmall)
         VSpace(2.dp)
         BigMoney(
             left, Modifier.fillMaxWidth().let { if (running) it.clickable(onClickLabel = t("Show the math")) { math = true } else it }.testTag("safe_total"),
@@ -309,6 +321,20 @@ private fun SafeCard(s: FinanceState, period: Period, compact: Boolean) {
             val used = MoneyMath.ratioBps(spent, whole) ?: 0L
             val even = period.dayIndex(s.today) * 10_000L / period.days
             BudgetBar(used, even, if (left < 0) BudgetLevel.OVER else if (used > even + 1_500) BudgetLevel.WARNING else BudgetLevel.OK, height = 6.dp)
+        }
+        if (scopes.size > 1) {
+            VSpace(10.dp)
+            if (there != null) HeroText(if (scope == "CASH") t("%1 in cash altogether", f.money(there)) else t("%1 in the bank altogether", f.money(there)), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                scopes.forEach { x ->
+                    val on = x == scope
+                    Text(
+                        when (x) { "CASH" -> t("Cash"); "BANK" -> t("Bank"); else -> t("All") },
+                        Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button) { onScope(x) }.testTag("scope_$x").padding(vertical = 10.dp, horizontal = 6.dp),
+                        style = if (on) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium, color = LocalContentColor.current.copy(alpha = if (on) 1f else 0.62f),
+                    )
+                }
+            }
         }
     }
     if (math) MathDialog(
@@ -428,7 +454,7 @@ private fun AccountsRail(s: FinanceState, plan: PlanViewModel, quick: QuickAddVi
     Column {
         RailTitle(t("Accounts"), t("See all")) { go("accounts") }
         VSpace(8.dp)
-        LazyRow(Modifier.toScreenEdges().fillMaxWidth().testTag("accounts_rail"), state = rail, contentPadding = PaddingValues(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(Modifier.toScreenEdges().fillMaxWidth().testTag("accounts_rail"), state = rail, contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding + 76.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (shown.size > 1) item(key = "total") { MiniAccount(t("Total"), Icons.Rounded.AccountBalanceWallet, null, s.context.netWorth, s.settings.baseCurrency, compact, Modifier.testTag("accounts_total")) { math = true } }
             items(shown, { it.account.id }) { b -> MiniAccount(b.account.name, CategoryIcons.account(b.account.type), accountColor(b.account, s), b.current, b.account.currency, compact, Modifier.testTag("home_account_${b.account.name}")) { go("accountpage/${b.account.id}") } }
             item(key = "deposit") { EndChip(Icons.Rounded.AddCard, t("Deposit"), compact, "home_deposit") { quick.openDeposit() } }
@@ -505,7 +531,7 @@ private fun UpcomingCard(s: FinanceState, compact: Boolean, go: (String) -> Unit
 @Composable
 private fun RecentCard(s: FinanceState, period: Period, quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
     if (s.transactions.isEmpty()) {
-        EmptyState(Icons.Rounded.ReceiptLong, t("No entries yet"), t("Tap + to add your first expense. It stays on this phone unless you make a backup."), action = t("Add expense"), onAction = { quick.openNew() })
+        EmptyState(Icons.Rounded.ReceiptLong, t("No entries yet"), t("Tap + to add your first expense.") + " " + keptWhere(s), action = t("Add expense"), onAction = { quick.openNew() })
         return
     }
     val f = fmt
@@ -604,3 +630,7 @@ private fun StreakCard(s: FinanceState) {
     }
 }
 
+
+/** Where the entries are kept, as it is right now. */
+@Composable
+internal fun keptWhere(s: FinanceState): String = if (s.settings.accountEmail.isNotEmpty()) t("Synced to your account.") else t("Local only — sign in to keep your data across reinstalls.")

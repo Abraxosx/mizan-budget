@@ -120,6 +120,7 @@ val appModule: Module = module {
     single { RoomWealthRepository(get(), get()) }
     single { AssetUpdater(get(), get(), get(), get(), get()) }
     single { RoomTogetherRepository(get(), get()) }
+    single { app.mizan.budget.data.PaydayRepository(get(), get(), get(), get()) }
     single { FinanceStore(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { VaultKeys(get()) }
     single { IdVault(get(), get(), get()) }
@@ -143,9 +144,9 @@ val appModule: Module = module {
     viewModel { ScanViewModel(get(), get(), get()) }
     viewModel { AccountViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get(), get()) }
-    viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get(), get()) }
-    viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { CopilotViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { WealthViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { ShoppingViewModel(get(), get(), get(), get()) }

@@ -105,6 +105,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -462,6 +463,19 @@ fun HueSlider(selected: Int, onSelect: (Int) -> Unit) {
     Slider(hue, { hue = it }, Modifier.semantics { contentDescription = label }, onValueChangeFinished = { onSelect(color) }, valueRange = 0f..359f, colors = SliderDefaults.colors(thumbColor = Color(color), activeTrackColor = Color(color)))
 }
 
+/** Fades the side of a row where more is waiting, so that a cut-off chip looks like something to scroll to. */
+@Composable
+fun Modifier.fadingEdge(more: () -> Boolean, before: () -> Boolean = { false }): Modifier {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    return graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val w = 36.dp.toPx()
+        fun fade(left: Boolean) = drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(if (left) listOf(Color.Transparent, Color.Black) else listOf(Color.Black, Color.Transparent), if (left) 0f else size.width - w, if (left) w else size.width), androidx.compose.ui.geometry.Offset(if (left) 0f else size.width - w, 0f), androidx.compose.ui.geometry.Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        if (more()) fade(rtl)
+        if (before()) fade(!rtl)
+    }
+}
+
 /** Horizontally scrolling single choice. */
 @Composable
 fun <T> ChoiceChips(options: List<T>, selected: T?, label: @Composable (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
@@ -470,7 +484,7 @@ fun <T> ChoiceChips(options: List<T>, selected: T?, label: @Composable (T) -> St
     // Where the chosen one stands, counted from the side one starts reading. A choice far down the row is in sight from the start.
     var at by remember { mutableStateOf<Int?>(null) }
     androidx.compose.runtime.LaunchedEffect(at != null, scroll.maxValue) { at?.let { if (it > scroll.viewportSize && scroll.value == 0) scroll.scrollTo((it - scroll.viewportSize).coerceIn(0, scroll.maxValue)) } }
-    Row(modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.fillMaxWidth().fadingEdge({ scroll.canScrollForward }, { scroll.canScrollBackward }).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { o ->
             val on = o == selected
             Chip(label(o), on, modifier = if (on) Modifier.onPlaced { c -> if (at == null) at = c.parentLayoutCoordinates?.size?.width?.let { w -> val x = c.positionInParent().x.toInt(); (if (rtl) w - x else x + c.size.width) + 48 } } else Modifier) { onSelect(o) }

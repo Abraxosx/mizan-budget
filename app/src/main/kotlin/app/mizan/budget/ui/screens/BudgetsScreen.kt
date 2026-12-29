@@ -221,12 +221,21 @@ private fun TotalCard(s: FinanceState, views: List<BudgetPlanner.BudgetView>, ru
     }
 }
 
+/** Whether the money of a limit goes faster than its time. Nothing is said while both go together. */
+@Composable
+internal fun VelocityBadge(st: BudgetStatus, s: FinanceState) {
+    val v = if (st.available <= 0) app.mizan.core.domain.Velocity.EVEN else app.mizan.core.domain.Velocity.of(st.usedBps, s.context.period, s.today)
+    if (v == app.mizan.core.domain.Velocity.EVEN) return
+    val fast = v == app.mizan.core.domain.Velocity.FAST
+    Text(if (fast) "↑ " + t("Fast") else "↓ " + t("Calm"), Modifier.padding(end = 8.dp).testTag(if (fast) "velocity_fast" else "velocity_calm"), style = MaterialTheme.typography.labelMedium, color = if (fast) moneyColors.warning else moneyColors.income)
+}
+
 @Composable
 internal fun LeftText(st: BudgetStatus, saving: Boolean = false) {
     val f = fmt
     Text(
-        when { saving && st.remaining <= 0 -> t("Reached!"); saving -> t("%1 to go", f.money(st.remaining)); st.remaining >= 0 -> t("%1 left", f.money(st.remaining)); else -> t("%1 over", f.money(-st.remaining)) }, style = MaterialTheme.typography.titleSmall,
-        color = if (saving) moneyColors.income else when (st.level) { BudgetLevel.OVER -> moneyColors.expense; BudgetLevel.WARNING -> moneyColors.warning; BudgetLevel.OK -> MaterialTheme.colorScheme.onSurface },
+        when { st.available <= 0 && st.spent <= 0 -> t("Waiting for income"); saving && st.remaining <= 0 -> t("Reached!"); saving -> t("%1 to go", f.money(st.remaining)); st.remaining >= 0 -> t("%1 left", f.money(st.remaining)); else -> t("%1 over", f.money(-st.remaining)) }, style = MaterialTheme.typography.titleSmall,
+        color = if (st.available <= 0 && st.spent <= 0) MaterialTheme.colorScheme.onSurfaceVariant else if (saving) moneyColors.income else when (st.level) { BudgetLevel.OVER -> moneyColors.expense; BudgetLevel.WARNING -> moneyColors.warning; BudgetLevel.OK -> MaterialTheme.colorScheme.onSurface },
     )
 }
 
@@ -263,6 +272,7 @@ private fun CategoryCard(
             VSpace(4.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Hint((if (saving) t("%1 put aside", f.money(st.spent)) else t("%1 spent", f.money(st.spent))) + if (st.carriedIn != 0L) " · " + t("%1 carried over", f.money(st.carriedIn, signed = true)) else "", Modifier.weight(1f).padding(end = 8.dp))
+                if (!saving && running) VelocityBadge(st, s)
                 LeftText(st, saving)
             }
             if (!saving && running && st.level != BudgetLevel.OVER && st.projectedSpend > st.available && st.paceBps > 1_500) Text(t("At this pace you will spend %1", f.money(st.projectedSpend)), style = MaterialTheme.typography.bodySmall, color = moneyColors.warning)

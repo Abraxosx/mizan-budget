@@ -129,14 +129,15 @@ import app.mizan.core.parsing.Calculator
 import java.io.File
 
 @Composable
-fun QuickAddHost(vm: QuickAddViewModel, finance: FinanceState, onClosed: () -> Unit = {}, onSaved: () -> Unit = {}) {
+fun QuickAddHost(vm: QuickAddViewModel, finance: FinanceState, onClosed: () -> Unit = {}, onSaved: () -> Unit = {}, onOuting: (Long) -> Unit = {}) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     if (!ui.open) return
     val saving by rememberUpdatedState(ui.saving)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !saving })
     ModalBottomSheet({ if (!saving) { vm.close(); onClosed() } }, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface, contentWindowInsets = { WindowInsets.statusBars }) {
         SheetMessages()
-        QuickAddForm(ui, finance, vm) { onSaved(); onClosed() }
+        if (ui.choosing && ui.receipt != null && !ui.scanning) ReceiptChoice(ui, finance, vm, { onOuting(it); onClosed() }) { onSaved(); onClosed() }
+        else QuickAddForm(ui, finance, vm) { onSaved(); onClosed() }
     }
 }
 
@@ -260,6 +261,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             }
         }
     }
+    ui.twice?.let { x -> TwiceDialog(x, vm, onDone) }
     if (impulse) androidx.compose.material3.AlertDialog(
         { impulse = false }, title = { Text(t("Buy it now or sleep on it?")) }, text = { Text(t("This is above the limit you set for spontaneous purchases.")) },
         confirmButton = { TextButton({ impulse = false; vm.wait(onDone) }) { Text(t("Wait first")) } }, dismissButton = { TextButton({ impulse = false; vm.save(onDone = onDone) }) { Text(t("Save anyway")) } },

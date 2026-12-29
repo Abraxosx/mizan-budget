@@ -194,6 +194,10 @@ fun CommitmentsScreen(s: FinanceState, vm: TogetherViewModel, onBack: () -> Unit
     val month = TimeRanges.monthOf(s.today)
     val due = remember(s) { Commitments.dueIn(s.installments, s.circles, Period(CalendarDate.of(2000, 1, 1), month.end), s.context.toBase) }
     val rest = s.installments.sumOf { s.context.toBase(it.accountId, it.plan.remaining) }
+    fun pick(x: app.mizan.core.domain.BillPreset?) {
+        choosing = false
+        account?.let { a -> part = Installment(name = x?.let { f.t(it.name) }.orEmpty(), total = 0, count = 12, paid = 0, every = Recurrence(Frequency.MONTHLY, 1, s.today), accountId = a, categoryId = x?.let { app.mizan.core.domain.BillPresets.categoryFor(it, s.activeCategories) }) } ?: go("accounts")
+    }
     Screen(t("Installments and circles"), onBack, help = HelpPage.COMMITMENTS, add = AddAction("Add", "add_commitment") { choosing = true }) { inner ->
         ScreenList(inner) {
             if (s.installments.isEmpty() && s.circles.isEmpty()) item(key = "none") { EmptyState(Icons.Rounded.CreditScore, t("Nothing here yet"), t("Add what you pay in parts, such as a phone or a car, or a savings circle with friends. Mizan keeps the money aside and reminds you.")) }
@@ -238,11 +242,13 @@ fun CommitmentsScreen(s: FinanceState, vm: TogetherViewModel, onBack: () -> Unit
                     }
                 }
             }
-            item(key = "bills") { SectionCard { app.mizan.budget.ui.NavRow(t("Bills and subscriptions"), Icons.Rounded.CreditScore, t("What comes back every month without an end")) { go("recurring") } } }
+            if (s.installments.isEmpty() && s.circles.isEmpty()) item(key = "presets") { PresetPicker(app.mizan.core.domain.BillPresets.installments, onOwn = { pick(null) }) { pick(it) } }
         }
     }
     if (choosing) FormSheet(t("What do you want to add?"), { choosing = false }) {
-        app.mizan.budget.ui.NavRow(t("An installment plan"), Icons.Rounded.CreditScore, t("A total paid in a fixed number of parts")) { choosing = false; account?.let { part = Installment(name = "", total = 0, count = 12, paid = 0, every = Recurrence(Frequency.MONTHLY, 1, s.today), accountId = it) } ?: go("accounts") }
+        Text(t("An installment plan"), style = MaterialTheme.typography.titleSmall)
+        Hint(t("A total paid in a fixed number of parts"))
+        PresetPicker(app.mizan.core.domain.BillPresets.installments, onOwn = { pick(null) }) { pick(it) }
         app.mizan.budget.ui.NavRow(t("A savings circle"), Icons.Rounded.Groups, t("Everybody pays in each month, and one after the other gets the pot")) { choosing = false; account?.let { circle = SavingsCircle(name = "", share = 0, members = 10, turn = 1, every = Recurrence(Frequency.MONTHLY, 1, s.today), accountId = it) } ?: go("accounts") }
     }
     part?.let { x -> InstallmentForm(x, s, vm) { part = null } }

@@ -2,6 +2,7 @@ package app.mizan.budget.ui.screens
 
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceStore
+import app.mizan.budget.data.PaydayRepository
 import app.mizan.budget.data.ReceiptVault
 import app.mizan.budget.data.RoomFxRepository
 import app.mizan.budget.data.RoomLedgerRepository
@@ -26,6 +27,7 @@ import app.mizan.core.domain.GoalKind
 import app.mizan.core.domain.Invoice
 import app.mizan.core.domain.Iou
 import app.mizan.core.domain.MileageTrip
+import app.mizan.core.domain.PaydayStep
 import app.mizan.core.domain.PlannedPurchase
 import app.mizan.core.domain.PlannedStatus
 import app.mizan.core.domain.QuickShortcut
@@ -33,6 +35,7 @@ import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.Rule
 import app.mizan.core.domain.StarterCategory
+import app.mizan.core.domain.SubscriptionInfo
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
@@ -55,6 +58,7 @@ class PlanViewModel(
     private val vault: ReceiptVault,
     private val fx: RoomFxRepository,
     private val context: android.content.Context,
+    private val payday: PaydayRepository,
 ) : MizanViewModel() {
     val changes: StateFlow<List<app.mizan.budget.data.ChangeLogEntity>> = planning.changes().keep(emptyList())
     val ious: StateFlow<List<Iou>> = planning.ious().keep(emptyList())
@@ -208,6 +212,16 @@ class PlanViewModel(
     fun deleteDebt(d: Debt) = work { planning.deleteDebt(d.id); Messages.show("Deleted", undo = { planning.saveDebt(d) }) }
     fun saveRecurring(r: RecurringItem, done: () -> Unit) = work(done) { planning.saveRecurring(r); planning.postDueItems(Clock.today(), Clock.now()) }
     fun deleteRecurring(r: RecurringItem) = work { planning.deleteRecurring(r.id); Messages.show("Deleted", undo = { planning.saveRecurring(r) }) }
+    fun saveSubscription(r: RecurringItem, info: SubscriptionInfo, done: () -> Unit) = work(done) { planning.saveSubscription(r, info); planning.postDueItems(Clock.today(), Clock.now()) }
+    fun deleteSubscription(r: RecurringItem, info: SubscriptionInfo) = work { planning.deleteRecurring(r.id); Messages.show("Deleted", undo = { planning.saveSubscription(r, info) }) }
+    fun pause(r: RecurringItem, on: Boolean) = work { planning.pause(r.id, on, Clock.today()); Messages.show(if (on) "%1 is paused" else "%1 goes on", r.name, undo = { planning.pause(r.id, !on, Clock.today()) }) }
+    /** The salary and everything chosen with it. One undo takes all of it back. */
+    fun payday(amount: Long, accountId: Long, categoryId: Long?, payee: String, steps: List<PaydayStep>, savingsName: String, done: () -> Unit) = work(done) {
+        val today = Clock.today(); val now = Clock.now()
+        val d = payday.run(app.mizan.core.domain.EntryDraft(type = TxType.INCOME, accountId = accountId, amount = amount, date = today, utcMillis = now, categoryId = categoryId, payee = payee), steps, savingsName, store.current(), today, now)
+        settings.update { it.copy(lastPayday = today.epochDay) }
+        Messages.show("Payday is done", undo = { payday.undo(d) })
+    }
     fun saveShortcut(x: QuickShortcut, done: () -> Unit = {}) = work(done) { planning.saveShortcut(x) }
     fun deleteShortcut(x: QuickShortcut) = work { planning.deleteShortcut(x.id); Messages.show("Deleted", undo = { planning.saveShortcut(x) }) }
     fun orderAccounts(ids: List<Long>) = work { ledger.orderAccounts(ids) }

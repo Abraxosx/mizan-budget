@@ -333,7 +333,7 @@ private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Se
     val whole = unfiltered(shownFilter)
     val perDay = remember(s.analytics) { s.analytics.earliest?.let { s.analytics.perDay(Period(it, maxOf(it, s.today))) }.orEmpty() }
     if (rows.itemCount == 0 && rows.loadState.refresh is androidx.paging.LoadState.NotLoading) {
-        EmptyState(Icons.AutoMirrored.Rounded.List, t("No entries here"), if (s.transactions.isEmpty()) t("Tap + to add your first expense. It stays on this phone unless you make a backup.") else t("No entry matches these filters."))
+        EmptyState(Icons.AutoMirrored.Rounded.List, t("No entries here"), if (s.transactions.isEmpty()) t("Tap + to add your first expense.") + " " + keptWhere(s) else t("No entry matches these filters."))
         return
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {

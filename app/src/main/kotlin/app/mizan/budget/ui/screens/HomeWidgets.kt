@@ -14,10 +14,14 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.CreditScore
 import androidx.compose.material.icons.rounded.CurrencyExchange
+import androidx.compose.material.icons.rounded.Diversity3
 import androidx.compose.material.icons.rounded.DonutLarge
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Flag
@@ -37,6 +41,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TouchApp
@@ -73,13 +78,16 @@ import app.mizan.budget.ui.ListRow
 import app.mizan.budget.ui.MonthGrid
 import app.mizan.budget.ui.RingChart
 import app.mizan.budget.ui.RingSlice
+import app.mizan.budget.ui.ScreenPadding
 import app.mizan.budget.ui.SectionCard
 import app.mizan.budget.ui.ShareBar
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.chartColor
+import app.mizan.budget.ui.fadingEdge
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
+import app.mizan.budget.ui.toScreenEdges
 import app.mizan.core.domain.Conscience
 import app.mizan.core.domain.FamilyReport
 import app.mizan.core.domain.OutlookPlanner
@@ -113,6 +121,8 @@ val homeWidgets: List<HomeWidget> = listOf(
     HomeWidget(HomeCard.ACCOUNTS, "Accounts", "Every account with its balance in one row, and the total", Icons.Rounded.AccountBalance, 0xFF3F7CAC, NOW),
     HomeWidget(HomeCard.ACTIONS, "Quick buttons", "Add an expense, your salary or savings, and open categories", Icons.Rounded.TouchApp, 0xFFB5483A, NOW, sizes = false),
     HomeWidget(HomeCard.PILLS, "This month in four figures", "Income, expenses, savings and what remains, with the change", Icons.Rounded.GridView, 0xFF2F8F5B, NOW),
+    HomeWidget(HomeCard.START, "Get started", "The first steps, until they are done", Icons.Rounded.Checklist, 0xFF0F766E, NOW, sizes = false),
+    HomeWidget(HomeCard.DUE, "Due soon", "One row with what has to be paid in the next 7 days. Hidden when there is nothing", Icons.Rounded.Event, 0xFFB5483A, NOW, sizes = false),
     HomeWidget(HomeCard.RECENT, "Recent entries", "What you wrote down last", Icons.Rounded.ReceiptLong, 0xFF577590, NOW),
     HomeWidget(HomeCard.SPEED, "1-tap shortcuts", "What you buy often. One tap saves it, and new ones come from your habits", Icons.Rounded.Bolt, 0xFFB0892F, NOW),
     HomeWidget(HomeCard.TEMPLATES, "Pinned favorites", "Accounts, categories and filters you pinned", Icons.Rounded.PushPin, 0xFFAD5389, NOW, sizes = false),
@@ -121,6 +131,8 @@ val homeWidgets: List<HomeWidget> = listOf(
     HomeWidget(HomeCard.CASH, "Cash check", "Reminds you once a week to count your cash", Icons.Rounded.Payments, 0xFF2F8F5B, NOW, sizes = false),
     HomeWidget(HomeCard.BUDGETS, "Budgets", "The three limits that need a look", Icons.Rounded.PieChart, 0xFF0F766E, PLAN),
     HomeWidget(HomeCard.UPCOMING, "Coming bills", "What is due in the next 7 or 30 days", Icons.Rounded.EventRepeat, 0xFF2B6CB0, PLAN),
+    HomeWidget(HomeCard.SUBSCRIPTIONS, "Subscriptions", "What they cost each month and each year, and what renews next", Icons.Rounded.Subscriptions, 0xFFB5483A, PLAN),
+    HomeWidget(HomeCard.INSTALLMENTS, "Installments and circles", "What is left to pay and the next payment", Icons.Rounded.CreditScore, 0xFFB5483A, PLAN),
     HomeWidget(HomeCard.SAVINGS, "Savings", "What you put aside, its part of your income, and where it leads in 1 and 5 years", Icons.Rounded.Savings, 0xFF7A6BC4, PLAN),
     HomeWidget(HomeCard.GOALS, "Goals", "How far each savings goal is", Icons.Rounded.Flag, 0xFF0F766E, PLAN),
     HomeWidget(HomeCard.WORTH, "Net worth", "What you own less what you owe, and how it moved", Icons.Rounded.TrendingUp, 0xFF3F7CAC, BACK),
@@ -134,6 +146,9 @@ val homeWidgets: List<HomeWidget> = listOf(
     HomeWidget(HomeCard.NARRATIVE, "Last period in three lines", "The month before, in plain words", Icons.Rounded.Speed, 0xFF577590, BACK, sizes = false),
     HomeWidget(HomeCard.SHOPPING, "Shopping list", "Tick things off right on Home", Icons.Rounded.ShoppingBasket, 0xFFC4683C, MORE),
     HomeWidget(HomeCard.FAMILY, "Family budget", "What the family spent and who paid", Icons.Rounded.Groups, 0xFFAD5389, MORE),
+    HomeWidget(HomeCard.OUTINGS, "My outings", "Bills with friends and who still owes whom", Icons.Rounded.Restaurant, 0xFF7A6BC4, MORE),
+    HomeWidget(HomeCard.GROUPS, "Group costs", "What trips and shared flats owe you, or you them", Icons.Rounded.Diversity3, 0xFF7A6BC4, MORE),
+    HomeWidget(HomeCard.LOYALTY, "Loyalty & gift cards", "Your cards for the till, one tap away", Icons.Rounded.CreditCard, 0xFF7A6BC4, MORE, sizes = false),
     HomeWidget(HomeCard.RATE, "Dollar rate", "The market price of 100 dollars", Icons.Rounded.CurrencyExchange, 0xFF0F766E, MORE, sizes = false),
     HomeWidget(HomeCard.DISCOVER, "Discover", "A part of Mizan you have not used yet", Icons.Rounded.Explore, 0xFF0F766E, MORE, sizes = false),
     HomeWidget(HomeCard.TIP, "Tip of the day", "One hint that fits your numbers", Icons.Rounded.Lightbulb, 0xFFB0892F, MORE, sizes = false),
@@ -371,6 +386,111 @@ internal fun TipWidget(s: FinanceState, go: (String) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             androidx.compose.material3.Icon(Icons.Rounded.Lightbulb, null, tint = MaterialTheme.colorScheme.primary)
             Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** What has to be paid in the next seven days, as one row to swipe through. */
+@Composable
+internal fun DueStrip(s: FinanceState, go: (String) -> Unit) {
+    val f = fmt
+    Column {
+        RailTitle(t("Due soon"), t("See all")) { go("subscriptions") }
+        VSpace(8.dp)
+        val row = androidx.compose.foundation.lazy.rememberLazyListState()
+        androidx.compose.foundation.lazy.LazyRow(Modifier.toScreenEdges().fillMaxWidth().testTag("due_strip").fadingEdge({ row.canScrollForward }, { row.canScrollBackward }), row, androidx.compose.foundation.layout.PaddingValues(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(s.dueSoon.size, { s.dueSoon[it].key }) { i ->
+                val x = s.dueSoon[i]
+                val days = s.today.daysUntil(x.on)
+                androidx.compose.material3.Surface({ go(x.route) }, Modifier.testTag("due_${x.name}"), shape = MaterialTheme.shapes.large, color = if (days <= 1) moneyColors.warning.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainer) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text(x.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(f.money(x.amount, s.account(x.accountId)?.currency ?: f.baseCurrency), style = MaterialTheme.typography.titleSmall)
+                        Hint(if (x.trial) t("Trial ends %1", f.dayHeading(x.on, s.today)) else f.dayHeading(x.on, s.today))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SubscriptionsWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
+    val f = fmt
+    val l = remember(s) { s.context.recurring.filter { it.id > 0 && it.subscription && it.type == app.mizan.core.domain.TxType.EXPENSE } }
+    if (l.isEmpty()) return PromptCard(t("Subscriptions"), t("Pick what you subscribe to from the list, and see what it takes in a year."), t("Add")) { go("subscriptions") }
+    val on = l.filter { it.active }
+    val year = on.sumOf { s.context.toBase(it.accountId, app.mizan.core.domain.BillInsight.yearly(it.amount, it.recurrence)) }
+    SectionCard(onClick = { go("subscriptions") }) {
+        CardTitle(t("Subscriptions"))
+        BigMoney(year / 12, style = MaterialTheme.typography.headlineMedium)
+        Hint(t("each month · %1 a year", f.money(year)))
+        s.hikes.keys.count { id -> on.any { it.id == id } }.takeIf { it > 0 }?.let { Text(t("Became dearer: %1", f.digits("$it")), color = moneyColors.warning, style = MaterialTheme.typography.bodyMedium) }
+        if (!compact) on.sortedBy { it.nextDate }.take(3).forEach { x -> ListRow(x.name, subtitle = f.dayHeading(x.nextDate, s.today), trailing = { Text(f.money(x.amount, s.account(x.accountId)?.currency ?: f.baseCurrency), style = MaterialTheme.typography.titleSmall) }) }
+    }
+}
+
+@Composable
+internal fun InstallmentsWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
+    val f = fmt
+    val open = s.installments.filter { !it.plan.done }; val circles = s.circles.filter { !it.plan.done }
+    if (open.isEmpty() && circles.isEmpty()) return PromptCard(t("Installments and circles"), t("Add what you pay in parts, such as a phone or a car, or a savings circle with friends. Mizan keeps the money aside and reminds you."), t("Add")) { go("commitments") }
+    SectionCard(onClick = { go("commitments") }) {
+        CardTitle(t("Installments and circles"))
+        if (open.isNotEmpty()) { BigMoney(open.sumOf { s.context.toBase(it.accountId, it.plan.remaining) }, style = MaterialTheme.typography.headlineMedium); Hint(t("left to pay")) }
+        (open.map { Triple(it.name, it.plan.nextDue, it.plan.nextAmount to it.accountId) } + circles.map { Triple(it.name, it.plan.nextDue, (it.share as Long?) to it.accountId) }).filter { it.second != null }.sortedBy { it.second }.take(if (compact) 1 else 3).forEach { (n, d, a) ->
+            ListRow(n, subtitle = f.dayHeading(d!!, s.today), trailing = { Text(f.money(a.first ?: 0, s.account(a.second)?.currency ?: f.baseCurrency), style = MaterialTheme.typography.titleSmall) })
+        }
+    }
+}
+
+@Composable
+internal fun OutingsWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit) {
+    val f = fmt
+    if (s.outings.isEmpty()) return PromptCard(t("My outings"), t("Photograph a restaurant bill, tap who had what, and send everyone their part."), t("Split a bill")) { go("outings") }
+    val open = s.outings.filter { !it.settled }
+    SectionCard(onClick = { go("outings") }) {
+        CardTitle(t("My outings"))
+        if (open.isEmpty()) Hint(t("Everything is settled."))
+        open.take(if (compact) 1 else 3).forEach { x -> ListRow(x.name, subtitle = if (x.toMe > 0) t("Friends still owe you") else if (x.owed[0] > 0) t("you owe") else t("%1 open", f.money(x.open + x.bill.open, x.currency)), onClick = { go("outing/${x.id}") }, trailing = { Text(f.money(if (x.toMe > 0) x.toMe else if (x.owed[0] > 0) x.owed[0] else x.bill.total, x.currency), style = MaterialTheme.typography.titleSmall) }) }
+    }
+}
+
+@Composable
+internal fun GroupsWidget(compact: Boolean, go: (String) -> Unit) {
+    val f = fmt
+    val vm = koinViewModel<WealthViewModel>()
+    val groups by vm.groups.collectAsStateWithLifecycle()
+    val costs by vm.costs.collectAsStateWithLifecycle()
+    val l = (groups ?: return).filter { !it.archived }
+    if (l.isEmpty()) return PromptCard(t("Group costs"), t("For a trip, a shared flat or a dinner. Everybody's costs go in, and Mizan says who pays whom."), t("New group")) { go("groups") }
+    SectionCard(onClick = { go("groups") }) {
+        CardTitle(t("Group costs"))
+        l.take(if (compact) 1 else 3).forEach { g ->
+            val mine = remember(costs, g) { app.mizan.core.domain.SplitMath.balances(g.members.size, costs.orEmpty().filter { it.groupId == g.id })[0] }
+            ListRow(g.name, subtitle = if (mine > 0) t("you get back") else if (mine < 0) t("you owe") else t("even"), onClick = { go("group/${g.id}") }, trailing = { if (mine != 0L) Text(f.money(mine, g.currency, signed = true), style = MaterialTheme.typography.titleSmall, color = if (mine > 0) moneyColors.income else moneyColors.expense) })
+        }
+    }
+}
+
+@Composable
+internal fun LoyaltyWidget(go: (String) -> Unit) {
+    val f = fmt
+    val vm = koinViewModel<WealthViewModel>()
+    val cards by vm.cards.collectAsStateWithLifecycle()
+    val l = (cards ?: return).filter { !it.archived }
+    if (l.isEmpty()) return PromptCard(t("Loyalty & gift cards"), t("Keep the barcodes of your loyalty cards here and show them at the till."), t("Add a card")) { go("cards") }
+    Column {
+        RailTitle(t("Loyalty & gift cards"), t("See all")) { go("cards") }
+        VSpace(8.dp)
+        val row = androidx.compose.foundation.lazy.rememberLazyListState()
+        androidx.compose.foundation.lazy.LazyRow(Modifier.toScreenEdges().fillMaxWidth().fadingEdge({ row.canScrollForward }, { row.canScrollBackward }), row, androidx.compose.foundation.layout.PaddingValues(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(l.size, { l[it].id }) { i ->
+                val c = l[i]
+                androidx.compose.material3.Surface({ go("cards?open=${c.id}") }, Modifier.testTag("home_card_${c.name}"), shape = MaterialTheme.shapes.large, color = androidx.compose.ui.graphics.Color(c.color), contentColor = androidx.compose.ui.graphics.Color.White) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { Text(c.name, style = MaterialTheme.typography.titleSmall, maxLines = 1); Text(c.balance?.let { f.money(it, c.currency.ifEmpty { f.baseCurrency }) } ?: c.points?.let { t("%1 points", f.digits("$it")) } ?: c.code.takeLast(6), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                }
+            }
         }
     }
 }

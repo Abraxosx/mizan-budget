@@ -142,6 +142,11 @@ data class QuickAddUi(
     val deposit: Boolean = false,
     /** Several entries understood from one sentence. They are looked over and saved together. */
     val batch: List<EntryDraft> = emptyList(),
+    /** A receipt was read, and nobody has said yet what should happen with it. */
+    val receipt: ReadReceipt? = null,
+    val choosing: Boolean = false,
+    /** The same amount at the same place was written down a moment ago. */
+    val twice: Transaction? = null,
 ) {
     enum class AskFor { NOTHING, VOICE, PHOTO }
 
@@ -150,6 +155,9 @@ data class QuickAddUi(
     /** Something the person entered that a scan or a sentence must not wipe. */
     val started: Boolean get() = editId != 0L || note.isNotBlank() || tagIds.isNotEmpty() || pages.isNotEmpty() || pending || payee.isNotBlank() || expression.isNotEmpty()
 }
+
+/** What stands on a scanned receipt: the words for the search, and the figures. */
+data class ReadReceipt(val parsed: app.mizan.core.parsing.ParsedReceipt, val text: String)
 
 /** The calculator line [e] after the key [k]. */
 internal fun pressed(e: String, k: String): String = when (k) {
@@ -175,6 +183,7 @@ class QuickAddViewModel(
     private val shopping: ShoppingRepository,
     private val family: FamilyRepository,
     private val settings: SettingsStore,
+    private val together: app.mizan.budget.data.RoomTogetherRepository,
 ) : MizanViewModel() {
     private val state = MutableStateFlow(QuickAddUi())
     val ui: StateFlow<QuickAddUi> = state.asStateFlow()
@@ -617,6 +626,7 @@ class QuickAddViewModel(
             val currency = currencyOf(s, state.value.accountId)
             val alert = BankAlertParser.parse(lines.joinToString(" "), currency, s.today)
             val receipt = ReceiptParser.parse(lines, currency, s.today)
+            state.update { it.copy(receipt = ReadReceipt(receipt, lines.joinToString("\n").take(20_000)), choosing = true) }
             if (alert != null && receipt.lines.size < 2) return fill(alert, s, TxSource.RECEIPT, null, null, fresh = false)
             val total = receipt.total
             if (total == null) {
@@ -639,6 +649,34 @@ class QuickAddViewModel(
             readAmount = state.value.expression; readSplits = state.value.splits
         }
     }
+
+    /** The second way: the form, with everything that was read already in it. */
+    fun chooseMyself() = state.update { it.copy(choosing = false) }
+
+    /** The third way: the picture, the words and a warranty are kept, and no balance changes. */
+    fun keepOnly(merchant: String, date: CalendarDate, note: String, warranty: CalendarDate?, done: () -> Unit) = work({ reset(); done() }) {
+        val u = state.value; val r = u.receipt ?: return@work
+        val x = app.mizan.budget.data.ReceiptTextEntity(transactionId = null, merchant = merchant.trim(), date = date, amount = r.parsed.total, currency = r.parsed.currency, note = note.trim(), text = r.text, warrantyUntil = warranty, createdAt = Clock.now())
+        val files = scanner.keep(u.pages)
+        val id = planning.keepReceipt(x, files)
+        scanner.forget(u.pages)
+        Messages.show("Kept in your receipts. No balance has changed.", undo = { planning.dropKept(x.copy(id = id)) })
+    }
+
+    /** The bill goes to the friends: its lines wait there for whoever had them. */
+    fun toOuting(name: String, me: String, open: (Long) -> Unit) = work {
+        val u = state.value; val r = u.receipt ?: return@work
+        val now = Clock.now()
+        val empty = app.mizan.core.domain.Outing(name = name.ifBlank { r.parsed.merchant.orEmpty() }, date = r.parsed.date ?: u.date, currency = r.parsed.currency, people = listOf(app.mizan.core.domain.OutingPerson(me, uid = app.mizan.budget.data.Uid.new())), createdAt = now)
+        val id = together.saveOuting(empty.with(r.parsed))
+        planning.saveReceipts(scanner.keep(u.pages).mapIndexed { i, n -> Receipt(transactionId = null, fileName = n, createdAt = now, page = i, outingId = id) })
+        planning.saveReceiptText(app.mizan.budget.data.ReceiptTextEntity(transactionId = null, merchant = empty.name, date = empty.date, amount = r.parsed.total, currency = r.parsed.currency, note = "", text = r.text, warrantyUntil = null, createdAt = now))
+        scanner.forget(u.pages)
+        reset()
+        withContext(Dispatchers.Main) { open(id) }
+    }
+
+    fun notTwice() = state.update { it.copy(twice = null) }
 
     fun amount(ui: QuickAddUi, currency: String): Long? = Calculator.evaluate(ui.expression, Currencies.of(currency).decimals)?.takeIf { it > 0 }
 
@@ -675,11 +713,12 @@ class QuickAddViewModel(
         Messages.show("Added to the wait-first list. Mizan will ask you again after the waiting time.")
     }
 
-    fun save(andNew: Boolean = false, onDone: () -> Unit = {}) {
+    fun save(andNew: Boolean = false, sure: Boolean = false, onDone: () -> Unit = {}) {
         // Set at once, so a second tap in the same frame finds the door closed.
         if (!saving.compareAndSet(false, true)) return
         state.update { it.copy(saving = true) }
         viewModelScope.launch {
+            if (!sure) recently()?.let { x -> saving.set(false); state.update { it.copy(saving = false, twice = x) }; return@launch }
             // Leaving the app must not cut a save in half.
             val worth = runCatching { !andNew && worthDividing(state.value, store.current()) }.getOrDefault(false)
             val came = if (worth) runCatching { val s = store.current(); val u = state.value; s.context.toBase(u.accountId!!, amount(u, currencyOf(s, u.accountId))!!) }.getOrDefault(0L) else 0L
@@ -692,6 +731,12 @@ class QuickAddViewModel(
             if (andNew) show(QuickAddUi(open = true, type = u.type, savings = u.savings, goalId = u.goalId, accountId = u.accountId, toAccountId = u.toAccountId, date = u.date, savedCount = u.savedCount + 1)) else { reset(); onDone() }
         }
     }
+
+    private suspend fun recently(): Transaction? = runCatching {
+        val s = store.current(); val u = state.value
+        if (!s.settings.duplicateGuard || u.editId != 0L || u.savings || u.type == TxType.TRANSFER) null
+        else app.mizan.core.domain.Duplicates.recent(s.transactions, u.type, amount(u, currencyOf(s, u.accountId)) ?: 0, u.payee, u.accountId ?: 0, u.categoryId, Clock.now())
+    }.getOrNull()
 
     private suspend fun store(u: QuickAddUi) {
         val s = store.current()
@@ -718,6 +763,8 @@ class QuickAddViewModel(
         val photos = if (u.pages.isEmpty()) emptyList() else try { scanner.keep(u.pages) } catch (e: java.io.IOException) { throw LedgerException("The photo is no longer there. Remove it or scan the receipt again.") }
         val id = ledger.saveEntry(draft, EntryExtras(if (u.rebuildShares) ious else null, photos.mapIndexed { i, n -> Receipt(transactionId = null, fileName = n, createdAt = now, page = i) }, u.suggestionId, rule, cover(u, s)))
         scanner.forget(u.pages)
+        // The words of the receipt stay with the entry, so that a search for one of them finds it years later.
+        if (u.receipt != null && u.pages.isNotEmpty() && u.editId == 0L) planning.saveReceiptText(app.mizan.budget.data.ReceiptTextEntity(transactionId = id, merchant = u.payee.ifBlank { u.receipt.parsed.merchant.orEmpty() }, date = u.date, amount = amount, currency = account.currency, note = "", text = u.receipt.text, warrantyUntil = null, createdAt = now))
         val shared = shareWithFamily(u, s, id, account.currency, shares.firstOrNull() ?: amount)
         Diagnostics.event(TelemetryEvent.ENTRY_SAVED)
         if (u.editId == 0L) Messages.show("Saved", undo = { ledger.trashTransactions(setOf(id)); shared?.let { family.record(FamilyOp.ENTRY_DELETE, it) } }) else Messages.show("Changes saved")

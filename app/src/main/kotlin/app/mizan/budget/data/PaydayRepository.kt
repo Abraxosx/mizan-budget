@@ -1,0 +1,53 @@
+package app.mizan.budget.data
+
+import androidx.room.withTransaction
+import app.mizan.core.domain.EntryDraft
+import app.mizan.core.data.LedgerException
+import app.mizan.core.domain.Installment
+import app.mizan.core.domain.PaydayStep
+import app.mizan.core.domain.RecurringItem
+import app.mizan.core.domain.SavingsCircle
+import app.mizan.core.domain.TxSource
+import app.mizan.core.domain.TxStatus
+import app.mizan.core.domain.TxType
+import app.mizan.core.math.CalendarDate
+
+/** The salary, and everything that was chosen to happen with it, as one step that can also be taken back as one. */
+class PaydayRepository(private val db: MizanDatabase, private val ledger: RoomLedgerRepository, private val planning: RoomPlanningRepository, private val together: RoomTogetherRepository) {
+    class Done internal constructor(internal val entries: List<Long>, internal val bills: List<RecurringItem>, internal val parts: List<Pair<Installment, Long>>, internal val rounds: List<Pair<SavingsCircle, Long>>, internal val saved: RoomPlanningRepository.Saved?)
+
+    /** [toBase] turns an amount of an account into the main currency. Either all of it happens or nothing. */
+    suspend fun run(salary: EntryDraft?, steps: List<PaydayStep>, savingsName: String, s: FinanceState, today: CalendarDate, now: Long): Done = db.withTransaction {
+        val entries = ArrayList<Long>(); val bills = ArrayList<RecurringItem>(); val parts = ArrayList<Pair<Installment, Long>>(); val rounds = ArrayList<Pair<SavingsCircle, Long>>()
+        var saved: RoomPlanningRepository.Saved? = null
+        if (salary != null) entries += ledger.save(salary)
+        for (x in steps) {
+            val id = x.key.drop(1).toLongOrNull()
+            when (x.kind) {
+                PaydayStep.Kind.BILL -> {
+                    val r = s.context.recurring.firstOrNull { it.id == id } ?: throw LedgerException("This no longer exists.")
+                    entries += ledger.save(EntryDraft(type = TxType.EXPENSE, accountId = x.accountId, amount = x.amount, date = today, utcMillis = now, categoryId = r.categoryId, payee = r.name, note = r.note, status = TxStatus.CLEARED, source = TxSource.RECURRING, recurringId = r.id))
+                    bills += r
+                    val next = r.recurrence.nextOnOrAfter(maxOf(r.nextDate, today.plusDays(-31)).plusDays(1))
+                    planning.saveRecurring(r.copy(nextDate = next ?: r.nextDate, active = next != null))
+                }
+                PaydayStep.Kind.INSTALLMENT -> s.installments.firstOrNull { it.id == id }?.let { parts += it to together.payInstallment(it.id, today, now) }
+                PaydayStep.Kind.CIRCLE -> s.circles.firstOrNull { it.id == id }?.let { rounds += it to together.payCircle(it.id, today, now) }
+                PaydayStep.Kind.SAVINGS -> {
+                    val to = s.activeAccounts.firstOrNull { it.savings && it.id != x.accountId }?.id
+                    saved = planning.putInSavings(EntryDraft(type = TxType.TRANSFER, accountId = x.accountId, toAccountId = to, amount = x.amount, date = today, utcMillis = now), null, s.context.toBase(x.accountId, x.amount), savingsName)
+                }
+            }
+        }
+        Done(entries, bills, parts, rounds, saved)
+    }
+
+    suspend fun undo(d: Done) = db.withTransaction {
+        d.saved?.let { planning.undoSavings(it) }
+        d.rounds.asReversed().forEach { (x, e) -> together.undoCircle(x.id, e, payout = false) }
+        d.parts.asReversed().forEach { (x, e) -> together.unpayInstallment(x.id, e) }
+        d.bills.forEach { planning.saveRecurring(it) }
+        if (d.entries.isNotEmpty()) ledger.trashTransactions(d.entries.toSet())
+        Unit
+    }
+}
