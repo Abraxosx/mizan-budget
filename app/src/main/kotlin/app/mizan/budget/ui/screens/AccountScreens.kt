@@ -107,6 +107,14 @@ class AccountViewModel(
     fun signUp(email: String, password: String) = busyWork { account.signUp(email, password); Messages.show("Account created"); entered() }
     fun logIn(email: String, password: String) = busyWork { account.logIn(email, password); entered() }
     fun setPassword(password: String) = busyWork { account.setPassword(password); entered() }
+    fun startOver(password: String) = busyWork { account.startOver(password); entered() }
+    /** Loads what the account holds, after a first try without a connection. */
+    fun again() = busyWork { entered() }
+    /** Goes on without a password. Copies start all the same when Google services can keep a key. */
+    fun withoutPassword(done: () -> Unit) = busyWork(done) {
+        if (account.ownKey()) { Messages.show("Copies are on. Google services on this phone keep the key."); if (settings.now().onboarded) Schedule.accountCopy(context, 0) }
+        else Messages.show("Nothing is saved in your account yet. Choose a password under Account when you like.")
+    }
 
     fun google(open: (String) -> Unit) = busyWork {
         val page = account.googlePage()
@@ -186,7 +194,10 @@ fun AccountScreen(c: AppSettings, vm: AccountViewModel, onSkip: (() -> Unit)? = 
                     EnterAccount(c, vm, busy)
                 }
                 !c.accountReady -> item(key = "password") { BackupPassword(c, vm, busy, onSkip ?: onBack) }
+                // Going on now could start an empty budget beside the one that waits in the account.
+                c.accountLoading && !busy -> item(key = "waiting") { Waiting(vm, if (c.onboarded) null else onSkip ?: onBack) }
                 else -> {
+                    if (c.accountKeyHere) item(key = "keyhere") { KeyHere(vm, busy) }
                     item(key = "mine") { MyAccount(c, vm, busy) }
                     item(key = "friends") { Friends(c, vm, busy) }
                     item(key = "copies") { Copies(vm, busy) }
@@ -194,7 +205,7 @@ fun AccountScreen(c: AppSettings, vm: AccountViewModel, onSkip: (() -> Unit)? = 
                 }
             }
             // During the first start there is still a budget to set up.
-            if (!c.onboarded && c.accountReady) item(key = "on") { Button(onBack, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("account_continue")) { Text(t("Continue")) } }
+            if (!c.onboarded && c.accountReady && !c.accountLoading) item(key = "on") { Button(onBack, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("account_continue")) { Text(t("Continue")) } }
         }
     }
 }
@@ -209,6 +220,33 @@ private fun WelcomeBack(x: app.mizan.budget.account.CloudState.Restoring) {
             Text(t("Welcome back"), style = MaterialTheme.typography.headlineSmall, color = LocalContentColor.current)
             HeroText(if (x.all == 0) t("Restoring your data…") else t("Restoring your photos: %1 of %2", f.digits("${x.photos}"), f.digits("${x.all}")))
             if (x.all == 0) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator({ x.photos.toFloat() / x.all }, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun Waiting(vm: AccountViewModel, onFresh: (() -> Unit)?) {
+    SectionCard(color = MaterialTheme.colorScheme.secondaryContainer) {
+        CardTitle(t("Your data could not be loaded yet"))
+        Text(t("You are logged in, but the account did not answer. Check the connection and try again. Nothing in your account was changed."), style = MaterialTheme.typography.bodyMedium)
+        Button({ vm.again() }, Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 52.dp).testTag("account_again")) { Text(t("Try again")) }
+        if (onFresh != null) TextButton(onFresh, Modifier.fillMaxWidth()) { Text(t("Set up now, load it later")) }
+    }
+}
+
+@Composable
+private fun KeyHere(vm: AccountViewModel, busy: Boolean) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    SectionCard {
+        CardTitle(t("Copies open on this phone only"))
+        Hint(t("Google services keep the key, also after installing Mizan again. To open your copies on another phone in any case, choose a password."))
+        TextButton({ choosing = true }, enabled = !busy) { Text(t("Choose a password")) }
+    }
+    if (choosing) {
+        var new by remember { mutableStateOf("") }; var again by remember { mutableStateOf("") }
+        FormSheet(t("Choose a password"), { choosing = false }, t("Save"), !busy && new.length >= AccountRepository.SHORTEST && new == again, { vm.changePassword("", new) { choosing = false } }) {
+            Hint(t("The password also encrypts your data, so nobody can reset it for you. Write it down."))
+            SecretBox(new, { new = it }, t("New password, at least 8 characters")); SecretBox(again, { again = it }, t("Repeat the password"))
         }
     }
 }
@@ -297,8 +335,11 @@ private fun BackupPassword(c: AppSettings, vm: AccountViewModel, busy: Boolean, 
         VSpace(12.dp)
         Button({ vm.setPassword(password) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy && password.length >= AccountRepository.SHORTEST) { Text(t("Continue")) }
         VSpace(8.dp)
-        OutlinedButton(onSkip, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("password_skip"), enabled = !busy) { Text(t("Skip for now")) }
-        Hint(t("You stay logged in and can use everything. Copies start once you choose a password, here under Account."), Modifier.padding(top = 6.dp))
+        OutlinedButton({ vm.withoutPassword(onSkip) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("password_skip"), enabled = !busy) { Text(t("Skip for now")) }
+        Hint(t("Without a password, Google services on this phone keep a key for you, if they can. If not, nothing is saved in your account until you choose one."), Modifier.padding(top = 6.dp))
+        var lost by rememberSaveable { mutableStateOf(false) }
+        TextButton({ lost = true }, enabled = !busy && password.length >= AccountRepository.SHORTEST) { Text(t("I lost the old password")) }
+        if (lost) ConfirmDialog(t("Start new copies?"), t("The copies in your account cannot be opened without their password. They are deleted, and new ones are saved with the password you typed. What is on this phone stays."), t("Delete and start new"), { lost = false }, danger = true) { vm.startOver(password) }
         TextButton({ vm.logOut() }) { Text(t("Log out")) }
     }
 }
@@ -344,6 +385,7 @@ private fun Copies(vm: AccountViewModel, busy: Boolean) {
     SectionCard {
         CardTitle(t("Copies in your account"))
         Hint(t("Every change is saved within a minute. Loading an older copy replaces what is on this phone, after a safety copy."))
+        Hint(t("You can use several phones at the same time. Each one takes over what the others changed, within half a minute while it is open."))
         Hint(t("Photos are saved next to the copies, up to 120 MB, the newest first. A backup file or Google Drive keeps all of them."))
         val l = list
         when {

@@ -94,15 +94,15 @@ class Merger(private val db: SupportSQLiteDatabase) {
         /** What may differ between two rows that mean the same. */
         private val LOOSE = setOf("id", "updatedAt", "uses", "lastUsedAt", "sortOrder", "color", "place")
         /** What others point at comes first. */
-        private val ORDER = listOf("accounts", "categories", "tags", "recurring", "goals", "transactions", "outings", "receipt_ocr_index", "split_groups", "shopping_lists", "loyalty_gift_cards", "budgets")
+        val ORDER = listOf("accounts", "categories", "tags", "recurring", "goals", "transactions", "outings", "receipt_ocr_index", "split_groups", "shopping_lists", "loyalty_gift_cards", "budgets")
         /** Rows that are a part of another one, and are there already when that one is. */
-        private val PARENT = mapOf(
+        val PARENT = mapOf(
             "splits" to ("transactionId" to "transactions"), "transaction_tags" to ("transactionId" to "transactions"), "audit_log" to ("transactionId" to "transactions"), "budget_adjustments" to ("budgetId" to "budgets"),
             "goal_contributions" to ("goalId" to "goals"), "split_costs" to ("groupId" to "split_groups"), "outing_items" to ("outingId" to "outings"), "outing_participants" to ("outingId" to "outings"), "outing_payments" to ("outingId" to "outings"),
             "subscriptions" to ("recurringId" to "recurring"), "recurring_prices" to ("recurringId" to "recurring"), "gift_card_uses" to ("cardId" to "loyalty_gift_cards"), "category_allocations" to ("categoryId" to "categories"), "asset_days" to ("accountId" to "accounts"),
         )
         /** What the kinds of [app.mizan.budget.data.Styled] stand for. */
-        private val STYLED = mapOf("ACCOUNT" to "accounts", "CATEGORY" to "categories", "GOAL" to "goals", "CARD" to "loyalty_gift_cards", "OUTING" to "outings", "GROUP" to "split_groups")
+        val STYLED = mapOf("ACCOUNT" to "accounts", "CATEGORY" to "categories", "GOAL" to "goals", "CARD" to "loyalty_gift_cards", "OUTING" to "outings", "GROUP" to "split_groups")
         private const val A = "accounts"; private const val C = "categories"; private const val T = "transactions"
         /** Every column that holds the number of a row in another table. A test compares this with the foreign keys of the schema. */
         val LINKS: Map<String, Map<String, String>> = mapOf(

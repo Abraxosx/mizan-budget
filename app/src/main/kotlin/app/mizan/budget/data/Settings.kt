@@ -180,6 +180,10 @@ data class AppSettings(
     val accountEmail: String = "",
     val accountReady: Boolean = false,
     val accountSeparate: Boolean = false,
+    /** The key was made by the phone, there is no password that opens the copies elsewhere. */
+    val accountKeyHere: Boolean = false,
+    /** Logged in, but what the account holds has not been loaded yet. */
+    val accountLoading: Boolean = false,
     val accountProblem: Boolean = false,
     val accountBackup: Boolean = true,
     val accountServer: String = "",
@@ -233,14 +237,14 @@ private val Context.dataStore by preferencesDataStore("settings")
 /** Failed PIN attempts: how many, when the last one was, and in which start of the phone. */
 data class Lockout(val failures: Int, val at: Long, val boot: Int)
 
-class SettingsStore(private val context: Context) {
-    val settings: Flow<AppSettings> = context.dataStore.data.map(::read).distinctUntilChanged()
+class SettingsStore(private val context: Context, private val store: androidx.datastore.core.DataStore<Preferences> = context.dataStore) {
+    val settings: Flow<AppSettings> = store.data.map(::read).distinctUntilChanged()
     val baseCurrency: Flow<String> = settings.map { it.baseCurrency }.distinctUntilChanged()
 
     suspend fun now(): AppSettings = settings.first()
 
     suspend fun update(change: (AppSettings) -> AppSettings) {
-        context.dataStore.edit { p ->
+        store.edit { p ->
             val s = change(read(p))
             p[ONBOARDED] = s.onboarded
             p[BASE] = s.baseCurrency
@@ -312,6 +316,8 @@ class SettingsStore(private val context: Context) {
             p[K_ACCOUNT_EMAIL] = s.accountEmail
             p[K_ACCOUNT_READY] = s.accountReady
             p[K_ACCOUNT_SEPARATE] = s.accountSeparate
+            p[K_ACCOUNT_KEY_HERE] = s.accountKeyHere
+            p[K_ACCOUNT_LOADING] = s.accountLoading
             p[K_ACCOUNT_PROBLEM] = s.accountProblem
             p[K_ACCOUNT_BACKUP] = s.accountBackup
             p[K_ACCOUNT_SERVER] = s.accountServer
@@ -358,11 +364,11 @@ class SettingsStore(private val context: Context) {
     }
 
     /** Failed PIN attempts are kept apart, so changing a setting never resets the lockout. */
-    val lockout: Flow<Lockout> = context.dataStore.data.map { Lockout(it[FAILURES] ?: 0, it[LAST_FAILURE] ?: 0L, it[FAILURE_BOOT] ?: 0) }.distinctUntilChanged()
+    val lockout: Flow<Lockout> = store.data.map { Lockout(it[FAILURES] ?: 0, it[LAST_FAILURE] ?: 0L, it[FAILURE_BOOT] ?: 0) }.distinctUntilChanged()
 
     /** [at] is time since the phone started and [boot] counts its restarts, because the clock can be changed by hand. */
     suspend fun recordAttempt(success: Boolean, at: Long, boot: Int) {
-        context.dataStore.edit {
+        store.edit {
             it[FAILURES] = if (success) 0 else (it[FAILURES] ?: 0) + 1
             it[LAST_FAILURE] = if (success) 0L else at
             it[FAILURE_BOOT] = boot
@@ -372,17 +378,20 @@ class SettingsStore(private val context: Context) {
     /** Preferences worth carrying to another phone. Locks, permissions and dates of this phone stay out. */
     suspend fun portable(): String {
         val out = JSONObject()
-        for ((k, v) in context.dataStore.data.first().asMap()) if (k.name !in LOCAL_ONLY) when (v) {
+        for ((k, v) in store.data.first().asMap()) if (k.name !in LOCAL_ONLY) when (v) {
             is Set<*> -> out.put(k.name, JSONArray(v.toList()))
             else -> out.put(k.name, v)
         }
         return out.toString()
     }
 
+    /** Changes with every setting that travels with the copies. */
+    val portableChanges: kotlinx.coroutines.flow.Flow<Int> = store.data.map { p -> p.asMap().filterKeys { it.name !in LOCAL_ONLY }.entries.sumOf { (k, v) -> k.name.hashCode() * 31 + v.hashCode() } }.distinctUntilChanged()
+
     /** Takes over what [portable] wrote. Unknown or damaged values are skipped. */
     suspend fun restorePortable(json: String) {
         val o = runCatching { JSONObject(json) }.getOrNull() ?: return
-        context.dataStore.edit { p ->
+        store.edit { p ->
             for (name in o.keys()) if (name !in LOCAL_ONLY) {
                 val v = o.get(name)
                 // A value of another kind than the app expects would stop it at every start.
@@ -399,12 +408,12 @@ class SettingsStore(private val context: Context) {
 
     /** Tells the copies of several phones apart. It is random and says nothing about the phone. */
     suspend fun phoneId(): String {
-        context.dataStore.data.first()[PHONE]?.let { return it }
-        context.dataStore.edit { p -> if (p[PHONE] == null) p[PHONE] = java.util.UUID.randomUUID().toString().take(8) }
-        return context.dataStore.data.first()[PHONE]!!
+        store.data.first()[PHONE]?.let { return it }
+        store.edit { p -> if (p[PHONE] == null) p[PHONE] = java.util.UUID.randomUUID().toString().take(8) }
+        return store.data.first()[PHONE]!!
     }
 
-    suspend fun clear() { context.dataStore.edit { it.clear() } }
+    suspend fun clear() { store.edit { it.clear() } }
 
     private fun read(p: Preferences): AppSettings {
         val d = AppSettings()
@@ -482,6 +491,8 @@ class SettingsStore(private val context: Context) {
             accountEmail = p[K_ACCOUNT_EMAIL] ?: d.accountEmail,
             accountReady = p[K_ACCOUNT_READY] ?: d.accountReady,
             accountSeparate = p[K_ACCOUNT_SEPARATE] ?: d.accountSeparate,
+            accountKeyHere = p[K_ACCOUNT_KEY_HERE] ?: false,
+            accountLoading = p[K_ACCOUNT_LOADING] ?: false,
             accountProblem = p[K_ACCOUNT_PROBLEM] ?: d.accountProblem,
             accountBackup = p[K_ACCOUNT_BACKUP] ?: d.accountBackup,
             accountServer = p[K_ACCOUNT_SERVER] ?: d.accountServer,
@@ -592,6 +603,8 @@ class SettingsStore(private val context: Context) {
         val K_ACCOUNT_EMAIL = string("account_email")
         val K_ACCOUNT_READY = boolean("account_ready")
         val K_ACCOUNT_SEPARATE = boolean("account_separate")
+        val K_ACCOUNT_KEY_HERE = boolean("account_key_here")
+        val K_ACCOUNT_LOADING = boolean("account_loading")
         val K_ACCOUNT_PROBLEM = boolean("account_problem")
         val K_ACCOUNT_BACKUP = boolean("account_backup")
         val K_ACCOUNT_SERVER = string("account_server")
@@ -658,7 +671,7 @@ class SettingsStore(private val context: Context) {
             "onboarded", "demo", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
             "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "crash_asked", "sms", "last_digest",
             "failures", "failure_boot", "last_failure", "pending_base", "last_report", "last_reminder", "notified_planned", "voice_notice",
-            "last_fx", "phone_id", "account_email", "account_ready", "account_separate", "account_problem", "account_backup", "account_server", "last_account", "last_street", "last_assets", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
+            "last_fx", "phone_id", "account_email", "account_ready", "account_separate", "account_key_here", "account_loading", "account_problem", "account_backup", "account_server", "last_account", "last_street", "last_assets", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
         )
         val LAST_FAILURE = long("last_failure")
     }

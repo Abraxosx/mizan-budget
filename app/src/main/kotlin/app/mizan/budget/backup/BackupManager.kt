@@ -1,5 +1,11 @@
 package app.mizan.budget.backup
 
+import app.mizan.core.data.LedgerSync
+import app.mizan.core.data.SyncLedger
+import app.mizan.core.data.SyncRow
+import app.mizan.core.data.SyncShape
+import org.json.JSONArray
+import org.json.JSONObject
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
@@ -132,7 +138,33 @@ class TableDump(private val db: SupportSQLiteDatabase) {
         return rows
     }
 
-    private companion object { const val BLOB = "\u0000b64:" }
+    companion object {
+        private const val BLOB = "\u0000b64:"
+
+        fun rows(input: InputStream): List<SyncRow> {
+            val r = JsonReader(InputStreamReader(input, Charsets.UTF_8)); val out = ArrayList<SyncRow>()
+            r.beginArray()
+            while (r.hasNext()) {
+                val row = LinkedHashMap<String, Any?>()
+                r.beginObject()
+                while (r.hasNext()) { val name = r.nextName(); row[name] = when (r.peek()) { JsonToken.NULL -> { r.nextNull(); null }; JsonToken.NUMBER -> r.nextLong(); else -> r.nextString().let { if (it.startsWith(BLOB)) Base64.decode(it.removePrefix(BLOB), Base64.NO_WRAP) else it } } }
+                r.endObject(); out += row
+            }
+            r.endArray()
+            return out
+        }
+
+        fun rows(c: Cursor): List<SyncRow> = buildList {
+            while (c.moveToNext()) add((0 until c.columnCount).associate { i -> c.getColumnName(i) to when (c.getType(i)) { Cursor.FIELD_TYPE_NULL -> null; Cursor.FIELD_TYPE_INTEGER -> c.getLong(i); Cursor.FIELD_TYPE_BLOB -> c.getBlob(i); else -> c.getString(i) } })
+        }
+
+        /** A name that only one of two rows may have stays with the first. Columns of an older version are left out. */
+        fun insert(db: SupportSQLiteDatabase, table: String, row: SyncRow) {
+            val known = db.query("PRAGMA table_info(`$table`)").use { c -> buildSet { while (c.moveToNext()) add(c.getString(1)) } }
+            val v = ContentValues(); row.forEach { (k, x) -> if (k in known) when (x) { null -> v.putNull(k); is Long -> v.put(k, x); is ByteArray -> v.put(k, x); else -> v.put(k, "$x") } }
+            db.insert(table, SQLiteDatabase.CONFLICT_IGNORE, v)
+        }
+    }
 }
 
 data class Snapshot(val file: File, val reason: String, val createdAt: Long)
@@ -227,7 +259,7 @@ class BackupManager(
         return rows
     }
 
-    private fun writeZip(out: OutputStream, preferences: String, photoBytes: Long) {
+    private fun writeZip(out: OutputStream, preferences: String, photoBytes: Long, chain: List<String> = emptyList()) {
         val raw = db.openHelper.writableDatabase
         ZipOutputStream(out.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry("schema"))
@@ -236,6 +268,7 @@ class BackupManager(
             zip.putNextEntry(ZipEntry("settings.json"))
             zip.write(preferences.toByteArray())
             zip.closeEntry()
+            if (chain.isNotEmpty()) { zip.putNextEntry(ZipEntry("chain")); zip.write(chain.joinToString("\n").toByteArray()); zip.closeEntry() }
             zip.putNextEntry(ZipEntry("vault.keys"))
             zip.write(keys.export().toByteArray())
             zip.closeEntry()
@@ -340,6 +373,73 @@ class BackupManager(
         }
     }
 
+    // ---- two phones of one person, see [LedgerSync]
+
+    /** Everything a copy holds, unpacked. [chain] names the copies it was made from. */
+    class Contents(val rows: SyncLedger, val settings: Map<String, Any>, val keys: String?, val chain: List<String>)
+
+    /** The ledger and settings as they are now, without photos and not encrypted. It never leaves the phone like this. */
+    suspend fun bundle(chain: List<String>): ByteArray = withContext(Dispatchers.IO) { val preferences = settings.portable(); java.io.ByteArrayOutputStream().also { writeZip(it, preferences, 0, chain) }.toByteArray() }
+    suspend fun seal(bundle: ByteArray, password: String): ByteArray = withContext(Dispatchers.IO) { java.io.ByteArrayOutputStream().also { out -> BackupCrypto.encrypt(out, password.toCharArray()).use { it.write(bundle) } }.toByteArray() }
+    suspend fun unseal(copy: ByteArray, password: String): ByteArray = withContext(Dispatchers.IO) {
+        try { BackupCrypto.decrypt(copy.inputStream(), password.toCharArray()).use { it.readBytes() } } catch (e: BackupException) { throw e } catch (e: IOException) { throw BackupException(BackupCrypto.WRONG_PASSWORD, e) }
+    }
+
+    fun open(bundle: ByteArray): Contents {
+        val rows = HashMap<String, List<SyncRow>>(); var preferences: Map<String, Any> = emptyMap(); var locks: String? = null; var chain = emptyList<String>(); var schema = 0
+        ZipInputStream(bundle.inputStream()).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                when {
+                    e.name == "schema" -> schema = zip.readBytes().decodeToString().trim().toIntOrNull() ?: 0
+                    e.name == "chain" -> chain = zip.readBytes().decodeToString().lines().filter { it.isNotBlank() }
+                    e.name == "settings.json" -> preferences = values(zip.readBytes().decodeToString())
+                    e.name == "vault.keys" -> locks = zip.readBytes().decodeToString()
+                    e.name.startsWith("tables/") -> { val t = e.name.removePrefix("tables/").removeSuffix(".json").let { MizanDatabase.RENAMED[it] ?: it }; if (t in MizanDatabase.TABLES) rows[t] = TableDump.rows(Unclosable(zip)) }
+                }
+            }
+        }
+        if (schema == 0) throw BackupException(BackupCrypto.NOT_A_BACKUP)
+        if (schema > MizanDatabase.VERSION) throw BackupException("This backup was made by a newer version of the app. Update Mizan, then try again.")
+        return Contents(rows, preferences, locks, chain)
+    }
+
+    private fun values(json: String): Map<String, Any> = runCatching { JSONObject(json) }.getOrNull()?.let { o -> o.keys().asSequence().associateWith { k -> o.get(k).let { if (it is JSONArray) List(it.length()) { i -> it.getString(i) }.sorted() else if (it is Number) it.toLong() else it } } }.orEmpty()
+
+    /** Tells whether two states are the same. What every phone works out by itself does not count. */
+    fun mark(x: Contents): String {
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+        fun put(s: String) = hash.update(s.toByteArray())
+        for (t in MizanDatabase.TABLES) if (t !in OWN && t !in FAMILY) { put("#$t"); x.rows[t].orEmpty().map { r -> r.toSortedMap().entries.joinToString("|") { (k, v) -> "$k=" + if (v is ByteArray) v.contentHashCode() else v } }.sorted().forEach(::put) }
+        x.settings.toSortedMap().forEach { (k, v) -> put("$k=$v") }
+        return hash.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** Adds what the other phone changed since [base] to this one. All of it or nothing. */
+    suspend fun sync(base: Contents, theirs: Contents) = withContext(Dispatchers.IO) {
+        val here = values(settings.portable())
+        val raw = db.openHelper.writableDatabase
+        val shape = SyncShape(Merger.ORDER, MizanDatabase.TABLES.associateWith { t -> db.query("PRAGMA table_info(`$t`)", null).use { c -> buildList { while (c.moveToNext()) if (c.getInt(5) > 0) add(c.getInt(5) to c.getString(1)) }.sortedBy { it.first }.map { it.second } } }, Merger.LINKS, Merger.PARENT, ::relink, OWN, FAMILY)
+        db.runInTransaction {
+            raw.execSQL("PRAGMA defer_foreign_keys = ON")
+            val mine = MizanDatabase.TABLES.associateWith { t -> raw.query("SELECT * FROM `$t`").use(TableDump::rows) }
+            val merged = LedgerSync(shape).merge(base.rows, mine, theirs.rows)
+            for (t in MizanDatabase.TABLES.reversed()) raw.execSQL("DELETE FROM `$t`")
+            for (t in MizanDatabase.TABLES) merged[t].orEmpty().forEach { r -> TableDump.insert(raw, t, r) }
+        }
+        theirs.keys?.let(keys::add)
+        db.invalidationTracker.refreshVersionsAsync()
+        val all = LedgerSync.settings(base.settings, here, theirs.settings)
+        if (all != here) settings.restorePortable(JSONObject().also { o -> all.forEach { (k, v) -> o.put(k, if (v is List<*>) JSONArray(v) else v) } }.toString())
+    }
+
+    private fun relink(table: String, row: SyncRow, at: (String, Long) -> Long): SyncRow = when (table) {
+        "budgets" -> row + ("categoryIds" to "${row["categoryIds"]}".split(',').mapNotNull { it.toLongOrNull() }.joinToString(",") { "${at("categories", it)}" })
+        "item_styles" -> Merger.STYLED["${row["kind"]}"]?.let { t -> row + ("refId" to at(t, row["refId"] as Long)) } ?: row
+        "shared_spaces" -> row + ("localId" to at(if (row["kind"] == "outing") "outings" else "split_groups", row["localId"] as Long))
+        else -> row
+    }
+
     /** Password for unattended Drive backups, readable only through the Keystore. */
     fun rememberPassword(password: String?) { if (password == null) savedPassword.delete() else savedPassword.writeBytes(secrets.encrypt(password.toByteArray())) }
     fun rememberedPassword(): String? = runCatching { if (savedPassword.exists()) String(secrets.decrypt(savedPassword.readBytes())) else null }.getOrNull()
@@ -352,6 +452,10 @@ class BackupManager(
     }
 
     companion object {
+        /** Rates and worths of a day are worked out on every phone. */
+        private val OWN = setOf("fx_rates", "asset_days")
+        /** The family has a sync of its own. */
+        private val FAMILY = MizanDatabase.TABLES.filter { it.startsWith("family_") }.toSet()
         const val EXPORT = "export.tmp"
         const val DOWNLOAD = "download.tmp"
         private const val UPLOAD = "upload-"

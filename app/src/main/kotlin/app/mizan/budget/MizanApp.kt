@@ -80,6 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
@@ -129,7 +130,7 @@ val appModule: Module = module {
     single { val settings = get<SettingsStore>(); val context = androidContext(); ShareRepository(get(), get(), get(), address = { AccountRepository.address(settings.now()) }) { Schedule.shareNow(context) } }
     single { PeopleRepository(get(), get(), get()) }
     single { DriveBlobStore(get()) }
-    single { AccountRepository(get(), get(), get()) }
+    single { AccountRepository(get(), get(), get(), keeper = app.mizan.budget.account.BlockStoreKeeper(get())) }
     single { AlertIntake(get(), get()) }
     single { SmsScanner(get(), get(), get()) }
     single { LocalLlm(get()) }
@@ -181,9 +182,9 @@ class MizanApp : Application() {
     /** Every change moves the copy a minute ahead, so a row of entries makes one copy. Downloaded rates do not count. */
     private suspend fun copyAfterChanges(settings: SettingsStore, db: MizanDatabase) {
         settings.settings.map { it.onboarded && !it.demo && it.accountReady && it.accountBackup && !it.accountProblem }.distinctUntilChanged().collectLatest { on ->
-            if (on) db.invalidationTracker.createFlow(*(MizanDatabase.TABLES - "fx_rates").toTypedArray(), emitInitialState = false).debounce(2_000).collect {
-                // The entries are one small file. Photos go up once each, so nothing large is sent again and again.
-                Schedule.accountCopy(this@MizanApp, 1)
+            // Themes, plans and the arrangement of Home are settings and count as well. In front it goes up at once, so that a second phone sees it.
+            if (on) kotlinx.coroutines.flow.merge(db.invalidationTracker.createFlow(*(MizanDatabase.TABLES - "fx_rates").toTypedArray(), emitInitialState = false).map { }, settings.portableChanges.drop(1).map { }).debounce(4_000).collect {
+                Schedule.accountCopy(this@MizanApp, if (ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) 0 else 1)
             }
         }
     }
@@ -221,9 +222,14 @@ class MizanApp : Application() {
         val lock = koin.get<AppLock>()
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             private var watch: kotlinx.coroutines.Job? = null
+            private var twin: kotlinx.coroutines.Job? = null
             // The family stays connected while the app is in front.
-            override fun onStart(owner: LifecycleOwner) { lock.onForeground(); watch?.cancel(); watch = scope.launch { if (koin.get<StartupGate>().isReady()) koin.get<FamilySync>().run { start(); try { kotlinx.coroutines.awaitCancellation() } finally { stop() } } } }
-            override fun onStop(owner: LifecycleOwner) { lock.onBackground(); watch?.cancel() }
+            override fun onStart(owner: LifecycleOwner) {
+                lock.onForeground()
+                twin?.cancel(); twin = scope.launch { if (koin.get<StartupGate>().isReady()) while (true) { koin.get<app.mizan.budget.account.AccountRepository>().lookQuietly(); kotlinx.coroutines.delay(30_000) } }
+                watch?.cancel(); watch = scope.launch { if (koin.get<StartupGate>().isReady()) koin.get<FamilySync>().run { start(); try { kotlinx.coroutines.awaitCancellation() } finally { stop() } } }
+            }
+            override fun onStop(owner: LifecycleOwner) { lock.onBackground(); watch?.cancel(); twin?.cancel() }
         })
         // The assistant answers in the language of the app.
         scope.launch {

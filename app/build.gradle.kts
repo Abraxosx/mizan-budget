@@ -180,6 +180,7 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.mediapipe.genai)
     implementation(libs.play.services.auth)
+    implementation(libs.play.services.blockstore)
     if (hasFirebase) {
         implementation(platform(libs.firebase.bom))
         implementation(libs.firebase.crashlytics)

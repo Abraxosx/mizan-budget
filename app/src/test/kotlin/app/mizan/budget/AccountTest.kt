@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
+import app.mizan.budget.account.KeyKeeper
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assume.assumeTrue
@@ -71,6 +72,7 @@ class AccountTest {
     private fun newPhone() = runBlocking {
         db.close(); db = inMemoryDatabase()
         listOf("account.key", "account.login", "vault.keys").forEach { File(context.noBackupFilesDir, it).delete() }
+        File(context.noBackupFilesDir, "met").deleteRecursively()
         settings.clear()
         settings.update { it.copy(accountServer = address, onboarded = true) }
         account = AccountRepository(context, settings, BackupManager(context, db, ReceiptVault(context, NoSeal), settings, NoSeal, VaultKeys(context, NoSeal)), http, NoSeal, 1_000)
@@ -165,6 +167,88 @@ class AccountTest {
         val x = people.letters.value.single()
         assertEquals(Triple("Sara", "Dinner", "mizan://share/join?x"), Triple(x.from, x.what, x.link))
         people.done(x); people.check(); assertEquals(emptyList(), people.letters.value)
+    }
+
+    /** A phone of its own beside the one of the test. */
+    private inner class Phone(name: String, net: AccountHttp = http, keeper: KeyKeeper = KeyKeeper.None) {
+        private val root = File(context.cacheDir, name).also { it.deleteRecursively(); it.mkdirs() }
+        private val own = object : android.content.ContextWrapper(context) {
+            override fun getFilesDir() = File(root, "files").also { it.mkdirs() }
+            override fun getNoBackupFilesDir() = File(root, "keys").also { it.mkdirs() }
+            override fun getCacheDir() = File(root, "cache").also { it.mkdirs() }
+        }
+        val db = inMemoryDatabase()
+        val settings = SettingsStore(own, androidx.datastore.preferences.core.PreferenceDataStoreFactory.create { File(root, "settings-${UUID.randomUUID()}.preferences_pb") })
+        val account = AccountRepository(own, settings, BackupManager(own, db, ReceiptVault(own, NoSeal), settings, NoSeal, VaultKeys(own, NoSeal)), net, NoSeal, 1_000, keeper)
+        private val books = RoomLedgerRepository(db, RoomFxRepository(db) { Clock.today() }, flowOf("IQD")) { Clock.now() }
+        suspend fun wallet(name: String) = books.saveAccount(Account(name = name, type = AccountType.CASH, currency = "IQD"))
+        suspend fun spend(on: Long, amount: Long) = books.save(app.mizan.core.domain.EntryDraft(type = app.mizan.core.domain.TxType.EXPENSE, accountId = on, amount = amount, date = Clock.today(), utcMillis = Clock.now(), payee = "Shop"))
+        suspend fun amounts() = books.transactions().first().map { kotlin.math.abs(it.amount) }.sorted()
+        suspend fun start(onboarded: Boolean = true) = settings.update { it.copy(accountServer = address, onboarded = onboarded) }
+    }
+
+    @Test
+    fun twoPhonesWorkAtTheSameTime() = runBlocking {
+        val a = Phone("a"); val b = Phone("b"); a.start(); b.start(false)
+        a.account.signUp(email, "correct horse"); a.account.welcomeBack()
+        val cash = a.wallet("Cash"); a.spend(cash, 100); a.settings.update { it.copy(pinnedTools = "vault") }
+        a.account.meet()
+        b.account.logIn(email, "correct horse"); assertTrue(b.account.welcomeBack()!!.rows > 0)
+        assertEquals(listOf(100L), b.amounts())
+
+        // Both write before they meet, then one after the other.
+        a.spend(cash, 200); b.spend(cash, 300); b.settings.update { it.copy(baseCurrency = "USD") }
+        a.account.meet(); assertTrue(b.account.meet()); assertTrue(a.account.meet(send = false))
+        assertEquals(listOf(100L, 200L, 300L), a.amounts()); assertEquals(a.amounts(), b.amounts())
+        assertEquals("USD", a.settings.now().baseCurrency); assertEquals("vault", b.settings.now().pinnedTools)
+
+        // Nothing new, so nothing goes back and forth.
+        val copies = a.account.copies().map { it.name }
+        repeat(3) { assertFalse(a.account.meet()); assertFalse(b.account.meet()) }
+        assertEquals(copies, a.account.copies().map { it.name })
+
+        // What one deletes does not come back from the other.
+        a.db.openHelper.writableDatabase.execSQL("DELETE FROM transactions WHERE amount = -200")
+        a.account.meet(); b.spend(cash, 400); b.account.meet(); a.account.meet()
+        assertEquals(listOf(100L, 300L, 400L), a.amounts()); assertEquals(a.amounts(), b.amounts())
+        a.db.close(); b.db.close()
+    }
+
+    /** The server went away right after the login. The new, nearly empty ledger must not take the place of the real one. */
+    @Test
+    fun anEmptyPhoneNeverReplacesTheAccount() = runBlocking {
+        val a = Phone("old"); a.start(); a.account.signUp(email, "correct horse"); a.account.welcomeBack()
+        a.spend(a.wallet("Cash"), 700); a.account.meet()
+        val b = Phone("new"); b.start(false)
+        b.account.logIn(email, "correct horse"); assertTrue(b.settings.now().accountLoading)
+        // Somebody goes on with the first start and writes something down.
+        b.settings.update { it.copy(onboarded = true) }; b.spend(b.wallet("Cash"), 5)
+        b.account.meet()
+        assertEquals(listOf(5L, 700L), b.amounts())
+        a.account.meet(); assertEquals(listOf(5L, 700L), a.amounts())
+        a.db.close(); b.db.close()
+    }
+
+    /** Google and no password: the phone keeps the key, also over a new installation. */
+    @Test
+    fun aKeptKeyOpensTheCopiesAfterAReinstall() = runBlocking {
+        assumeTrue(!real)
+        val kept = HashMap<String, String>()
+        val keeper = object : KeyKeeper {
+            override suspend fun keep(user: String, key: String): Boolean { kept[user] = key; return true }
+            override suspend fun find(user: String) = kept[user]
+            override suspend fun forget(user: String) { kept -= user }
+        }
+        suspend fun Phone.google() = account.finishGoogle(Uri.parse("mizan://login?code=" + fake.google(email, account.googlePage())))
+        val a = Phone("g1", keeper = keeper); a.start(); a.google(); assertFalse(a.settings.now().accountReady)
+        assertTrue(a.account.ownKey()); assertTrue(a.settings.now().let { it.accountReady && it.accountKeyHere })
+        a.spend(a.wallet("Cash"), 900); a.account.meet()
+        val b = Phone("g2", keeper = keeper); b.start(false); b.google()
+        assertTrue(b.settings.now().accountReady); assertTrue(b.account.welcomeBack()!!.rows > 0); assertEquals(listOf(900L), b.amounts())
+        // Without Google services nothing pretends to be saved.
+        val c = Phone("g3"); c.start(); c.google(); assertFalse(c.settings.now().accountReady)
+        c.account.startOver("battery staple"); c.spend(c.wallet("Cash"), 1); c.account.meet(); assertEquals(1, c.account.copies().size)
+        listOf(a, b, c).forEach { it.db.close() }
     }
 
     @Test

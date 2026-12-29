@@ -229,8 +229,8 @@ private fun Welcome(settings: AppSettings, app: AppViewModel, onNext: () -> Unit
         Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             if (settings.accountEmail.isEmpty()) {
                 // Someone who moves to a new phone gets everything back from here.
-                Button(onAccount, Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("onboarding_account")) { Icon(Icons.Rounded.AccountCircle, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(t("Log in or create an account")) }
-                OutlinedButton(onNext, Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("onboarding_next")) { Text(t("Continue without an account")) }
+                Button(onAccount, Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("onboarding_account")) { Icon(Icons.Rounded.AccountCircle, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(t("Already have an account? Log in to restore")) }
+                OutlinedButton(onNext, Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("onboarding_next")) { Text(t("I am new here")) }
             } else {
                 Chip(t("Logged in as %1", settings.accountEmail), true, Icons.Rounded.AccountCircle, Modifier.testTag("onboarding_account")) { onAccount() }
                 Button(onNext, Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("onboarding_next")) { Text(t("Continue")) }
