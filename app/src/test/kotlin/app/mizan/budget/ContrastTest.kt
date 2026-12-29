@@ -34,6 +34,7 @@ class ContrastTest {
             need("error", 4.5, c.onErrorContainer, listOf(c.errorContainer))
             need("income", 4.5, money.income, listOf(c.surfaceContainerLow))
             need("over", 4.5, money.expense, listOf(c.surfaceContainerLow))
+            need("undo", 4.5, c.inversePrimary, listOf(c.inverseSurface))
             need("outline", 3.0, c.outline, listOf(c.background))
             need("warning", 3.0, money.warning, listOf(c.surfaceContainerLow))
         }

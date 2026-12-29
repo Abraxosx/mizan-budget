@@ -184,3 +184,4 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 178 | Wish of the owner: no Kurdish for now | – | – | The Sorani texts are kept in `translations/`, outside the app |
 | 179 | Pictures of the full run | Home said "Nothing due today" with a subscription due today, as long as no salary was entered | The missing income was asked about first | A bill that is due comes first |
 | 180 | The same run | Tours stopped at tools that lay further down, and one expected the sum without the savings of the plan | The page of the tools grew; the payday sheet includes the planned savings now | The tours scroll further and expect the new sum |
+| 181 | The same pictures | "Undo" on the dark message could hardly be read | The colour of the light theme stood on a dark bar | It is corrected for that bar; the contrast test checks it in every theme |
