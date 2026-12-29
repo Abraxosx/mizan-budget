@@ -118,6 +118,7 @@ fun SubscriptionsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit
                     HeroText(t("This costs you %1 per year.", f.money(yearly)), Modifier.testTag("subscriptions_year"))
                 }
             }
+            if (app.mizan.core.domain.SubscriptionAudit.idle(all, s.subscriptions, s.today).isNotEmpty()) item(key = "audit") { AuditCard(s, plan) }
             item(key = "calendar") { RenewalCalendar(s, on) { d -> on.firstOrNull { it.recurrence.nextOnOrAfter(d) == d }?.let { editing = it to (s.subscriptions[it.id] ?: SubscriptionInfo(it.id)) } } }
             on.forEach { r -> item(key = r.id) { SubscriptionRow(r, s, plan) { editing = r to (s.subscriptions[r.id] ?: SubscriptionInfo(r.id)) } } }
             if (off.isNotEmpty()) item(key = "paused") { SectionLabel(t("Paused")) }

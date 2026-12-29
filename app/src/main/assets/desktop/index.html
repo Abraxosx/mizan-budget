@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mizan</title>
+<style>
+:root{--bg:#f6f8f7;--card:#fff;--ink:#17211e;--soft:#5b6b66;--line:#dfe6e3;--main:#0f766e;--out:#b4533a;--in:#1f8a5f;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1413;--card:#17201e;--ink:#e8efec;--soft:#9db0aa;--line:#26322f;--main:#4fb8ac;--out:#e08a70;--in:#5cc393}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",Tahoma,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 20px}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 12px}.soft{color:var(--soft)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin:16px 0}
+.fig{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:18px 0}.fig b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse}td,th{padding:8px 6px;border-top:1px solid var(--line);text-align:start;font-variant-numeric:tabular-nums}th{border:0;color:var(--soft);font-weight:500}td.n{text-align:end;white-space:nowrap}
+input,button{font:inherit;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:inherit}button{background:var(--main);color:#fff;border:0;cursor:pointer}@media(prefers-color-scheme:dark){button{color:#06211d}}
+#lock{max-width:420px;margin:12vh auto}#lock input{width:100%;font-size:22px;letter-spacing:3px;text-transform:uppercase;margin:14px 0}#lock button{width:100%}#bad{color:var(--out);min-height:24px;margin:8px 0 0}
+.bar{height:8px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--main)}.row{display:flex;justify-content:space-between;gap:12px}
+.months{display:flex;align-items:flex-end;gap:8px;height:170px}.months div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:12px;color:var(--soft)}.months s{display:block;border-radius:4px 4px 0 0;text-decoration:none}.pair{display:flex;gap:2px;align-items:flex-end;height:100%}.pair s{flex:1}
+#find{width:100%;margin-bottom:10px}.in{color:var(--in)}
+</style></head><body><main>
+<form id="lock" class="card"><h1>Mizan</h1><div class="soft">Type the code from your phone. · اكتب الرمز الظاهر على هاتفك.</div><input id="code" autocomplete="off" spellcheck="false" maxlength="14" autofocus aria-label="Code"><button>Open · فتح</button><p id="bad" role="alert"></p></form>
+<div id="page" hidden></div></main>
+<script>
+"use strict";
+// This page is not served over HTTPS, so the browser offers no cipher of its own. These are SHA-256 and ChaCha20-Poly1305 (RFC 8439).
+const K=new Uint32Array(64),H0=new Uint32Array(8);(()=>{let n=0;for(let i=2;n<64;i++){let p=true;for(let j=2;j*j<=i;j++)if(i%j===0){p=false;break}if(p){if(n<8)H0[n]=(Math.sqrt(i)%1)*2**32;K[n++]=(Math.cbrt(i)%1)*2**32}}})();
+function sha(m){const l=m.length,b=new Uint8Array(((l+8>>6)+1)*64);b.set(m);b[l]=128;new DataView(b.buffer).setUint32(b.length-4,l*8);const h=H0.slice(),w=new Uint32Array(64),d=new DataView(b.buffer),r=(x,n)=>x>>>n|x<<32-n;
+for(let o=0;o<b.length;o+=64){for(let i=0;i<16;i++)w[i]=d.getUint32(o+i*4);for(let i=16;i<64;i++){const a=w[i-15],c=w[i-2];w[i]=w[i-16]+(r(a,7)^r(a,18)^a>>>3)+w[i-7]+(r(c,17)^r(c,19)^c>>>10)}
+let[a,e2,c,d2,e,f,g,k]=h;for(let i=0;i<64;i++){const t=k+(r(e,6)^r(e,11)^r(e,25))+(e&f^~e&g)+K[i]+w[i]|0,u=(r(a,2)^r(a,13)^r(a,22))+(a&e2^a&c^e2&c)|0;k=g;g=f;f=e;e=d2+t|0;d2=c;c=e2;e2=a;a=t+u|0}[a,e2,c,d2,e,f,g,k].forEach((x,i)=>h[i]+=x)}
+const o=new Uint8Array(32),v=new DataView(o.buffer);h.forEach((x,i)=>v.setUint32(i*4,x));return o}
+function block(key,n,nonce){const s=new Uint32Array(16);s.set([0x61707865,0x3320646e,0x79622d32,0x6b206574]);const kv=new DataView(key.buffer,key.byteOffset),nv=new DataView(nonce.buffer,nonce.byteOffset);for(let i=0;i<8;i++)s[4+i]=kv.getUint32(i*4,true);s[12]=n;for(let i=0;i<3;i++)s[13+i]=nv.getUint32(i*4,true);
+const x=s.slice(),q=(a,b,c,d)=>{x[a]+=x[b];x[d]^=x[a];x[d]=x[d]<<16|x[d]>>>16;x[c]+=x[d];x[b]^=x[c];x[b]=x[b]<<12|x[b]>>>20;x[a]+=x[b];x[d]^=x[a];x[d]=x[d]<<8|x[d]>>>24;x[c]+=x[d];x[b]^=x[c];x[b]=x[b]<<7|x[b]>>>25};
+for(let i=0;i<10;i++){q(0,4,8,12);q(1,5,9,13);q(2,6,10,14);q(3,7,11,15);q(0,5,10,15);q(1,6,11,12);q(2,7,8,13);q(3,4,9,14)}const o=new Uint8Array(64),v=new DataView(o.buffer);for(let i=0;i<16;i++)v.setUint32(i*4,x[i]+s[i],true);return o}
+const le=b=>{let r=0n;for(let i=b.length-1;i>=0;i--)r=r<<8n|BigInt(b[i]);return r};
+function mac(k,m){const P=(1n<<130n)-5n,r=le(k.subarray(0,16))&0x0ffffffc0ffffffc0ffffffc0fffffffn,s=le(k.subarray(16,32));let a=0n;for(let i=0;i<m.length;i+=16){const c=m.subarray(i,i+16);a=(a+le(c)+(1n<<BigInt(8*c.length)))*r%P}return a+s&(1n<<128n)-1n}
+function open(key,box){const nonce=box.slice(0,12),c=box.subarray(12,box.length-16),tag=le(box.subarray(box.length-16)),pad=c.length+15&~15,m=new Uint8Array(pad+16);m.set(c);new DataView(m.buffer).setUint32(pad+8,c.length,true);
+if(mac(block(key,0,nonce).subarray(0,32),m)!==tag)return null;const o=new Uint8Array(c.length);for(let i=0;i<c.length;i+=64){const b=block(key,1+i/64,nonce);for(let j=0;j<64&&i+j<c.length;j++)o[i+j]=c[i+j]^b[j]}return o}
+function stretch(code,salt){let k=sha(new TextEncoder().encode(salt+code));for(let i=1;i<50000;i++)k=sha(k);return k}
+if(typeof document!=="undefined"){
+const $=i=>document.getElementById(i),E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+const clean=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/O/g,"0").replace(/[IL]/g,"1");
+async function enter(code){$("bad").textContent="…";await new Promise(r=>setTimeout(r,30));try{const r=await fetch("data",{cache:"no-store"});if(!r.ok)throw 0;const b=new Uint8Array(await r.arrayBuffer()),salt=String.fromCharCode(...b.subarray(0,16)),o=open(stretch(code,salt),b.subarray(16));if(!o){$("bad").textContent="This code is not right. · الرمز غير صحيح.";return}show(JSON.parse(new TextDecoder().decode(o)))}catch(e){$("bad").textContent="The phone does not answer. Keep the page open there. · الهاتف لا يجيب."}}
+$("lock").onsubmit=e=>{e.preventDefault();enter(clean($("code").value))};
+if(location.hash.length>5){const c=clean(location.hash.slice(1));history.replaceState(null,"",location.pathname);enter(c)}
+function show(d){$("lock").hidden=true;const p=$("page");p.hidden=false;p.textContent="";document.documentElement.dir=d.rtl?"rtl":"ltr";document.documentElement.lang=d.lang;const w=d.words;p.append(E("h1",0,"Mizan"),E("div","soft",d.period+" · "+w.readonly));
+const fig=E("div","fig");d.figures.forEach(([n,v])=>{const c=E("div","card");c.append(E("span","soft",n),E("b",0,v));fig.append(c)});p.append(fig);
+const g=E("div","grid"),m=E("div","card");m.append(E("h2",0,w.months));const ms=E("div","months"),top=Math.max(1,...d.months.flatMap(x=>[x.in,x.out]));d.months.forEach(x=>{const c=E("div"),r=E("div","pair");[["in","--in"],["out","--out"]].forEach(([k,col])=>{const s=E("s");s.style.height=100*x[k]/top+"%";s.style.background="var("+col+")";s.title=x[k+"Text"];r.append(s)});c.append(r,E("span",0,x.name));ms.append(c)});m.append(ms);g.append(m);
+const c=E("div","card");c.append(E("h2",0,w.categories));const most=Math.max(1,...d.categories.map(x=>x.part));d.categories.forEach(x=>{const r=E("div","row"),b=E("div","bar"),i=E("i");r.append(E("span",0,x.name),E("span",0,x.text));i.style.width=100*x.part/most+"%";b.append(i);const q=E("div");q.style.marginBottom="10px";q.append(r,b);c.append(q)});g.append(c);
+const a=E("div","card");a.append(E("h2",0,w.accounts));const at=E("table");d.accounts.forEach(([n,v])=>{const r=E("tr");r.append(E("td",0,n),E("td","n",v));at.append(r)});a.append(at);g.append(a);p.append(g);
+const t=E("div","card");t.append(E("h2",0,w.entries));const f=E("input");f.id="find";f.placeholder=w.search;t.append(f);const tb=E("table"),h=E("tr");w.head.forEach(x=>h.append(E("th",0,x)));tb.append(h);const rows=d.entries.map(x=>{const r=E("tr");x.slice(0,4).forEach(y=>r.append(E("td",0,y)));r.append(E("td","n"+(x[5]?" in":""),x[4]));tb.append(r);return[r,x.join(" ").toLowerCase()]});f.oninput=()=>{const q=f.value.toLowerCase();rows.forEach(([r,s])=>r.hidden=!s.includes(q))};t.append(tb);p.append(t)}
+}
+</script></body></html>

@@ -99,10 +99,23 @@ class RoomLedgerRepository(
     override fun transactions(period: Period?): Flow<List<Transaction>> =
         dao.transactions(period?.start ?: MIN_DATE, period?.end ?: MAX_DATE).map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.IO)
 
-    fun page(f: TransactionFilter): PagingSource<Int, TransactionWithParts> = dao.page(
+    /** Slips of the pen, the other alphabet, and plain words such as "coffee last week" or "over 50k". [names] gives a category in every language of the app. */
+    fun search(text: String, s: FinanceState, names: (String) -> String): Pair<List<Long>, Boolean> {
+        val q = app.mizan.core.parsing.SearchQuery.read(text, Currencies.of(s.settings.baseCurrency).decimals, s.today)
+        val period = q.period; val low = q.min; val high = q.max
+        val kinds = s.categories.associate { it.id to it.name + " " + names(it.name) }
+        val found = s.transactions.filter { t ->
+            val v = app.mizan.core.math.MoneyMath.abs(t.amount)
+            (period == null || t.date in period) && (low == null || v >= low) && (high == null || v <= high) &&
+                app.mizan.core.parsing.Search.matches(q.words, t.payee, t.note, kinds[t.categoryId].orEmpty(), s.account(t.accountId)?.name.orEmpty())
+        }
+        return found.map { it.id } to !q.plain
+    }
+
+    fun page(f: TransactionFilter, found: List<Long> = emptyList(), only: Boolean = false): PagingSource<Int, TransactionWithParts> = dao.page(
         // Percent signs and underscores are ordinary letters for a person who searches.
         f.text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"), f.accountId, f.type, f.status, f.period?.start, f.period?.end, f.payee, f.taxOnly, f.scope, f.billsOnly, f.tagId, f.uncategorized, f.categoryId,
-        f.weekday?.let { (it.ordinal + 1) % 7 }, f.hours, Clock.offset(), f.bucket, f.categoryIds.isNotEmpty(), f.categoryIds.toList(),
+        f.weekday?.let { (it.ordinal + 1) % 7 }, f.hours, Clock.offset(), f.bucket, f.categoryIds.isNotEmpty(), f.categoryIds.toList(), found.take(MOST_FOUND), only,
     )
 
     override suspend fun saveAccount(a: Account): Long {
@@ -519,6 +532,7 @@ class RoomLedgerRepository(
 
     companion object {
         private const val DAY = 86_400_000L
+        const val MOST_FOUND = 8_000
         const val NOTE = 500
         val MIN_DATE: CalendarDate = CalendarDate.of(1900, 1, 1)
         val MAX_DATE: CalendarDate = CalendarDate.of(9999, 12, 31)

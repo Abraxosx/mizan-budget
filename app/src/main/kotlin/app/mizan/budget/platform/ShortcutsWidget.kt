@@ -80,7 +80,7 @@ class OneTap(private val store: FinanceStore, private val planning: RoomPlanning
         done.value?.let { if (it.name == x.name && at - it.at < TWICE) return null }
         val draft = Shortcuts.draft(x, s.activeAccounts, s.activeCategories, s.today, at) ?: return null
         val inBase = s.context.toBase(draft.accountId, draft.amount).takeIf { it > 0 } ?: return null
-        Done(x.name, at, planning.tap(x, draft, inBase)).also { done.value = it; Diagnostics.event(TelemetryEvent.WIDGET_LOGGED) }
+        Done(x.name, at, planning.tap(x, draft, inBase).also { w -> if (s.settings.roundUp > 0) w.transactionId?.let { planning.roundUp(it, s.settings.roundUpGoal, s.settings.roundUp) } }).also { done.value = it; Diagnostics.event(TelemetryEvent.WIDGET_LOGGED) }
     }
 
     suspend fun undo(): String? = lock.withLock {

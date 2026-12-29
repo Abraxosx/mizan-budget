@@ -26,4 +26,9 @@ class SearchTest {
         for (x in listOf("Noori Food", "H&M", "KFC", "مطعم الشام", "Uncle Hama 2", "BMW", "")) assertEquals(x, ShopNames.clean(x))
         assertEquals("12345", ShopNames.clean("12345"))
     }
+    @Test fun misreadWordsArePutRight() {
+        val w = mapOf("Carrefoor" to "Carrefour", "دجج" to "دجاج", "Carrefoor Majdi" to "Carrefour Majidi Mall")
+        assertEquals("Carrefour 12", OcrWords.fix("CARREFOOR 12", w)); assertEquals("دجاج 6,500", OcrWords.fix("دجج 6,500", w)); assertEquals("Carrefour Majidi Mall", OcrWords.fix("Carrefoor Majdi", w))
+        assertEquals("Carrefoors", OcrWords.fix("Carrefoors", w)); assertEquals("x", OcrWords.fix("x", emptyMap()))
+    }
 }

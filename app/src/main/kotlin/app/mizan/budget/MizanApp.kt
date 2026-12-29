@@ -136,7 +136,7 @@ val appModule: Module = module {
     single { SmsScanner(get(), get(), get()) }
     single { LocalLlm(get()) }
     single { val context = androidContext(); ReceiptReader(LatinPrint(), ArabicPrint(context)) { EasternDigits(context.assets.open("digits.bin").use { it.readBytes() }) } }
-    single { val settings = get<SettingsStore>(); ReceiptScannerManager(get(), get(), get()) { Strings.resolve(settings.now().language) } }
+    single { val settings = get<SettingsStore>(); ReceiptScannerManager(get(), get(), get(), { val l = get<MizanDatabase>().links(); l.words().first().associate { it.wrong to it.right } }) { Strings.resolve(settings.now().language) } }
     single { VoiceInput(get()) }
     single { PinHasher() }
     single { DemoHousehold(get(), get(), get(), get(), get(), get(), get()) }
@@ -152,6 +152,7 @@ val appModule: Module = module {
     viewModel { TransactionsViewModel(get(), get(), get(), get(), get()) }
     viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { CopilotViewModel(get(), get(), get(), get(), get(), get(), get(), app.mizan.budget.ai.Speaker(androidContext())) }
+    viewModel { app.mizan.budget.ui.screens.ExtrasViewModel(get<MizanDatabase>().links(), get(), get(), get(), get(), get(), get()) }
     viewModel { WealthViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { ShoppingViewModel(get(), get(), get(), get()) }
     viewModel { BucketsViewModel(get(), get()) }
@@ -227,7 +228,7 @@ class MizanApp : Application() {
             // The family stays connected while the app is in front.
             override fun onStart(owner: LifecycleOwner) {
                 lock.onForeground()
-                twin?.cancel(); twin = scope.launch { if (koin.get<StartupGate>().isReady()) { launch { while (true) { koin.get<app.mizan.budget.account.AccountRepository>().lookQuietly(); kotlinx.coroutines.delay(30_000) } }; while (true) { app.mizan.budget.platform.FreshRates.run(koin.get(), koin.get()); kotlinx.coroutines.delay(60_000) } } }
+                twin?.cancel(); twin = scope.launch { if (koin.get<StartupGate>().isReady()) { launch { while (true) { koin.get<app.mizan.budget.account.AccountRepository>().lookQuietly(); kotlinx.coroutines.delay(30_000) } }; while (true) { app.mizan.budget.platform.FreshRates.run(koin.get(), koin.get(), metals = { koin.get<AssetUpdater>().metals() }); kotlinx.coroutines.delay(60_000) } } }
                 watch?.cancel(); watch = scope.launch { if (koin.get<StartupGate>().isReady()) koin.get<FamilySync>().run { start(); try { kotlinx.coroutines.awaitCancellation() } finally { stop() } } }
             }
             override fun onStop(owner: LifecycleOwner) { lock.onBackground(); watch?.cancel(); twin?.cancel() }

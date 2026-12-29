@@ -129,6 +129,8 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go
     val f = fmt
     var editing by remember { mutableStateOf<RecurringItem?>(null) }
     var generator by rememberSaveable { mutableStateOf(false) }
+    var pricing by remember { mutableStateOf<RecurringItem?>(null) }
+    pricing?.let { r -> NumberSheet(r.name, r.amount, s.account(r.accountId)?.currency ?: s.settings.baseCurrency, { pricing = null }) { v -> plan.saveRecurring(r.copy(amount = v)) {} } }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var paying by rememberSaveable { mutableStateOf(payday) }
     val account = s.activeAccounts.firstOrNull()
@@ -152,7 +154,7 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go
             bills.forEach { r ->
                 item(key = r.id) {
                     SectionCard(onClick = { if (r.id == s.settings.generatorItem) generator = true else editing = r }) {
-                        ListRow(r.name, subtitle = listOfNotNull(f.t(frequencyName(r.recurrence.frequency, r.recurrence.interval), f.digits("${r.recurrence.interval}")), if (r.active) t("next %1", f.date(r.nextDate)) else t("Paused"), if (r.autoPost) t("added automatically") else t("asks first")).joinToString(" · "), trailing = { MoneyText(if (r.type == TxType.INCOME) r.amount else -r.amount, currency = s.account(r.accountId)?.currency ?: s.settings.baseCurrency, signed = true) })
+                        ListRow(r.name, subtitle = listOfNotNull(f.t(frequencyName(r.recurrence.frequency, r.recurrence.interval), f.digits("${r.recurrence.interval}")), if (r.active) t("next %1", f.date(r.nextDate)) else t("Paused"), if (r.autoPost) t("added automatically") else t("asks first")).joinToString(" · "), trailing = { MoneyText(if (r.type == TxType.INCOME) r.amount else -r.amount, Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = f.t("Change the amount")) { pricing = r }.padding(6.dp).testTag("bill_amount_${r.name}"), currency = s.account(r.accountId)?.currency ?: s.settings.baseCurrency, signed = true) })
                         HikeText(s, r.id, s.account(r.accountId)?.currency ?: s.settings.baseCurrency)
                     }
                 }
@@ -176,19 +178,25 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go
         var auto by rememberSaveable { mutableStateOf(r.autoPost) }
         var subscription by rememberSaveable { mutableStateOf(r.subscription) }
         var on by rememberSaveable { mutableStateOf(r.active) }
+        var average by rememberSaveable { mutableStateOf(r.averaging) }
         var note by rememberSaveable { mutableStateOf(r.note) }
         FormSheet(
             if (r.id == 0L) t("Add bill") else t("Edit bill"), { editing = null }, t("Save"), name.isNotBlank() && (amount ?: 0) > 0 && (type != TxType.TRANSFER || (toId != null && toId != accountId)),
             {
                 // Moving the next date re-anchors the schedule; otherwise the original day of the month is kept.
                 val anchor = if (next == r.nextDate && r.id != 0L && frequency == r.recurrence.frequency && interval == r.recurrence.interval) r.recurrence.anchor else next
-                plan.saveRecurring(r.copy(name = name.trim(), type = type, amount = amount ?: 0, accountId = accountId, toAccountId = toId.takeIf { type == TxType.TRANSFER }, categoryId = categoryId, recurrence = Recurrence(frequency, interval, anchor, until), nextDate = next, autoPost = auto, subscription = subscription, active = on, note = note)) { editing = null }
+                plan.saveRecurring(r.copy(averaging = if (type == TxType.EXPENSE) average else app.mizan.core.domain.Averaging.FIXED, name = name.trim(), type = type, amount = amount ?: 0, accountId = accountId, toAccountId = toId.takeIf { type == TxType.TRANSFER }, categoryId = categoryId, recurrence = Recurrence(frequency, interval, anchor, until), nextDate = next, autoPost = auto, subscription = subscription, active = on, note = note)) { editing = null }
             },
             if (r.id == 0L) null else ({ plan.deleteRecurring(r); editing = null }),
         ) {
             ChoiceChips(listOf(TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER), type, { f.t(f.typeName(it)) }) { type = it; categoryId = null }
             TextBox(name, { name = it }, t("Name"))
             AmountBox(amount, { amount = it }, t("Amount"), s.account(accountId)?.currency ?: s.settings.baseCurrency)
+            if (type == TxType.EXPENSE) {
+                Text(t("Does it cost the same every time?"), style = MaterialTheme.typography.titleSmall)
+                ChoiceChips(app.mizan.core.domain.Averaging.entries.toList(), average, { x -> f.t(when (x) { app.mizan.core.domain.Averaging.FIXED -> "Always the same"; app.mizan.core.domain.Averaging.LAST_THREE -> "Average of the last 3"; else -> "Like a year ago" }) }) { average = it }
+                if (average != app.mizan.core.domain.Averaging.FIXED) Hint(t("Safe to spend sets aside what it usually costs, such as for the generator in summer. The amount above counts until there are payments to compare."))
+            }
             Picker(t("Account"), s.activeAccounts, s.account(accountId), { it.name }) { a -> a?.let { accountId = it.id } }
             if (type == TxType.TRANSFER) Picker(t("To"), s.activeAccounts.filter { it.id != accountId }, s.account(toId), { it.name }) { toId = it?.id }
             else CategoryBox(s, QuickAddViewModel.categoriesFor(s.activeCategories, type), s.category(categoryId), none = t("Uncategorized")) { categoryId = it?.id }
@@ -406,6 +414,8 @@ fun RulesScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             TextBox(payee, { payee = it }, t("Rename payee to (optional)"))
             CategoryBox(s, QuickAddViewModel.grouped(s.activeCategories).filter { it.id != category }, s.category(second), label = t("Split part into"), none = t("No split")) { second = it?.id }
             if (second != null) ChoiceChips(listOf(2_500L, 3_333L, 5_000L, 6_667L, 7_500L), share, { f.percent(it) }) { share = it }
+            val tried = r.copy(learned = false, payeeContains = text.trim(), minAmount = min, maxAmount = max, accountId = account, type = type, setCategoryId = category, setTagId = tag, setPayee = payee.trim().ifBlank { null }, splitCategoryId = second, splitBps = if (second == null) null else share)
+            if (conditions && (category != null || tag != null || payee.isNotBlank())) RuleTrialRow(tried, s, plan) { plan.saveRule(tried.copy(name = text.ifBlank { r.name.ifBlank { f.t("Rule") } }, priority = priority)) { editing = null } }
             ChoiceChips(listOf(0, 5, 10), priority, { f.t(when (it) { 0 -> "Normal"; 5 -> "Before others"; else -> "Always first" }) }) { priority = it }
         }
     }

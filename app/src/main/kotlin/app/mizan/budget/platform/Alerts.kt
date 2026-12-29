@@ -47,7 +47,7 @@ class AlertIntake(private val planning: RoomPlanningRepository, private val sett
         val type = when (e.kind) { EntryKind.INCOME -> TxType.INCOME; EntryKind.TRANSFER -> TxType.TRANSFER; EntryKind.EXPENSE -> TxType.EXPENSE }
         return planning.addSuggestion(
             SuggestionEntity(
-                type = type, amount = e.amount, currency = e.currency, payee = e.merchant.orEmpty(), categoryHint = e.categoryHint, accountHint = e.accountHint,
+                type = type, amount = e.amount, currency = e.currency, payee = app.mizan.core.parsing.ShopNames.clean(e.merchant.orEmpty()), categoryHint = e.categoryHint, accountHint = e.accountHint,
                 date = e.date ?: day, utcMillis = at,
                 // The same purchase often arrives as a push and as an SMS within a few minutes.
                 dedupeKey = Fingerprint.of(e.date ?: day, e.amount, "${e.kind}${e.currency}${e.balanceAfter ?: (at / 600_000)}"),

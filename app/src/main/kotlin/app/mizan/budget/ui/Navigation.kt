@@ -140,6 +140,14 @@ import app.mizan.budget.ui.screens.PlanViewModel
 import app.mizan.budget.ui.screens.PlannedScreen
 import app.mizan.budget.ui.screens.QuickAddHost
 import app.mizan.budget.ui.screens.QuickAddUi
+import app.mizan.budget.ui.screens.ExtrasViewModel
+import app.mizan.budget.ui.screens.DesktopScreen
+import app.mizan.budget.ui.screens.AttachmentsScreen
+import app.mizan.budget.ui.screens.ClaimScreen
+import app.mizan.budget.ui.screens.ScenarioScreen
+import app.mizan.budget.ui.screens.ZakatScreen
+import app.mizan.budget.ui.screens.InboxScreen
+import app.mizan.budget.ui.screens.UndoHistoryScreen
 import app.mizan.budget.ui.screens.QuickAddViewModel
 import app.mizan.budget.ui.screens.RatesScreen
 import app.mizan.budget.ui.screens.ReceiptsScreen
@@ -267,6 +275,8 @@ object MizanNavigation {
 
         fun go(route: String) {
             if (route.startsWith("log?")) quick.openText(android.net.Uri.parse("mizan://x/$route").getQueryParameter("text").orEmpty(), TxSource.VOICE)
+            else if (route == "add") quick.openNew()
+            else if (route.startsWith("pay/")) { val u = android.net.Uri.parse("mizan://x/$route"); quick.openMove(u.lastPathSegment?.toLongOrNull(), u.getQueryParameter("amount")?.toLongOrNull()) }
             else if (route == "scan") quick.openNew(ask = QuickAddUi.AskFor.PHOTO)
             else if (route.startsWith("transactions")) {
                 ledger.setFilter { filterFrom(route) }
@@ -421,7 +431,7 @@ private fun Graph(
         composable("cards?open={open}") { e -> CardsScreen(s, koinViewModel<WealthViewModel>(), e.arguments?.getString("open")?.toLongOrNull(), back) }
         composable("vault") { VaultScreen(s.settings, koinViewModel<VaultViewModel>(), back, go) }
         composable("categories") { BudgetsScreen(s, plan, buckets, PaddingValues(bottom = padding.calculateBottomPadding()), back, go) }
-        composable("goals") { GoalsScreen(s, plan, back) { quick.openSavings(it) } }
+        composable("goals") { GoalsScreen(s, plan, app, back) { quick.openSavings(it) } }
         composable("debts") { DebtsScreen(s, plan, back) }
         composable("recurring") { RecurringScreen(s, plan, back, go) }
         composable("payday") { RecurringScreen(s, plan, back, go, payday = true) }
@@ -437,6 +447,13 @@ private fun Graph(
         composable("business") { BusinessScreen(s, plan, back, go) }
         composable("receipts") { ReceiptsScreen(s, plan, back, { quick.openNew(ask = QuickAddUi.AskFor.PHOTO) }, go) }
         composable("trash") { TrashScreen(plan, back) }
+        composable("undo") { UndoHistoryScreen(s, koinViewModel<ExtrasViewModel>(), back) }
+        composable("inbox") { InboxScreen(s, plan, back, go) }
+        composable("zakat") { ZakatScreen(s, app, koinViewModel<ExtrasViewModel>(), back) }
+        composable("scenarios") { ScenarioScreen(s, app, back) }
+        composable("claims") { ClaimScreen(s, plan, koinViewModel<ExtrasViewModel>(), back) }
+        composable("attachments") { AttachmentsScreen(s, koinViewModel<ExtrasViewModel>(), back, go) }
+        composable("desktop") { DesktopScreen(s, back) }
         composable("outings?people={people}&receipt={receipt}") { e -> OutingsScreen(s, koinViewModel<TogetherViewModel>(), koinViewModel<ShareViewModel>(), back, go, e.arguments?.getString("people")?.toIntOrNull(), e.arguments?.getString("receipt") == "1") }
         composable("outing/{id}") { e -> OutingScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<TogetherViewModel>(), koinViewModel<ShareViewModel>(), back, go) }
         composable("commitments") { CommitmentsScreen(s, koinViewModel<TogetherViewModel>(), back, go) }

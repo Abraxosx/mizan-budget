@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PriorityHigh
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.Star
@@ -281,6 +282,20 @@ private fun Shelves(there: Set<String>, first: Boolean, onAdd: (String) -> Unit)
     }
 }
 
+/** How the price of one thing moved, and where it cost least. */
+@Composable
+private fun PriceTrailRow(name: String, unit: ShoppingUnit, history: List<ShoppingItem>, lists: List<ShoppingList>, s: FinanceState) {
+    val f = fmt
+    val x = remember(name, unit, history, lists) { app.mizan.core.domain.PriceTrail.of(name, unit, history, lists.associate { it.id to it.name }, s.today) }
+    if (x.points.size > 1) {
+        val a = x.points.first(); val b = x.points.last()
+        val change = x.changeBps
+        Text(f.money(a.price) + " → " + f.money(b.price) + (change?.takeIf { it != 0L }?.let { " · " + f.percent(it, signed = true) } ?: "") + " · " + t("since %1", f.date(a.date)), Modifier.testTag("price_trail"), style = MaterialTheme.typography.bodyMedium)
+        app.mizan.budget.ui.TrendChart(x.points.takeLast(12).map { it.price }.let { l -> kotlinx.collections.immutable.persistentListOf<Long>().addAll(l) }, f.date(x.points.takeLast(12).first().date), f.date(b.date), height = 64.dp)
+    }
+    x.best?.let { p -> Chip(t("Cheapest at %1", p), selected = true, icon = Icons.Rounded.Storefront, modifier = Modifier.testTag("best_shop")) { } }
+}
+
 private fun priceNote(i: ShoppingItem, prices: Map<String, PriceMemory>, f: Formatter): String? {
     val memory = prices[Prices.key(i.name, i.unit)] ?: return null
     val now = i.price ?: return f.t("Last time: %1 on %2", f.money(memory.last.price), f.date(memory.last.date))
@@ -312,6 +327,7 @@ private fun TotalCard(list: ShoppingList, items: List<ShoppingItem>, s: FinanceS
 
 @Composable
 private fun ItemForm(i: ShoppingItem, s: FinanceState, vm: ShoppingViewModel, prices: Map<String, PriceMemory>, onDismiss: () -> Unit) {
+    val history by vm.history.collectAsStateWithLifecycle(); val lists by vm.lists.collectAsStateWithLifecycle()
     val f = fmt
     var name by rememberSaveable { mutableStateOf(i.name) }
     var quantity by rememberSaveable { mutableStateOf(Shopping.quantity(i.quantity)) }
@@ -329,6 +345,7 @@ private fun ItemForm(i: ShoppingItem, s: FinanceState, vm: ShoppingViewModel, pr
         price?.let { app.mizan.core.math.SmallNotes.thousands(it, s.settings.baseCurrency) }?.let { Hint(t("Did you mean %1?", f.money(it, reveal = true))) }
         prices[Prices.key(name, unit)]?.let { m ->
             Hint(t("Last time: %1 on %2", f.money(m.last.price), f.date(m.last.date)), Modifier.testTag("last_price"))
+            PriceTrailRow(name, unit, history, lists.orEmpty(), s)
             if (m.times > 1) Hint(t("Between %1 and %2 in %3 purchases", f.money(m.lowest.price), f.money(m.highest.price), f.digits("${m.times}")))
         }
         if (amount != null) price?.takeIf { it > 0 }?.let { Hint(t("Together: %1", f.money(app.mizan.core.math.MoneyMath.mulDiv(it, amount, 1_000)))) }

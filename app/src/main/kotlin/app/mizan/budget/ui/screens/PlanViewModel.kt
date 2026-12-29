@@ -1,6 +1,7 @@
 package app.mizan.budget.ui.screens
 
 import app.mizan.budget.data.Clock
+import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.FinanceStore
 import app.mizan.budget.data.PaydayRepository
 import app.mizan.budget.data.ReceiptVault
@@ -231,6 +232,24 @@ class PlanViewModel(
     }
 
     fun saveBudget(b: Budget, done: () -> Unit) = work(done) { planning.saveBudget(b) }
+    /** What the last period left in its limits, and the period it belongs to. Null when there is nothing to move or it was answered already. */
+    fun leftOver(s: FinanceState): Pair<Long, app.mizan.core.math.Period>? {
+        val now = s.context.period; val before = s.context.cycle.previous(now)
+        if (s.settings.sweepDone >= now.start.epochDay || s.context.budgets.isEmpty() || (s.analytics.earliest ?: s.today) > before.start) return null
+        val kept = app.mizan.core.domain.Sweep.left(s.budgetsIn(before), s.categories, s.savingsCategory?.id)
+        // Never more than there really is.
+        return minOf(kept, maxOf(0L, s.context.safe.total)).takeIf { it > 0 }?.let { it to before }
+    }
+    fun sweep(s: FinanceState, goal: Goal, amount: Long) = work {
+        val before = s.settings.sweepDone
+        val id = planning.contributeId(goal.id, amount, s.today, "")
+        settings.update { it.copy(sweepDone = s.context.period.start.epochDay.toLong()) }
+        Messages.show("Moved to %1", goal.name, undo = { planning.takeBack(id, goal.id, amount); settings.update { it.copy(sweepDone = before) } })
+    }
+    fun keepLeftOver(s: FinanceState) = work { settings.update { it.copy(sweepDone = s.context.period.start.epochDay.toLong()) } }
+    /** By itself, once a period, for whoever asked for it. */
+    fun sweepIfAsked(s: FinanceState) { if (s.settings.sweepAuto && !s.settings.demo) s.context.goals.firstOrNull { it.id == s.settings.roundUpGoal }?.let { g -> leftOver(s)?.let { sweep(s, g, it.first) } } }
+
     fun saveGoal(g: Goal, done: () -> Unit) = work(done) { planning.saveGoal(g) }
     fun contribute(g: Goal, amount: Long, note: String, done: () -> Unit) = work(done) { planning.contribute(g.id, amount, Clock.today(), note) }
     fun noteOnContribution(id: Long, note: String) = work { planning.noteOnContribution(id, note) }
@@ -240,6 +259,8 @@ class PlanViewModel(
     fun deleteRecurring(r: RecurringItem) = work { planning.deleteRecurring(r.id); Messages.show("Deleted", undo = { planning.saveRecurring(r) }) }
     fun saveSubscription(r: RecurringItem, info: SubscriptionInfo, done: () -> Unit) = work(done) { planning.saveSubscription(r, info); planning.postDueItems(Clock.today(), Clock.now()) }
     fun deleteSubscription(r: RecurringItem, info: SubscriptionInfo) = work { planning.deleteRecurring(r.id); Messages.show("Deleted", undo = { planning.saveSubscription(r, info) }) }
+    /** Confirmed by hand: this one is worth its money for another quarter. */
+    fun used(r: RecurringItem, s: FinanceState) = work { val old = s.subscriptions[r.id] ?: SubscriptionInfo(r.id); planning.saveSubscription(r, old.copy(lastUsed = s.today)); Messages.show("Good to know", undo = { planning.saveSubscription(r, old) }) }
     fun pause(r: RecurringItem, on: Boolean) = work { planning.pause(r.id, on, Clock.today()); Messages.show(if (on) "%1 is paused" else "%1 goes on", r.name, undo = { planning.pause(r.id, !on, Clock.today()) }) }
     /** The salary and everything chosen with it. One undo takes all of it back. */
     fun payday(amount: Long, accountId: Long, categoryId: Long?, payee: String, steps: List<PaydayStep>, savingsName: String, done: () -> Unit) = work(done) {

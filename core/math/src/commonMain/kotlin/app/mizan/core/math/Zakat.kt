@@ -51,3 +51,16 @@ object RoundUp {
     /** What is missing to the next full [step]. A round amount adds nothing. */
     fun of(amount: Long, step: Long): Long = if (step <= 0 || amount <= 0) 0L else (step - amount % step) % step
 }
+
+/** Gold and silver as the bazaar counts them: by karat, and by the mithqal of 5 grams. */
+object Metals {
+    const val MITHQAL = 5_000L
+    val KARATS = listOf(24, 22, 21, 18)
+    /** [gram] is one gram of the pure metal in dollars and [rate] one dollar in the main currency, both times 10^9. The weight is in milligrams. */
+    fun price(gram: Long, rate: Long, decimals: Int, karat: Int = 24, milligrams: Long = 1_000): Long {
+        if (gram <= 0 || rate <= 0) return 0
+        var unit = 1L; repeat(decimals) { unit *= 10 }
+        val pure = MoneyMath.mulDiv(gram, rate, 1_000_000_000L)
+        return MoneyMath.mulDiv(MoneyMath.mulDiv(MoneyMath.mulDiv(pure, karat.toLong(), 24), milligrams, 1_000), unit, 1_000_000_000L)
+    }
+}

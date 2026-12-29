@@ -345,6 +345,13 @@ class QuickAddViewModel(
         show(if (amount == null || amount <= 0) u else u.copy(expression = typed(amount, u, s)))
     }
 
+    /** Pays a card from the account that is used most. [owed] is in the main currency. */
+    fun openMove(to: Long?, owed: Long?) = work {
+        val s = store.current(); val from = spendingAccount(s, TxType.EXPENSE).let { id -> if (id != to && s.account(id)?.type != app.mizan.core.domain.AccountType.CARD) id else s.activeAccounts.firstOrNull { it.id != to && it.type.liquid && it.type != app.mizan.core.domain.AccountType.CARD }?.id }
+        val u = QuickAddUi(open = true, type = TxType.TRANSFER, accountId = from, toAccountId = to, date = s.today)
+        show(if (owed == null || owed <= 0) u else u.copy(expression = typed(owed, u, s)))
+    }
+
     /** An amount of the main currency as it would be typed for the account it is taken from. */
     private fun typed(base: Long, u: QuickAddUi, s: FinanceState): String {
         val currency = currencyOf(s, u.accountId)
@@ -383,6 +390,7 @@ class QuickAddViewModel(
         val inBase = draft?.let { s.context.toBase(it.accountId, it.amount) } ?: 0
         if (draft == null || inBase <= 0) return@work useTemplate(x, s)
         val tapped = planning.tap(x, draft, inBase)
+        tapped.transactionId?.let { roundUp(it, s) }
         Diagnostics.event(TelemetryEvent.SHORTCUT_LOGGED)
         Messages.show("Saved: %1", x.name, undo = { planning.undoTap(tapped) }, edit = tapped.transactionId?.let { id -> { openExisting(id, asNew = false) } })
     }
@@ -667,6 +675,18 @@ class QuickAddViewModel(
         }
     }
 
+    /** Put right once, read right from then on. What was read from this receipt changes as well. */
+    fun correctWord(wrong: String, right: String) = work {
+        val a = wrong.trim().take(60); val b = right.trim().take(60)
+        if (a.isEmpty() || b.isEmpty() || a == b) return@work
+        val s = store.current(); val u = state.value; val r = u.receipt ?: return@work
+        planning.learnWord(a, b)
+        val lines = r.text.lines().map { app.mizan.core.parsing.OcrWords.fix(it, mapOf(a to b)) }
+        val again = ReceiptParser.parse(lines, currencyOf(s, u.accountId), s.today)
+        state.update { it.copy(receipt = ReadReceipt(again, lines.joinToString("\n")), payee = app.mizan.core.parsing.OcrWords.fix(it.payee, mapOf(a to b)), splits = it.splits.map { x -> x.copy(note = app.mizan.core.parsing.OcrWords.fix(x.note, mapOf(a to b))) }) }
+        Messages.show("Mizan will read this right from now on")
+    }
+
     /** The second way: the form, with everything that was read already in it. */
     fun chooseMyself() = state.update { it.copy(choosing = false) }
 
@@ -755,6 +775,8 @@ class QuickAddViewModel(
         else app.mizan.core.domain.Duplicates.recent(s.transactions, u.type, amount(u, currencyOf(s, u.accountId)) ?: 0, u.payee, u.accountId ?: 0, u.categoryId, Clock.now())
     }.getOrNull()
 
+    private suspend fun roundUp(id: Long, s: FinanceState) { if (s.settings.roundUp > 0 && s.settings.roundUpGoal > 0) planning.roundUp(id, s.settings.roundUpGoal, s.settings.roundUp) }
+
     private suspend fun store(u: QuickAddUi) {
         val s = store.current()
         val account = s.account(u.accountId) ?: throw LedgerException("Choose an account.")
@@ -779,6 +801,7 @@ class QuickAddViewModel(
         val rule = u.parsed?.let { RulesEngine.learn(planning.rulesNow(), it, draft) }
         val photos = if (u.pages.isEmpty()) emptyList() else try { scanner.keep(u.pages) } catch (e: java.io.IOException) { throw LedgerException("The photo is no longer there. Remove it or scan the receipt again.") }
         val id = ledger.saveEntry(draft, EntryExtras(if (u.rebuildShares) ious else null, photos.mapIndexed { i, n -> Receipt(transactionId = null, fileName = n, createdAt = now, page = i) }, u.suggestionId, rule, cover(u, s)))
+        if (u.editId == 0L && u.type == TxType.EXPENSE) roundUp(id, s)
         scanner.forget(u.pages)
         // The words of the receipt stay with the entry, so that a search for one of them finds it years later.
         if (u.receipt != null && u.pages.isNotEmpty() && u.editId == 0L) planning.saveReceiptText(app.mizan.budget.data.ReceiptTextEntity(transactionId = id, merchant = u.payee.ifBlank { u.receipt.parsed.merchant.orEmpty() }, date = u.date, amount = amount, currency = account.currency, note = "", text = u.receipt.text, warrantyUntil = null, createdAt = now))

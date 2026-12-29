@@ -53,6 +53,16 @@ import app.mizan.core.math.CalendarDate
 internal fun ReceiptChoice(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, onOuting: (Long) -> Unit, onDone: () -> Unit) {
     val f = fmt
     val r = ui.receipt?.parsed ?: return
+    var fixing by rememberSaveable { mutableStateOf(false) }
+    var word by rememberSaveable { mutableStateOf<String?>(null) }
+    if (fixing) app.mizan.budget.ui.FormSheet(t("Tap what was misread"), { fixing = false }) {
+        Hint(t("Correct it once. The next receipt from this shop is then read right."))
+        (listOfNotNull(r.merchant) + r.lines.map { it.name }).distinct().forEach { x -> ListRow(x, onClick = { word = x }) }
+    }
+    word?.let { x ->
+        var right by rememberSaveable(x) { mutableStateOf(x) }
+        app.mizan.budget.ui.FormSheet(x, { word = null }, t("Save"), right.isNotBlank() && right.trim() != x, { vm.correctWord(x, right); word = null }) { TextBox(right, { right = it.take(60) }, t("What it says"), Modifier.testTag("right_word")) }
+    }
     var keeping by rememberSaveable { mutableStateOf(false) }
     val currency = s.account(ui.accountId)?.currency ?: s.settings.baseCurrency
     val amount = vm.amount(ui, currency)
@@ -64,6 +74,9 @@ internal fun ReceiptChoice(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewMode
         if (keeping) return@Column KeepForm(ui, vm, onDone)
         SectionCard {
             ListRow(r.merchant ?: ui.payee.ifBlank { f.t("Receipt") }, subtitle = listOfNotNull(f.date(ui.date), if (r.lines.isNotEmpty()) f.t("%1 items", f.digits("${r.lines.size}")) else null).joinToString(" · "), trailing = { Text(amount?.let { f.money(it, currency, reveal = true) } ?: t("No total found"), Modifier.testTag("receipt_total"), style = MaterialTheme.typography.titleMedium) })
+            // "30,000 Groceries + 15,000 Household"
+            if (ui.splits.size > 1) Hint(ui.splits.groupBy { it.categoryId }.map { (id, l) -> f.money(l.sumOf { it.amount }, currency) + " " + (s.category(id)?.name?.let(f::t) ?: f.t("Uncategorized")) }.joinToString(" + "), Modifier.testTag("receipt_parts"))
+            androidx.compose.material3.TextButton({ fixing = true }, Modifier.testTag("fix_words")) { Text(t("Something misread?")) }
             r.missing?.takeIf { it != 0L && r.lines.size > 1 }?.let { Hint(t("The lines and the total differ by %1. A line may not have been readable.", f.money(kotlin.math.abs(it), r.currency))) }
         }
         SectionCard {

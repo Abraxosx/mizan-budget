@@ -18,11 +18,13 @@ object FreshRates {
     private val one = Mutex()
 
     /** False when something could not be reached. */
-    suspend fun run(settings: SettingsStore, fx: FxRepository, now: Long = Clock.now(), street: suspend (SettingsStore, FxRepository) -> StreetRateCheck.Result = { s, f -> StreetRateCheck.run(s, f) }): Boolean = one.withLock {
+    suspend fun run(settings: SettingsStore, fx: FxRepository, now: Long = Clock.now(), metals: suspend () -> Boolean = { true }, street: suspend (SettingsStore, FxRepository) -> StreetRateCheck.Result = { s, f -> StreetRateCheck.run(s, f) }): Boolean = one.withLock {
         var well = true
         val s = settings.now()
         if (s.fxAuto && now - s.lastFxAt >= LIST) { if (fx.refresh(s.baseCurrency)) settings.update { it.copy(lastFxAt = now) } else well = false }
         if (s.streetOn && now - s.lastStreetAt >= MARKET && street(settings, fx) == StreetRateCheck.Result.OFFLINE) well = false
+        // Only for somebody who has looked at metal prices before.
+        if (s.metalsAt > 0 && now - s.metalsAt >= LIST && !metals()) well = false
         well
     }
 }

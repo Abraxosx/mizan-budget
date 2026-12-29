@@ -57,6 +57,11 @@ import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.RequestQuote
+import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Search
@@ -113,6 +118,7 @@ import app.mizan.budget.ui.moneyColors
 import app.mizan.budget.ui.t
 import app.mizan.budget.ui.upTo
 import app.mizan.core.domain.KnowledgeBase
+import app.mizan.core.domain.SimpleMode
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.BudgetLevel
 
@@ -139,7 +145,7 @@ private val hints = mapOf(
     "business" to "Work, tax and trips", "cards" to "Cards for the till", "vault" to "Passport, ID and papers", "import" to "Bring in a bank file",
     "export" to "Excel, CSV or PDF", "backup" to "So nothing gets lost", "rules" to "Sorted by themselves", "copilot" to "Ask about your money",
     "settings" to "Look, lock and language", "zakat" to "What is due on savings", "undo" to "Take back any change", "scenarios" to "Compare two futures",
-    "claims" to "A PDF for the accountant", "attachments" to "Contracts, PDFs and voice notes",
+    "claims" to "A PDF for the accountant", "attachments" to "Contracts, PDFs and voice notes", "desktop" to "See your reports in a browser",
 )
 
 /** Every part of the app, the ones used most first. How the app itself behaves is under [settingPlaces]. */
@@ -165,6 +171,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
         Place("Ready plans", "blueprints", Icons.Rounded.Dashboard, VIOLET, "blueprints zero-based 50/30/20"),
         Place("Wait-first list", "planned", Icons.Rounded.HourglassTop, VIOLET, "cooling-off wish impulse"),
         Place("1-tap shortcuts", "shortcuts", Icons.Rounded.Bolt, VIOLET, "template repeat quick speed dial habit preset اختصار قالب"),
+        Place("Compare futures", "scenarios", Icons.Rounded.CompareArrows, VIOLET, "scenario what if life event car flat plan سيناريو"),
         Place("Cash check", "cash", Icons.Rounded.Payments, VIOLET, "count wallet"),
     ),
     "Look back" to listOf(
@@ -173,12 +180,14 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
         Place("Scan a receipt", "scan", Icons.Rounded.DocumentScanner, STEEL, "receipt photo camera ocr bill فاتورة وصل مسح"),
         Place("Receipts and warranties", "receipts", Icons.Rounded.ReceiptLong, STEEL, "invoice photo scan ocr وصل"),
         Place("Investments", "assets", Icons.Rounded.TrendingUp, STEEL, "crypto bitcoin gold stocks shares portfolio assets binance ذهب أسهم عملات استثمار"),
+        Place("Zakat", "zakat", Icons.Rounded.VolunteerActivism, EMERALD, "nisab charity hijri islamic زكاة نصاب صدقة"),
         Place("Exchange rates", "rates", Icons.Rounded.CurrencyExchange, STEEL, "dollar street market telegram دولار صرف"),
     ),
     "With others" to listOf(
         Place("My outings", "outings", Icons.Rounded.Restaurant, AMBER, "split bill restaurant dinner friends tax service who owes فاتورة مطعم تقسيم الحساب طلعة"),
         Place("Group costs", "groups", Icons.Rounded.Diversity3, AMBER, "split trip share friends settle رحلة تقاسم"),
         Place("Shared bills and IOUs", "ious", Icons.Rounded.Group, AMBER, "friends owe split"),
+        Place("Expense claim", "claims", Icons.Rounded.RequestQuote, AMBER, "reimbursement accountant pdf mileage مطالبة"),
         Place("Business and tax", "business", Icons.Rounded.Storefront, AMBER, "invoice mileage freelance"),
         Place("Loyalty & gift cards", "cards", Icons.Rounded.CreditCard, AMBER, "shop cards loyalty barcode points voucher بطاقة نقاط هدية"),
     ),
@@ -187,6 +196,9 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
         Place("Export", "export", Icons.Rounded.FileUpload, QUIET, "csv excel pdf تصدير"),
         Place("Backup and restore", "backup", Icons.Rounded.Backup, QUIET, "drive نسخة"),
         Place("IDs Vault", "vault", Icons.Rounded.Badge, QUIET, "passport id card driver license insurance warranty travel جواز هوية رخصة وثائق"),
+        Place("Files and voice notes", "attachments", Icons.Rounded.AttachFile, QUIET, "pdf contract warranty memo audio ملف عقد صوت"),
+        Place("Undo history", "undo", Icons.Rounded.History, QUIET, "take back restore log changes تراجع سجل"),
+        Place("On your computer", "desktop", Icons.Rounded.Computer, QUIET, "browser web pc laptop big screen حاسوب متصفح"),
         Place("Automatic rules", "rules", Icons.Rounded.AutoFixHigh, QUIET, "engine قاعدة"),
         Place("Ask Mizan", "copilot", Icons.Rounded.AutoAwesome, QUIET, "help question assistant ai chart graph chat joke support مساعدة دردشة رسم"),
         Place("Settings", "settings", Icons.Rounded.Settings, QUIET, "language security appearance إعدادات"),
@@ -222,13 +234,17 @@ val settingPlaces: List<Pair<String, List<Place>>> = listOf(
 
 /** The fifth tab: all of the app on one page, with a search that also knows the settings. */
 @Composable
-fun ToolsHubScreen(settings: AppSettings, app: AppViewModel, padding: PaddingValues, go: (String) -> Unit) {
+fun ToolsHubScreen(settings: AppSettings, app: AppViewModel, padding: PaddingValues, open: (String) -> Unit) {
     val f = fmt
     var word by rememberSaveable { mutableStateOf("") }
     val wanted = KnowledgeBase.fold(word.trim().lowercase())
     var pinning by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf<Place?>(null) }
     val hidden = remember(settings.hiddenTools) { settings.hiddenTools.split(',').filter { it.isNotEmpty() }.toSet() }
+    // What was opened last stands beside what was pinned.
+    fun go(route: String) { if (toolGroups.any { g -> g.second.any { it.route == route } }) app.update { s -> s.copy(recentTools = (listOf(route) + s.recentTools.split(',').filter { it.isNotEmpty() && it != route }).take(6).joinToString(",")) }; open(route) }
+    val pins = pinnedPlaces(settings)
+    val recent = settings.recentTools.split(',').filter { r -> r.isNotEmpty() && pins.none { it.route == r } }.let { l -> places(*l.toTypedArray()) }.take(PINS)
     Screen(t("Tools"), null, help = HelpPage.TOOLS, actions = { IconButton({ go("settings") }, Modifier.testTag("open_settings")) { Icon(Icons.Rounded.Settings, t("Settings")) } }) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             item(key = "search") {
@@ -241,13 +257,17 @@ fun ToolsHubScreen(settings: AppSettings, app: AppViewModel, padding: PaddingVal
                 item(key = "pinned", contentType = "pinned") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) { SectionLabel(t("Pinned"), Modifier.weight(1f)); androidx.compose.material3.TextButton({ pinning = true }, Modifier.testTag("edit_pins")) { Text(t("Edit")) } }
-                        PlaceGrid(pinnedPlaces(settings), "pin", go)
+                        PlaceGrid(pins, "pin", ::go)
+                        if (recent.isNotEmpty()) { SectionLabel(t("Used last")); PlaceGrid(recent, "recent", ::go) }
                     }
                 }
-                toolGroups.forEach { (title, places) -> if (places.any { it.route !in hidden })
-                    item(key = title, contentType = "group") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { SectionLabel(t(title)); PlaceTiles(places.filter { it.route !in hidden }, go) { menu = it } } }
+                toolGroups.forEach { (title, all) ->
+                    val places = all.filter { SimpleMode.shows(it.route, settings.simpleMode) }
+                    if (places.any { it.route !in hidden })
+                    item(key = title, contentType = "group") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { SectionLabel(t(title)); PlaceTiles(places.filter { it.route !in hidden }, ::go) { menu = it } } }
                 }
                 if (hidden.isNotEmpty()) item(key = "hidden") { androidx.compose.material3.TextButton({ app.update { it.copy(hiddenTools = "") } }, Modifier.testTag("show_hidden")) { Text(t("Show %1 hidden tools", f.digits("${hidden.size}"))) } }
+                if (settings.simpleMode) item(key = "simple") { androidx.compose.material3.TextButton({ app.update { it.copy(simpleMode = false) } }, Modifier.testTag("leave_simple")) { Text(t("Simple mode is on. Show everything")) } }
                 return@ScreenList
             }
             val account = Place("Account", "account", Icons.Rounded.AccountCircle, 0xFF2B6CB0, "login log in sign up google email phone number telegram password حساب دخول")

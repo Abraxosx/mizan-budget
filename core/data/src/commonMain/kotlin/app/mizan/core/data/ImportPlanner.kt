@@ -44,7 +44,7 @@ object ImportPlanner {
                 // Statements have no time of day. Local noon keeps the instant on the same day.
                 utcMillis = row.date.epochDay * 86_400_000L + 43_200_000L - zoneOffsetMillis,
                 categoryId = row.category?.let { byName[kind to it.trim().lowercase()]?.id },
-                payee = row.description.trim().take(120),
+                payee = app.mizan.core.parsing.ShopNames.clean(row.description.trim()).take(120),
                 note = row.note?.takeIf { it != row.description }.orEmpty(),
                 fingerprint = keys[i],
                 source = TxSource.IMPORT,

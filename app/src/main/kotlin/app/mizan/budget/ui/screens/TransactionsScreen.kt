@@ -151,7 +151,8 @@ class TransactionsViewModel(
     val selection: StateFlow<Set<Long>> = picked.asStateFlow()
 
     val rows: Flow<PagingData<LedgerRow>> = current.debounce { if (it.text.isEmpty()) 0L else 220L }.distinctUntilChanged().flatMapLatest { f ->
-        Pager(PagingConfig(pageSize = 40, prefetchDistance = 40, enablePlaceholders = false)) { ledger.page(f) }.flow.map { page ->
+        val more = if (f.text.isBlank()) emptyList<Long>() to false else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ledger.search(f.text, store.current(), names) }
+        Pager(PagingConfig(pageSize = 40, prefetchDistance = 40, enablePlaceholders = false)) { ledger.page(f, more.first, more.second) }.flow.map { page ->
             // Without an account in mind, a transfer is one thing that happened, not two.
             page.filter { f.accountId != null || it.tx.type != TxType.TRANSFER || it.tx.amount < 0 }.map { LedgerRow.Entry(it.toDomain()) as LedgerRow }.insertSeparators { a, b ->
                 val before = (a as? LedgerRow.Entry)?.transaction?.date
@@ -160,6 +161,9 @@ class TransactionsViewModel(
             }
         }
     }.cachedIn(viewModelScope)
+
+    /** Category names as they are shown, so that they are found in Arabic and in English. */
+    var names: (String) -> String = { it }
 
     fun setFilter(change: (TransactionFilter) -> TransactionFilter) = current.update(change)
     fun toggle(id: Long) = picked.update { if (id in it) it - id else it + id }
@@ -238,7 +242,7 @@ fun TransactionsScreen(s: FinanceState, vm: TransactionsViewModel, quick: QuickA
                 ActiveFilters(filter, s, vm)
                 if (!calendar && selection.isEmpty()) PeriodSums(filter, s)
                 if (calendar) CalendarView(s, body.calculateBottomPadding()) { id -> if (wide) open = id else go("tx/$id") }
-                else LedgerList(s, vm, selection, body.calculateBottomPadding(), onOpen = { id -> if (wide) open = id else go("tx/$id") }, onEdit = { quick.openExisting(it, asNew = false) }, onClone = { quick.openExisting(it, asNew = true) })
+                else LedgerList(s, vm, selection, body.calculateBottomPadding(), onOpen = { id -> if (wide) open = id else go("tx/$id") }, onEdit = { quick.openExisting(it, asNew = false) }, onClone = { quick.openExisting(it, asNew = true) }, onAdd = { quick.openNew() })
             }
             if (wide) Surface(Modifier.weight(1f).fillMaxHeight().padding(top = body.calculateTopPadding(), end = 16.dp, bottom = 16.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 val shown = s.transactions.firstOrNull { it.id == open }
@@ -323,7 +327,7 @@ private fun ActiveFilters(f: TransactionFilter, s: FinanceState, vm: Transaction
 }
 
 @Composable
-private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Set<Long>, bottom: androidx.compose.ui.unit.Dp, onOpen: (Long) -> Unit, onEdit: (Long) -> Unit, onClone: (Long) -> Unit) {
+private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Set<Long>, bottom: androidx.compose.ui.unit.Dp, onOpen: (Long) -> Unit, onEdit: (Long) -> Unit, onClone: (Long) -> Unit, onAdd: () -> Unit) {
     val rows = vm.rows.collectAsLazyPagingItems()
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -332,9 +336,10 @@ private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Se
     val selecting = selection.isNotEmpty()
     val shownFilter by vm.filter.collectAsStateWithLifecycle()
     val whole = unfiltered(shownFilter)
+    androidx.compose.runtime.SideEffect { vm.names = { f.t(it) } }
     val perDay = remember(s.analytics) { s.analytics.earliest?.let { s.analytics.perDay(Period(it, maxOf(it, s.today))) }.orEmpty() }
     if (rows.itemCount == 0 && rows.loadState.refresh is androidx.paging.LoadState.NotLoading) {
-        EmptyState(Icons.AutoMirrored.Rounded.List, t("No entries here"), if (s.transactions.isEmpty()) t("Tap + to add your first expense.") + " " + keptWhere(s) else t("No entry matches these filters."))
+        EmptyState(Icons.AutoMirrored.Rounded.List, t("No entries here"), if (s.transactions.isEmpty()) t("Tap + to add your first expense.") + " " + keptWhere(s) else t("No entry matches these filters."), action = if (s.transactions.isEmpty()) t("Add your first expense") else t("Clear filters"), onAction = { if (s.transactions.isEmpty()) onAdd() else vm.setFilter { TransactionFilter() } })
         return
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -394,7 +399,7 @@ fun TransactionLine(x: Transaction, s: FinanceState, f: Formatter, modifier: Mod
             .heightIn(min = LocalDensityMode.current.rowHeight).padding(vertical = 6.dp, horizontal = 4.dp).semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = selected },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (x.type == TxType.TRANSFER) s.route(x).let { r -> app.mizan.budget.ui.IconTile(if (r?.second?.savings == true || r?.first?.savings == true) Icons.Rounded.Savings else Icons.Rounded.SwapHoriz, if (r?.second?.savings == true || r?.first?.savings == true) 0xFF7A6BC4 else 0xFF5F6F79) } else CategoryDot(category?.icon, category?.color ?: 0, Modifier.shared("entry-${x.id}"), id = category?.id)
+        if (x.type == TxType.TRANSFER) s.route(x).let { r -> app.mizan.budget.ui.IconTile(if (r?.second?.savings == true || r?.first?.savings == true) Icons.Rounded.Savings else Icons.Rounded.SwapHoriz, if (r?.second?.savings == true || r?.first?.savings == true) 0xFF7A6BC4 else 0xFF5F6F79) } else if (category == null && x.payee.isNotBlank() && x.splits.isEmpty()) app.mizan.budget.ui.Monogram(x.payee, Modifier.shared("entry-${x.id}")) else CategoryDot(category?.icon, category?.color ?: 0, Modifier.shared("entry-${x.id}"), id = category?.id)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)

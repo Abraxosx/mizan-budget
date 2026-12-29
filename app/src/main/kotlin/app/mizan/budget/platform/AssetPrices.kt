@@ -194,6 +194,14 @@ class AssetUpdater(
         reached
     } }
 
+    /** What a gram of pure gold and silver costs now. The last known prices stay when it cannot be reached. */
+    suspend fun metals(): Boolean = withContext(Dispatchers.IO) {
+        var gold = 0L; var silver = 0L
+        if (!attempt { gold = prices.metal("XAU").price; silver = prices.metal("XAG").price }) return@withContext false
+        settings.update { it.copy(goldGram = gold, silverGram = silver, metalsAt = Clock.now()) }
+        true
+    }
+
     /** The metal list has no figure for the day before, so the last price of an earlier day is used. */
     private fun yesterday(h: Holding, price: Long): Long = if (h.price <= 0 || price <= 0) 0 else if (Clock.offset().let { o -> (h.priceAt + o) / DAY == (Clock.now() + o) / DAY }) h.priceBefore else h.price
 

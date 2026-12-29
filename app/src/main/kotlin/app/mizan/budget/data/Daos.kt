@@ -94,8 +94,9 @@ interface LedgerDao {
     @Transaction
     @Query(
         """SELECT * FROM transactions WHERE deletedAt IS NULL
-        AND (:text = '' OR payee LIKE '%' || :text || '%' ESCAPE '\' OR note LIKE '%' || :text || '%' ESCAPE '\'
-             OR EXISTS (SELECT 1 FROM splits s WHERE s.transactionId = transactions.id AND s.note LIKE '%' || :text || '%' ESCAPE '\'))
+        AND ((:only = 0 AND (:text = '' OR payee LIKE '%' || :text || '%' ESCAPE '\' OR note LIKE '%' || :text || '%' ESCAPE '\'
+             OR EXISTS (SELECT 1 FROM splits s WHERE s.transactionId = transactions.id AND s.note LIKE '%' || :text || '%' ESCAPE '\')))
+             OR id IN (:found))
         AND (:accountId IS NULL OR accountId = :accountId)
         AND (:type IS NULL OR type = :type)
         AND (:status IS NULL OR status = :status)
@@ -123,6 +124,8 @@ interface LedgerDao {
         taxOnly: Boolean, scope: TxScope?, billsOnly: Boolean, tagId: Long?, uncategorized: Boolean, categoryId: Long?,
         /** 0 is Sunday, as in SQLite. */
         weekday: Int?, hours: Int?, offset: Long, bucket: Bucket?, several: Boolean, anyOf: List<Long>,
+        /** Entries a more forgiving search found as well. With [only] they are the whole answer. */
+        found: List<Long>, only: Boolean,
     ): PagingSource<Int, TransactionWithParts>
 
     @Insert suspend fun insertTransaction(t: TransactionEntity): Long

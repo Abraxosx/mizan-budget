@@ -371,6 +371,18 @@ fun ColorCard(color: Color, modifier: Modifier = Modifier, padding: Dp = LocalDe
     }
 }
 
+/** The first letter of a shop in a colour that always belongs to that shop. Nothing is loaded from the internet for it. */
+@Composable
+fun Monogram(name: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    val clean = app.mizan.core.parsing.Search.fold(name.trim())
+    val c = ChartPalette[(clean.hashCode() and Int.MAX_VALUE) % ChartPalette.size].let { if (moneyColors.dark) androidx.compose.ui.graphics.lerp(it, Color.White, 0.4f) else it }
+    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(c.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) { Text(name.trim().take(1).uppercase(), Modifier.clearAndSetSemantics { }, style = MaterialTheme.typography.titleMedium.upTo(1f), color = inkOf(c)) }
+}
+
+/** The colour itself when it can be read on a card, or a stronger one. */
+@Composable
+private fun inkOf(c: Color): Color = if (moneyColors.dark) c else androidx.compose.ui.graphics.lerp(c, Color.Black, 0.35f)
+
 @Composable
 fun CategoryDot(icon: String?, color: Int, modifier: Modifier = Modifier, size: Dp = 40.dp, id: Long? = null) {
     val own = itemStyle(app.mizan.budget.data.Styled.CATEGORY, id)

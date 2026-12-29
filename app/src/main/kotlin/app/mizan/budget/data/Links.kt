@@ -78,7 +78,8 @@ internal suspend fun MizanDatabase.followLinks(ids: Collection<Long>, back: Bool
             LinkKind.IOU -> links().settleIou(x.refId, if (back) day?.toString() else null)
             // A settlement that never happened leaves the group as well.
             LinkKind.GROUP -> if (!back) links().dropCost(x.refId)
-            LinkKind.ROUNDUP, LinkKind.SWEEP -> Unit
+            // The change that was rounded up goes back with the entry it came from.
+            LinkKind.ROUNDUP, LinkKind.SWEEP -> { planning().insertContribution(GoalContributionEntity(goalId = x.refId, amount = sign * x.amount, date = day ?: Clock.today())); planning().addToGoal(x.refId, sign * x.amount) }
         }
     }
 }
@@ -86,7 +87,8 @@ internal suspend fun MizanDatabase.followLinks(ids: Collection<Long>, back: Bool
 /** The amount of a linked entry was corrected: the debt it paid follows. */
 internal suspend fun MizanDatabase.linkChanged(id: Long, amount: Long) {
     val x = links().linkOf(id) ?: return
-    if (x.amount == amount) return
+    // What was rounded up once stays as it was.
+    if (x.amount == amount || x.kind == LinkKind.ROUNDUP.name || x.kind == LinkKind.SWEEP.name) return
     if (x.kind == LinkKind.DEBT.name) planning().debtNow(x.refId)?.let { planning().upsertDebt(it.copy(balance = maxOf(0L, MoneyMath.add(it.balance, x.amount - amount)))) }
     links().link(x.copy(amount = amount))
 }

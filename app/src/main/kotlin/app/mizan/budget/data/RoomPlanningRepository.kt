@@ -168,6 +168,12 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
         return dao.upsertGoal(g.toEntity()).let { if (g.id != 0L) g.id else it }
     }
 
+    /** Like [contribute], and says which one it was, so that exactly this can be taken back. */
+    suspend fun contributeId(goalId: Long, amount: Long, date: CalendarDate, note: String): Long = db.withTransaction {
+        dao.addToGoal(goalId, amount); dao.insertContribution(GoalContributionEntity(goalId = goalId, amount = amount, date = date, note = note.trim()))
+    }
+    suspend fun takeBack(id: Long, goalId: Long, amount: Long) = db.withTransaction { dao.deleteContribution(id); dao.addToGoal(goalId, -amount) }
+
     override suspend fun contribute(goalId: Long, amount: Long, date: CalendarDate, note: String): Unit = db.withTransaction {
         dao.addToGoal(goalId, amount)
         dao.insertContribution(GoalContributionEntity(goalId = goalId, amount = amount, date = date, note = note.trim()))
@@ -337,7 +343,18 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
     fun suggestions(): Flow<List<SuggestionEntity>> = dao.suggestions().flowOn(Dispatchers.IO)
     suspend fun addSuggestion(s: SuggestionEntity): Boolean = dao.insertSuggestion(s) != -1L
     suspend fun expireSuggestions(before: Long): Int = dao.expireSuggestions(before)
-    suspend fun receiptFiles(): Set<String> = dao.receiptFiles().toSet()
+    /** The change up to the next full [step] goes to a goal, and comes back when the entry is deleted. Returns that part. */
+    suspend fun roundUp(id: Long, goalId: Long, step: Long): Long = db.withTransaction {
+        val x = db.ledger().transaction(id)?.tx ?: return@withTransaction 0L
+        if (x.amount >= 0 || x.transferGroup != null || db.links().linkOf(id) != null || dao.goal(goalId) == null) return@withTransaction 0L
+        val part = app.mizan.core.math.RoundUp.of(-x.baseAmount, step)
+        if (part > 0) { contribute(goalId, part, x.date, ""); db.links().link(EntryLinkEntity(id, LinkKind.ROUNDUP.name, goalId, part)) }
+        part
+    }
+
+    suspend fun learnWord(wrong: String, right: String) = db.links().learnWord(OcrWordEntity(wrong, right, Clock.now()))
+
+    suspend fun receiptFiles(): Set<String> = dao.receiptFiles().toSet() + db.links().attachmentFiles()
     suspend fun removeSuggestion(id: Long) = dao.deleteSuggestion(id)
     suspend fun rulesNow(): List<Rule> = rules().first()
 

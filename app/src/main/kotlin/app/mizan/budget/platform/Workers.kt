@@ -335,9 +335,10 @@ class StreetWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     private val settings: SettingsStore by inject()
     private val fx: FxRepository by inject()
     private val gate: StartupGate by inject()
+    private val assets: AssetUpdater by inject()
 
     override suspend fun doWork(): Result {
-        if (gate.isReady()) FreshRates.run(settings, fx)
+        if (gate.isReady()) FreshRates.run(settings, fx, metals = { assets.metals() })
         return Result.success()
     }
 }

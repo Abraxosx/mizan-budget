@@ -128,7 +128,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
     var opened by rememberSaveable { mutableStateOf(single.keys.mapNotNull { s.category(it)?.parentId }.distinct()) }
 
     Screen(t("Categories and limits"), onBack, help = HelpPage.BUDGETS, actions = { IconButton({ go("reports") }, Modifier.testTag("budget_reports")) { Icon(Icons.Rounded.TableChart, t("Reports")) } }) { inner ->
-        ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp) {
+        ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             // The second way of planning only shows up for those who use it.
             if (divided || s.buckets.isNotEmpty()) item(key = "mode", contentType = "mode") {
                 Segments(listOf(false, true), divided, { if (it) t("Buckets") else t("Limits") }, { if (it) "mode_buckets" else "mode_limits" }) { divided = it }
@@ -159,9 +159,10 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                         IconButton(later, enabled = !running) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, t("Later")) }
                     }
                 }
-                item(key = "total", contentType = "total") { TotalCard(s, views, running) }
+                item(key = "total", contentType = "total") { TotalCard(s, views, running) { go("divide") } }
             }
             if (running) item(key = "plan", contentType = "plan") { YourPlanCard(s, plan, go) }
+            if (running) { item(key = "left") { LeftOverCard(s, plan) }; item(key = "cards") { CardPaymentCard(s) { id, owed -> go("pay/$id?amount=$owed") } } }
             item(key = "kind", contentType = "kind") { ChoiceChips(CategoryKind.entries.toList(), kind, { f.t(if (it == CategoryKind.EXPENSE) "Expense" else "Income") }) { kind = it } }
             ordered.forEach { c ->
                 item(key = "c${c.id}", contentType = "category") {
@@ -204,7 +205,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
 }
 
 @Composable
-private fun TotalCard(s: FinanceState, views: List<BudgetPlanner.BudgetView>, running: Boolean) {
+private fun TotalCard(s: FinanceState, views: List<BudgetPlanner.BudgetView>, running: Boolean, onFix: () -> Unit) {
     val f = fmt
     // An overall budget and one for a category describe the same money, so it is counted once.
     val apart = BudgetPlanner.apart(views, s.categories)
@@ -221,7 +222,8 @@ private fun TotalCard(s: FinanceState, views: List<BudgetPlanner.BudgetView>, ru
         val saving = s.limitOf(s.savingsCategory?.id)?.limit ?: s.context.safe.input.goalContributions
         val spending = BudgetPlanner.apart(views.filter { v -> v.budget.categoryIds.isNotEmpty() && v.budget.categoryIds != listOfNotNull(s.savingsCategory?.id) }, s.categories)
         val free = ZeroBased.unassigned(s.context.safe.input.income, spending.map { it.budget.limit } + saving + s.context.safe.input.sinkingFunds)
-        if (running && s.context.safe.input.income > 0) { VSpace(4.dp); HeroText(if (free >= 0) t("Income not divided yet: %1", f.money(free)) else t("Divided more than your income: %1", f.money(-free))) }
+        if (running && s.context.safe.input.income > 0) { VSpace(4.dp); if (free >= 0) HeroText(t("Income not divided yet: %1", f.money(free)))
+            else androidx.compose.material3.Surface(onFix, Modifier.heightIn(min = 48.dp).testTag("fix_over"), shape = MaterialTheme.shapes.large, color = moneyColors.warning, contentColor = moneyColors.warning.let { w -> if (0.2126f * w.red * w.red + 0.7152f * w.green * w.green + 0.0722f * w.blue * w.blue > 0.18f) androidx.compose.ui.graphics.Color(0xFF1B1200) else androidx.compose.ui.graphics.Color.White }) { Text(t("%1 more than your income. Fix it", f.money(-free)) + " →", Modifier.padding(horizontal = 14.dp, vertical = 12.dp), style = MaterialTheme.typography.labelLarge) } }
     }
 }
 
@@ -361,10 +363,12 @@ internal fun barPaint(color: Color, own: app.mizan.core.theme.ItemStyle?): app.m
 }
 
 @Composable
-fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onSave: (Long) -> Unit = {}) {
+fun GoalsScreen(s: FinanceState, plan: PlanViewModel, settings: app.mizan.budget.ui.AppViewModel, onBack: () -> Unit, onSave: (Long) -> Unit = {}) {
     val f = fmt
     var editing by remember { mutableStateOf<app.mizan.core.domain.Goal?>(null) }
     var adding by remember { mutableStateOf<app.mizan.core.domain.Goal?>(null) }
+    var aiming by remember { mutableStateOf<app.mizan.core.domain.Goal?>(null) }
+    aiming?.let { g -> NumberSheet(t("Target") + " · " + g.name, g.target, s.settings.baseCurrency, { aiming = null }) { v -> plan.saveGoal(g.copy(target = v)) {} } }
     val fresh = app.mizan.core.domain.Goal(name = "", kind = app.mizan.core.domain.GoalKind.SAVINGS, target = 0, accountId = s.activeAccounts.firstOrNull { it.savings }?.id)
     Screen(t("Goals"), onBack, help = HelpPage.SAVINGS, add = AddAction("Add goal", "page_add") { editing = fresh }) { inner ->
         ScreenList(inner) {
@@ -379,7 +383,7 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onSave
                         VSpace(8.dp)
                         BudgetBar(MoneyMath.ratioBps(g.saved, g.target) ?: 0, null, BudgetLevel.OK, own = app.mizan.budget.ui.itemStyle(app.mizan.budget.data.Styled.GOAL, g.id).let { o -> (o?.color?.takeIf { it != 0 } ?: g.color.takeIf { it != 0 })?.let { barPaint(Color(it), o) } })
                         VSpace(4.dp)
-                        Text(t("%1 of %2", f.money(g.saved), f.money(g.target)), style = MaterialTheme.typography.bodyMedium)
+                        Text(t("%1 of %2", f.money(g.saved), f.money(g.target)), Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = f.t("Change the target")) { aiming = g }.padding(vertical = 4.dp).testTag("goal_target_${g.name}"), style = MaterialTheme.typography.bodyMedium)
                         milestone(MoneyMath.ratioBps(g.saved, g.target) ?: 0)?.let { Text(t(it), style = MaterialTheme.typography.labelLarge, color = moneyColors.income) }
                         if (g.saved < g.target) Hint(if (monthly > 0 && eta != null) t("%1 a month gets you there in %2", f.money(monthly), f.month(eta)) else t("Set a monthly amount or a due date to see when you get there."))
                         Row { TextButton({ onSave(g.id) }) { Text(t("Put in savings")) }; TextButton({ adding = g }) { Text(t("Correct the amount")) } }
@@ -387,6 +391,7 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onSave
                     }
                 }
             }
+            item(key = "round") { RoundUpCard(s, settings) }
             item { SectionCard(onClick = { plan.planSinkingFunds {} }) { CardTitle(t("Save up for your bills")); Hint(t("Sets money aside every month for each bill that is due less often than monthly.")) } }
         }
     }

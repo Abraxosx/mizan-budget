@@ -45,7 +45,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Google's document scanner takes the pictures where the phone has it. Without Google Play services, or when the person
  * prefers it, the app's own camera screen does.
  */
-class ReceiptScannerManager(private val context: Context, private val vault: ReceiptVault, private val reader: ReceiptReader, private val language: suspend () -> String) {
+class ReceiptScannerManager(private val context: Context, private val vault: ReceiptVault, private val reader: ReceiptReader, private val words: suspend () -> Map<String, String> = { emptyMap() }, private val language: suspend () -> String) {
     private val folder = File(context.cacheDir, "capture")
     /** Full-size pictures are worked on one at a time. Two of them at once could be too much for a small phone. */
     private val heavy = Mutex()
@@ -137,7 +137,8 @@ class ReceiptScannerManager(private val context: Context, private val vault: Rec
     /** The text of all pages, in their order. Clean print is read best, whichever look the person likes to keep. */
     suspend fun lines(pages: List<ScanPage>): List<String> {
         val arabic = language() == "ar"
-        return pages.flatMap { p -> heavy.withLock { val b = render(if (p.finished || p.filter == ScanFilter.ORIGINAL && p.quad == Quad.FULL) p else p.copy(filter = ScanFilter.ENHANCE)); try { reader.lines(b, arabic) } finally { b.recycle() } } }
+        val own = words()
+        return pages.flatMap { p -> heavy.withLock { val b = render(if (p.finished || p.filter == ScanFilter.ORIGINAL && p.quad == Quad.FULL) p else p.copy(filter = ScanFilter.ENHANCE)); try { reader.lines(b, arabic) } finally { b.recycle() } } }.map { app.mizan.core.parsing.OcrWords.fix(it, own) }
     }
 
     suspend fun read(pages: List<ScanPage>, currency: String, today: CalendarDate): ParsedReceipt = ReceiptParser.parse(lines(pages), currency, today)

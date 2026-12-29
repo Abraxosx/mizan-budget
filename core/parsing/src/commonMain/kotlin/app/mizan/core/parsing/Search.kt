@@ -118,3 +118,23 @@ object ShopNames {
         return i == s.length && (s.length >= 3 || s.length * 3 >= f.length)
     }
 }
+
+/** Words the scanner misreads again and again on the receipts of one person, put right before anything is understood from them. */
+object OcrWords {
+    fun fix(line: String, words: Map<String, String>): String {
+        if (words.isEmpty() || line.isBlank()) return line
+        var out = line
+        // The longest first, so that a whole name wins over one word of it.
+        for ((wrong, right) in words.entries.sortedByDescending { it.key.length }) {
+            if (wrong.isBlank()) continue
+            var from = 0
+            while (true) {
+                val i = out.indexOf(wrong, from, ignoreCase = true); if (i < 0) break
+                val end = i + wrong.length
+                val alone = (i == 0 || !out[i - 1].isLetterOrDigit()) && (end == out.length || !out[end].isLetterOrDigit())
+                if (alone) { out = out.substring(0, i) + right + out.substring(end); from = i + right.length } else from = end
+            }
+        }
+        return out
+    }
+}

@@ -167,7 +167,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
     fun entries(extra: String = "") = go("transactions?from=${period.start}&to=${period.end}$extra" + (scope?.let { "&scope=${it.name}" } ?: ""))
 
     Screen(t("Insights"), null, help = HelpPage.INSIGHTS, actions = { IconButton({ go("reports") }, Modifier.testTag("open_reports")) { Icon(Icons.Rounded.TableChart, t("Reports")) }; IconButton({ go("copilot") }) { Icon(Icons.Rounded.AutoAwesome, t("Ask")) } }) { inner ->
-        ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding()), bottom = 96.dp) {
+        ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             item(key = "view", contentType = "view") { Segments(InsightView.entries.toList(), view, { f.t(when (it) { InsightView.OVERVIEW -> "Overview"; InsightView.FLOW -> "Cash flow"; InsightView.HABITS -> "Habits"; InsightView.TRENDS -> "Trends" }) }, { "view_" + it.name.lowercase() }) { view = it } }
             if (view != InsightView.FLOW) item(key = "range", contentType = "range") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -185,7 +185,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
             val r = report ?: return@ScreenList
             if (view == InsightView.FLOW) { flowView(s, f, go); return@ScreenList }
             if (r.income == 0L && r.spend == 0L) {
-                item { EmptyState(Icons.Rounded.Insights, t("Nothing in this range"), t("Choose another range, or add some entries first.")) }
+                item { EmptyState(Icons.Rounded.Insights, t("Nothing in this range"), t("Choose another range, or add some entries first."), action = t("Add your first expense"), onAction = { go("add") }) }
                 return@ScreenList
             }
             val overview = view == InsightView.OVERVIEW

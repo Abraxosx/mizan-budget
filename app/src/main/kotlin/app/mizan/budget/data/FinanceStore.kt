@@ -70,7 +70,8 @@ import kotlinx.coroutines.flow.stateIn
 object Clock {
     fun now(): Long = System.currentTimeMillis()
     fun offset(at: Long = now()): Long = TimeZone.getDefault().getOffset(at).toLong()
-    fun today(): CalendarDate = now().let { CalendarDate.fromUtcMillis(it, offset(it)) }
+    fun today(): CalendarDate = dateAt(now())
+    fun dateAt(at: Long): CalendarDate = CalendarDate.fromUtcMillis(at, offset(at))
 }
 
 /** Everything the screens show, computed together so that no two figures can disagree. */
@@ -220,7 +221,8 @@ class FinanceStore(
             val period = s.cycle.periodContaining(day)
             combine(ledgerFlow, plans, combine(planning.budgets(), planning.budgetAdjustments(), promised, ::Triple), money, fx.quotes()) { ledgerNow, own, (budgets, adjustments, shared), m, quotes ->
                 val (installments, circles, outings, subscriptions, prices) = shared
-                val p = own.copy(recurring = own.recurring + Commitments.scheduled(installments, circles, SavingsAnalytics.category(ledgerNow.categories)?.id, day))
+                // Bills that cost something else every time count with what they usually cost.
+                val p = own.copy(recurring = own.recurring.map { x -> if (x.averaging == app.mizan.core.domain.Averaging.FIXED) x else x.copy(amount = app.mizan.core.domain.BillGuess.amount(x, ledgerNow.transactions, day)) } + Commitments.scheduled(installments, circles, SavingsAnalytics.category(ledgerNow.categories)?.id, day))
                 val pairs = (ledgerNow.accounts.map { it.currency } + m.holdings.map { it.priceCurrency } + s.baseCurrency).distinct()
                 val cross = if (m.holdings.isEmpty()) emptyMap() else pairs.flatMap { a -> pairs.filter { it != a }.map { b -> (a to b) to fx.rate(a, b) } }.toMap()
                 val assets = Wealth.value(m.holdings, ledgerNow.accounts, s.baseCurrency) { a, b -> cross[a to b] }

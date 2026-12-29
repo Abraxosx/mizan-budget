@@ -18,9 +18,11 @@ import java.util.UUID
 /** Receipt photos: compressed and encrypted with a Keystore key. What is stored is always drawn anew, so no place, time or phone model is in the file. */
 class ReceiptVault(private val context: Context, private val cipher: Sealer = KeystoreCipher(KeystoreCipher.FILES)) {
     private val directory = File(context.filesDir, "receipts")
-    private val safeName = Regex("[A-Za-z0-9-]{1,64}\\.(?:jpg|webp)")
+    private val safeName = Regex("[A-Za-z0-9-]{1,64}\\.(?:jpg|webp|png|pdf|m4a)")
 
     fun names(): List<String> = directory.list().orEmpty().filter(safeName::matches)
+    /** Seals any other file: a contract, a voice memo. */
+    fun keep(bytes: ByteArray, end: String): String = "${UUID.randomUUID()}.$end".also { write(it, bytes) }
     fun newestFirst(): List<String> = names().sortedByDescending { file(it).lastModified() }
     fun size(name: String): Long = file(name).length()
     fun read(name: String): ByteArray = cipher.decrypt(file(name).readBytes())
@@ -82,5 +84,10 @@ class ReceiptVault(private val context: Context, private val cipher: Sealer = Ke
         return s
     }
 
-    private companion object { const val MAX_SIDE = 1_800; const val THUMB = 480; const val QUALITY = 82 }
+    companion object {
+        private const val MAX_SIDE = 1_800; private const val THUMB = 480; private const val QUALITY = 82
+        const val LARGEST = 15 * 1024 * 1024
+        /** What a file is called inside, or null when Mizan does not take this kind. */
+        fun endOf(mime: String): String? = when { mime == "application/pdf" -> "pdf"; mime.startsWith("audio/") -> "m4a"; mime == "image/png" -> "png"; mime == "image/webp" -> "webp"; mime.startsWith("image/") -> "jpg"; else -> null }
+    }
 }

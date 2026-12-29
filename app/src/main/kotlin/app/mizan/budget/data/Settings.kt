@@ -195,6 +195,12 @@ data class AppSettings(
     val findByEmail: Boolean = false,
     /** Routes of the tools in the first row, with commas. Empty shows the usual ones. */
     val pinnedTools: String = "",
+    /** What a period leaves in its limits goes to that goal by itself. */
+    val sweepAuto: Boolean = false,
+    val metalsAt: Long = 0,
+    val silverGram: Long = 0,
+    /** One gram of pure gold in dollars, times 10^9. */
+    val goldGram: Long = 0,
     /** What was typed in: trade, lent and owed. */
     val zakatExtra: String = "",
     /** The Islamic day zakat is due, as month-day. */
@@ -333,6 +339,10 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             p[K_HANDLE] = s.handle
             p[K_FIND] = s.findByEmail
             p[K_PINNED] = s.pinnedTools
+            p[K_SWEEP_AUTO] = s.sweepAuto
+            p[K_METALS_AT] = s.metalsAt
+            p[K_SILVER_GRAM] = s.silverGram
+            p[K_GOLD_GRAM] = s.goldGram
             p[K_ZAKAT_EXTRA] = s.zakatExtra
             p[K_ZAKAT_DAY] = s.zakatDay
             p[K_ZAKAT_GOLD] = s.zakatGold
@@ -523,6 +533,10 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             handle = p[K_HANDLE] ?: d.handle,
             findByEmail = p[K_FIND] ?: d.findByEmail,
             pinnedTools = p[K_PINNED] ?: d.pinnedTools,
+            sweepAuto = p[K_SWEEP_AUTO] ?: d.sweepAuto,
+            metalsAt = p[K_METALS_AT] ?: d.metalsAt,
+            silverGram = p[K_SILVER_GRAM] ?: d.silverGram,
+            goldGram = p[K_GOLD_GRAM] ?: d.goldGram,
             zakatExtra = p[K_ZAKAT_EXTRA] ?: d.zakatExtra,
             zakatDay = p[K_ZAKAT_DAY] ?: d.zakatDay,
             zakatGold = p[K_ZAKAT_GOLD] ?: d.zakatGold,
@@ -650,6 +664,10 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val K_HANDLE = string("handle")
         val K_FIND = boolean("find_email")
         val K_PINNED = string("pinned_tools")
+        val K_SWEEP_AUTO = boolean("sweep_auto")
+        val K_METALS_AT = long("metals_at")
+        val K_SILVER_GRAM = long("silver_gram")
+        val K_GOLD_GRAM = long("gold_gram")
         val K_ZAKAT_EXTRA = string("zakat_extra")
         val K_ZAKAT_DAY = string("zakat_day")
         val K_ZAKAT_GOLD = boolean("zakat_gold")
@@ -742,7 +760,7 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val FAILURES = int("failures")
         val FAILURE_BOOT = int("failure_boot")
         val LOCAL_ONLY = setOf(
-            "onboarded", "demo", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
+            "onboarded", "demo", "gold_gram", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
             "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "crash_asked", "sms", "last_digest",
             "failures", "failure_boot", "last_failure", "pending_base", "last_report", "last_reminder", "notified_planned", "voice_notice",
             "last_fx", "phone_id", "account_email", "account_ready", "account_separate", "account_key_here", "account_loading", "account_problem", "account_backup", "account_server", "last_account", "last_street", "last_assets", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
