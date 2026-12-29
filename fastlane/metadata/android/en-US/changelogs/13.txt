@@ -1,0 +1,8 @@
+Version 2.0
+• Log in after reinstalling, and everything is back by itself
+• Whole restaurant bills: everybody taps their dishes on their own phone
+• Subscriptions with calendar, trials and price warnings
+• Talk with Mizan and hear the answer
+• IDs Vault with reminders
+• After a scan: deduct, sort or only keep it with its warranty
+• Payday in one go, gift cards, ready names everywhere

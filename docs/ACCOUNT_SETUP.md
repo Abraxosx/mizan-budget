@@ -9,7 +9,7 @@ Accounts are optional. They keep encrypted copies of a ledger in a free [Supabas
 3. Open **Authentication > Sign In / Providers > Email** and turn off **Confirm email**. The free mail service only reaches members of your own project team, so nobody else would ever get the confirmation.
 4. Open **Authentication > URL Configuration** and add `mizan://login` to **Redirect URLs**.
 
-5. For family sync, run [`family.sql`](family.sql) in the SQL editor too, and then turn on **Allow anonymous sign-ins** under **Authentication > Sign In / Providers**. Run `account.sql` first: it keeps such sign-ins out of the backups.
+5. For family sync and shared bills, run [`family.sql`](family.sql) and [`people.sql`](people.sql) in the SQL editor too, and then turn on **Allow anonymous sign-ins** under **Authentication > Sign In / Providers**. Run `account.sql` first: it keeps such sign-ins out of the backups.
 
 ## 2. Google login
 

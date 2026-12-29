@@ -73,8 +73,18 @@ The family is a list of small signed events (`FamilyEvent`). `FamilyReducer` rep
 - `AccountService` speaks to the sign-in and storage of a Supabase project prepared with `docs/account.sql`. `AccountRepository` holds the session, sealed with a Keystore key.
 - Google login opens the browser with PKCE and comes back to `mizan://login`. Google gives no secret to encrypt with, so a backup password is asked for once.
 - Phone login uses the codes of Supabase, but its SMS hook (`mizan_send_code`) hands them to a Telegram bot. The database asks Telegram for messages only while a code waits.
-- A copy is a normal encrypted backup. Copies are never merged: loading one replaces the ledger after a safety copy. The file name says which key opens it, so a password changed on another phone is noticed.
+- A copy is a normal encrypted backup. Loading an older copy replaces the ledger after a safety copy. After a login `welcomeBack()` runs by itself: an empty phone gets the newest copy, and `Merger` adds what a guest wrote before. `Merger.LINKS` has to name every column that points at another row; a test compares it with the schema. The file name says which key opens it, so a password changed on another phone is noticed.
 - `AccountTest` runs against a stand-in, and in CI also against a real Supabase server.
+
+## Shared bills
+
+- `core/math` `BillMath` divides a bill: lines by `SplitMode`, extras in proportion, largest remainder, hand-set shares, rounding. The parts always add up to the bill.
+- `SharedSheet` turns a bill or group into fields, each with a Lamport clock; the later one wins. `ShareRepository` sends changed fields as encrypted packets through the tables of `docs/family.sql`. One invitation seats up to 50 people (`uses`). `PeopleRepository` sends invitations by username or email (`docs/people.sql`), sealed with X25519 for the receiver.
+- What belongs to one phone only (ledger entries, account ids) is never a field.
+
+## Documents
+
+- `IdVault` seals each document and picture with the key in `vault.keys`, which travels only inside encrypted copies. `LockedPdf` writes the travel pack (PDF 2.0, AES-256, revision 6).
 
 ## Money rules
 

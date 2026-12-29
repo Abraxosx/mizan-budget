@@ -80,6 +80,10 @@ def tap(want, scroll=0, exact=True, wait=12):
     end = time.time() + wait
     while time.time() < end or scroll > 0:
         n = find(want, exact)
+        if n is None and want == "#add":  # hidden while the page was moved down; a move back brings it again
+            shell("input swipe 540 900 540 1200 200")
+            time.sleep(0.7)
+            n = find(want, exact)
         if n is not None:
             x1, y1, x2, y2 = box(n)
             if y2 - y1 > 8:
@@ -658,10 +662,10 @@ def home():
 
 
 TOOLS = {  # in the order of the page, so that one way down passes all of them
-    "Shopping lists": "lists", "Savings": "savings", "Family budget": "family", "Accounts": "accounts", "Bills and subscriptions": "recurring", "Installments and circles": "commitments", "Debts": "debts", "Goals and saving for bills": "goals",
+    "Shopping lists": "lists", "Savings": "savings", "Family budget": "family", "Accounts": "accounts", "Subscriptions": "subscriptions", "Bills and income": "recurring", "Installments and circles": "commitments", "Debts": "debts", "Goals and saving for bills": "goals",
     "Outlook": "outlook", "What a month costs": "monthcost", "Wait-first list": "planned", "1-tap shortcuts": "shortcuts", "Cash check": "cash",
     "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Investments": "assets", "Exchange rates": "rates",
-    "My outings": "outings", "Group costs": "groups", "Shared bills and IOUs": "ious", "Business and tax": "business", "Shop cards": "cards", "Ask Mizan": "copilot",
+    "My outings": "outings", "Group costs": "groups", "Shared bills and IOUs": "ious", "Business and tax": "business", "Loyalty & gift cards": "cards", "IDs Vault": "vault", "Ask Mizan": "copilot",
 }
 
 
@@ -717,8 +721,8 @@ def everyday():
     tap("Ready categories", scroll=22)
     time.sleep(1)
     shot("category_library")
-    setting("Bills and subscriptions")
-    tap("Generator bill")
+    setting("Bills and income")
+    tap("#preset_generator" if find("#preset_generator") is not None else "Generator bill", scroll=3)
     fill("Amperes", "5", in_sheet=True)
     fill("Price of 1 ampere", "12000", in_sheet=True)
     expect("60,000", "five amperes at 12,000 are not 60,000")
@@ -804,7 +808,7 @@ def wealth():
     time.sleep(1.5)
     expect("45,000", "half of the hotel is not owed")
     shot("group")
-    setting("Shop cards")
+    setting("Loyalty & gift cards")
     tap("#add_card")
     fill("#card_name", "Carrefour", in_sheet=True)
     fill("#card_number", "4006381333931", in_sheet=True)
@@ -1439,6 +1443,10 @@ def scan():
     # A tilted photo from another app.
     share(picture("page1.jpg"))
     read()
+    shot("scan_choice")
+    expect("44,750", "the choice does not show the total")
+    tap("#receipt_manual", scroll=2)
+    time.sleep(1)
     shot("scan_shared")
     expect("44,750", "the items were not added up")
     tap("#scan_edit")
@@ -1484,8 +1492,10 @@ def scan():
     shot("scan_two_pages")
     tap("#scan_done")
     time.sleep(1)
-    wait_for("#quick_save", 20)
     read()
+    if find("#receipt_manual") is not None:
+        tap("#receipt_manual", scroll=2)
+    wait_for("#quick_save", 20)
     shot("scan_read")
     expect("57,000", "the total of the two pages was not read")
     if find("Food") is not None or find("Groceries") is not None:
@@ -1518,7 +1528,19 @@ def scan():
     read()
     shot("scan_arabic")
     expect("45,750", "the total of the Arabic receipt was not read")
-    back()
+    # The third way: kept with a warranty, without a change of any balance, and found again by a word on it.
+    tap("#receipt_keep", scroll=2)
+    time.sleep(1)
+    tap("1 year", scroll=1)
+    shot("scan_keep")
+    tap("#keep_save", scroll=3)
+    time.sleep(2)
+    setting("Receipts and warranties")
+    time.sleep(1)
+    expect("kept only", "the receipt was not kept")
+    shot("receipts_vault")
+    fill("#receipt_search", "zzzz")
+    expect("No receipt has this word on it.", "the search in the receipts did nothing")
     home()
 
     # The camera button: Google's scanner where the phone has it, and Mizan's own camera otherwise.
@@ -1556,13 +1578,199 @@ def scan():
     shot("scan_own_result")
 
 
-def read_code(name):
+def upgrade():
+    """What was added in 2.0, page by page."""
+    home()
+    up()
+    shot("up_home")
+    tool("Subscriptions", "subscriptions")
+    shot("up_subscriptions_empty")
+    tap("#preset_netflix", scroll=1)
+    time.sleep(1)
+    fill("#sub_amount", "13000", in_sheet=True)
+    expect("156,000", "the cost in a year is not shown")
+    shot("up_subscription_form")
+    tap("#form_save")
+    time.sleep(1.5)
+    expect("This costs you", "the subscription was not saved")
+    shot("up_subscriptions")
+    tap("#pause_Netflix", scroll=3)
+    time.sleep(1.5)
+    expect("Paused", "the pause did nothing")
+    tap("#pause_Netflix", scroll=1)
+    time.sleep(1.5)
+    home()
+    up()
+    if wait_for("#due_strip", 5) is None:
+        swipe_up()
+    if find("#due_strip") is None:
+        problems.append("what is due soon is not on Home")
+    shot("up_home_due")
+
+    tool("Bills and income", "recurring")
+    shot("up_bills_presets")
+    tap("#preset_rent", scroll=2)
+    time.sleep(1)
+    fill("Amount", "400000", in_sheet=True)
+    tap("#form_save", scroll=2)
+    time.sleep(1.5)
+    tap("#open_payday", scroll=1)
+    time.sleep(1.5)
+    fill("#payday_amount", "1500000", in_sheet=True)
+    shot("up_payday")
+    tap("#form_save", scroll=3)
+    time.sleep(2)
+    home()
+    up()
+    shot("up_home_after_payday")
+    tap("#scope_CASH", wait=4)
+    time.sleep(1)
+    shot("up_home_cash")
+    tap("#scope_ALL", wait=4)
+
+    tap("#tab_tools")
+    time.sleep(0.8)
+    up()
+    shot("up_tools")
+    tap("#edit_pins")
+    time.sleep(1)
+    tap("#pinch_vault", scroll=2)
+    time.sleep(0.8)
+    shot("up_pins")
+    back()
+
+    # The vault wants a lock. There is none on this phone, so a PIN has to be made first.
+    tool("IDs Vault", "vault")
+    shot("up_vault_shut")
+    if find("#vault_set_pin") is None:
+        problems.append("the vault opened without a lock")
+    home()
+
+    tool("Loyalty & gift cards", "cards")
+    tap("#add_card")
+    time.sleep(1)
+    tap("#card_gift")
+    fill("#card_name", "Carrefour", in_sheet=True)
+    fill("#card_number", "4006381333931", in_sheet=True)
+    fill("#card_balance", "50000", in_sheet=True)
+    shot("up_gift_form")
+    tap("#form_save", scroll=2)
+    time.sleep(1.5)
+    tap("#card_Carrefour")
+    time.sleep(1)
+    fill("#gift_spend", "20000", in_sheet=True)
+    tap("#gift_take", scroll=1)
+    time.sleep(1.5)
+    expect("30,000", "the gift card did not get emptier")
+    shot("up_gift_card")
+    back()
+    home()
+
+    # A table of four with everything on the bill.
+    tool("My outings", "outings")
+    shot("up_outings")
+    tap("#add_outing")
+    time.sleep(1)
+    fill("#outing_name", "Dinner", in_sheet=True)
+    for name in ("Sara", "Omar", "Hama"):
+        fill("#outing_person", name, in_sheet=True)
+        tap("#outing_add_person")
+    shot("up_outing_form")
+    tap("#form_save")
+    time.sleep(1.5)
+    for name, price, count in (("Kebab", "12000", "2"), ("Wine", "30000", "1"), ("Salad", "8000", "1")):
+        tap("#add_item")
+        time.sleep(1)
+        fill("#item_name", name, in_sheet=True)
+        fill("#item_price", price, in_sheet=True)
+        tap("#item_count")
+        shell("input keyevent 67")
+        shell(f"input text {count}")
+        time.sleep(0.5)
+        tap("#form_save")
+        time.sleep(1.5)
+    tap("#extras", scroll=5)
+    time.sleep(1)
+    fill("#extra_1", "6200", in_sheet=True)
+    shot("up_outing_extras")
+    tap("#form_save", scroll=2)
+    time.sleep(1.5)
+    tap("#person_2", scroll=4)
+    time.sleep(1)
+    tap("#tag_NO_ALCOHOL", scroll=3)
+    shot("up_outing_person")
+    tap("#form_save", scroll=2)
+    time.sleep(1.5)
+    up()
+    tap("#eats_0_0", scroll=3)
+    tap("#eats_0_1", scroll=1)
+    tap("#eats_1_DRINKS", scroll=2)
+    tap("#eats_2_all", scroll=2)
+    time.sleep(1)
+    shot("up_outing_items")
+    # 24,000 / 2 + 30,000 / 3 + 8,000 / 4 = 24,000, and a tenth of it for the service.
+    up()
+    expect("26,400", "the share with service is wrong")
+    shot("up_outing")
+    for _ in range(6):
+        if find("#paid_1") is not None:
+            break
+        swipe_up()
+    shot("up_outing_settle")
+    tap("#paid_1", scroll=2)
+    time.sleep(1.5)
+    shot("up_outing_paid")
+
+    # Speaking: this phone may have no speech service, and then the page says so.
+    home()
+    tap("#tab_tools")
+    up()
+    tap("#tool_copilot", scroll=5)
+    time.sleep(1.5)
+    fill("#copilot_input", "how%smuch%sdo%smy%ssubscriptions%scost")
+    tap("Send")
+    time.sleep(3)
+    expect("a year", "the assistant does not know the subscriptions")
+    shot("up_assistant")
+    tap("#talk", wait=5)
+    time.sleep(2)
+    shot("up_talk")
+    back()
+    home()
+    tap("#edit_home")
+    time.sleep(1)
+    for _ in range(12):
+        if find("#add_SUBSCRIPTIONS") is not None:
+            break
+        swipe_up()
+    shot("up_edit_home")
+    for card in ("SUBSCRIPTIONS", "OUTINGS", "LOYALTY"):
+        tap(f"#add_{card}", scroll=4)
+        time.sleep(0.6)
+    home()
+    swipe_up(3)
+    shot("up_home_widgets")
+    setting("Appearance and formats")
+    tap("العربية")
+    time.sleep(2)
+    home()
+    up()
+    shot("up_ar_home")
+    tool("", "outings")
+    tap("#outing_Dinner")
+    time.sleep(1)
+    shot("up_ar_outing")
+    tool("", "subscriptions")
+    shot("up_ar_subscriptions")
+
+
+def read_code(name, kind="family"):
     """Takes a picture of the screen and reads the QR code in it the way another phone would."""
     import cv2
 
     shot(name)
     text, _, _ = cv2.QRCodeDetector().detectAndDecode(cv2.imread(str(OUT / f"{name}.png")))
-    if not text.startswith("mizan://family/join?v=1&"):
+    if not text.startswith(f"mizan://{kind}/join?v=1&"):
         problems.append(f"the code in {name} cannot be read")
     return text
 
@@ -1741,6 +1949,53 @@ def family():
         # The own camera of the page, now that it is allowed.
         person(wife)
         arrives("Ali has joined")
+
+        # A bill that both of them fill in at the same time, each on their own phone.
+        tool("My outings", "outings")
+        tap("#add_outing")
+        time.sleep(1)
+        fill("#outing_name", "Dinner", in_sheet=True)
+        fill("#outing_person", "Ali", in_sheet=True)
+        tap("#outing_add_person")
+        tap("#form_save")
+        time.sleep(1.5)
+        for name, price in (("Kebab", "24000"), ("Salad", "6000")):
+            tap("#add_item")
+            time.sleep(1)
+            fill("#item_name", name, in_sheet=True)
+            fill("#item_price", price, in_sheet=True)
+            tap("#form_save")
+            time.sleep(1.5)
+        up()
+        tap("#invite_outing")
+        if wait_for("#invite_qr", 40) is None:
+            problems.append("no code for the shared bill")
+        time.sleep(1)
+        bill = read_code("share_qr", "share")
+        back()
+        person(0)
+        shell(f"am start --user 0 -a android.intent.action.VIEW -d '{bill}'")
+        if wait_for("#seat_Ali", 40) is None:
+            problems.append("the shared bill did not open for the other one")
+        shot("share_who_are_you")
+        tap("#seat_Ali")
+        arrives("Kebab", 20)
+        tap("#eats_0_0", scroll=3)
+        time.sleep(2)
+        shot("share_guest")
+        person(wife)
+        arrives("Everybody sees this live", 20)
+        swipe_up()
+        time.sleep(4)
+        shot("share_owner")
+        up()
+        expect("30,000", "the total of the shared bill is wrong")
+        tap("#invite_outing")
+        time.sleep(2)
+        tap("Stop sharing for everybody", scroll=2)
+        time.sleep(1)
+        tap("Stop sharing")
+        time.sleep(4)
     finally:
         # Nothing of this stays on the server: the owner deletes the family, and the other phone says so.
         shell("cmd connectivity airplane-mode disable")
@@ -1769,6 +2024,8 @@ def family():
 prepare()
 if "scan" in PARTS:
     scan()
+if "upgrade" in PARTS:
+    upgrade()
 if "family" in PARTS:
     family()
 if "random" in PARTS:

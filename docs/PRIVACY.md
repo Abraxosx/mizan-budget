@@ -4,7 +4,7 @@ This privacy policy covers the Android app **Mizan** (package `app.mizan.budget`
 
 - Developer: **[Abraxosx](https://github.com/Abraxosx)** on GitHub
 - Privacy contact: [open an issue](https://github.com/Abraxosx/mizan-budget/issues). Issues are public, so leave out private details.
-- Last updated: 27 December 2026
+- Last updated: 29 December 2026
 
 ## The short version
 
@@ -19,7 +19,9 @@ This privacy policy covers the Android app **Mizan** (package `app.mizan.budget`
 | What | Where | Protection |
 | --- | --- | --- |
 | Accounts, entries, notes, tags, budgets, goals, debts, bills, shared bills and the names you type for them, business trips, invoices, rules, exchange rates, edit history | Database file | Encrypted with SQLCipher (AES-256). The key is itself encrypted by a key in the Android Keystore. |
-| Coins, gold, shares and their daily worth, group costs with the names you type, shop cards | The same database | The same |
+| Coins, gold, shares and their daily worth, group costs with the names you type, loyalty and gift cards, subscriptions with their earlier prices, the words on scanned receipts | The same database | The same |
+| IDs Vault: documents, their numbers and scans | The same database and folder | Encrypted a second time (AES-256-GCM, Tink) with a key of its own. The page opens only after fingerprint, face, PIN or the lock of the phone, every time. The kind of document and its expiry date are kept apart for reminders. |
+| Bills and groups you share live, with their keys | The same database | The same |
 | Shopping lists, category buckets and the family space, with its keys | The same database | The same |
 | Suggestions from bank alerts that wait for your review | The same database | The same |
 | Receipt photos | The app's private folder | Only the paper is cut out of the photo and drawn anew, so the place, the time and the phone model in the photo are gone. Then it is encrypted (AES-256) with a Keystore key |
@@ -62,7 +64,7 @@ The paper is found, straightened and read on the phone. Where Google Play servic
 
 ## Voice
 
-Voice entry uses the speech service of your phone, not one of ours. Mizan uses on-device recognition where the phone offers it, and asks for offline recognition elsewhere. On some phones the speech service may still send the sound to its provider, for example Google. Their privacy policy applies then. Mizan receives only the recognised text and does not store the sound. If you do not want this, type instead.
+Voice entry uses the speech service of your phone, not one of ours. Mizan uses on-device recognition where the phone offers it, and asks for offline recognition elsewhere. On some phones the speech service may still send the sound to its provider, for example Google. Their privacy policy applies then. Mizan receives only the recognised text and does not store the sound. If you do not want this, type instead. Answers are read aloud by the text-to-speech engine installed on your phone. Mizan listens only while the panel for talking is open.
 
 ## When Mizan uses the internet
 
@@ -72,6 +74,8 @@ Mizan connects only over HTTPS with TLS 1.3. The features below need Android 10 
 | --- | --- | --- | --- |
 | Exchange rates | Once a day, unless you turn off "Download rates once a day" | `open.er-api.com` ([ExchangeRate-API](https://www.exchangerate-api.com)) | A request for the public list of US dollar rates. Nothing about you or your money. |
 | Account | You log in or create an account | The Supabase project of whoever published the app, or your own. With Google login also Google, with a phone number also [Telegram](https://telegram.org/privacy) | Your email address or phone number, a value made from your password, and encrypted copies of your data. Not the password, and nothing readable about your money. While you are logged in, a new copy is sent after changes; you can turn that off. "Delete account" on the same page removes the account and all copies at once. |
+| Sharing a bill or a group | You tap Share live or join one | The same Supabase project as the account, with an anonymous login | Encrypted packets with names, dishes, costs and payments of that bill or group. The server cannot read them. Nothing else of your wallet is in them. |
+| Friends can find me | You switch it on under Account | The same Supabase project | Your username or the choice to be found by email, and a public key. Invitations are encrypted for their receiver. |
 | Market price of the dollar | On from the start if your main currency is the dinar. The switch is under Exchange rates | `t.me` ([Telegram](https://telegram.org/privacy)), the public web page of the channel you chose | A request for that page, without any account. Nothing about you or your money. While it is on, this happens when the app is open and once an hour. |
 | Prices of coins, gold and shares | You added some, and then when you open that page and once a day | `api.coingecko.com`, `api.coinbase.com`, `api.gold-api.com`, and for shares `query1.finance.yahoo.com` | Always the same list of coins, so nobody learns which ones you own. For shares, their symbols. Never how many. |
 | Linked wallet | You paste a public address | A public explorer of that network: `mempool.space`, `litecoinspace.org`, `api.blockcypher.com`, `publicnode.com`, `api.trongrid.io`, `toncenter.com` or `s1.ripple.com` | That address. Everybody can look up a public address, but the explorer can connect it with your IP address. |

@@ -4,7 +4,7 @@ An offline-first personal budgeting app for Android 8 and newer. Free, with no a
 
 ## Finding your way
 
-Five tabs: Home, Transactions, Budgets, Insights and Tools. Tools opens every feature and searches the settings too. Home is calm by default; 28 widgets can be added, moved, shrunk, folded away or removed under Edit Home. How the layout was decided is in [UX_AUDIT.md](UX_AUDIT.md), and what went wrong on the way in [ITERATION_LOG.md](ITERATION_LOG.md).
+Five tabs: Home, Transactions, Budgets, Insights and Tools. Tools opens every feature and searches the settings too. Home is calm by default; 35 widgets can be added, moved, shrunk, folded away or removed under Edit Home. How the layout was decided is in [UX_AUDIT.md](UX_AUDIT.md), and what went wrong on the way in [ITERATION_LOG.md](ITERATION_LOG.md).
 
 ## What it does
 
@@ -15,11 +15,15 @@ Five tabs: Home, Transactions, Budgets, Insights and Tools. Tools opens every fe
 - **Buckets:** divide money across categories and subcategories. Every expense shows which bucket it comes out of, and a short one can be covered from another.
 - **Investments:** coins, gold (gram or mithqal, by karat), silver and shares with free live prices, homes and cars, gains, and read-only links to ten kinds of wallets and three exchanges.
 - **Reports:** any span from this month to all time or your own dates: month by month with the change, categories, subcategories with their shares, and the exact entries behind every figure, with search, sorting and export.
-- **My outings:** a restaurant bill from a photo or typed, who had what, tax and service in proportion, a text for the group chat, and only your share as spending.
+- **My outings:** a restaurant bill from a photo with quantities, tax, service, tip and discount, checked against its total. Tap who had what, by plate, share, percent or amount; several people can have paid; tags such as No alcohol; the fewest payments, also in parts. Share it live and everybody taps their own dishes on their own phone, end-to-end encrypted.
+- **Subscriptions:** ready names, cost in a year, a calendar of renewals, free trials, price increases, pause and resume.
+- **Payday:** salary, due bills, installments and savings in one step, with one Undo.
 - **Installments and savings circles:** what is paid, what is left, when the next round is due and when the pot is yours, with reminders.
 - **Outlook:** the balance and cash flow for up to a year ahead, trends with an estimate, age of money and a loan calculator.
-- **Group costs:** trips and shared flats with even, weighted or exact shares, and the fewest payments that settle them.
-- **Shop cards:** barcodes of loyalty cards, scanned or typed.
+- **Group costs:** trips and shared flats with even, weighted or exact shares, usual shares for a flat, costs in other currencies at a fixed rate, a budget with a warning at 80%, and the fewest payments that settle them.
+- **Loyalty and gift cards:** barcodes for the till, points, expiry dates, photos of both sides, and gift cards that count down to zero.
+- **IDs Vault:** passports, licenses and other papers behind fingerprint or PIN, encrypted, with reminders before they run out and a password-protected PDF for travel.
+- **Receipts:** after a scan, deduct it, sort it yourself or only keep it with its warranty. The search looks into the words on every receipt.
 - **Everyday in Iraq:** type 25 and get 25,000, the live market price of 100 dollars from a public channel of your city next to the international rate, a generator bill from amperes and price, and what things cost last time at the bazaar.
 - **Checks:** a weekly cash count, alerts when a budget runs low or a price goes up, and a year in review with a picture that shows no amounts.
 - **Trying it out:** a demo household with five months of entries that is wiped before your real setup. A weekly recap and a friendly word when spending runs ahead, both optional.
@@ -27,9 +31,9 @@ Five tabs: Home, Transactions, Budgets, Insights and Tools. Tools opens every fe
 - **Savings:** the total, what was saved each month, which part of the income that is, a goal as a percentage or an amount, and where it leads in 1 and 5 years, with a what-if slider.
 - **Family budget:** a separate, end-to-end encrypted space with roles, contributions, shared budgets and goals. Join with one scan of a QR code; every phone stays in step by itself, and changes made offline wait their turn. Personal data never enters it unless its owner shares it.
 - **Getting data in:** Quick Add, one typed or spoken sentence with one or several entries ("50 coffee and 120 gas"), a document scanner for receipts (edges found and straightened, four filters, several pages, Latin and Arabic print), CSV/OFX/QIF import, text shared from other apps, and optional reading of bank notifications or SMS on the phone.
-- **Account (optional):** log in with Google, a phone number or an email address. The phone encrypts a copy of everything before it is uploaded, and another phone gets it back after logging in.
+- **Account (optional):** log in with Google, a phone number or an email address. The phone encrypts a copy of everything a minute after each change. After a new login, also on a reinstalled app, all of it comes back by itself, and what a guest wrote before is added to it.
 - **Getting data out:** Excel, CSV, PDF and an encrypted backup file. Google Drive is optional.
-- **Assistant:** draws charts, answers what-if questions and follow-ups, works offline from exact calculations and a built-in help library. It changes anything you ask for, from the note of an entry to a monthly limit: it shows before and after, does it only when you agree, keeps a list and takes it back with one tap. A language model can be downloaded, but it never supplies a figure.
+- **Assistant:** can be talked to and answers aloud with the speech services of the phone, draws charts, answers what-if questions and follow-ups, works offline from exact calculations and a built-in help library. It changes anything you ask for, from the note of an entry to a monthly limit: it shows before and after, does it only when you agree, keeps a list and takes it back with one tap. A language model can be downloaded, but it never supplies a figure.
 
 There is no live bank connection, on purpose.
 
@@ -61,7 +65,7 @@ Signing uses four repository secrets: `MIZAN_KEYSTORE_BASE64`, `MIZAN_KEYSTORE_P
 
 - **Accounts, with Google and phone login,** need a free Supabase project. It takes about ten minutes, once: [`docs/ACCOUNT_SETUP.md`](docs/ACCOUNT_SETUP.md). Until then the page asks for a server.
 - **Google Drive backup** needs a free OAuth client. In Google Cloud, enable the Drive API and create an Android client for the package `app.mizan.budget` with your signing key's SHA-1. Until then, the app says that Drive is not set up. Backup files work without it.
-- **Family sync** uses the same free Supabase project as the account (`MIZAN_ACCOUNT_URL`, `MIZAN_ACCOUNT_KEY`). Run [`docs/account.sql`](docs/account.sql) and [`docs/family.sql`](docs/family.sql) in its SQL editor, then turn on **Allow anonymous sign-ins** under Authentication, Sign In / Providers. The server only stores encrypted packets. Without it the family page says what is missing. A free project pauses after a week without use.
+- **Family sync** uses the same free Supabase project as the account (`MIZAN_ACCOUNT_URL`, `MIZAN_ACCOUNT_KEY`). Run [`docs/account.sql`](docs/account.sql) and [`docs/family.sql`](docs/family.sql) in its SQL editor, plus [`docs/people.sql`](docs/people.sql) to invite friends by username or email, then turn on **Allow anonymous sign-ins** under Authentication, Sign In / Providers. The server only stores encrypted packets. Without it the family page says what is missing. A free project pauses after a week without use.
 - **Crash reports** are off until the user agrees. They hold types of errors, lines of code and names of screens, never data. They go to your own free Supabase project (`docs/diagnostics.sql`), and to Firebase Crashlytics as well if you add `app/google-services.json`. A daily workflow turns them into issues: see [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
 
 ## Good to know
