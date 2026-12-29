@@ -79,7 +79,7 @@ class CommandsTest {
         // Subscriptions are added up for the year.
         val tv = rent.copy(id = 9, name = "Netflix", amount = 10_000, subscription = true)
         val a = AppTasks.read("how much do my subscriptions cost me", c.copy(recurring = listOf(rent, tv)))!!
-        assertEquals(listOf(Arg.Count(1), Arg.Money(10_000), Arg.Money(120_000)), a.messages.single().args)
+        assertEquals(listOf(Arg.Money(10_000), Arg.Money(120_000)), a.messages.single().args)
     }
 
     @Test fun theExamplesOfTheOwner() {

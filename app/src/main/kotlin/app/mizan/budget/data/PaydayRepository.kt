@@ -2,6 +2,7 @@ package app.mizan.budget.data
 
 import androidx.room.withTransaction
 import app.mizan.core.domain.EntryDraft
+import app.mizan.core.data.BulkEdit
 import app.mizan.core.data.LedgerException
 import app.mizan.core.domain.Installment
 import app.mizan.core.domain.PaydayStep
@@ -14,16 +15,17 @@ import app.mizan.core.math.CalendarDate
 
 /** The salary, and everything that was chosen to happen with it, as one step that can also be taken back as one. */
 class PaydayRepository(private val db: MizanDatabase, private val ledger: RoomLedgerRepository, private val planning: RoomPlanningRepository, private val together: RoomTogetherRepository) {
-    class Done internal constructor(internal val entries: List<Long>, internal val bills: List<RecurringItem>, internal val parts: List<Pair<Installment, Long>>, internal val rounds: List<Pair<SavingsCircle, Long>>, internal val saved: RoomPlanningRepository.Saved?)
+    class Done internal constructor(internal val entries: List<Long>, internal val confirmed: Set<Long>, internal val bills: List<RecurringItem>, internal val parts: List<Pair<Installment, Long>>, internal val rounds: List<Pair<SavingsCircle, Long>>, internal val saved: RoomPlanningRepository.Saved?)
 
     /** [toBase] turns an amount of an account into the main currency. Either all of it happens or nothing. */
     suspend fun run(salary: EntryDraft?, steps: List<PaydayStep>, savingsName: String, s: FinanceState, today: CalendarDate, now: Long): Done = db.withTransaction {
-        val entries = ArrayList<Long>(); val bills = ArrayList<RecurringItem>(); val parts = ArrayList<Pair<Installment, Long>>(); val rounds = ArrayList<Pair<SavingsCircle, Long>>()
+        val confirmed = LinkedHashSet<Long>(); val entries = ArrayList<Long>(); val bills = ArrayList<RecurringItem>(); val parts = ArrayList<Pair<Installment, Long>>(); val rounds = ArrayList<Pair<SavingsCircle, Long>>()
         var saved: RoomPlanningRepository.Saved? = null
         if (salary != null) entries += ledger.save(salary)
         for (x in steps) {
             val id = x.key.drop(1).toLongOrNull()
             when (x.kind) {
+                PaydayStep.Kind.WAITING -> id?.let { confirmed += it }
                 PaydayStep.Kind.BILL -> {
                     val r = s.context.recurring.firstOrNull { it.id == id } ?: throw LedgerException("This no longer exists.")
                     entries += ledger.save(EntryDraft(type = TxType.EXPENSE, accountId = x.accountId, amount = x.amount, date = today, utcMillis = now, categoryId = r.categoryId, payee = r.name, note = r.note, status = TxStatus.CLEARED, source = TxSource.RECURRING, recurringId = r.id))
@@ -39,7 +41,8 @@ class PaydayRepository(private val db: MizanDatabase, private val ledger: RoomLe
                 }
             }
         }
-        Done(entries, bills, parts, rounds, saved)
+        if (confirmed.isNotEmpty()) ledger.bulkEdit(confirmed, BulkEdit(status = TxStatus.CLEARED))
+        Done(entries, confirmed, bills, parts, rounds, saved)
     }
 
     suspend fun undo(d: Done) = db.withTransaction {
@@ -47,6 +50,7 @@ class PaydayRepository(private val db: MizanDatabase, private val ledger: RoomLe
         d.rounds.asReversed().forEach { (x, e) -> together.undoCircle(x.id, e, payout = false) }
         d.parts.asReversed().forEach { (x, e) -> together.unpayInstallment(x.id, e) }
         d.bills.forEach { planning.saveRecurring(it) }
+        if (d.confirmed.isNotEmpty()) ledger.bulkEdit(d.confirmed, BulkEdit(status = TxStatus.PENDING))
         if (d.entries.isNotEmpty()) ledger.trashTransactions(d.entries.toSet())
         Unit
     }

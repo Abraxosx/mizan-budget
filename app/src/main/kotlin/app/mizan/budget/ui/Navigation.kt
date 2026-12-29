@@ -262,21 +262,14 @@ object MizanNavigation {
             if (wide) NavigationRail(containerColor = MaterialTheme.colorScheme.background, header = { AddButton(quick, ::go) }) {
                 tabs.forEach { x -> NavigationRailItem(x.route == here, { if (x.route == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x.route) }, { Icon(x.icon, null) }, Modifier.testTag("tab_${x.route}"), label = { Text(t(x.label), maxLines = 1) }) }
             }
-            var visible by rememberSaveable(here) { mutableStateOf(true) }
-            // Downwards the button gets out of the way of the last row; any move back up brings it again.
-            val hiding = remember(here) { object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                    if (consumed.y < -3f) visible = false else if (consumed.y > 3f || available.y > 3f) visible = true
-                    return androidx.compose.ui.geometry.Offset.Zero
-                }
-            } }
+            val hiding = rememberHideOnScroll(here)
             Box(Modifier.weight(1f).then(if (onTab && !wide) Modifier.nestedScroll(hiding) else Modifier)) {
                 val bottom = if (onTab && !wide) 80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 Graph(nav, s, app, quick, ledger, tools, PaddingValues(bottom = bottom), wide, ::go)
                 if (onTab && !wide) {
                     BottomBar(here, Modifier.align(Alignment.BottomCenter)) { x -> if (x == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x) }
                     // Low and at the side, where a thumb is, and above the five tabs instead of between them.
-                    if (here != "tools") androidx.compose.animation.AnimatedVisibility(visible, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 14.dp), enter = androidx.compose.animation.scaleIn() + fadeIn(), exit = androidx.compose.animation.scaleOut() + fadeOut()) { AddButton(quick, ::go) }
+                    if (here != "tools") androidx.compose.animation.AnimatedVisibility(hiding.visible, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 14.dp), enter = androidx.compose.animation.scaleIn() + fadeIn(), exit = androidx.compose.animation.scaleOut() + fadeOut()) { AddButton(quick, ::go) }
                 }
             }
         } } }

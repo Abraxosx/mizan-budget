@@ -121,6 +121,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -375,7 +376,9 @@ fun EmptyState(icon: ImageVector, title: String, body: String, modifier: Modifie
 @Composable
 fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}, help: HelpPage? = null, add: AddAction? = null, titleContent: (@Composable () -> Unit)? = null, content: @Composable (PaddingValues) -> Unit) {
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+    val button = rememberHideOnScroll()
     Scaffold(
+        modifier = if (add != null) Modifier.nestedScroll(button) else Modifier,
         topBar = {
             TopAppBar(
                 title = titleContent ?: { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -385,9 +388,9 @@ fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.(
             )
         },
         floatingActionButton = {
-            if (add != null) ExtendedFloatingActionButton(
+            if (add != null) androidx.compose.animation.AnimatedVisibility(button.visible, enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut()) { ExtendedFloatingActionButton(
                 add.onClick, Modifier.semantics { testTagsAsResourceId = true }.testTag(add.tag), containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, shape = MaterialTheme.shapes.large,
-            ) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text(t(add.label)) }
+            ) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text(t(add.label)) } }
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
@@ -396,6 +399,19 @@ fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.(
         content(if (add == null) inner else PaddingValues(inner.calculateStartPadding(direction), inner.calculateTopPadding(), inner.calculateEndPadding(direction), inner.calculateBottomPadding() + 72.dp))
     }
 }
+
+/** Downwards the button gets out of the way of the last row; any move back up brings it again. */
+class HideOnScroll : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+    var visible by mutableStateOf(true)
+        internal set
+    override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+        if (consumed.y < -3f) visible = false else if (consumed.y > 3f || available.y > 3f) visible = true
+        return androidx.compose.ui.geometry.Offset.Zero
+    }
+}
+
+@Composable
+fun rememberHideOnScroll(key: Any? = Unit): HideOnScroll = remember(key) { HideOnScroll() }
 
 /** The main thing to do on a page that holds a list. It always stands at the lower edge, within reach of a thumb. */
 class AddAction(val label: String, val tag: String = "page_add", val onClick: () -> Unit)

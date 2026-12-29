@@ -80,7 +80,7 @@ def tap(want, scroll=0, exact=True, wait=12):
     end = time.time() + wait
     while time.time() < end or scroll > 0:
         n = find(want, exact)
-        if n is None and want == "#add":  # hidden while the page was moved down; a move back brings it again
+        if n is None and scroll == 0 and want.startswith(("#add", "#page_add")):  # hidden while the page was moved down; a move back brings it again
             shell("input swipe 540 900 540 1200 200")
             time.sleep(0.7)
             n = find(want, exact)
@@ -139,6 +139,8 @@ def down_to(tag):
 def shot(name):
     time.sleep(0.6)
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+    if (OUT / f"{name}.png").stat().st_size == 0:  # pages with secrets allow no picture
+        (OUT / f"{name}.png").unlink()
     if not shell(f"pidof {PKG}").strip():
         problems.append(f"the app was not running at: {name}")
     print(f"seen {name} at {time.time() - START:.0f} s", flush=True)
@@ -1618,15 +1620,14 @@ def upgrade():
     time.sleep(1.5)
     fill("#payday_amount", "1500000", in_sheet=True)
     shot("up_payday")
+    expect("1,087,000", "the bills of today are missing in the payday sheet")
     tap("#form_save", scroll=3)
     time.sleep(2)
     home()
     up()
     shot("up_home_after_payday")
-    tap("#scope_CASH", wait=4)
-    time.sleep(1)
-    shot("up_home_cash")
-    tap("#scope_ALL", wait=4)
+    if find("#start_strip") is None:
+        problems.append("the first steps did not fold away")
 
     tap("#tab_tools")
     time.sleep(0.8)
@@ -1744,8 +1745,9 @@ def upgrade():
             break
         swipe_up()
     shot("up_edit_home")
-    for card in ("SUBSCRIPTIONS", "OUTINGS", "LOYALTY"):
-        tap(f"#add_{card}", scroll=4)
+    for card in ("SUBSCRIPTIONS", "LOYALTY", "OUTINGS"):
+        up()
+        tap(f"#add_{card}", scroll=16)
         time.sleep(0.6)
     home()
     swipe_up(3)

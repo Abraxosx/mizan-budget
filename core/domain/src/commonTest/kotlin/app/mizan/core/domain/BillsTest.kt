@@ -43,6 +43,10 @@ class BillsTest {
         val due = BillInsight.dueSoon(l, listOf(i), emptyList(), mapOf(2L to SubscriptionInfo(2, trialEnds = day("2026-12-30"))), today)
         assertEquals(listOf("Late", "Netflix", "Rent", "Phone"), due.map { it.name }); assertEquals(today, due[0].on); assertTrue(due[1].trial); assertEquals("subscriptions", due[1].route)
         assertEquals(listOf("Netflix"), BillInsight.trialsEnding(l, mapOf(2L to SubscriptionInfo(2, trialEnds = day("2026-12-30")), 1L to SubscriptionInfo(1, trialEnds = day("2027-02-01"))), today).map { it.first.name })
+        // The day of the generator has come, and nobody has said yet that it is paid.
+        val waiting = Transaction(70, TxType.EXPENSE, 1, -60_000, "IQD", day("2026-12-27"), 0, status = TxStatus.PENDING, recurringId = 5)
+        val more = BillInsight.dueSoon(l, emptyList(), emptyList(), emptyMap(), today, waiting = listOf(waiting, waiting.copy(id = 71, status = TxStatus.CLEARED), waiting.copy(id = 72, recurringId = null)))
+        assertEquals(listOf("p70", "r5"), more.take(2).map { it.key }); assertEquals("Late", more[0].name); assertEquals(60_000, more[0].amount); assertEquals("tx/70", more[0].route)
         // After a pause of half a year nothing is caught up on.
         val back = BillInsight.resume(bill(1, "x", 1, "2026-06-15").copy(active = false), today); assertEquals(day("2027-01-15"), back.nextDate); assertTrue(back.active)
     }
@@ -58,6 +62,9 @@ class BillsTest {
         val budgets = listOf(Budget(1, "Savings", listOf(2), 0, startDate = today, shareBps = 2_000), Budget(2, "Groceries", listOf(3), 0, startDate = today, shareBps = 3_000), Budget(3, "Fixed", listOf(4), 200_000, startDate = today))
         val p = Payday.plan(accounts, cats, emptyList(), listOf(bill(1, "Rent", 400_000, "2027-01-01"), bill(2, "Far", 1, "2027-02-20")), emptyList(), emptyList(), budgets, 2, Period(day("2026-12-25"), day("2027-01-24")), today, salaryNow = 1_500_000)
         assertEquals(listOf("r1", "savings"), p.steps.map { it.key }); assertEquals(300_000, p.steps.last().amount); assertEquals(listOf("Groceries" to 450_000L), p.limits); assertEquals(1, p.accountId); assertEquals(1, p.categoryId)
+        val open = Transaction(70, TxType.EXPENSE, 1, -400_000, "IQD", today, 0, status = TxStatus.PENDING, recurringId = 1)
+        val q = Payday.plan(accounts, cats, listOf(open), listOf(bill(1, "Rent", 400_000, "2027-02-01")), emptyList(), emptyList(), emptyList(), 2, Period(day("2026-12-25"), day("2027-01-24")), today, salaryNow = 1_500_000)
+        assertEquals(listOf("p70" to 400_000L), q.steps.map { it.key to it.amount })
         assertEquals(0, Payday.plan(accounts, cats, emptyList(), emptyList(), emptyList(), emptyList(), budgets, 2, Period(day("2026-12-25"), day("2027-01-24")), today).amount)
     }
 }

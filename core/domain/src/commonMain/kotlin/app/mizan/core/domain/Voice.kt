@@ -73,7 +73,7 @@ object AppTasks {
             val year = l.associateWith { c.toBase(it.accountId, BillInsight.yearly(it.amount, it.recurrence)) }
             val sum = MoneyMath.sum(year.values.toList())
             return CopilotAnswer(
-                listOf(Msg("Your %1 subscriptions cost %2 a month. That is %3 a year.", Arg.Count(l.size.toLong()), Arg.Money(sum / 12), Arg.Money(sum))),
+                listOf(Msg("Your subscriptions cost %1 a month. That is %2 a year.", Arg.Money(sum / 12), Arg.Money(sum))),
                 year.entries.sortedByDescending { it.value }.take(8).map { Breakdown(it.key.name, it.value / 12) }, proposals = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term("Subscriptions")), "subscriptions")),
             )
         }

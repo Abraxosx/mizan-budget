@@ -321,9 +321,10 @@ fun StartCard(s: FinanceState, app: AppViewModel, onStep: (String) -> Unit) {
     val steps = remember(s) { startSteps(s) }
     val done = steps.count { it.done }
     // After two steps the list folds away into one line, so that the figures below come into sight.
-    var open by rememberSaveable(done >= 2) { mutableStateOf(done < 2) }
+    var chosen by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val open = chosen ?: (done < 2)
     if (!open) {
-        SectionCard(Modifier.testTag("start_strip"), onClick = { open = true }) {
+        SectionCard(Modifier.testTag("start_strip"), onClick = { chosen = true }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Get started"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 Hint(t("%1 of %2 done", f.digits("$done"), f.digits("${steps.size}")))

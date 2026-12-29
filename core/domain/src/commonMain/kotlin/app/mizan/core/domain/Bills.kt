@@ -85,11 +85,17 @@ object BillInsight {
         return if (b > a && a > 0 && paid[1].date.daysUntil(today) in 0..45) PriceHike(a, b, paid[1].date) else null
     }
 
+    /** Bills whose day has come, but that nobody has confirmed as paid. */
+    fun unpaid(entries: List<Transaction>, until: CalendarDate): List<Transaction> =
+        entries.filter { it.status == TxStatus.PENDING && it.recurringId != null && it.type == TxType.EXPENSE && it.date <= until }.sortedBy { it.date }
+    internal fun nameOf(x: Transaction, items: List<RecurringItem>): String = items.firstOrNull { it.id == x.recurringId }?.name ?: x.payee
+
     /** Everything to pay from today on for [days] days, the nearest first. What is late counts as today. */
-    fun dueSoon(items: List<RecurringItem>, installments: List<Installment>, circles: List<SavingsCircle>, info: Map<Long, SubscriptionInfo>, today: CalendarDate, days: Int = 7): List<DueBill> {
+    fun dueSoon(items: List<RecurringItem>, installments: List<Installment>, circles: List<SavingsCircle>, info: Map<Long, SubscriptionInfo>, today: CalendarDate, days: Int = 7, waiting: List<Transaction> = emptyList()): List<DueBill> {
         val until = today.plusDays(days - 1)
         fun day(d: CalendarDate) = maxOf(d, today)
-        return (items.filter { it.id > 0 && it.active && it.type == TxType.EXPENSE && it.nextDate <= until }.map { DueBill(it.name, it.amount, it.accountId, day(it.nextDate), "r${it.id}", if (it.subscription) "subscriptions" else "recurring", info[it.id]?.trialEnds == it.nextDate) } +
+        return (unpaid(waiting, until).map { x -> DueBill(nameOf(x, items), MoneyMath.abs(x.amount), x.accountId, day(x.date), "p${x.id}", "tx/${x.id}") } +
+            items.filter { it.id > 0 && it.active && it.type == TxType.EXPENSE && it.nextDate <= until }.map { DueBill(it.name, it.amount, it.accountId, day(it.nextDate), "r${it.id}", if (it.subscription) "subscriptions" else "recurring", info[it.id]?.trialEnds == it.nextDate) } +
             installments.mapNotNull { x -> x.plan.nextDue?.takeIf { it <= until }?.let { DueBill(x.name, x.plan.nextAmount!!, x.accountId, day(it), "i${x.id}", "commitments") } } +
             circles.mapNotNull { x -> x.plan.nextDue?.takeIf { it <= until }?.let { DueBill(x.name, x.share, x.accountId, day(it), "c${x.id}", "commitments") } }).sortedBy { it.on }
     }
@@ -126,7 +132,7 @@ object Duplicates {
 }
 
 /** One step of payday. [on] says whether it is done when nothing is changed. */
-data class PaydayStep(val key: String, val name: String, val amount: Long, val accountId: Long, val kind: Kind, val on: Boolean = true) { enum class Kind { BILL, INSTALLMENT, CIRCLE, SAVINGS } }
+data class PaydayStep(val key: String, val name: String, val amount: Long, val accountId: Long, val kind: Kind, val on: Boolean = true) { enum class Kind { WAITING, BILL, INSTALLMENT, CIRCLE, SAVINGS } }
 /** [amount] is what the last salary was, [limits] the budgets that are a percentage of it with what they become. */
 data class PaydayPlan(val amount: Long, val accountId: Long?, val categoryId: Long?, val payee: String, val steps: List<PaydayStep>, val limits: List<Pair<String, Long>>)
 
@@ -152,7 +158,8 @@ object Payday {
         val account = accounts.firstOrNull { it.id == last?.accountId && !it.archived } ?: accounts.firstOrNull { !it.archived && it.type.liquid && !it.savings }
         val salary = salaryNow ?: last?.amount ?: 0L
         val until = period.end
-        val steps = recurring.filter { it.id > 0 && it.active && it.type == TxType.EXPENSE && it.nextDate <= until }.sortedBy { it.nextDate }.map { PaydayStep("r${it.id}", it.name, it.amount, it.accountId, PaydayStep.Kind.BILL, it.nextDate <= today.plusDays(7)) } +
+        val steps = BillInsight.unpaid(entries, until).map { PaydayStep("p${it.id}", BillInsight.nameOf(it, recurring), MoneyMath.abs(it.amount), it.accountId, PaydayStep.Kind.WAITING) } +
+            recurring.filter { it.id > 0 && it.active && it.type == TxType.EXPENSE && it.nextDate <= until }.sortedBy { it.nextDate }.map { PaydayStep("r${it.id}", it.name, it.amount, it.accountId, PaydayStep.Kind.BILL, it.nextDate <= today.plusDays(7)) } +
             installments.mapNotNull { x -> x.plan.nextDue?.takeIf { it <= until }?.let { PaydayStep("i${x.id}", x.name, x.plan.nextAmount!!, x.accountId, PaydayStep.Kind.INSTALLMENT) } } +
             circles.mapNotNull { x -> x.plan.nextDue?.takeIf { it <= until }?.let { PaydayStep("c${x.id}", x.name, x.share, x.accountId, PaydayStep.Kind.CIRCLE) } }
         val saving = budgets.firstOrNull { savingsCategory != null && it.categoryIds == listOf(savingsCategory) }?.let { b -> b.shareBps?.let { MoneyMath.percentOf(salary, it) } ?: b.limit } ?: 0L

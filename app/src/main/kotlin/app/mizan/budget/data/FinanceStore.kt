@@ -108,7 +108,7 @@ data class FinanceState(
     /** Bills that got dearer lately: by a changed price, or by what was really paid. */
     val hikes: Map<Long, PriceHike> by lazy { context.recurring.filter { it.id > 0 && it.active && it.type == TxType.EXPENSE }.mapNotNull { r -> (BillInsight.hike(prices[r.id].orEmpty(), today) ?: BillInsight.paidMore(r, transactions, today))?.let { r.id to it } }.toMap() }
     /** What has to be paid within the next week. */
-    val dueSoon: List<DueBill> by lazy { BillInsight.dueSoon(context.recurring, installments, circles, subscriptions, today) }
+    val dueSoon: List<DueBill> by lazy { BillInsight.dueSoon(context.recurring, installments, circles, subscriptions, today, waiting = transactions) }
     fun payday(salary: Long? = null): PaydayPlan = Payday.plan(accounts, categories, transactions, context.recurring, installments, circles, context.budgets.map { it.budget }, savingsCategory?.id, context.period, today, salary)
 
     /** What the person made or kept, in their order. */

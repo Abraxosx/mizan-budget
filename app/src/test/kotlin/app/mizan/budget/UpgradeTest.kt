@@ -48,6 +48,7 @@ import app.mizan.core.domain.SharedOuting
 import app.mizan.core.domain.SplitCost
 import app.mizan.core.domain.SplitGroup
 import app.mizan.core.domain.SubscriptionInfo
+import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.BillItem
 import app.mizan.core.math.CalendarDate
@@ -285,6 +286,19 @@ class UpgradeTest {
         run.undo(d)
         val back = state()
         assertEquals(before.context.netWorth, back.context.netWorth); assertEquals(0, back.installments.single().paid); assertEquals(today, back.context.recurring.single { it.id == rent }.nextDate)
+    }
+
+    /** A bill whose day has come waits for a yes. The sheet of payday is one. */
+    @Test
+    fun paydayConfirmsWhatIsWaiting() = runBlocking<Unit> {
+        val ledger = app.koin.get<RoomLedgerRepository>(); val planning = app.koin.get<RoomPlanningRepository>(); val a = cash()
+        val rent = planning.saveRecurring(RecurringItem(name = "Rent", type = TxType.EXPENSE, amount = 400_000, accountId = a, recurrence = Recurrence(Frequency.MONTHLY, 1, today), nextDate = today.plusMonths(2)))
+        val id = ledger.save(EntryDraft(type = TxType.EXPENSE, accountId = a, amount = 400_000, date = today, utcMillis = Clock.now(), status = TxStatus.PENDING, recurringId = rent))
+        val before = state(); val steps = before.payday(1_500_000).steps
+        assertEquals(listOf("p$id"), steps.map { it.key }); assertEquals(listOf("Rent"), before.dueSoon.map { it.name })
+        val run = app.koin.get<PaydayRepository>(); val d = run.run(null, steps, "Savings", before, today, Clock.now())
+        assertEquals(TxStatus.CLEARED, state().transactions.single { it.id == id }.status); assertTrue(state().dueSoon.isEmpty())
+        run.undo(d); assertEquals(TxStatus.PENDING, state().transactions.single { it.id == id }.status)
     }
 
     // ---- joining two ledgers
