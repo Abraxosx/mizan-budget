@@ -68,4 +68,25 @@ class SmoothnessBenchmark {
         packageName = PACKAGE, metrics = listOf(FrameTimingMetric()), compilationMode = CompilationMode.Partial(), startupMode = StartupMode.WARM, iterations = 5,
         setupBlock = { pastOnboarding() },
     ) { visitTabs() }
+
+    /** The gradient card with its rolling figures, and everything below it. */
+    @Test
+    fun homeHero() = rule.measureRepeated(
+        packageName = PACKAGE, metrics = listOf(FrameTimingMetric()), compilationMode = CompilationMode.Partial(), startupMode = StartupMode.WARM, iterations = 5,
+        setupBlock = { pastOnboarding() },
+    ) {
+        repeat(3) { device.findObject(By.scrollable(true))?.apply { setGestureMargin(device.displayWidth / 5); fling(Direction.DOWN); fling(Direction.UP) } }
+        device.waitForIdle()
+    }
+
+    /** A card is held and carried over the others. */
+    @Test
+    fun dragCard() = rule.measureRepeated(
+        packageName = PACKAGE, metrics = listOf(FrameTimingMetric()), compilationMode = CompilationMode.Partial(), startupMode = StartupMode.WARM, iterations = 5,
+        setupBlock = { pastOnboarding() },
+    ) {
+        val x = device.displayWidth / 2; val y = device.displayHeight * 6 / 10
+        device.swipe(arrayOf(android.graphics.Point(x, y), android.graphics.Point(x, y), android.graphics.Point(x, y - 300), android.graphics.Point(x, y + 200)), 90)
+        device.waitForIdle()
+    }
 }

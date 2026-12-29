@@ -65,7 +65,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun YearScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
+fun YearScreen(s: FinanceState, onBack: () -> Unit, onHome: (String) -> Unit = {}, go: (String) -> Unit) {
     val f = fmt
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -106,7 +106,7 @@ fun YearScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
                     CardTitle(t("Month by month"))
                     VSpace(10.dp)
                     val color = MaterialTheme.colorScheme.primary
-                    StackedBars(r.months.map { m -> BarColumn(f.monthShort(m.month.start.month), listOf(BarSegment(null, m.spend, color)), f.month(m.month.start) + " " + f.money(m.spend)) }.toImmutableList()) { i, _ -> r.months[i].month.let { go("transactions?type=EXPENSE&from=${it.start}&to=${it.end}") } }
+                    Shareable(f.t("Month by month") + " " + r.year, { listOf(listOf(f.t("Month"), f.t("Spent"))) + r.months.map { m -> listOf(m.month.start.toString().take(7), app.mizan.core.parsing.AmountParser.toPlain(m.spend, app.mizan.core.math.Currencies.of(f.baseCurrency).decimals)) } }, { onHome("Spending in ${r.year} by month as a bar chart") }) { StackedBars(r.months.map { m -> BarColumn(f.monthShort(m.month.start.month), listOf(BarSegment(null, m.spend, color)), f.month(m.month.start) + " " + f.money(m.spend)) }.toImmutableList()) { i, _ -> r.months[i].month.let { go("transactions?type=EXPENSE&from=${it.start}&to=${it.end}") } } }
                     r.cheapestMonth?.let { ListRow(t("Cheapest month"), trailing = { Text(f.monthName(it.month.start.month)) }) }
                     r.dearestMonth?.let { ListRow(t("Most expensive month"), trailing = { Text(f.monthName(it.month.start.month)) }) }
                 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.RequestQuote
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bolt
@@ -556,6 +557,7 @@ fun BusinessScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
                     invoices.forEach { x -> ListRow("${x.number} · ${x.client}", onClick = { invoice = x }, subtitle = when { x.paidOn != null -> t("Paid %1", f.date(x.paidOn!!)); x.due < s.today -> t("Overdue since %1", f.date(x.due)); else -> t("Due %1", f.date(x.due)) }, titleColor = if (x.paidOn == null && x.due < s.today) moneyColors.expense else androidx.compose.ui.graphics.Color.Unspecified, trailing = { MoneyText(x.amount, currency = x.currency) }) }
                 }
             }
+            item(key = "claim") { SectionCard { app.mizan.budget.ui.NavRow(t("Expense claim"), Icons.Rounded.RequestQuote, t("One PDF with the sum, your drives and the receipts")) { go("claims") } } }
             item {
                 SectionCard {
                     CardTitle(t("Mileage"), action = t("Add"), onAction = { trip = MileageTrip(date = s.today, meters = 0, purpose = "", ratePerKm = trips.firstOrNull()?.ratePerKm ?: 0) })
@@ -589,6 +591,7 @@ fun BusinessScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
             CurrencyPicker(t("Currency"), Currencies.of(currency)) { currency = it.code }
             if (x.id != 0L && x.paidOn == null) Button({ invoice = null; received = x }, Modifier.fillMaxWidth().testTag("invoice_paid")) { Text(t("The money has arrived")) }
             DateBox(t("Issued"), issued) { d -> d?.let { issued = it } }; DateBox(t("Due"), due) { d -> d?.let { due = it } }; DateBox(t("Paid on"), paid, clearable = true) { paid = it }
+            if (x.id != 0L) Files(FileOf.INVOICE, x.id)
         }
     }
 }

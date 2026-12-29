@@ -139,6 +139,7 @@ import app.mizan.budget.ui.screens.OutlookScreen
 import app.mizan.budget.ui.screens.PlanViewModel
 import app.mizan.budget.ui.screens.PlannedScreen
 import app.mizan.budget.ui.screens.QuickAddHost
+import app.mizan.budget.data.HomeCard
 import app.mizan.budget.ui.screens.QuickAddUi
 import app.mizan.budget.ui.screens.ExtrasViewModel
 import app.mizan.budget.ui.screens.DesktopScreen
@@ -442,7 +443,7 @@ private fun Graph(
         composable("shortcut/{id}") { e -> ShortcutsScreen(s, plan, quick, back, e.arguments?.getString("id")?.toLongOrNull()) }
         composable("planned") { PlannedScreen(s, plan, back) }
         composable("review") { ReviewScreen(s, plan, quick, back) }
-        composable("year") { YearScreen(s, back, go) }
+        composable("year") { YearScreen(s, back, { q -> app.update { it.copy(pinnedChart = q, hiddenCards = it.hiddenCards - HomeCard.CHART) }; Messages.show("The chart is on Home now") }, go) }
         composable("cash") { CashCheckScreen(s, plan, back) }
         composable("business") { BusinessScreen(s, plan, back, go) }
         composable("receipts") { ReceiptsScreen(s, plan, back, { quick.openNew(ask = QuickAddUi.AskFor.PHOTO) }, go) }

@@ -282,6 +282,7 @@ class ToolsViewModel(
     }
     fun clearRate(from: String, to: String) = work { if ("USD" in listOf(from, to)) settings.update { it.copy(streetUsed = false) }; fx.clearManual(from, to) }
     /** The free service asks not to be called more often than its rates change. */
+    fun setSimple(on: Boolean) = work { settings.update { it.copy(simpleMode = on) }; Messages.show(if (on) "Simple mode is on" else "Everything is back", undo = { settings.update { it.copy(simpleMode = !on) } }) }
     fun setUpdateCheck(on: Boolean) = work { settings.update { it.copy(updateCheck = on) }; if (on) checkUpdate() }
     fun checkUpdate() = busyWork {
         val newer = UpdateCheck.run(settings)
@@ -361,7 +362,8 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
                 val c = s.settings
                 NavRow(if (c.accountEmail.isEmpty()) t("Log in or create an account") else c.accountEmail, Icons.Rounded.AccountCircle, when { c.accountEmail.isEmpty() -> t("Your data on every phone"); c.accountProblem || !c.accountReady -> t("Your account needs you"); else -> t("Encrypted copies are saved to your account") }, 0xFF2B6CB0) { go("account") }
             } }
-            settingPlaces.forEach { (title, places) ->
+            item(key = "simple") { SectionCard { SwitchRow(t("Simple mode"), s.settings.simpleMode, t("Only Home, entries, limits and the most needed tools. Everything else waits until you switch this off.")) { v -> vm.setSimple(v) } } }
+            settingPlaces.map { (title, places) -> title to if (s.settings.simpleMode) places.filter { it.route != "rules" && it.route != "assistant" && it.route != "changes" } else places }.filter { it.second.isNotEmpty() }.forEach { (title, places) ->
                 item(key = title) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionLabel(t(title))

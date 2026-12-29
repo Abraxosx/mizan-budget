@@ -559,6 +559,9 @@ private fun TransactionDetail(x: Transaction, s: FinanceState, vm: TransactionsV
                 ScanButtons(scanner, t("Scan receipt"), attaching)
             }
         }
+        if (x.type != TxType.ADJUSTMENT) item(key = "files") {
+            SectionCard(Modifier.widthIn(max = 720.dp)) { CardTitle(t("Files and voice notes")); Files(FileOf.ENTRY, x.id) }
+        }
         if (history.isNotEmpty()) item {
             SectionCard(Modifier.widthIn(max = 720.dp)) {
                 CardTitle(t("Edit history"))

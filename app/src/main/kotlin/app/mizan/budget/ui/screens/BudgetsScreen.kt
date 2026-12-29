@@ -130,10 +130,10 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
     Screen(t("Categories and limits"), onBack, help = HelpPage.BUDGETS, actions = { IconButton({ go("reports") }, Modifier.testTag("budget_reports")) { Icon(Icons.Rounded.TableChart, t("Reports")) } }) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             // The second way of planning only shows up for those who use it.
-            if (divided || s.buckets.isNotEmpty()) item(key = "mode", contentType = "mode") {
+            if (!s.settings.simpleMode && (divided || s.buckets.isNotEmpty())) item(key = "mode", contentType = "mode") {
                 Segments(listOf(false, true), divided, { if (it) t("Buckets") else t("Limits") }, { if (it) "mode_buckets" else "mode_limits" }) { divided = it }
             }
-            if (divided) { bucketItems(s, vm, f, go); return@ScreenList }
+            if (divided && !s.settings.simpleMode) { bucketItems(s, vm, f, go); return@ScreenList }
             item(key = "actions", contentType = "actions") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button({ go("divide") }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("open_divide")) { Icon(Icons.Rounded.CallSplit, null, Modifier.size(20.dp)); HSpace(8.dp); Text(t("Divide money"), maxLines = 1) }

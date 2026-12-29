@@ -306,6 +306,7 @@ private fun InstallmentForm(x: Installment, s: FinanceState, vm: TogetherViewMod
         CategoryBox(s, QuickAddViewModel.categoriesFor(s.activeCategories, TxType.EXPENSE), s.category(category), none = t("Uncategorized")) { category = it?.id }
         TextBox(note, { note = it.take(500) }, t("Note for every entry (optional)"), singleLine = false)
         SwitchRow(t("Remind me two days before"), remind) { remind = it }
+        if (x.id != 0L) { Text(t("Contract and papers"), style = MaterialTheme.typography.titleSmall); Files(FileOf.INSTALLMENT, x.id) }
     }
 }
 
