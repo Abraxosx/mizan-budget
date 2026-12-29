@@ -104,7 +104,7 @@ Rules set the category, tag, name or a split when a payee or amount matches. Whe
 
 ## scan | Scan a receipt
 tags: receipt, scan, scanner, ocr, photo, camera, warranty, crop, corners, straighten, filter, black and white, pages, long receipt, document
-Tap the scan button in Quick Add. The scanner finds the edges of the paper, takes the picture, straightens it and makes the print crisp. Under Corners you can drag the four corners yourself, and under Filters choose Crisp text, Original, Grayscale or Black and white. A long receipt can have up to 12 pages, which you can sort and remove. Photos from the gallery, screenshots and PDFs shared from other apps go the same way. The text is read on this phone, in Latin and in Arabic letters, with both kinds of digits. Lay the receipt flat on something darker, and check the amounts before you save. The pages are stored encrypted with the entry, together with a warranty date. You can also add a receipt later: open the entry and tap Scan receipt. If the scanner of Google does not suit you, turn on Scan with Mizan's own camera in Settings, Security and privacy.
+Tap the scan button in Quick Add. The scanner finds the edges of the paper, takes the picture, straightens it and makes the print crisp. Under Corners you can drag the four corners yourself, and under Filters choose Crisp text, Original, Faded receipt, Grayscale or Black and white. A long receipt can have up to 12 pages, which you can sort and remove. Photos from the gallery, screenshots and PDFs shared from other apps go the same way. The text is read on this phone, in Latin and in Arabic letters, with both kinds of digits. Then you choose: deduct it as Mizan understood it, choose account and category yourself, send it to My outings, or only keep the receipt. Lay the receipt flat on something darker. The pages are stored encrypted with the entry, together with a warranty date. You can also add a receipt later: open the entry and tap Scan receipt. If the scanner of Google does not suit you, turn on Scan with Mizan's own camera in Settings, Security and privacy.
 
 ## voice | Add by voice or sentence
 tags: voice, speak, microphone, sentence, natural language
@@ -152,7 +152,7 @@ Net worth is what you own minus what you owe: every account that is set to count
 ## add-entry | Add an expense or income
 tags: add expense, add income, record, log entry, enter spending, new entry, my salary, add my salary, wage, log again, calculator
 open: home | Home
-Tap the + button at the bottom of Home, Transactions, Budgets or Insights. Choose Expense, Income, Savings or Transfer, type the amount, pick the account and category, then tap Save. When a category has subcategories, they appear as soon as you tap it, and Search finds any of them by name. You can type a sum such as 12000+3500. For another day, tap Yesterday or Other date. More options has notes, tags, pending, sharing and splitting. To repeat an old entry, open it and tap Log again. For a salary that comes regularly, add it once under Bills and subscriptions.
+Tap the + button at the bottom of Home, Transactions, Budgets or Insights. Choose Expense, Income, Savings or Transfer, type the amount, pick the account and category, then tap Save. When a category has subcategories, they appear as soon as you tap it, and Search finds any of them by name. You can type a sum such as 12000+3500. For another day, tap Yesterday or Other date. More options has notes, tags, pending, sharing and splitting. To repeat an old entry, open it and tap Log again. For a salary that comes regularly, add it once under Bills and income.
 
 ## edit-entry | Change, delete or undo an entry
 tags: edit entry, delete entry, delete transaction, remove, change entry, fix mistake, wrong amount, wrong category, undo, bulk
@@ -174,10 +174,10 @@ tags: category, categories, subcategory, needs or wants, rename, icon, uncategor
 open: categories | Categories
 Tap Categories on Home, then Add category. Name, monthly limit, kind of spending, icon and color are all on one sheet. To make a subcategory, choose the category it lies inside. The arrow on a category shows its parts. Ready categories, further down, holds many options, such as Fuel, Leasing, Parking and Car insurance under Vehicle. Tap a category to rename, archive or delete it. Archive hides it but keeps old entries and charts as they are.
 
-## bills | Bills, subscriptions and regular income
-tags: bill, add bill, subscription, recurring, rent, salary, repeat, due date, cancel subscription, regular income, pay bill
-open: recurring | Bills and subscriptions
-Open Tools, Bills and subscriptions, Add bill. Choose expense or income, the amount, how often it repeats and the next date. Turn on Add it automatically, or leave it off to confirm each time. Bills are taken from Safe to spend before they are due. Mizan only keeps track: it cannot pay a bill or cancel a subscription for you. To stop tracking one, open it and turn Active off.
+## bills | Bills and regular income
+tags: bill, add bill, recurring, rent, salary, repeat, due date, regular income, pay bill
+open: recurring | Bills and income
+Open Tools, Bills and income, Add bill, and tap what it is: rent, electricity, water, internet and many more are ready. Choose expense or income, the amount, how often it repeats and the next date. Turn on Add it automatically, or leave it off to confirm each time. Bills are taken from Safe to spend before they are due. A bill that became dearer than last time is marked. Mizan only keeps track: it cannot pay a bill for you. To stop tracking one, open it and turn Active off.
 
 ## goals | Savings goals
 tags: goal, savings goal, add goal, save for, target, car, house, wedding, trip, add money
@@ -187,7 +187,7 @@ Tap Move to savings on Home, then New goal: say what it is for and how much you 
 ## spend-less | Ways to spend less
 tags: save money, spend less, cut spending, reduce, tips, overspending, spending too much, stop spending, lower costs
 open: insights | Insights
-Start with what repeats: open Bills and subscriptions and ask yourself which ones you still use. Then open Insights and look at Top merchants and the biggest category. Set one budget slightly below your usual amount, for that category only. Put bigger wants on the cooling-off list before buying. Change one thing at a time; small cuts you can keep up work better than a strict month.
+Start with what repeats: open Subscriptions and ask yourself which ones you still use; each one shows what it costs in a year. Then open Insights and look at Top merchants and the biggest category. Set one budget slightly below your usual amount, for that category only. Put bigger wants on the cooling-off list before buying. Change one thing at a time; small cuts you can keep up work better than a strict month.
 
 ## settings | Where to find settings
 tags: settings, menu, options, find settings, version, what is new, changelog, update
@@ -293,7 +293,7 @@ Tap +, choose Income, type the amount and pick the account it arrived in. It the
 ## negative | Why is Safe to spend negative?
 tags: safe to spend negative, minus, below zero, over, red, safe to spend wrong, safe to spend zero
 open: home | Home
-It means this period's bills, savings and spending are more than its income. Often the salary is simply not in Mizan yet: add it as income, or as a regular income under Bills and subscriptions. Next, check that the budget period starts on your payday. If it is still below zero, lower a goal's monthly amount or spend less until the period ends. Tap the info button on the card to see every part.
+It means this period's bills, savings and spending are more than its income. Often the salary is simply not in Mizan yet: add it as income, or as a regular income under Bills and income. Next, check that the budget period starts on your payday. If it is still below zero, lower a goal's monthly amount or spend less until the period ends. Tap the info button on the card to see every part.
 
 ## business | Business, tax, mileage and invoices
 tags: business, freelance, tax, taxes, deductible, mileage, km, trip, invoice, client
@@ -376,8 +376,8 @@ When you type a small figure in dinars, such as 25, a button with 25,000 appears
 
 ## generator | Generator bill
 tags: generator, ampere, amperes, amps, price per ampere, electricity subscription
-open: recurring | Bills and subscriptions
-Open Bills and subscriptions and tap Generator bill. Enter your amperes and this month's price of one. Mizan works out the amount and keeps it as a monthly bill. When the price changes, tap the same bill and type only the new price.
+open: recurring | Bills and income
+Open Bills and income and tap Generator bill. Enter your amperes and this month's price of one. Mizan works out the amount and keeps it as a monthly bill. When the price changes, tap the same bill and type only the new price.
 
 ## updates | Get a new version
 tags: update app, new version, newest version, upgrade, github, release
@@ -397,7 +397,7 @@ Tools is the last tab at the bottom. It shows every part of Mizan, the ones used
 ## account | Account and login
 tags: account, login, log in, sign in, sign up, register, google, phone number, code, telegram, sms, email, password, other phone, new phone, sync, log out, delete account
 open: account | Account
-An account is optional. Open Settings, Account, then log in with Google or your phone number, or create one with an email and a password. The code for a phone number comes as a free Telegram message: the first time, press Start in the bot and share your number. It keeps encrypted copies of everything and saves a new one a few minutes after a change. On another phone, log in and tap Load it. Copies are not mixed, so use one phone at a time. The password encrypts your data, so nobody can reset it. After logging in with Google or a phone number you can skip it: you stay logged in, and copies start once you choose one. Log out and Delete account are on the same page.
+An account is optional. Open Settings, Account, then log in with Google or your phone number, or create one with an email and a password. The code for a phone number comes as a free Telegram message: the first time, press Start in the bot and share your number. It keeps encrypted copies of everything and saves a new one a minute after a change. On another phone, or after installing the app again, just log in: everything comes back by itself, with photos, documents and your Home. What you wrote before logging in is added to it and nothing is entered twice. Use one phone at a time. The password encrypts your data, so nobody can reset it. After logging in with Google or a phone number you can skip it: you stay logged in, and copies start once you choose one. Log out and Delete account are on the same page.
 
 ## setup | Change the starting setup
 tags: starting setup, start with, template, minimal, 50/30/20, zero-based, freelancer, start blank, change later
@@ -422,12 +422,12 @@ Reports shows every category you used against every month, with averages and tot
 ## group-costs | Split costs with friends
 tags: split, share costs, trip, roommates, flat, settle up, who owes, splitwise, friends, travel
 open: groups | Group costs
-Open Tools, Group costs and create a group with everybody's name. Add who paid what, shared evenly, by shares, by percent or by exact amounts. Tap Paid in another currency and Mizan converts it at today's rate. Mizan works out who pays whom with as few payments as possible, and shows who paid and who used how much. Under Ask for your money, a friendly text is ready for whoever still owes you. Tap Paid when somebody has settled. A cost that comes back, such as the internet bill of a flat, is added again with one tap. Your own part can be added to your entries. The others need no app: share the summary as text.
+Open Tools, Group costs and create a group with everybody's name. Add who paid what, shared evenly, by shares, by percent or by exact amounts. Tap Paid in another currency and Mizan converts it at today's rate, which is then kept for that cost. Mizan works out who pays whom with as few payments as possible, and shows who paid and who used how much. Under Ask for your money, a friendly text is ready for whoever still owes you. Tap Paid when somebody has settled, or Part when they gave some of it. A flat or a crew can have Usual shares, so that every new cost starts with them, and a budget for the whole group that warns at 80 percent. Tap a name to see how its balance adds up. A cost that comes back, such as the internet bill of a flat, is added again with one tap. Your own part can be added to your entries. The others need no app: share the summary as text.
 
-## shop-cards | Shop cards
-tags: loyalty card, barcode, membership, club card, store card, till
-open: cards | Shop cards
-Open Tools, Shop cards, Add a card. Scan the barcode with the camera, choose a photo, or type the number. At the till, tap the card: the screen turns bright and shows the code.
+## shop-cards | Loyalty and gift cards
+tags: loyalty card, gift card, voucher, barcode, membership, club card, store card, shop card, points, balance, till
+open: cards | Loyalty & gift cards
+Open Tools, Loyalty & gift cards, Add a card. Scan the barcode with the camera, choose a photo, or type the number. You can add points, an expiry date and photos of both sides. At the till, tap the card: the code stands on white and the screen turns bright. For a gift card, type what you paid with it, and Mizan takes it off the balance; an empty card moves to Used up. When you write down an expense at that shop, a small button reminds you of the card.
 
 ## loan-calculator | Loan calculator
 tags: loan, calculator, installment, monthly payment, mortgage, interest
@@ -462,7 +462,7 @@ Ask for a raise with three concrete results of your work and a figure, not with 
 ## salary | Add your salary
 tags: salary, wage, pay, payday, income, add my salary, got paid, received money, log salary
 open: home | Home
-Tap Add salary on Home. The category is chosen already, so type the amount and tap Save. Mizan then asks whether you want to divide the money over your categories. If your salary comes on a fixed day, add it under Bills and subscriptions as a regular income: then it appears by itself and Safe to spend counts it beforehand.
+Tap Add salary on Home. The category is chosen already, so type the amount and tap Save. Mizan then asks whether you want to divide the money over your categories. If your salary comes on a fixed day, add it under Bills and income as a regular income: then it appears by itself and Safe to spend counts it beforehand.
 
 ## divide | Divide your income
 tags: divide, divide money, distribute, split my salary, share out, plan income, left to assign, allocate, assign
@@ -485,9 +485,9 @@ open: reports | Open Reports
 Open Reports from Insights, from Budgets or from Tools. Choose a span, such as Last 30 days, Last 6 months or your own dates. You see every month with its change, every category with its part of the total, and the table of both. Tap a category to see its subcategories, and tap one of those to see exactly the entries behind the figure. There you can search, sort, edit, and export them as Excel, CSV or PDF. A running month is compared with the same days of the month before.
 
 ## outings | Split a restaurant bill
-tags: outing, outings, split the bill, restaurant, who had what, tax, service, tip, share bill, friends, dinner
+tags: outing, outings, split the bill, restaurant, who had what, tax, service, tip, discount, share bill, friends, dinner, several payers, alcohol, half
 open: outings | Open My outings
-Tap Split a bill, say where you were and who was there. Photograph the bill or type the items, then tap the names under each one. Something shared by three is divided by three. Tax and service are added in proportion to what each person had. The share button makes a text for your group chat. Add my share to my entries counts only your part as spending, also when you paid for everybody; what friends pay back arrives in the same account. Tick off who has paid.
+Tap Split a bill, say where you were and who was there. Photograph the bill: Mizan reads the lines with their numbers, tax, service, tip and discount, and shows in amber when they do not add up to the total. Then tap the names under each dish. Tap a dish to divide it by pieces, shares, percent or exact amounts. Tap a person to mark them, for example as No alcohol or Driver, to say what they paid at the till, to set their share by hand, or to see how it adds up. Tax and the rest are divided in proportion to what each one had. People can be added and removed at any time. Mizan shows who pays whom in as few payments as possible; tap Mark paid, or Part. The share button makes a text or a picture for your group chat. Add my share to my entries counts only your part as spending.
 
 ## installments | Installment plans
 tags: installment, installments, pay in parts, phone plan, car payments, remaining payments, payment plan
@@ -516,3 +516,33 @@ On the first page of a new installation tap Try the demo household. You get five
 tags: recap, weekly, weekly summary, week, morning, conscience, nudge, warning, ahead of plan, too much
 open: alerts | Open Bank alerts and reminders
 Once a week, on Friday morning unless you choose another day and hour, Mizan sums up what the week cost, where most of it went and how it compares with the week before. With a PIN or hidden amounts the notification leaves the figures out. A friendly word appears on Home when the month runs ahead or a purchase was unusually large. Both are switched on and off under Bank alerts, Reminders.
+
+## subscriptions | Subscriptions
+tags: subscription, subscriptions, netflix, spotify, streaming, free trial, trial, renewal, renew, cancel subscription, pause subscription, price increase, yearly cost
+open: subscriptions | Subscriptions
+Open Tools, Subscriptions and tap what you pay for: Netflix, Spotify, iCloud, a gym and many more are ready, so you only add the price and the day. Each one shows what it costs in a year, and a calendar marks the days on which something renews. Switch on Free trial, and you are told two days and one day before it starts to cost money. When a price goes up, the old and the new one are shown. Pause stops the payments and keeps everything else; Resume goes on with the next date. Mizan keeps track, but only the company itself can cancel a subscription.
+
+## payday | Payday in one go
+tags: payday, pay day, salary day, pay bills at once, salary arrived, pay everything
+open: payday | Payday
+About a month after your last salary, a card on Home asks whether the new one is there. It opens one sheet: the salary, every bill and installment that is due before the next payday, and the part you save. Take off the tick from what you do not want, and tap Do all of it. Limits that are a percentage follow the new income by themselves. One Undo takes all of it back. You can also open it under Bills and income, Payday.
+
+## share-live | Everybody taps on their own phone
+tags: share live, invite friends, claim my items, qr code, join outing, invitation, username, shared outing, shared group
+open: outings | Open My outings
+Open a shared bill or a group and tap the button with the person and the plus. Everybody scans the same code with My outings, Scan QR code, or pastes the invitation, and says who they are. From then on each one taps their own dishes on their own phone, and all see it at once. To invite by username or email, both of you switch on Friends can find me under Account. The bill is encrypted on your phones; the server cannot read it, and nobody sees anything else of your wallet. Without internet, changes wait and go out later.
+
+## ids-vault | IDs Vault
+tags: id, ids, passport, id card, driving license, licence, documents, vault, expiry, visa, travel pack, insurance card, residence
+open: vault | IDs Vault
+Open Tools, IDs Vault. It asks for your fingerprint, your PIN or the lock of the phone every single time. Scan the front and back of a passport, ID card, license or insurance card, and add the number and the date it runs out. You are reminded 6 months, 3 months and 30 days before. Copy the number with one tap; Android hides it in the clipboard. Travel pack puts the papers you choose into one PDF that only opens with your password. Everything is encrypted on this phone before it is saved, also in the copies of your account.
+
+## keep-receipt | Keep a receipt and its warranty
+tags: receipts, warranty, guarantee, keep receipt, find receipt, search receipt, proof of purchase
+open: receipts | Receipts and warranties
+After a scan, tap Keep the receipt only. The picture, the words on it, the shop, the date and a note are stored, and no balance changes. Choose a warranty such as 1 year, and you are reminded 30 days before it ends. Under Tools, Receipts and warranties, the search looks into the words on every receipt, so HDMI or paracetamol finds the right one, without internet.
+
+## talk | Talk with Mizan
+tags: voice chat, talk, speak to mizan, hands free, microphone, read aloud, voice answers, mute, speech
+open: copilot?voice=1 | Talk to Mizan
+Open Ask Mizan and tap the microphone, or hold the + button and choose Talk to Mizan. Ask in your own words, and the answer is spoken and shown with its chart. Then it listens again, until you say stop. Hold the microphone to say only one sentence. When you ask for a change, you see before and after; say apply, or undo. In the panel you can silence the answers, change the speed and choose the language you speak. Tap Stop speaking to go on at once. Speech is recognised by your phone; without its language pack, type instead.

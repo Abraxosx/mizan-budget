@@ -528,7 +528,7 @@ private fun lines(x: Outing, i: Int, f: Formatter): String = buildString {
     fun money(v: Long) = f.money(v, x.currency, reveal = true)
     val part = x.bill.shares[i]
     appendLine(x.people[i].name + ": " + money(part.total) + if (x.balances[i] >= 0 && i != x.payer) " ✓" else "")
-    x.proof(i).forEach { (b, v) -> appendLine("  • " + (if (b.quantity > 1 && b.who.size == 1) f.digits("${b.quantity}") + " × " else "") + b.name + (if (b.who.size > 1) " (" + f.t("shared by %1", f.digits("${b.who.size}")) + ")" else "") + ": " + money(v)) }
+    x.proof(i).forEach { (b, v) -> appendLine("  • " + (if (b.quantity > 1) f.digits("${b.quantity}") + " × " else "") + b.name + (if (b.who.size > 1) " (" + f.t("shared by %1", f.digits("${b.who.size}")) + ")" else "") + ": " + money(v)) }
     val more = part.tax + part.service + part.tip + part.fees
     if (more > 0) appendLine("  • " + f.t("Tax, service and tip") + ": " + money(more))
     if (part.discount > 0) appendLine("  • " + f.t("Discount") + ": " + money(-part.discount))

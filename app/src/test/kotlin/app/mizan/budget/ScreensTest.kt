@@ -285,7 +285,8 @@ class ScreensTest {
         look("home_full_arabic") { it.copy(hideBalances = false, language = "ar") }
         look("home_full_plain") { it.copy(language = "en") }
         // What is folded away opens with one tap and stays open.
-        rule.onNodeWithTag("home_cards").performScrollToKey("more")
+        // Some widgets read their own tables and grow a moment later, which pushes the last row down again.
+        rule.waitUntil(WAIT) { rule.onNodeWithTag("home_cards").performScrollToKey("more"); rule.waitForIdle(); rule.onAllNodesWithTag("home_more").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("home_more").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance?.settings?.moreOpen == true }
         rule.onNodeWithTag("home_cards").performScrollToKey(HomeCard.HEATMAP.name)
@@ -306,7 +307,7 @@ class ScreensTest {
         sees("Safe to spend")
         fun through(name: String) = homeWidgets.map { it.card }.sortedBy { c -> runBlocking { settings.now().homeCards }.indexOf(c) }.forEachIndexed { i, card ->
             // Notices are not on the page while there is nothing to say, and the first steps stand in for a few empty cards.
-            val silent = setOf(HomeCard.ALERTS, HomeCard.CASH, HomeCard.TEMPLATES, HomeCard.CONSCIENCE, HomeCard.DISCOVER) + if (name == "widgets_new") setOf(HomeCard.SPEED, HomeCard.BUDGETS, HomeCard.UPCOMING, HomeCard.RECENT, HomeCard.NARRATIVE, HomeCard.RATE) else emptySet()
+            val silent = setOf(HomeCard.ALERTS, HomeCard.CASH, HomeCard.TEMPLATES, HomeCard.CONSCIENCE, HomeCard.DISCOVER, HomeCard.DUE) + if (name != "widgets_new") setOf(HomeCard.START) else setOf(HomeCard.SPEED, HomeCard.BUDGETS, HomeCard.UPCOMING, HomeCard.RECENT, HomeCard.NARRATIVE, HomeCard.RATE)
             if (card in silent) return@forEachIndexed
             rule.onNodeWithTag("home_cards").performScrollToKey(card.name)
             rule.waitForIdle()
@@ -1298,8 +1299,8 @@ class ScreensTest {
     fun generatorBillFollowsThePriceOfAnAmpere() {
         val account = runBlocking { ledger.accounts().first().first().id }
         show { s -> RecurringScreen(s, plan, {}, {}) }
-        sees("Generator bill")
-        rule.onNode(hasText("Generator bill")).performClick()
+        waitFor(hasTestTag("preset_generator"))
+        rule.onNodeWithTag("preset_generator").performScrollTo().performClick()
         waitFor(hasTestTag("amps"))
         rule.saveScreenshot("generator_light")
         fun bills() = runBlocking { app.ui.value!!.finance!!.context.recurring.filter { it.name == "Generator" } }
@@ -1356,7 +1357,7 @@ class ScreensTest {
                 "onboarding" -> OnboardingScreen(s.settings, app, {}) {}
             }
         }
-        val titles = mapOf("home" to "المتاح للصرف", "insights" to "التحليلات", "transactions" to "القيود", "budgets" to "الفئات والحدود", "savings" to "الادخار", "settings" to "الإعدادات", "year" to "السنة في لمحة", "alerts" to "تنبيهات المصرف", "bills" to "الفواتير والاشتراكات", "setup" to "إعداد البداية", "account" to "الحساب", "onboarding" to "اعرف كم تستطيع أن تصرف")
+        val titles = mapOf("home" to "المتاح للصرف", "insights" to "التحليلات", "transactions" to "القيود", "budgets" to "الفئات والحدود", "savings" to "الادخار", "settings" to "الإعدادات", "year" to "السنة في لمحة", "alerts" to "تنبيهات المصرف", "bills" to "الفواتير والدخل", "setup" to "إعداد البداية", "account" to "الحساب", "onboarding" to "اعرف كم تستطيع أن تصرف")
         for ((name, title) in titles) {
             page = name
             sees(title)

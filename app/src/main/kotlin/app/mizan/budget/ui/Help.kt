@@ -83,12 +83,12 @@ enum class HelpTopic(val title: String, val steps: List<String>, val start: (Hel
     BILL("How do I add a bill?", listOf("Tap Add bill at the bottom.", "Type the name, the amount and the next date.", "Mizan keeps the money aside and reminds you."), { it.go("recurring") }),
     HOME_EDIT("How do I change my Home page?", listOf("Tap the pencil at the top of Home.", "Choose comfortable or compact, add what you need and remove what you do not.", "Hold a row and drag it to its place, or tap it to move it under More on Home."), { it.go("customize") }),
     SHORTCUT("How do I log something with one tap?", listOf("Open 1-tap shortcuts and tap Add shortcut, or keep one that Mizan suggests.", "Give it a name, an amount and an account.", "Tap it on Home or on the widget of your launcher. Undo takes it back."), { it.go("shortcuts") }),
-    SPLIT_BILL("How do I split a restaurant bill?", listOf("Tap Split a bill and name who was there.", "Photograph the bill or type the items, then tap who had what.", "Share the text, and add your share to your entries."), { it.go("outings") }),
+    SPLIT_BILL("How do I split a restaurant bill?", listOf("Tap Split a bill and name who was there.", "Photograph the bill, then tap who had what. Or share it live, and everybody taps for themselves.", "Tap Mark paid as the money comes in, and add your share to your entries."), { it.go("outings") }),
     PARTS("How do I follow an installment plan?", listOf("Tap Add, then An installment plan.", "Type the total, the number of payments and how many are done.", "Tap Paid each time. Mizan counts down and reminds you."), { it.go("commitments") }),
     CIRCLE("How does a savings circle work here?", listOf("Tap Add, then A savings circle.", "Say how many people pay how much, and when it is your turn.", "Mizan reminds you to pay, and on the day the pot is yours."), { it.go("commitments") }),
     TOOL("Where do I find something?", listOf("Open Tools, the last tab.", "Type a word into the search, such as gold or PIN.", "Tap what you were looking for."), { it.go("tools") }),
     SAFE_COPY("How do I keep my data safe?", listOf("Open Backup and restore.", "Choose a password and tap Save backup.", "Or log in, and an encrypted copy follows you to a new phone."), { it.go("backup") }),
-    SCAN("How do I scan a receipt?", listOf("Tap the + button, then the scan icon.", "Hold the phone above the receipt. It is cut out and straightened.", "Check the amount and tap Save."), { it.expense() }),
+    SCAN("How do I scan a receipt?", listOf("Tap the + button, then the scan icon.", "Hold the phone above the receipt. It is cut out and straightened.", "Deduct it, choose the category yourself, or only keep the receipt."), { it.expense() }),
     AHEAD("How much will I have in a year?", listOf("Open Savings.", "Look under Where this leads.", "Move the slider to see what a little more would do."), { it.go("savings") }),
 }
 

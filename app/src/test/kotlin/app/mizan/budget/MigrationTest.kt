@@ -60,6 +60,21 @@ class MigrationTest {
     }
 
     @Test
+    fun cardsAndPaidBillsSurviveTheStepToVersionTen() {
+        val helper = androidx.room.testing.MigrationTestHelper(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(), MizanDatabase::class.java)
+        helper.createDatabase("migration-ten", 9).use { old ->
+            old.execSQL("INSERT INTO loyalty_cards (id, name, code, format, color, note, createdAt) VALUES (3, 'Carrefour', '123', 'CODE_128', 5, 'x', 9)")
+            old.execSQL("INSERT INTO outings (id, name, date, currency, tax, service, payer, note, createdAt) VALUES (1, 'Dinner', '2026-12-20', 'IQD', 0, 500, 0, '', 1)")
+            old.execSQL("INSERT INTO outing_participants (outingId, place, name, paid) VALUES (1, 0, 'Me', 0), (1, 1, 'Sara', 1)")
+            old.execSQL("INSERT INTO outing_items (outingId, place, name, quantity, price, eaters) VALUES (1, 0, 'Rice', 2, 1000, '0,1')")
+        }
+        helper.runMigrationsAndValidate("migration-ten", 10, true, *MizanDatabase.MIGRATIONS).use { new ->
+            new.query("SELECT id, name, code, gift, archived FROM loyalty_gift_cards").use { c -> c.moveToNext(); assertEquals(listOf("3", "Carrefour", "123", "0", "0"), List(5, c::getString)) }
+            new.query("SELECT i.quantity, i.mode, p.paid, o.tip FROM outings o JOIN outing_items i ON i.outingId = o.id JOIN outing_participants p ON p.outingId = o.id AND p.place = 1").use { c -> c.moveToNext(); assertEquals(listOf("2", "EQUAL", "1", "0"), List(4, c::getString)) }
+        }
+    }
+
+    @Test
     fun theTableListMatchesTheDatabase() {
         val internal = setOf("android_metadata", "room_master_table", "sqlite_sequence")
         val created = column("SELECT name FROM sqlite_master WHERE type = 'table'", "name").filter { it !in internal }

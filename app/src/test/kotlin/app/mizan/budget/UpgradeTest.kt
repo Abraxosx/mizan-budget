@@ -187,7 +187,8 @@ class UpgradeTest {
     // ---- receipts
 
     private suspend fun cash(): Long = app.koin.get<RoomLedgerRepository>().saveAccount(Account(name = "Cash", type = AccountType.CASH, currency = "IQD", openingBalance = 1_000_000))
-    private suspend fun state(): FinanceState = app.koin.get<FinanceStore>().current()
+    /** The figures follow a write a moment later, so this waits until they stand still. */
+    private suspend fun state(): FinanceState { var last = app.koin.get<FinanceStore>().current(); var calm = 0; while (calm < 8) { kotlinx.coroutines.delay(60); val now = app.koin.get<FinanceStore>().current(); if (now === last) calm++ else { last = now; calm = 0 } }; return last }
 
     @Test
     fun aKeptReceiptChangesNoBalance() = runBlocking<Unit> {

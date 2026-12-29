@@ -49,6 +49,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -243,6 +244,14 @@ class BackupTest {
         val trip = wealth.saveGroup(app.mizan.core.domain.SplitGroup(name = "أربيل", currency = "IQD", members = listOf("أنا", "سارة \"س\"")))
         wealth.saveCost(app.mizan.core.domain.SplitCost(groupId = trip, title = "وقود", amount = 9_000, paidBy = 1, shares = listOf(1, 2), date = day), 2)
         wealth.saveCard(app.mizan.budget.data.LoyaltyCardEntity(name = "Carrefour", code = "4006381333931", format = "EAN_13", color = -5, note = "", createdAt = 0))
+        db.wealth().insertGiftUse(app.mizan.budget.data.GiftUseEntity(cardId = 1, amount = 500, date = day, note = "قهوة"))
+        db.together().insertPayments(listOf(app.mizan.budget.data.OutingPaymentEntity(outingId = 1, fromPlace = 1, toPlace = 0, amount = 700, date = day, entry = null, uid = "p1")))
+        val tv = db.planning().recurring().first().first().id
+        planning.saveSubscription(RecurringItem(id = 0, name = "شاهد", type = TxType.EXPENSE, amount = 9_000, accountId = cash, recurrence = Recurrence(Frequency.MONTHLY, 1, day), nextDate = day), app.mizan.core.domain.SubscriptionInfo(tv, "shahid", trialEnds = day))
+        planning.keepReceipt(app.mizan.budget.data.ReceiptTextEntity(transactionId = null, merchant = "متجر", date = day, amount = null, currency = "IQD", note = "", text = "HDMI\nكيبل", warrantyUntil = day, createdAt = 3), listOf("c.jpg"))
+        db.documents().upsert(app.mizan.budget.data.IdItemEntity(kind = "PASSPORT", expires = day, sealed = "id1:abc", front = null, back = null, remind = true, createdAt = 1, updatedAt = 2))
+        db.sharing().upsertSpace(app.mizan.budget.data.SharedSpaceEntity("s1", "outing", 1, "u1", true, "{}", 4, 5, "OPEN", 6))
+        db.sharing().upsertValues(listOf(app.mizan.budget.data.SharedValueEntity("s1", "p/u1", "علي", 7, "m", false)))
         app.mizan.budget.data.RoomBucketRepository(db).save(listOf(Allocation(food, day, 300_000, -5, true)))
     }
 }

@@ -37,6 +37,9 @@ data class SharedSheet(val values: Map<String, SharedValue> = emptyMap()) {
     }
 }
 
+/** The owner of this phone first, then everybody in the order they have here already, and whoever is new at the end. */
+private fun inOrder(me: String, here: List<String>): Comparator<Map.Entry<String, Map<String, String>>> { val at = here.withIndex().associate { (i, u) -> u to i }; return compareByDescending<Map.Entry<String, Map<String, String>>> { it.key == me }.thenBy { at[it.key] ?: Int.MAX_VALUE }.thenBy { it.key } }
+
 /**
  * A shared bill as fields. People and lines carry a name of their own ([uid][OutingPerson.uid]), because their places differ: on every
  * phone its owner comes first. What belongs to one phone only, such as entries in its ledger, is never part of it.
@@ -65,7 +68,7 @@ object SharedOuting {
         val o = SharedSheet.unpack(v["o"] ?: return null)
         fun of(kind: String) = v.filterKeys { it.startsWith("$kind/") }.mapKeys { it.key.substringAfter('/') }
         fun x(k: String) = v["x/$k"]?.toLongOrNull()?.takeIf { it > 0 } ?: 0L
-        val people = of("p").mapValues { SharedSheet.unpack(it.value) }.entries.sortedWith(compareByDescending<Map.Entry<String, Map<String, String>>> { it.key == me }.thenBy { it.key })
+        val people = of("p").mapValues { SharedSheet.unpack(it.value) }.entries.sortedWith(inOrder(me, local?.people?.map { it.uid }.orEmpty()))
         if (people.isEmpty()) return null
         val place = people.withIndex().associate { (i, p) -> p.key to i }
         val claims = of("c").entries.groupBy({ it.key.substringBefore('/') }) { it.key.substringAfter('/') to it.value }
@@ -103,7 +106,7 @@ object SharedGroup {
 
     fun read(v: Map<String, String>, me: String, local: SplitGroup?, before: List<SplitCost>): Pair<SplitGroup, List<SplitCost>>? {
         val o = SharedSheet.unpack(v["g"] ?: return null)
-        val people = v.filterKeys { it.startsWith("p/") }.mapKeys { it.key.drop(2) }.mapValues { SharedSheet.unpack(it.value) }.entries.sortedWith(compareByDescending<Map.Entry<String, Map<String, String>>> { it.key == me }.thenBy { it.key })
+        val people = v.filterKeys { it.startsWith("p/") }.mapKeys { it.key.drop(2) }.mapValues { SharedSheet.unpack(it.value) }.entries.sortedWith(inOrder(me, local?.uids.orEmpty()))
         if (people.isEmpty()) return null
         val place = people.withIndex().associate { (i, p) -> p.key to i }
         val g = SplitGroup(local?.id ?: 0, o["name"].orEmpty().ifBlank { "?" }, o["currency"] ?: return null, people.map { it.value["name"].orEmpty().ifBlank { "?" } }, local?.archived ?: false, local?.createdAt ?: 0, people.map { it.value["ratio"]?.toLongOrNull() ?: 1L }, o["cap"]?.toLongOrNull() ?: 0, people.map { it.key }, local?.spaceId)
