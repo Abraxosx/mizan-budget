@@ -306,7 +306,11 @@ class FamilyTest {
         assertEquals(0, mum.space().waiting)
         mum.family.add(FamilyOp.ENTRY, FamilyPrivacy.share(424_242_424, FamilyKind.EXPENSE, Clock.today(), "Food", "Groceries", null, mum.space().myId, true))
         assertEquals(1, mum.space().waiting); sync(mum, dad)
-        for (word in listOf("Secret", "987654321", "424242424", "Food", "Groceries", "Mum", "Dad", "Home", "IQD")) assertFalse(word in mum.sent || word in dad.sent, word)
+        for (word in listOf("Secret", "987654321", "424242424", "Food", "Groceries", "Mum", "Dad", "Home", "IQD")) {
+            // Three letters turn up by chance in encrypted text, so a short word only counts when it stands alone.
+            val alone = Regex(if (word.length < 6) "(?<![A-Za-z0-9+/=_-])$word(?![A-Za-z0-9+/=_-])" else word)
+            assertFalse(alone.containsMatchIn(mum.sent) || alone.containsMatchIn(dad.sent), word)
+        }
         val link = mum.family.invite(FamilyRole.CHILD); assertFalse(link.key in mum.sent); assertFalse(link.token in mum.sent)
         for (k in mum.secrets().keys.values) assertFalse(k in mum.sent)
         val readable = dad.db.modules().eventsNow(dad.space().id).joinToString("\n") { it.body }

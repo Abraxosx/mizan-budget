@@ -1903,7 +1903,10 @@ def looks():
         for _ in range(5):  # some choices wait at the side
             if (n := find(text)) is not None and box(n)[2] < 1060:
                 break
-            y = sum(box(find(near) or find("Hairline") or find(text))[1::2]) // 2
+            row = next((f for f in map(find, (near, "Hairline", text)) if f is not None), None)
+            if row is None:
+                break
+            y = sum(box(row)[1::2]) // 2
             shell(f"input swipe 900 {y} 350 {y} 300")
             time.sleep(0.6)
         tap(text)

@@ -56,7 +56,7 @@ data class ThemeTokens(
         }
         add(Pairing("text", "raised", text, raised, Contrast.AA)); add(Pairing("muted", "raised", muted, raised, Contrast.AA)); add(Pairing("text", "sheet", text, sheet, Contrast.AA))
         add(Pairing("onButton", "button", onButton, button, Contrast.AA)); add(Pairing("onFab", "fab", onFab, fab, Contrast.LARGE)); add(Pairing("text", "selected", text, selected, Contrast.AA))
-        add(Pairing("navActive", "navBar", navActive, navBar, Contrast.LARGE)); add(Pairing("muted", "navBar", muted, navBar, Contrast.AA)); add(Pairing("text", "topBar", text, topBar, Contrast.AA))
+        add(Pairing("navActive", "navBar", navActive, navBar, Contrast.AA)); add(Pairing("muted", "navBar", muted, navBar, Contrast.AA)); add(Pairing("text", "topBar", text, topBar, Contrast.AA))
         for ((n, c) in listOf("income" to income, "expense" to expense, "savings" to savings, "warning" to warning, "over" to over, "transfer" to transfer)) add(Pairing(n, "card", c, card, Contrast.AA))
     }
 
@@ -90,7 +90,7 @@ data class ThemeTokens(
         return copy(
             dark = pole == Argb.WHITE, card = card, raised = raised, sheet = sheet, topBar = topBar, text = ink, selected = chosen, navBar = nav, muted = Contrast.fix(muted, listOf(background, card, raised, nav)), hint = Contrast.fix(hint, listOf(background, card), Contrast.LARGE), primary = Contrast.fix(primary, listOf(background, card)),
             secondary = Contrast.fix(secondary, listOf(background, card), Contrast.LARGE), onButton = Contrast.fix(if (autoInk) Contrast.ink(listOf(button)) else onButton, listOf(button)), onFab = Contrast.fix(if (autoInk) Contrast.ink(listOf(fab)) else onFab, listOf(fab)),
-            navActive = Contrast.fix(navActive, listOf(nav), Contrast.LARGE), income = money(income), expense = money(expense), savings = money(savings), warning = money(warning), over = money(over), transfer = money(transfer),
+            navActive = Contrast.fix(navActive, listOf(nav)), income = money(income), expense = money(expense), savings = money(savings), warning = money(warning), over = money(over), transfer = money(transfer),
         )
     }
 

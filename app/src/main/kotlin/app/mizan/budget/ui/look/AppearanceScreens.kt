@@ -307,7 +307,7 @@ fun ThemeStudio(id: String, c: AppSettings, vm: LooksViewModel, onBack: () -> Un
         Column(Modifier.fillMaxSize().padding(top = inner.calculateTopPadding()).navigationBarsPadding()) {
             Box(Modifier.weight(0.45f).padding(horizontal = ScreenPadding).verticalScroll(rememberScrollState())) { MiniMizan(x, c.look) }
             // A warning stays in sight, wherever the list below was scrolled to.
-            Box(Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp)) { Readable(x) { vm.change { it.readable() } } }
+            Box(Modifier.padding(horizontal = ScreenPadding).padding(vertical = 8.dp)) { Readable(x) { vm.change { it.readable() } } }
             LazyColumn(Modifier.weight(0.55f).testTag("studio_list"), contentPadding = PaddingValues(ScreenPadding, 10.dp, ScreenPadding, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item(key = "start") { SectionCard {
                     CardTitle(t("Start from")); VSpace(6.dp)
