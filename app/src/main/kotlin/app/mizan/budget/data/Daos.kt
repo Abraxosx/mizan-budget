@@ -224,6 +224,22 @@ interface PlanningDao {
     @Query("SELECT * FROM recurring WHERE active = 1 AND nextDate <= :today") suspend fun due(today: CalendarDate): List<RecurringEntity>
     @Upsert suspend fun upsertRecurring(r: RecurringEntity): Long
     @Query("DELETE FROM recurring WHERE id = :id") suspend fun deleteRecurring(id: Long)
+    @Query("SELECT * FROM recurring WHERE id = :id") suspend fun recurringNow(id: Long): RecurringEntity?
+    @Query("SELECT * FROM subscriptions") fun subscriptions(): Flow<List<SubscriptionEntity>>
+    @Query("SELECT * FROM subscriptions WHERE recurringId = :id") suspend fun subscription(id: Long): SubscriptionEntity?
+    @Upsert suspend fun upsertSubscription(x: SubscriptionEntity)
+    @Query("DELETE FROM subscriptions WHERE recurringId = :id") suspend fun deleteSubscription(id: Long)
+    @Query("SELECT * FROM recurring_prices ORDER BY date, id") fun prices(): Flow<List<RecurringPriceEntity>>
+    @Query("SELECT * FROM recurring_prices WHERE recurringId = :id ORDER BY date, id") suspend fun pricesNow(id: Long): List<RecurringPriceEntity>
+    @Upsert suspend fun upsertPrice(x: RecurringPriceEntity)
+
+    /** What stood on receipts. Those of an entry in the trash are hidden with it. */
+    @Query("SELECT * FROM receipt_ocr_index WHERE transactionId IS NULL OR transactionId NOT IN (SELECT id FROM transactions WHERE deletedAt IS NOT NULL) ORDER BY date DESC, id DESC")
+    fun receiptTexts(): Flow<List<ReceiptTextEntity>>
+    @Query("SELECT * FROM receipt_ocr_index WHERE id = :id") suspend fun receiptText(id: Long): ReceiptTextEntity?
+    @Upsert suspend fun upsertReceiptText(x: ReceiptTextEntity): Long
+    @Query("DELETE FROM receipt_ocr_index WHERE id = :id") suspend fun deleteReceiptText(id: Long)
+    @Query("SELECT * FROM receipts WHERE textId = :id ORDER BY page, id") suspend fun receiptsOfText(id: Long): List<ReceiptEntity>
 
     @Query("SELECT * FROM quick_shortcuts ORDER BY pinned DESC, sortOrder, id") fun shortcuts(): Flow<List<QuickShortcutEntity>>
     @Query("SELECT * FROM quick_shortcuts WHERE id = :id") suspend fun shortcut(id: Long): QuickShortcutEntity?
@@ -244,7 +260,9 @@ interface PlanningDao {
     @Query("DELETE FROM ious WHERE transactionId = :id AND settledOn IS NULL") suspend fun deleteOpenIousOf(id: Long)
     @Query("DELETE FROM ious WHERE transactionId IN (SELECT id FROM transactions WHERE deletedAt < :before)") suspend fun purgeIous(before: Long)
     @Query("DELETE FROM receipts WHERE transactionId IN (SELECT id FROM transactions WHERE deletedAt < :before)") suspend fun purgeReceipts(before: Long)
-    @Query("SELECT fileName FROM receipts") suspend fun receiptFiles(): List<String>
+    @Query("DELETE FROM receipt_ocr_index WHERE transactionId IN (SELECT id FROM transactions WHERE deletedAt < :before)") suspend fun purgeReceiptTexts(before: Long)
+    /** Every photo something still refers to: receipts, cards and documents. */
+    @Query("SELECT fileName FROM receipts UNION SELECT front FROM loyalty_gift_cards WHERE front IS NOT NULL UNION SELECT back FROM loyalty_gift_cards WHERE back IS NOT NULL UNION SELECT front FROM id_vault_items WHERE front IS NOT NULL UNION SELECT back FROM id_vault_items WHERE back IS NOT NULL") suspend fun receiptFiles(): List<String>
     @Query("DELETE FROM suggestions WHERE utcMillis < :before") suspend fun expireSuggestions(before: Long): Int
     @Upsert suspend fun upsertIou(i: IouEntity): Long
     @Query("DELETE FROM ious WHERE id = :id") suspend fun deleteIou(id: Long)

@@ -73,7 +73,12 @@ class FamilyServer(
     }
 
     suspend fun create(familyId: String, memberId: String, secret: String) { call("create", "family" to familyId, "member" to memberId, "secret" to secret) }
-    suspend fun invite(familyId: String, token: String, role: FamilyRole, wrapped: String, expires: Long) { call("invite", "family" to familyId, "hash" to hash(token), "role" to role.name, "wrapped" to wrapped, "expires" to expires) }
+    suspend fun invite(familyId: String, token: String, role: FamilyRole, wrapped: String, expires: Long, uses: Int = 1) {
+        val all = listOf<Pair<String, Any>>("family" to familyId, "hash" to hash(token), "role" to role.name, "wrapped" to wrapped, "expires" to expires)
+        // A server that was set up before codes for many people existed still gives one that lets in one person.
+        if (uses > 1) try { call("invite", *all.toTypedArray(), "uses" to uses); return } catch (e: FamilySetupException) { if (e.key != NO_TABLES) throw e }
+        call("invite", *all.toTypedArray())
+    }
     suspend fun revoke(familyId: String) { call("revoke", "family" to familyId) }
     /** The family keys, still locked. */
     suspend fun join(familyId: String, token: String, memberId: String, secret: String): Pair<FamilyRole, String> =

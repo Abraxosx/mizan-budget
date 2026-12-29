@@ -106,14 +106,20 @@ class FamilySync(
         var pause = 2_000L
         while (true) {
             val began = Clock.now()
-            try { family.liveLine()?.let { hold(it) } } catch (e: CancellationException) { throw e } catch (_: Exception) { } finally { open.value = false }
+            try { family.liveLine()?.let { Announcements(connect).hold(it, { open.value = true; now() }, ::now) } } catch (e: CancellationException) { throw e } catch (_: Exception) { } finally { open.value = false }
             // Long talks end because the sign-in runs out. Those may go on at once.
             if (Clock.now() - began > 60_000) pause = 2_000L
             delay(pause); pause = minOf(pause * 2, 60_000L)
         }
     }
 
-    private suspend fun hold(line: FamilyRepository.LiveLine) = coroutineScope {
+    private companion object { const val POLL = 60_000L; }
+}
+
+/** The connection over which the server says that there is something new. What it is has to be fetched with a sync. */
+class Announcements(private val connect: (URI) -> Socket = { SecureHttp.socket(it.host, if (it.port > 0) it.port else 443) }) {
+    /** Returns when the connection ends. [opened] is called once news are announced, because what came before was not. */
+    suspend fun hold(line: FamilyRepository.LiveLine, opened: () -> Unit, news: () -> Unit) = coroutineScope {
         val address = URI(line.address)
         val socket = runInterruptible(Dispatchers.IO) { connect(address) }
         // Reading cannot be interrupted. Closing the socket ends it.
@@ -134,9 +140,8 @@ class FamilySync(
             while (isActive) {
                 val o = JSONObject(ws.read() ?: break)
                 when (o.optString("event")) {
-                    "postgres_changes" -> now()
-                    // Changes made between the last sync and this moment were not announced.
-                    "system" -> if (o.optJSONObject("payload")?.optString("status") == "ok") { open.value = true; now() }
+                    "postgres_changes" -> news()
+                    "system" -> if (o.optJSONObject("payload")?.optString("status") == "ok") opened()
                     "phx_error", "phx_close" -> break
                     "phx_reply" -> if (o.optString("ref") == "1" && o.optJSONObject("payload")?.optString("status") == "error") break
                 }
@@ -146,5 +151,5 @@ class FamilySync(
 
     private fun message(topic: String, event: String, payload: JSONObject, ref: Int) = JSONObject().put("topic", topic).put("event", event).put("payload", payload).put("ref", "$ref").put("join_ref", "1").toString()
 
-    private companion object { const val POLL = 60_000L; const val RENEW = 50 * 60_000L }
+    private companion object { const val RENEW = 50 * 60_000L }
 }

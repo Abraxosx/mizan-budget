@@ -23,9 +23,17 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+/** What is happening between this phone and the account. */
+sealed interface CloudState {
+    data object Idle : CloudState
+    data object Saving : CloudState
+    /** Somebody came back. [photos] of [all] photos are here. */
+    data class Restoring(val photos: Int, val all: Int) : CloudState
+}
+
 /**
- * The optional account. It keeps encrypted copies of the ledger, so logging in on another phone brings everything back.
- * Copies are not merged: loading one replaces what is on the phone, after a safety copy.
+ * The optional account. It keeps encrypted copies of the ledger, so logging in on another phone brings everything back. The entries
+ * are one small file that goes up a moment after every change; every photo is a file of its own that goes up once.
  */
 class AccountRepository(
     context: Context,
@@ -41,6 +49,9 @@ class AccountRepository(
     private val file = File(context.noBackupFilesDir, "account.key")
     private val waiting = File(context.noBackupFilesDir, "account.login")
     private val one = Mutex()
+
+    private val now = MutableStateFlow<CloudState>(CloudState.Idle)
+    val state: kotlinx.coroutines.flow.StateFlow<CloudState> = now
 
     /** The link the browser came back with after a Google login. */
     val arrived = MutableStateFlow<Uri?>(null)
@@ -140,19 +151,80 @@ class AccountRepository(
         if (there.isNotEmpty() && there.first().keyId != keyId) { settings.update { it.copy(accountProblem = true) }; throw LedgerException(CHANGED) }
         val phone = settings.phoneId()
         val at = Clock.now()
-        s.upload(token, a.user, AccountService.name(at, keyId, phone), pack(a.data))
-        s.delete(token, a.user, there.filter { it.phone == phone }.drop(KEEP - 1).map { it.name })
-        settings.update { it.copy(lastAccountBackupAt = at, accountProblem = false) }
+        now.value = CloudState.Saving
+        try {
+            s.upload(token, a.user, AccountService.name(at, keyId, phone), pack(a.data))
+            s.delete(token, a.user, there.filter { it.phone == phone }.drop(KEEP - 1).map { it.name })
+            settings.update { it.copy(lastAccountBackupAt = at, accountProblem = false) }
+            sendPhotos(s, token, a)
+        } finally { now.value = CloudState.Idle }
     } }
 
-    /** The free account has little room, so only the newest photos go along. Entries always come first. */
-    private suspend fun pack(key: String): ByteArray =
-        backup.packed(key, PHOTOS) { if (it.length() <= LARGEST) it.readBytes() else null } ?: backup.packed(key, 0) { it.readBytes() }
+    /** Photos that are not up there yet, the newest first, as long as there is room for them. */
+    private suspend fun sendPhotos(s: AccountService, token: String, a: Saved) {
+        val mine = backup.photos()
+        if (mine.isEmpty()) return
+        val there = s.photos(token, a.user)
+        var room = PHOTOS - there.values.sum()
+        val box = photoBox(a.data)
+        for (name in mine) if (name !in there) {
+            val bytes = backup.photo(name) ?: continue
+            room -= bytes.size
+            if (room < 0) break
+            s.uploadPhoto(token, a.user, name, box.encrypt(bytes, name.toByteArray()))
+        }
+    }
+
+    private suspend fun fetchPhotos(s: AccountService, token: String, a: Saved) {
+        val here = backup.photos().toSet()
+        val missing = s.photos(token, a.user).keys.filter { it !in here }
+        val box = photoBox(a.data)
+        missing.forEachIndexed { i, name ->
+            now.value = CloudState.Restoring(i, missing.size)
+            // One damaged photo must not stand in the way of the others.
+            runCatching { backup.putPhoto(name, box.decrypt(s.downloadPhoto(token, a.user, name), name.toByteArray())) }.onFailure { if (it is CancellationException) throw it }
+        }
+    }
+
+    private fun photoBox(data: String) = com.google.crypto.tink.subtle.AesGcmJce(com.google.crypto.tink.subtle.Hkdf.computeHkdf("HmacSha256", data.toByteArray(), ByteArray(0), "mizan photos".toByteArray(), 32))
+
+    /** The entries and settings. Photos go up on their own. */
+    private suspend fun pack(key: String): ByteArray = backup.packed(key, 0) { it.readBytes() }
+
+    /** What was found in the account after logging in. */
+    data class Welcome(val rows: Int, val added: Int, val undo: app.mizan.budget.backup.Snapshot?)
+
+    /**
+     * Somebody logged in. If the account knows them, everything comes back by itself. What was written on this phone before is added to
+     * it, or becomes the first copy of a new account. Null when there was nothing to load.
+     */
+    suspend fun welcomeBack(): Welcome? = one.withLock { withContext(Dispatchers.IO) {
+        val a = saved()
+        if (a.data.isEmpty()) return@withContext null
+        val token = token(a); val s = service(a.service)
+        val newest = s.copies(token, a.user).firstOrNull() ?: return@withContext null
+        if (newest.keyId != AccountKeys.keyId(a.data)) { settings.update { it.copy(accountProblem = true) }; throw LedgerException(CHANGED) }
+        now.value = CloudState.Restoring(0, 0)
+        try {
+            val here = settings.now()
+            val file = s.download(token, a.user, newest.name)
+            val merged = if (here.onboarded && !here.demo) backup.merge(ByteArrayInputStream(file), a.data) else null
+            val rows = merged?.restored ?: backup.restore(ByteArrayInputStream(file), a.data)
+            settings.update { it.copy(onboarded = true, demo = false, seenVersion = BuildConfig.VERSION_CODE) }
+            fetchPhotos(s, token, a)
+            Welcome(rows, merged?.added ?: 0, merged?.before?.takeIf { merged.added > 0 })
+        } finally { now.value = CloudState.Idle }
+    } }
+
+    /** For what belongs to the account but not to the copies, such as finding friends. */
+    suspend fun <T> online(block: suspend (AccountService, String) -> T): T = one.withLock { withContext(Dispatchers.IO) { val a = saved(); block(service(a.service), token(a)) } }
 
     suspend fun restore(copy: AccountCopy): Int = one.withLock { withContext(Dispatchers.IO) {
         val a = saved()
         if (copy.keyId != AccountKeys.keyId(a.data)) throw LedgerException("This copy was saved with another password.")
-        backup.restore(ByteArrayInputStream(service(a.service).download(token(a), a.user, copy.name)), a.data)
+        val s = service(a.service); val token = token(a)
+        now.value = CloudState.Restoring(0, 0)
+        try { backup.restore(ByteArrayInputStream(s.download(token, a.user, copy.name)), a.data).also { fetchPhotos(s, token, a) } } finally { now.value = CloudState.Idle }
     } }
 
     /** The copies are saved again under the new password before the old ones go, so there is never a moment without one. */
@@ -164,6 +236,8 @@ class AccountRepository(
         val token = token(a)
         val s = service(a.service)
         val before = s.copies(token, a.user)
+        // The photos up there open only with the old password. Whatever is missing here comes down before they go.
+        fetchPhotos(s, token, a); now.value = CloudState.Idle
         val at = Clock.now()
         val name = AccountService.name(at, keys.id, settings.phoneId())
         s.upload(token, a.user, name, pack(keys.data))
@@ -171,6 +245,8 @@ class AccountRepository(
         save((load() ?: a).copy(data = keys.data, secret = if (a.secret.isEmpty()) "" else keys.secret))
         settings.update { it.copy(lastAccountBackupAt = at) }
         s.delete(token, a.user, before.map { it.name })
+        s.deletePhotos(token, a.user, s.photos(token, a.user).keys)
+        sendPhotos(s, token, saved())
     } }
 
     suspend fun logOut() = one.withLock { withContext(Dispatchers.IO) {
@@ -184,6 +260,7 @@ class AccountRepository(
         val token = token(a)
         val s = service(a.service)
         while (true) { val l = s.copies(token, a.user); if (l.isEmpty()) break; s.delete(token, a.user, l.map { it.name }) }
+        s.deletePhotos(token, a.user, s.photos(token, a.user).keys)
         s.deleteAccount(token)
         forget()
     } }
@@ -217,8 +294,8 @@ class AccountRepository(
         const val SHORTEST = 8
         const val CHANGED = "The password of this account was changed on another phone. Log in again."
         private const val KEEP = 3
-        private const val LARGEST = 45_000_000L
-        private const val PHOTOS = 30_000_000L
+        /** What the photos of one account may take of the free storage. */
+        private const val PHOTOS = 120_000_000L
         private val EMAIL = Regex("[^@\\s]{1,64}@[^@\\s]+\\.[^@\\s]{2,}")
 
         /** "0770…" is taken for an Iraqi number; every other country needs its code. */

@@ -96,6 +96,8 @@ data class Transaction(
     val splits: List<TxSplit> = emptyList(),
     val tagIds: List<Long> = emptyList(),
     val hasReceipt: Boolean = false,
+    /** When it was written down, whatever day it is for. */
+    val createdAt: Long = 0,
 )
 
 /** What a form, import or alert wants to save. Amounts are positive; the type sets the sign. */
@@ -261,7 +263,7 @@ data class PlannedPurchase(
     val status: PlannedStatus = PlannedStatus.WAITING,
 )
 
-data class Receipt(val id: Long = 0, val transactionId: Long?, val fileName: String, val createdAt: Long, val warrantyUntil: CalendarDate? = null, val page: Int = 0, val outingId: Long? = null)
+data class Receipt(val id: Long = 0, val transactionId: Long?, val fileName: String, val createdAt: Long, val warrantyUntil: CalendarDate? = null, val page: Int = 0, val outingId: Long? = null, val textId: Long? = null)
 
 data class Rule(
     val id: Long = 0,

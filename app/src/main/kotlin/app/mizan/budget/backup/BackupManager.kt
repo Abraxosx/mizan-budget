@@ -143,6 +143,7 @@ class BackupManager(
     private val vault: ReceiptVault,
     private val settings: SettingsStore,
     private val secrets: Sealer = KeystoreCipher(KeystoreCipher.FILES),
+    private val keys: app.mizan.budget.vault.VaultKeys = app.mizan.budget.vault.VaultKeys(context, secrets),
 ) {
     private val snapshots = File(context.filesDir, "snapshots")
     private val savedPassword = File(context.noBackupFilesDir, "backup.key")
@@ -172,6 +173,11 @@ class BackupManager(
         for (name in listOf(RESTORE, ROLLBACK, EXPORT, DOWNLOAD, "shared.pdf")) File(context.cacheDir, name).delete()
     }
 
+    /** The photos something refers to, the newest first. */
+    suspend fun photos(): List<String> { val used = db.planning().receiptFiles().toSet(); return vault.newestFirst().filter { it in used } }
+    fun photo(name: String): ByteArray? = runCatching { vault.read(name) }.getOrNull()
+    fun putPhoto(name: String, bytes: ByteArray) = vault.restore(name, bytes)
+
     /** Decrypts and checks the whole file before touching the ledger, and keeps a way back. */
     suspend fun restore(input: InputStream, password: String): Int = withContext(Dispatchers.IO) {
         val plain = File(context.cacheDir, RESTORE)
@@ -182,6 +188,25 @@ class BackupManager(
         } finally {
             plain.delete()
         }
+    }
+
+    /** What came of [merge]: rows from the copy, and rows of this phone that were added to them. */
+    data class Merged(val restored: Int, val added: Int, val before: Snapshot)
+
+    /** Loads a copy and adds what is on this phone to it. All of it or nothing, with a way back. */
+    suspend fun merge(input: InputStream, password: String): Merged = withContext(Dispatchers.IO) {
+        val plain = File(context.cacheDir, RESTORE)
+        try {
+            unpack(input, password.toCharArray(), plain)
+            val before = snapshot("merge")
+            var added = 0
+            val raw = db.openHelper.writableDatabase
+            val (rows, preferences) = plain.inputStream().use { source ->
+                readZip(source, before = { Merger(raw).read(MizanDatabase.TABLES) }) { mine -> added = Merger(raw).add(mine) }
+            }
+            preferences?.let { settings.restorePortable(it) }
+            Merged(rows, added, before)
+        } finally { plain.delete() }
     }
 
     private fun unpack(input: InputStream, password: CharArray, target: File) {
@@ -211,6 +236,9 @@ class BackupManager(
             zip.putNextEntry(ZipEntry("settings.json"))
             zip.write(preferences.toByteArray())
             zip.closeEntry()
+            zip.putNextEntry(ZipEntry("vault.keys"))
+            zip.write(keys.export().toByteArray())
+            zip.closeEntry()
             // One transaction, so the tables all show the same moment.
             raw.beginTransactionNonExclusive()
             try {
@@ -237,13 +265,15 @@ class BackupManager(
         }
     }
 
-    private fun readZip(input: InputStream): Pair<Int, String?> {
+    private fun readZip(input: InputStream, before: () -> List<Merger.Row> = { emptyList() }, after: (List<Merger.Row>) -> Unit = {}): Pair<Int, String?> {
         var preferences: String? = null
+        var locks: String? = null
         val raw = db.openHelper.writableDatabase
         var rows = 0
         var sawSchema = false
         db.runInTransaction {
             raw.execSQL("PRAGMA defer_foreign_keys = ON")
+            val mine = before()
             for (t in MizanDatabase.TABLES.reversed()) raw.execSQL("DELETE FROM `$t`")
             val dump = TableDump(raw)
             ZipInputStream(input.buffered()).use { zip ->
@@ -256,6 +286,7 @@ class BackupManager(
                             if (version > MizanDatabase.VERSION) throw BackupException("This backup was made by a newer version of the app. Update Mizan, then try again.")
                         }
                         e.name == "settings.json" -> preferences = zip.readBytes().decodeToString()
+                        e.name == "vault.keys" -> locks = zip.readBytes().decodeToString()
                         e.name.startsWith("tables/") -> {
                             val table = e.name.removePrefix("tables/").removeSuffix(".json").let { MizanDatabase.RENAMED[it] ?: it }
                             if (table in MizanDatabase.TABLES) rows += dump.read(table, Unclosable(zip))
@@ -266,7 +297,9 @@ class BackupManager(
                 }
             }
             if (!sawSchema) throw BackupException(BackupCrypto.NOT_A_BACKUP)
+            after(mine)
         }
+        locks?.let(keys::add)
         db.invalidationTracker.refreshVersionsAsync()
         return rows to preferences
     }

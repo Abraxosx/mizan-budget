@@ -117,3 +117,55 @@ object PagesMigration : Migration(8, 9) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_receipts_outingId` ON `receipts` (`outingId`)")
     }
 }
+
+/**
+ * Version 10: subscriptions with their prices, the text of receipts, gift cards, the IDs vault, bills with tips and discounts that any
+ * number of people paid, and what is shared over the internet. Nothing that exists is lost; the shop cards move into a new table.
+ */
+object VaultMigration : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS.forEach(db::execSQL)
+
+    private val STATEMENTS = listOf(
+        "ALTER TABLE `receipts` ADD COLUMN `textId` INTEGER",
+        "ALTER TABLE `split_groups` ADD COLUMN `ratios` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `split_groups` ADD COLUMN `cap` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `split_groups` ADD COLUMN `uids` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `split_groups` ADD COLUMN `spaceId` TEXT",
+        "ALTER TABLE `split_costs` ADD COLUMN `foreignAmount` INTEGER",
+        "ALTER TABLE `split_costs` ADD COLUMN `foreignCurrency` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `split_costs` ADD COLUMN `uid` TEXT NOT NULL DEFAULT ''",
+        "CREATE TABLE IF NOT EXISTS `loyalty_gift_cards` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `code` TEXT NOT NULL, `format` TEXT NOT NULL, `color` INTEGER NOT NULL, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `gift` INTEGER NOT NULL DEFAULT 0, `balance` INTEGER, `currency` TEXT NOT NULL DEFAULT '', `points` INTEGER, `expires` TEXT, `front` TEXT, `back` TEXT, `archived` INTEGER NOT NULL DEFAULT 0)",
+        "INSERT INTO `loyalty_gift_cards` (`id`, `name`, `code`, `format`, `color`, `note`, `createdAt`) SELECT `id`, `name`, `code`, `format`, `color`, `note`, `createdAt` FROM `loyalty_cards`",
+        "ALTER TABLE `outings` ADD COLUMN `tip` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `outings` ADD COLUMN `fees` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `outings` ADD COLUMN `discount` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `outings` ADD COLUMN `roundTo` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `outings` ADD COLUMN `cap` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `outings` ADD COLUMN `printed` INTEGER",
+        "ALTER TABLE `outings` ADD COLUMN `spaceId` TEXT",
+        "ALTER TABLE `outing_items` ADD COLUMN `mode` TEXT NOT NULL DEFAULT 'EQUAL'",
+        "ALTER TABLE `outing_items` ADD COLUMN `parts` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `outing_items` ADD COLUMN `uid` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `outing_participants` ADD COLUMN `tags` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `outing_participants` ADD COLUMN `fixed` INTEGER",
+        "ALTER TABLE `outing_participants` ADD COLUMN `put` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `outing_participants` ADD COLUMN `uid` TEXT NOT NULL DEFAULT ''",
+        "CREATE TABLE IF NOT EXISTS `outing_payments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `outingId` INTEGER NOT NULL, `fromPlace` INTEGER NOT NULL, `toPlace` INTEGER NOT NULL, `amount` INTEGER NOT NULL, `date` TEXT NOT NULL, `entry` INTEGER, `uid` TEXT NOT NULL, FOREIGN KEY(`outingId`) REFERENCES `outings`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_outing_payments_outingId` ON `outing_payments` (`outingId`)",
+        "CREATE TABLE IF NOT EXISTS `subscriptions` (`recurringId` INTEGER NOT NULL, `preset` TEXT NOT NULL, `trialEnds` TEXT, `pausedOn` TEXT, `remindDays` INTEGER NOT NULL, PRIMARY KEY(`recurringId`), FOREIGN KEY(`recurringId`) REFERENCES `recurring`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE TABLE IF NOT EXISTS `recurring_prices` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `recurringId` INTEGER NOT NULL, `date` TEXT NOT NULL, `amount` INTEGER NOT NULL, FOREIGN KEY(`recurringId`) REFERENCES `recurring`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_recurring_prices_recurringId_date` ON `recurring_prices` (`recurringId`, `date`)",
+        "CREATE TABLE IF NOT EXISTS `receipt_ocr_index` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `transactionId` INTEGER, `merchant` TEXT NOT NULL, `date` TEXT NOT NULL, `amount` INTEGER, `currency` TEXT NOT NULL, `note` TEXT NOT NULL, `text` TEXT NOT NULL, `warrantyUntil` TEXT, `createdAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_receipt_ocr_index_transactionId` ON `receipt_ocr_index` (`transactionId`)",
+        "CREATE INDEX IF NOT EXISTS `index_receipt_ocr_index_date` ON `receipt_ocr_index` (`date`)",
+        "CREATE TABLE IF NOT EXISTS `gift_card_uses` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `cardId` INTEGER NOT NULL, `amount` INTEGER NOT NULL, `date` TEXT NOT NULL, `note` TEXT NOT NULL, FOREIGN KEY(`cardId`) REFERENCES `loyalty_gift_cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_gift_card_uses_cardId` ON `gift_card_uses` (`cardId`)",
+        "CREATE TABLE IF NOT EXISTS `id_vault_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `expires` TEXT, `sealed` TEXT NOT NULL, `front` TEXT, `back` TEXT, `remind` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `shared_spaces` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `localId` INTEGER NOT NULL, `myPerson` TEXT NOT NULL, `owner` INTEGER NOT NULL, `secrets` TEXT NOT NULL, `cursor` INTEGER NOT NULL, `lastSync` INTEGER NOT NULL, `state` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_shared_spaces_kind_localId` ON `shared_spaces` (`kind`, `localId`)",
+        "CREATE TABLE IF NOT EXISTS `shared_values` (`spaceId` TEXT NOT NULL, `key` TEXT NOT NULL, `value` TEXT, `clock` INTEGER NOT NULL, `author` TEXT NOT NULL, `sent` INTEGER NOT NULL, PRIMARY KEY(`spaceId`, `key`), FOREIGN KEY(`spaceId`) REFERENCES `shared_spaces`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "DROP TABLE `loyalty_cards`",
+        "INSERT INTO `subscriptions` (`recurringId`, `preset`, `trialEnds`, `pausedOn`, `remindDays`) SELECT `id`, '', NULL, NULL, 2 FROM `recurring` WHERE `subscription` = 1",
+        "INSERT INTO `recurring_prices` (`recurringId`, `date`, `amount`) SELECT `id`, `anchor`, `amount` FROM `recurring` WHERE `type` = 'EXPENSE'",
+    )
+}

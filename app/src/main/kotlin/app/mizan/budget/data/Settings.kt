@@ -179,6 +179,23 @@ data class AppSettings(
     val accountBackup: Boolean = true,
     val accountServer: String = "",
     val lastAccountBackupAt: Long = 0,
+    /** The username friends can find this account by, and whether its email address finds it too. */
+    val handle: String = "",
+    val findByEmail: Boolean = false,
+    /** Routes of the tools in the first row, with commas. Empty shows the usual ones. */
+    val pinnedTools: String = "",
+    /** Which money the big card on Home counts: ALL, CASH or BANK. */
+    val heroScope: String = "ALL",
+    /** The assistant says its answers out loud in voice chat. */
+    val voiceReplies: Boolean = true,
+    /** How fast it speaks, in percent. */
+    val speechRate: Int = 100,
+    /** The language somebody speaks with it. Empty follows the app. */
+    val voiceLanguage: String = "",
+    /** Asks before the same amount at the same place is written down twice within minutes. */
+    val duplicateGuard: Boolean = true,
+    /** The first day of the period whose payday was done or put away. */
+    val lastPayday: Long = 0,
     /** The first steps on Home were put away. */
     val startHidden: Boolean = false,
     /** The three cards about salary, limits and savings were seen or skipped. */
@@ -274,6 +291,15 @@ class SettingsStore(private val context: Context) {
             p[HOME_TIDIED] = s.homeTidied
             p[HOME_LAYOUT] = s.homeLayout
             p[COMPACT_CARDS] = s.compactCards.joinToString(",") { it.name }
+            p[K_HANDLE] = s.handle
+            p[K_FIND] = s.findByEmail
+            p[K_PINNED] = s.pinnedTools
+            p[K_HERO] = s.heroScope
+            p[K_VOICE] = s.voiceReplies
+            p[K_RATE] = s.speechRate
+            p[K_VOICE_LANG] = s.voiceLanguage
+            p[K_GUARD] = s.duplicateGuard
+            p[K_PAYDAY] = s.lastPayday
             p[START_HIDDEN] = s.startHidden
             p[TOUR_SEEN] = s.tourSeen
             p[K_TEMPLATE] = s.template
@@ -433,6 +459,15 @@ class SettingsStore(private val context: Context) {
             homeTidied = p[HOME_TIDIED] ?: d.homeTidied,
             homeLayout = p[HOME_LAYOUT] ?: d.homeLayout,
             compactCards = p[COMPACT_CARDS]?.split(',')?.mapNotNull { n -> HomeCard.entries.firstOrNull { it.name == n } }?.toSet() ?: d.compactCards,
+            handle = p[K_HANDLE] ?: d.handle,
+            findByEmail = p[K_FIND] ?: d.findByEmail,
+            pinnedTools = p[K_PINNED] ?: d.pinnedTools,
+            heroScope = p[K_HERO] ?: d.heroScope,
+            voiceReplies = p[K_VOICE] ?: d.voiceReplies,
+            speechRate = p[K_RATE] ?: d.speechRate,
+            voiceLanguage = p[K_VOICE_LANG] ?: d.voiceLanguage,
+            duplicateGuard = p[K_GUARD] ?: d.duplicateGuard,
+            lastPayday = p[K_PAYDAY] ?: d.lastPayday,
             startHidden = p[START_HIDDEN] ?: d.startHidden,
             tourSeen = p[TOUR_SEEN] ?: d.tourSeen,
             template = p[K_TEMPLATE] ?: d.template,
@@ -532,6 +567,15 @@ class SettingsStore(private val context: Context) {
         val HOME_TIDIED = boolean("home_tidied")
         val HOME_LAYOUT = int("home_layout")
         val COMPACT_CARDS = string("compact_cards")
+        val K_HANDLE = string("handle")
+        val K_FIND = boolean("find_email")
+        val K_PINNED = string("pinned_tools")
+        val K_HERO = string("hero_scope")
+        val K_VOICE = boolean("voice_replies")
+        val K_RATE = int("speech_rate")
+        val K_VOICE_LANG = string("voice_language")
+        val K_GUARD = boolean("duplicate_guard")
+        val K_PAYDAY = long("last_payday")
         val START_HIDDEN = boolean("start_hidden")
         val TOUR_SEEN = boolean("tour_seen")
         val K_TEMPLATE = string("template")

@@ -355,8 +355,8 @@ class FamilyReport(private val state: FamilyState, val period: Period) {
  * What a QR code or an invitation text says: which family, the token the server checks, and the key that unlocks the family's
  * keys. The key never reaches the server. Short on purpose, because a dense QR code is hard to scan.
  */
-data class FamilyLink(val familyId: String, val token: String, val key: String, val expires: Long) {
-    val text: String get() = body(this).let { "$START$it&c=${check(it)}" }
+data class FamilyLink(val familyId: String, val token: String, val key: String, val expires: Long, /** To a shared bill or group, and not to a family. */ val share: Boolean = false) {
+    val text: String get() = body(this).let { (if (share) SHARE else START) + it + "&c=" + check(it) }
 
     sealed interface Result {
         data class Found(val link: FamilyLink) : Result
@@ -371,6 +371,7 @@ data class FamilyLink(val familyId: String, val token: String, val key: String, 
 
     companion object {
         const val START = "mizan://family/join?"
+        const val SHARE = "mizan://share/join?"
         private const val VERSION = "1"
         private val ID = Regex("f[A-Za-z0-9_-]{22}")
         private val TOKEN = Regex("[A-Za-z0-9_-]{22}")
@@ -383,14 +384,15 @@ data class FamilyLink(val familyId: String, val token: String, val key: String, 
 
         /** The invitation in [text], which may be a whole chat message around it. */
         fun parse(text: String, now: Long): Result {
-            val at = text.indexOf(START, ignoreCase = true)
+            val family = text.indexOf(START, ignoreCase = true)
+            val at = if (family >= 0) family else text.indexOf(SHARE, ignoreCase = true)
             if (at < 0) return if ("MIZAN1." in text) Result.OtherVersion else Result.None
-            val query = text.substring(at + START.length).takeWhile { !it.isWhitespace() && it !in "\"'<>)" }
+            val query = text.substring(at + (if (family >= 0) START else SHARE).length).takeWhile { !it.isWhitespace() && it !in "\"'<>)" }
             val parts = query.split('&').mapNotNull { p -> p.indexOf('=').takeIf { it > 0 }?.let { p.substring(0, it) to p.substring(it + 1) } }.toMap()
             val version = parts["v"]
             if (version != null && version != VERSION && version.toIntOrNull() != null) return Result.OtherVersion
             val until = parts["until"]?.toLongOrNull()?.takeIf { it in 1..9_999_999_999 } ?: return Result.Damaged
-            val l = FamilyLink(parts["id"].orEmpty(), parts["token"].orEmpty(), parts["key"].orEmpty(), until * 1_000)
+            val l = FamilyLink(parts["id"].orEmpty(), parts["token"].orEmpty(), parts["key"].orEmpty(), until * 1_000, share = family < 0)
             if (!ID.matches(l.familyId) || !TOKEN.matches(l.token) || !KEY.matches(l.key) || parts["c"] != check(body(l))) return Result.Damaged
             return if (l.expires < now) Result.Expired else Result.Found(l)
         }

@@ -498,7 +498,7 @@ class RoomLedgerRepository(
     override suspend fun purgeTrash(olderThanMillis: Long): Int = db.withTransaction {
         // Otherwise a debt or a photo would come back without the entry it belongs to.
         db.planning().purgeIous(olderThanMillis)
-        db.planning().purgeReceipts(olderThanMillis)
+        db.planning().purgeReceipts(olderThanMillis); db.planning().purgeReceiptTexts(olderThanMillis)
         dao.purgeTransactions(olderThanMillis) + dao.purgeAccounts(olderThanMillis) + dao.purgeCategories(olderThanMillis) +
             db.planning().purgeBudgets(olderThanMillis) + db.planning().purgeGoals(olderThanMillis)
     }

@@ -541,7 +541,7 @@ class FamilyRepository(
 
         /** The invitation in a text, or a sentence that says what is wrong with it. */
         fun link(text: String): FamilyLink = when (val r = FamilyLink.parse(text, Clock.now())) {
-            is FamilyLink.Result.Found -> r.link
+            is FamilyLink.Result.Found -> r.link.also { if (it.share) throw LedgerException("This invitation is for a shared bill. Open it under My outings.") }
             FamilyLink.Result.None -> throw LedgerException("There is no Mizan invitation in this text or code.")
             FamilyLink.Result.Damaged -> throw LedgerException(DAMAGED)
             FamilyLink.Result.Expired -> throw LedgerException("This invitation has run out. Ask for a new one.")

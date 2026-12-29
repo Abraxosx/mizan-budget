@@ -7,6 +7,9 @@ import app.mizan.core.data.PlanningRepository
 import app.mizan.core.data.TrashKind
 import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountType
+import app.mizan.core.domain.BillInsight
+import app.mizan.core.domain.BillPresets
+import app.mizan.core.domain.BillPrice
 import app.mizan.core.domain.Budget
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
@@ -23,6 +26,7 @@ import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.Rule
 import app.mizan.core.domain.SavingsAnalytics
+import app.mizan.core.domain.SubscriptionInfo
 import app.mizan.core.domain.TxSource
 import app.mizan.core.domain.TxStatus
 import app.mizan.core.domain.TxType
@@ -190,8 +194,51 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
     override suspend fun saveRecurring(r: RecurringItem): Long {
         named(r.name)
         if (r.amount <= 0) throw LedgerException("Enter an amount above zero.")
-        return dao.upsertRecurring(r.toEntity())
+        return db.withTransaction {
+            val old = if (r.id != 0L) dao.recurringNow(r.id) else null
+            val id = dao.upsertRecurring(r.toEntity()).let { if (r.id != 0L) r.id else it }
+            // Every change of the price is remembered, so that a bill that gets dearer can be noticed.
+            if (r.type == TxType.EXPENSE && old?.amount != r.amount) {
+                val known = dao.pricesNow(id); val today = Clock.today()
+                if (known.isEmpty() && old != null) dao.upsertPrice(RecurringPriceEntity(recurringId = id, date = minOf(old.anchor, today.plusDays(-1)), amount = old.amount))
+                // Two changes on one day are a correction.
+                dao.upsertPrice(known.lastOrNull()?.takeIf { it.date == today && known.size > 1 }?.copy(amount = r.amount) ?: RecurringPriceEntity(recurringId = id, date = if (known.isEmpty() && old == null) minOf(r.recurrence.anchor, today) else today, amount = r.amount))
+            }
+            if (!r.subscription) dao.deleteSubscription(id) else if (dao.subscription(id) == null) dao.upsertSubscription(SubscriptionInfo(id, BillPresets.guess(r.name)?.key.orEmpty()).toEntity())
+            id
+        }
     }
+
+    fun subscriptionInfo(): Flow<Map<Long, SubscriptionInfo>> = dao.subscriptions().map { l -> l.associate { it.recurringId to it.toDomain() } }.flowOn(Dispatchers.IO)
+    fun billPrices(): Flow<Map<Long, List<BillPrice>>> = dao.prices().map { l -> l.map { BillPrice(it.recurringId, it.date, it.amount) }.groupBy { it.recurringId } }.flowOn(Dispatchers.IO)
+
+    /** The bill and what makes it a subscription, together. */
+    suspend fun saveSubscription(r: RecurringItem, info: SubscriptionInfo): Long = db.withTransaction { val id = saveRecurring(r.copy(subscription = true)); dao.upsertSubscription(info.copy(recurringId = id).toEntity()); id }
+
+    /** Stops the payments and keeps everything else, or goes on with the next payment that is not over yet. */
+    suspend fun pause(id: Long, on: Boolean, today: CalendarDate) = db.withTransaction {
+        val r = dao.recurringNow(id)?.toDomain() ?: throw LedgerException("This no longer exists.")
+        dao.upsertRecurring((if (on) r.copy(active = false) else BillInsight.resume(r, today)).toEntity())
+        dao.subscription(id)?.let { dao.upsertSubscription(it.copy(pausedOn = if (on) today else null)) }
+        Unit
+    }
+
+    // ---- what stands on receipts
+
+    fun receiptTexts(): Flow<List<ReceiptTextEntity>> = dao.receiptTexts().flowOn(Dispatchers.IO)
+    suspend fun saveReceiptText(x: ReceiptTextEntity): Long = dao.upsertReceiptText(x).let { if (x.id != 0L) x.id else it }
+
+    /** A receipt with its pages and its words. Without an entry it is only kept, and no balance changes. */
+    suspend fun keepReceipt(x: ReceiptTextEntity, files: List<String>): Long = db.withTransaction {
+        val id = saveReceiptText(x)
+        files.forEachIndexed { i, n -> dao.upsertReceipt(ReceiptEntity(transactionId = x.transactionId, fileName = n, createdAt = x.createdAt, warrantyUntil = x.warrantyUntil, page = i, textId = id)) }
+        id
+    }
+    suspend fun changeKept(x: ReceiptTextEntity) = db.withTransaction { dao.upsertReceiptText(x); dao.receiptsOfText(x.id).forEach { dao.upsertReceipt(it.copy(warrantyUntil = x.warrantyUntil, transactionId = x.transactionId)) } }
+    /** Returns the pages, so that Undo can bring them back. */
+    suspend fun dropKept(x: ReceiptTextEntity): List<Receipt> = db.withTransaction { val l = dao.receiptsOfText(x.id); l.forEach { dao.deleteReceipt(it) }; dao.deleteReceiptText(x.id); l.map { it.toDomain() } }
+    suspend fun restoreKept(x: ReceiptTextEntity, pages: List<Receipt>) = db.withTransaction { dao.upsertReceiptText(x); pages.forEach { dao.upsertReceipt(it.toEntity()) } }
+
     override suspend fun deleteRecurring(id: Long) = dao.deleteRecurring(id)
 
     override suspend fun postDueItems(today: CalendarDate, nowUtc: Long): Int {

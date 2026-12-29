@@ -28,6 +28,7 @@ import app.mizan.budget.data.ReceiptVault
 import app.mizan.budget.data.RoomLedgerRepository
 import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.SettingsStore
+import app.mizan.budget.data.ShareRepository
 import app.mizan.budget.data.StartupGate
 import app.mizan.budget.family.FamilySync
 import app.mizan.budget.family.SyncStatus
@@ -101,6 +102,14 @@ object Schedule {
             "family-now", ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<FamilyWorker>().setInitialDelay(10, TimeUnit.SECONDS).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build(),
+        )
+    }
+
+    /** What was changed in a shared bill goes out at once, or as soon as there is a connection. */
+    fun shareNow(context: Context) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "share-now", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<ShareWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build(),
         )
     }
 
@@ -330,12 +339,14 @@ class StreetWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 class FamilyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val family: FamilyRepository by inject()
     private val sync: FamilySync by inject()
+    private val share: ShareRepository by inject()
     private val settings: SettingsStore by inject()
     private val gate: StartupGate by inject()
 
     override suspend fun doWork(): Result {
         if (!gate.isReady()) return Result.success()
         if (settings.now().demo) return Result.success()
+        runCatching { share.syncAll() }
         val synced = sync.once()
         val s = settings.now()
         if (!QuietHours.isQuiet(s, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) {
@@ -344,5 +355,16 @@ class FamilyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         }
         // What is written on the server's side does not get better by asking again and again.
         return if (synced || runAttemptCount >= 8 || sync.status.value is SyncStatus.Problem) Result.success() else Result.retry()
+    }
+}
+
+/** Shared bills and groups, when their page is not open or was offline. */
+class ShareWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+    private val share: ShareRepository by inject()
+    private val gate: StartupGate by inject()
+
+    override suspend fun doWork(): Result {
+        if (!gate.isReady()) return Result.success()
+        return try { share.syncAll(); Result.success() } catch (e: IOException) { if (runAttemptCount >= 8) Result.success() else Result.retry() } catch (_: app.mizan.core.data.LedgerException) { Result.success() }
     }
 }

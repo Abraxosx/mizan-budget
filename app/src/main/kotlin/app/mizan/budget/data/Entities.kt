@@ -168,7 +168,60 @@ data class ReceiptEntity(
     @ColumnInfo(defaultValue = "0") val page: Int = 0,
     /** The shared bill this was scanned for. It has no entry until the bill is booked. */
     val outingId: Long? = null,
+    /** What was read on it, see [ReceiptTextEntity]. */
+    val textId: Long? = null,
 )
+
+/**
+ * What stood on a scanned receipt, so that old paper can be found by any word on it. A receipt that was only kept has no entry in
+ * the ledger; its shop, day and sum are here.
+ */
+@Entity(tableName = "receipt_ocr_index", indices = [Index("transactionId"), Index("date")])
+data class ReceiptTextEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val transactionId: Long?,
+    val merchant: String,
+    val date: CalendarDate,
+    val amount: Long?,
+    val currency: String,
+    val note: String,
+    val text: String,
+    val warrantyUntil: CalendarDate?,
+    val createdAt: Long,
+)
+
+/** What only a subscription has. The payment itself is an ordinary row of [RecurringEntity]. */
+@Entity(
+    tableName = "subscriptions",
+    foreignKeys = [ForeignKey(entity = RecurringEntity::class, parentColumns = ["id"], childColumns = ["recurringId"], onDelete = ForeignKey.CASCADE)],
+)
+data class SubscriptionEntity(@PrimaryKey val recurringId: Long, val preset: String, val trialEnds: CalendarDate?, val pausedOn: CalendarDate?, val remindDays: Int)
+
+/** What a bill cost and since when. The first row is the price it began with. */
+@Entity(
+    tableName = "recurring_prices", indices = [Index("recurringId", "date")],
+    foreignKeys = [ForeignKey(entity = RecurringEntity::class, parentColumns = ["id"], childColumns = ["recurringId"], onDelete = ForeignKey.CASCADE)],
+)
+data class RecurringPriceEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val recurringId: Long, val date: CalendarDate, val amount: Long)
+
+/** A document of the IDs vault. Everything that says something about a person is inside [sealed], which only the vault's own key opens. */
+@Entity(tableName = "id_vault_items")
+data class IdItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0, val kind: String, val expires: CalendarDate?, val sealed: String, val front: String?, val back: String?, val remind: Boolean, val createdAt: Long, val updatedAt: Long,
+)
+
+/** Something shared over the internet: a bill or a group. [secrets] never leaves the encrypted database. */
+@Entity(tableName = "shared_spaces", indices = [Index("kind", "localId", unique = true)])
+data class SharedSpaceEntity(
+    @PrimaryKey val id: String, val kind: String, val localId: Long, val myPerson: String, val owner: Boolean, val secrets: String, val cursor: Long, val lastSync: Long, val state: String, val createdAt: Long,
+)
+
+/** One field of it, see [app.mizan.core.domain.SharedValue]. What is not [sent] waits for a connection. */
+@Entity(
+    tableName = "shared_values", primaryKeys = ["spaceId", "key"],
+    foreignKeys = [ForeignKey(entity = SharedSpaceEntity::class, parentColumns = ["id"], childColumns = ["spaceId"], onDelete = ForeignKey.CASCADE)],
+)
+data class SharedValueEntity(val spaceId: String, val key: String, val value: String?, val clock: Long, val author: String, val sent: Boolean)
 
 data class TransactionWithParts(
     @Embedded val tx: TransactionEntity,
@@ -523,7 +576,10 @@ data class AssetDayEntity(val accountId: Long, val day: CalendarDate, val value:
 
 /** [members] is a JSON list of names; the owner of the phone comes first. */
 @Entity(tableName = "split_groups")
-data class SplitGroupEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val currency: String, val members: String, val archived: Boolean, val createdAt: Long)
+data class SplitGroupEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val currency: String, val members: String, val archived: Boolean, val createdAt: Long,
+    @ColumnInfo(defaultValue = "") val ratios: String = "", @ColumnInfo(defaultValue = "0") val cap: Long = 0, @ColumnInfo(defaultValue = "") val uids: String = "", val spaceId: String? = null,
+)
 
 /** [shares] is a list of numbers with commas, one for every member. */
 @Entity(
@@ -533,11 +589,19 @@ data class SplitGroupEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, v
 data class SplitCostEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0, val groupId: Long, val title: String, val amount: Long, val paidBy: Int, val shares: String, val exact: Boolean, val date: CalendarDate,
     val settlement: Boolean, val transactionId: Long?,
+    val foreignAmount: Long? = null, @ColumnInfo(defaultValue = "") val foreignCurrency: String = "", @ColumnInfo(defaultValue = "") val uid: String = "",
 )
 
-/** The number behind a shop's card, shown as a barcode at the till. */
-@Entity(tableName = "loyalty_cards")
-data class LoyaltyCardEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val code: String, val format: String, val color: Int, val note: String, val createdAt: Long)
+/** The number behind a shop's card, shown as a barcode at the till. A [gift] card also has money on it, which is spent bit by bit. */
+@Entity(tableName = "loyalty_gift_cards")
+data class LoyaltyCardEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val code: String, val format: String, val color: Int, val note: String, val createdAt: Long,
+    @ColumnInfo(defaultValue = "0") val gift: Boolean = false, val balance: Long? = null, @ColumnInfo(defaultValue = "") val currency: String = "", val points: Long? = null, val expires: CalendarDate? = null,
+    val front: String? = null, val back: String? = null, @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+)
+
+@Entity(tableName = "gift_card_uses", indices = [Index("cardId")], foreignKeys = [ForeignKey(entity = LoyaltyCardEntity::class, parentColumns = ["id"], childColumns = ["cardId"], onDelete = ForeignKey.CASCADE)])
+data class GiftUseEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val cardId: Long, val amount: Long, val date: CalendarDate, val note: String)
 
 /** Something paid in parts. The rhythm is stored like that of a bill. */
 @Entity(tableName = "installments")
@@ -555,11 +619,18 @@ data class SavingsCircleEntity(
 @Entity(tableName = "outings", indices = [Index("date")])
 data class OutingEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val date: CalendarDate, val currency: String, val tax: Long, val service: Long, val payer: Int, val note: String, val transactionId: Long?, val createdAt: Long,
+    @ColumnInfo(defaultValue = "0") val tip: Long = 0, @ColumnInfo(defaultValue = "0") val fees: Long = 0, @ColumnInfo(defaultValue = "0") val discount: Long = 0, @ColumnInfo(defaultValue = "0") val roundTo: Long = 0,
+    @ColumnInfo(defaultValue = "0") val cap: Long = 0, val printed: Long? = null, val spaceId: String? = null,
 )
+
+@Entity(tableName = "outing_payments", indices = [Index("outingId")], foreignKeys = [ForeignKey(entity = OutingEntity::class, parentColumns = ["id"], childColumns = ["outingId"], onDelete = ForeignKey.CASCADE)])
+data class OutingPaymentEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val outingId: Long, val fromPlace: Int, val toPlace: Int, val amount: Long, val date: CalendarDate, val entry: Long?, val uid: String)
 
 /** [eaters] are the places of the people who had it, with commas. */
 @Entity(tableName = "outing_items", indices = [Index("outingId")], foreignKeys = [ForeignKey(entity = OutingEntity::class, parentColumns = ["id"], childColumns = ["outingId"], onDelete = ForeignKey.CASCADE)])
-data class OutingItemEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val outingId: Long, val place: Int, val name: String, val quantity: Int, val price: Long, val eaters: String)
+data class OutingItemEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val outingId: Long, val place: Int, val name: String, val quantity: Int, val price: Long, val eaters: String,
+    @ColumnInfo(defaultValue = "EQUAL") val mode: String = "EQUAL", @ColumnInfo(defaultValue = "") val parts: String = "", @ColumnInfo(defaultValue = "") val uid: String = "")
 
 @Entity(tableName = "outing_participants", indices = [Index("outingId")], foreignKeys = [ForeignKey(entity = OutingEntity::class, parentColumns = ["id"], childColumns = ["outingId"], onDelete = ForeignKey.CASCADE)])
-data class OutingParticipantEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val outingId: Long, val place: Int, val name: String, val paid: Boolean, val paidEntry: Long?)
+data class OutingParticipantEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val outingId: Long, val place: Int, val name: String, val paid: Boolean, val paidEntry: Long?,
+    @ColumnInfo(defaultValue = "") val tags: String = "", val fixed: Long? = null, @ColumnInfo(defaultValue = "0") val put: Long = 0, @ColumnInfo(defaultValue = "") val uid: String = "")

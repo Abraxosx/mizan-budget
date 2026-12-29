@@ -28,6 +28,10 @@ import app.mizan.budget.data.RoomPlanningRepository
 import app.mizan.budget.data.RoomShoppingRepository
 import app.mizan.budget.data.RoomTogetherRepository
 import app.mizan.budget.data.RoomWealthRepository
+import app.mizan.budget.data.PeopleRepository
+import app.mizan.budget.data.ShareRepository
+import app.mizan.budget.vault.IdVault
+import app.mizan.budget.vault.VaultKeys
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.StartupGate
 import app.mizan.budget.family.FamilySync
@@ -116,8 +120,12 @@ val appModule: Module = module {
     single { RoomWealthRepository(get(), get()) }
     single { AssetUpdater(get(), get(), get(), get(), get()) }
     single { RoomTogetherRepository(get(), get()) }
-    single { FinanceStore(get(), get(), get(), get(), get(), get(), get(), get()) }
-    single { BackupManager(get(), get(), get(), get()) }
+    single { FinanceStore(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { VaultKeys(get()) }
+    single { IdVault(get(), get(), get()) }
+    single { BackupManager(get(), get(), get(), get(), keys = get()) }
+    single { val settings = get<SettingsStore>(); val context = androidContext(); ShareRepository(get(), get(), get(), address = { AccountRepository.address(settings.now()) }) { Schedule.shareNow(context) } }
+    single { PeopleRepository(get(), get(), get()) }
     single { DriveBlobStore(get()) }
     single { AccountRepository(get(), get(), get()) }
     single { AlertIntake(get(), get()) }
@@ -133,7 +141,7 @@ val appModule: Module = module {
     single { AppLock(get(), get(), get(), get()) }
     single { Copilot(knowledge(get(), Strings.resolve(""))).also { it.talk = smallTalk(get(), Strings.resolve("")) } }
     viewModel { ScanViewModel(get(), get(), get()) }
-    viewModel { AccountViewModel(get(), get(), get(), get(), get()) }
+    viewModel { AccountViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get(), get()) }
@@ -165,13 +173,12 @@ private fun knowledge(context: Context, language: String): KnowledgeBase = Knowl
 private fun smallTalk(context: Context, language: String): SmallTalk = SmallTalk(book(context, "chat_", language))
 
 class MizanApp : Application() {
-    /** Every change moves the copy a few minutes ahead, so a row of entries makes one copy. Downloaded rates do not count. */
+    /** Every change moves the copy a minute ahead, so a row of entries makes one copy. Downloaded rates do not count. */
     private suspend fun copyAfterChanges(settings: SettingsStore, db: MizanDatabase) {
         settings.settings.map { it.onboarded && !it.demo && it.accountReady && it.accountBackup && !it.accountProblem }.distinctUntilChanged().collectLatest { on ->
             if (on) db.invalidationTracker.createFlow(*(MizanDatabase.TABLES - "fx_rates").toTypedArray(), emitInitialState = false).debounce(2_000).collect {
-                // Photos make a copy large, and the free storage and the person's data plan are not endless.
-                val photos = java.io.File(filesDir, "receipts").listFiles().orEmpty().sumOf { it.length() }
-                Schedule.accountCopy(this@MizanApp, if (photos < 2_000_000) 5 else 180)
+                // The entries are one small file. Photos go up once each, so nothing large is sent again and again.
+                Schedule.accountCopy(this@MizanApp, 1)
             }
         }
     }

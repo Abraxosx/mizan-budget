@@ -4,7 +4,6 @@ import app.mizan.core.domain.Account
 import app.mizan.core.domain.Budget
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.Debt
-import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.FamilyBudget
 import app.mizan.core.domain.FamilyContribution
 import app.mizan.core.domain.FamilyEntry
@@ -15,11 +14,13 @@ import app.mizan.core.domain.Invoice
 import app.mizan.core.domain.Iou
 import app.mizan.core.domain.MileageTrip
 import app.mizan.core.domain.PlannedPurchase
+import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.Receipt
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.Rule
 import app.mizan.core.domain.ShoppingItem
 import app.mizan.core.domain.ShoppingList
+import app.mizan.core.domain.SubscriptionInfo
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxSplit
@@ -40,7 +41,7 @@ fun SplitEntity.toDomain() = TxSplit(id, categoryId, amount, note, tagId, exclud
 fun TransactionWithParts.toDomain() = Transaction(
     tx.id, tx.type, tx.accountId, tx.amount, tx.currency, tx.date, tx.utcMillis, tx.categoryId, tx.payee, tx.note, tx.status, tx.transferGroup,
     tx.baseAmount, tx.baseCurrency, tx.fxRateNanos, tx.scope, tx.taxDeductible, tx.excludeFromStats, tx.fingerprint, tx.source, tx.recurringId,
-    splits.sortedBy { it.id }.map { it.toDomain() }, tags.map { it.tagId }, receipts.isNotEmpty(),
+    splits.sortedBy { it.id }.map { it.toDomain() }, tags.map { it.tagId }, receipts.isNotEmpty(), tx.createdAt,
 )
 
 fun BudgetEntity.toDomain() = Budget(id, name, categoryIds.split(',').mapNotNull { it.toLongOrNull() }, limitAmount, rollover, startDate, shareBps)
@@ -73,8 +74,10 @@ fun Invoice.toEntity() = InvoiceEntity(id, number, client, amount, currency, iss
 fun PlannedPurchaseEntity.toDomain() = PlannedPurchase(id, name, amount, createdAt, decideAt, status)
 fun PlannedPurchase.toEntity() = PlannedPurchaseEntity(id, name, amount, createdAt, decideAt, status)
 
-fun ReceiptEntity.toDomain() = Receipt(id, transactionId, fileName, createdAt, warrantyUntil, page, outingId)
-fun Receipt.toEntity() = ReceiptEntity(id, transactionId, fileName, createdAt, warrantyUntil, page, outingId)
+fun ReceiptEntity.toDomain() = Receipt(id, transactionId, fileName, createdAt, warrantyUntil, page, outingId, textId)
+fun Receipt.toEntity() = ReceiptEntity(id, transactionId, fileName, createdAt, warrantyUntil, page, outingId, textId)
+fun SubscriptionEntity.toDomain() = SubscriptionInfo(recurringId, preset, trialEnds, pausedOn, remindDays)
+fun SubscriptionInfo.toEntity() = SubscriptionEntity(recurringId, preset, trialEnds, pausedOn, remindDays)
 
 fun ShoppingListEntity.toDomain() = ShoppingList(id, name, categoryId, sort, familyId, archived, createdAt)
 fun ShoppingItemEntity.toDomain() = ShoppingItem(id, listId ?: 0, name, quantity, unit, price, categoryId, urgent, note, checked, favorite, boughtOn, sharedId)

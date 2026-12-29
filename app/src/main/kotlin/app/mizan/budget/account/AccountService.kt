@@ -81,11 +81,40 @@ class AccountService(address: String, private val http: AccountHttp = AccountHtt
         if (names.isNotEmpty()) explain { call("DELETE", "/storage/v1/object/$BUCKET", token, JSONObject().put("prefixes", JSONArray(names.map { "$userId/$it" })).toString().toByteArray()) }
     }
 
+    // ---- photos, each one an object of its own that is written once
+
+    fun photos(token: String, userId: String): Map<String, Long> = explain {
+        val out = HashMap<String, Long>()
+        while (true) {
+            val body = JSONObject().put("prefix", "$userId/photos").put("limit", 1_000).put("offset", out.size).put("sortBy", JSONObject().put("column", "name").put("order", "asc"))
+            val a = JSONArray(call("POST", "/storage/v1/object/list/$BUCKET", token, body.toString().toByteArray()).decodeToString())
+            for (i in 0 until a.length()) a.getJSONObject(i).let { o -> out[o.getString("name")] = o.optJSONObject("metadata")?.optLong("size") ?: 0L }
+            if (a.length() < 1_000) break
+        }
+        out
+    }
+    fun uploadPhoto(token: String, userId: String, name: String, bytes: ByteArray) { explain { try { call("POST", "/storage/v1/object/$BUCKET/$userId/photos/$name", token, bytes, "application/octet-stream") } catch (e: SecureHttp.HttpException) { if (e.code != 409 && "Duplicate" !in e.text) throw e } } }
+    fun downloadPhoto(token: String, userId: String, name: String): ByteArray = download(token, userId, "photos/$name")
+    fun deletePhotos(token: String, userId: String, names: Collection<String>) = names.chunked(200).forEach { l -> delete(token, userId, l.map { "photos/$it" }) }
+
+    // ---- finding friends, see docs/people.sql
+
+    fun publish(token: String, handle: String, byEmail: Boolean, box: String) { explain { call("POST", "/rest/v1/rpc/people_publish", token, JSONObject().put("p_handle", handle).put("p_by_email", byEmail).put("p_box", box).toString().toByteArray()) } }
+    /** Who it is and the key for a letter, or null when nobody wants to be found by that. */
+    fun find(token: String, who: String): Pair<String, String>? = explain {
+        val text = call("POST", "/rest/v1/rpc/people_find", token, JSONObject().put("p_who", who).toString().toByteArray()).decodeToString().trim()
+        if (text.isEmpty() || text == "null") null else JSONObject(text).let { it.getString("id") to it.getString("box") }
+    }
+    fun write(token: String, to: String, body: String) { explain { call("POST", "/rest/v1/rpc/people_send", token, JSONObject().put("p_to", to).put("p_body", body).toString().toByteArray()) } }
+    fun letters(token: String): List<Pair<Long, String>> = explain { JSONArray(call("POST", "/rest/v1/rpc/people_letters", token, "{}".toByteArray()).decodeToString()).let { a -> List(a.length()) { a.getJSONObject(it).let { o -> o.getLong("id") to o.getString("body") } } } }
+    fun lettersRead(token: String, until: Long) { explain { call("POST", "/rest/v1/rpc/people_read", token, JSONObject().put("p_until", until).toString().toByteArray()) } }
+
     fun deleteAccount(token: String) { explain { call("POST", "/rest/v1/rpc/delete_account", token, "{}".toByteArray()) } }
 
     companion object {
         const val RETURN = "mizan://login"
         const val OFFLINE = "The account server could not be reached. Check your internet connection and try again."
+        const val NO_PEOPLE = "Finding friends is not set up on this account server yet. Send the invitation instead."
         const val NO_PHONE = "Phone login is not turned on for this account server yet."
         private const val BUCKET = "backups"
         private val BOT = Regex("[A-Za-z0-9_]{4,40}")
@@ -97,6 +126,9 @@ class AccountService(address: String, private val http: AccountHttp = AccountHtt
         private fun sentence(e: SecureHttp.HttpException): String = e.text.lowercase().let { text ->
             when {
                 e.code == 429 -> "Too many attempts. Wait a moment and try again."
+                "handle_taken" in text -> "Somebody else has this name already. Choose another one."
+                "too_many_looks" in text || "too_many_letters" in text -> "That is too many. Try again later."
+                "pgrst202" in text -> NO_PEOPLE
                 "phone_provider_disabled" in text || "unsupported phone" in text -> NO_PHONE
                 "otp_expired" in text || "otp_disabled" in text || "token has expired or is invalid" in text -> "This code is wrong or too old. Ask for a new one."
                 "already" in text -> "There is already an account with this email. Log in instead."

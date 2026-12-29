@@ -20,7 +20,8 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         ShoppingListEntity::class, ShoppingItemEntity::class, AllocationEntity::class, FamilyGroupEntity::class, FamilyEventEntity::class, FamilyMemberEntity::class,
         FamilyTransactionEntity::class, FamilyContributionEntity::class, FamilyGoalEntity::class, FamilyBudgetEntity::class, FamilyBudgetAlertEntity::class,
         HoldingEntity::class, AssetDayEntity::class, SplitGroupEntity::class, SplitCostEntity::class, LoyaltyCardEntity::class, ChangeLogEntity::class,
-        InstallmentEntity::class, SavingsCircleEntity::class, OutingEntity::class, OutingItemEntity::class, OutingParticipantEntity::class,
+        InstallmentEntity::class, SavingsCircleEntity::class, OutingEntity::class, OutingItemEntity::class, OutingParticipantEntity::class, OutingPaymentEntity::class,
+        SubscriptionEntity::class, RecurringPriceEntity::class, ReceiptTextEntity::class, GiftUseEntity::class, IdItemEntity::class, SharedSpaceEntity::class, SharedValueEntity::class,
     ],
 )
 @TypeConverters(Converters::class)
@@ -31,16 +32,18 @@ abstract class MizanDatabase : RoomDatabase() {
     abstract fun modules(): ModulesDao
     abstract fun wealth(): WealthDao
     abstract fun together(): TogetherDao
+    abstract fun sharing(): ShareDao
+    abstract fun documents(): app.mizan.budget.vault.IdDao
 
     companion object {
-        const val VERSION = 9
+        const val VERSION = 10
         const val FILE = "mizan.db"
 
         /**
          * One entry per schema step. MigrationTest fails the build when [VERSION] goes up without a
          * matching migration, and there is deliberately no destructive fallback.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(ModulesMigration, WealthMigration, SavingsMigration, DebtMigration, ShortcutsMigration, TogetherMigration, ShareMigration, PagesMigration)
+        val MIGRATIONS: Array<Migration> = arrayOf(ModulesMigration, WealthMigration, SavingsMigration, DebtMigration, ShortcutsMigration, TogetherMigration, ShareMigration, PagesMigration, VaultMigration)
 
         /** Parents first, so a restore never trips a foreign key. */
         val TABLES = listOf(
@@ -49,12 +52,13 @@ abstract class MizanDatabase : RoomDatabase() {
             "rules", "trips", "invoices", "planned_purchases", "fx_rates", "import_mappings", "suggestions",
             "shopping_lists", "shopping_items", "category_allocations", "family_groups", "family_events", "family_members", "family_transactions", "family_contributions",
             "family_goals", "family_budgets", "family_budget_alerts",
-            "holdings", "asset_days", "split_groups", "split_costs", "loyalty_cards", "change_log",
-            "installments", "savings_circles", "outings", "outing_items", "outing_participants",
+            "holdings", "asset_days", "split_groups", "split_costs", "loyalty_gift_cards", "gift_card_uses", "change_log",
+            "installments", "savings_circles", "outings", "outing_items", "outing_participants", "outing_payments",
+            "subscriptions", "recurring_prices", "receipt_ocr_index", "id_vault_items", "shared_spaces", "shared_values",
         )
 
         /** Names that tables had in older backups. */
-        val RENAMED = mapOf("templates" to "quick_shortcuts")
+        val RENAMED = mapOf("templates" to "quick_shortcuts", "loyalty_cards" to "loyalty_gift_cards")
 
         fun open(context: Context, key: DatabaseKey): MizanDatabase {
             System.loadLibrary("sqlcipher")

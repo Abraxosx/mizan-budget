@@ -9,28 +9,36 @@ import app.mizan.core.domain.Account
 import app.mizan.core.domain.AccountBalance
 import app.mizan.core.domain.Analytics
 import app.mizan.core.domain.AssetSum
+import app.mizan.core.domain.BillInsight
+import app.mizan.core.domain.BillPrice
 import app.mizan.core.domain.Budget
 import app.mizan.core.domain.BudgetPlanner
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.Commitments
 import app.mizan.core.domain.Debt
+import app.mizan.core.domain.DueBill
 import app.mizan.core.domain.FinanceContext
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.GoalContribution
 import app.mizan.core.domain.Holding
 import app.mizan.core.domain.Installment
-import app.mizan.core.domain.Outing
-import app.mizan.core.domain.SavingsCircle
 import app.mizan.core.domain.Iou
 import app.mizan.core.domain.NetWorth
+import app.mizan.core.domain.Outing
+import app.mizan.core.domain.Payday
+import app.mizan.core.domain.PaydayPlan
+import app.mizan.core.domain.PriceHike
 import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.SafeToSpendPlanner
 import app.mizan.core.domain.SavingsAnalytics
+import app.mizan.core.domain.SavingsCircle
 import app.mizan.core.domain.Shortcuts
+import app.mizan.core.domain.SubscriptionInfo
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxStatus
+import app.mizan.core.domain.TxType
 import app.mizan.core.domain.Wealth
 import app.mizan.core.math.Allocation
 import app.mizan.core.math.BucketBalance
@@ -93,7 +101,16 @@ data class FinanceState(
     val installments: List<Installment> = emptyList(),
     val circles: List<SavingsCircle> = emptyList(),
     val outings: List<Outing> = emptyList(),
+    /** What subscriptions have beyond their payment, by the id of the bill. */
+    val subscriptions: Map<Long, SubscriptionInfo> = emptyMap(),
+    val prices: Map<Long, List<BillPrice>> = emptyMap(),
 ) {
+    /** Bills that got dearer lately: by a changed price, or by what was really paid. */
+    val hikes: Map<Long, PriceHike> by lazy { context.recurring.filter { it.id > 0 && it.active && it.type == TxType.EXPENSE }.mapNotNull { r -> (BillInsight.hike(prices[r.id].orEmpty(), today) ?: BillInsight.paidMore(r, transactions, today))?.let { r.id to it } }.toMap() }
+    /** What has to be paid within the next week. */
+    val dueSoon: List<DueBill> by lazy { BillInsight.dueSoon(context.recurring, installments, circles, subscriptions, today) }
+    fun payday(salary: Long? = null): PaydayPlan = Payday.plan(accounts, categories, transactions, context.recurring, installments, circles, context.budgets.map { it.budget }, savingsCategory?.id, context.period, today, salary)
+
     /** What the person made or kept, in their order. */
     val shortcuts: List<QuickShortcut> = Shortcuts.own(allShortcuts)
     /** What is written down again and again, the most fitting for this hour first. Reads the ledger, so not on the main thread. */
@@ -168,6 +185,7 @@ private fun Map<CalendarDate, Long>.inside(p: Period): Long = MoneyMath.sum(filt
 
 private data class Ledger(val accounts: List<Account>, val balances: List<AccountBalance>, val categories: List<Category>, val tags: List<Tag>, val transactions: List<Transaction>)
 private data class Plans(val goals: List<Goal>, val debts: List<Debt>, val recurring: List<RecurringItem>, val ious: List<Iou>, val shortcuts: List<QuickShortcut>)
+private data class Promised(val installments: List<Installment>, val circles: List<SavingsCircle>, val outings: List<Outing>, val subscriptions: Map<Long, SubscriptionInfo>, val prices: Map<Long, List<BillPrice>>)
 private data class Divided(val allocations: List<Allocation>, val contributions: List<GoalContribution>, val holdings: List<Holding>, val days: List<AssetDayEntity>)
 
 class FinanceStore(
@@ -177,6 +195,7 @@ class FinanceStore(
     private val fx: FxRepository,
     wealth: RoomWealthRepository,
     together: RoomTogetherRepository,
+    bills: RoomPlanningRepository,
     settings: SettingsStore,
     scope: CoroutineScope,
 ) {
@@ -190,7 +209,7 @@ class FinanceStore(
 
     private val ledgerFlow = combine(ledger.accounts(), ledger.balances(), ledger.categories(), ledger.tags(), ledger.transactions(), ::Ledger)
     private val plans = combine(planning.goals(), planning.debts(), planning.recurring(), planning.ious(), planning.shortcuts(), ::Plans)
-    private val promised = combine(together.installments, together.circles, together.outings, ::Triple)
+    private val promised = combine(together.installments, together.circles, together.outings, bills.subscriptionInfo(), bills.billPrices(), ::Promised)
     private val money = combine(divided.allocations(), divided.goalContributions(), wealth.holdings(), wealth.days(), ::Divided)
 
     val state: StateFlow<FinanceState?> = combine(settings.settings, today) { s, d -> s to d }
@@ -198,7 +217,7 @@ class FinanceStore(
         .flatMapLatest { (s, day) ->
             val period = s.cycle.periodContaining(day)
             combine(ledgerFlow, plans, combine(planning.budgets(), planning.budgetAdjustments(), promised, ::Triple), money, fx.quotes()) { ledgerNow, own, (budgets, adjustments, shared), m, quotes ->
-                val (installments, circles, outings) = shared
+                val (installments, circles, outings, subscriptions, prices) = shared
                 val p = own.copy(recurring = own.recurring + Commitments.scheduled(installments, circles, SavingsAnalytics.category(ledgerNow.categories)?.id, day))
                 val pairs = (ledgerNow.accounts.map { it.currency } + m.holdings.map { it.priceCurrency } + s.baseCurrency).distinct()
                 val cross = if (m.holdings.isEmpty()) emptyMap() else pairs.flatMap { a -> pairs.filter { it != a }.map { b -> (a to b) to fx.rate(a, b) } }.toMap()
@@ -238,7 +257,7 @@ class FinanceStore(
                         SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, savingsPlan, movedDays.inside(period), toBase),
                         l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filterValues { it == null }.keys.toList(), p.ious.filter { it.settledOn == null }, assets, Clock.offset(),
                     ),
-                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } }, adjustments, movedDays, p.shortcuts, installments, circles, outings,
+                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } }, adjustments, movedDays, p.shortcuts, installments, circles, outings, subscriptions, prices,
                 )
             }
         }

@@ -70,7 +70,7 @@ class WealthViewModel(private val wealth: RoomWealthRepository, private val asse
 
     fun saveGroup(g: SplitGroup, done: (Long) -> Unit) = work { val id = wealth.saveGroup(g); withContext(Dispatchers.Main) { done(id) } }
     fun deleteGroup(id: Long) = work { wealth.deleteGroup(id) }
-    fun deleteCost(c: SplitCost) = work { wealth.deleteCost(c.id); c.transactionId?.let { ledger.trashTransactions(setOf(it)) } }
+    fun deleteCost(c: SplitCost) = work { wealth.deleteCost(c); c.transactionId?.let { ledger.trashTransactions(setOf(it)) } }
 
     /** [mine] books the owner's own part as an expense, so the budget sees it. Money lent to the others is not spending. */
     fun saveCost(c: SplitCost, g: SplitGroup, mine: Mine?, done: () -> Unit) = work(done) {

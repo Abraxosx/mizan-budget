@@ -1,5 +1,8 @@
 package app.mizan.budget.ui.screens
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.rounded.PersonSearch
+import androidx.compose.material.icons.rounded.CloudDownload
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +86,8 @@ class AccountViewModel(
     private val settings: SettingsStore,
     private val db: MizanDatabase,
     private val lock: AppLock,
+    private val backup: app.mizan.budget.backup.BackupManager,
+    private val people: app.mizan.budget.data.PeopleRepository,
 ) : MizanViewModel() {
     val arrived: StateFlow<Uri?> = account.arrived
     private val working = MutableStateFlow(false)
@@ -90,9 +95,6 @@ class AccountViewModel(
     private val found = MutableStateFlow<List<AccountCopy>?>(null)
     /** Null until the server was asked. */
     val copies: StateFlow<List<AccountCopy>?> = found
-    private val offered = MutableStateFlow<AccountCopy?>(null)
-    /** The newest copy, right after logging in, while the person has not decided about it. */
-    val offer: StateFlow<AccountCopy?> = offered
 
     /** Which copies come from here. */
     val phone: StateFlow<String> = flow { emit(settings.phoneId()) }.keep("")
@@ -121,21 +123,29 @@ class AccountViewModel(
         busyWork { account.finishGoogle(link); if (settings.now().accountReady) entered() }
     }
 
-    /** Nothing is loaded or overwritten without a question. A ledger with nothing on the server gets its first copy at once. */
+    /** What the account and this phone are doing right now. */
+    val cloud: StateFlow<app.mizan.budget.account.CloudState> = account.state
+
+    /** Whoever comes back finds everything again without being asked. What was written on this phone before is kept in any case. */
     private suspend fun entered() {
-        val l = account.copies()
-        found.value = l
-        offered.value = l.firstOrNull()
-        if (l.isEmpty() && settings.now().onboarded) Schedule.accountCopy(context, 0)
+        val back = account.welcomeBack()
+        if (back != null) {
+            matchBaseCurrency(db, settings)
+            val undo = back.undo
+            if (undo == null) Messages.show("Your data is back. Items: %1", "${back.rows}")
+            else Messages.show("Your account and this phone are one ledger now. Added from this phone: %1", "${back.added}", undo = { backup.rollback(undo); settings.update { it.copy(onboarded = true) } })
+            Schedule.accountCopy(context, 0)
+        } else if (settings.now().let { it.onboarded && !it.demo }) { Messages.show("What is on this phone is saved in your account now"); Schedule.accountCopy(context, 0) }
+        found.value = account.copies()
     }
 
-    fun decline() { offered.value = null }
+    fun publish(handle: String, byEmail: Boolean, done: () -> Unit = {}) = busyWork(done) { people.publish(handle, byEmail); Messages.show("Saved") }
+
     fun load() = work { if (settings.now().accountReady) found.value = account.copies() }
 
     fun backUp() = busyWork { account.backUp(); found.value = account.copies(); Messages.show("Encrypted copy saved to your account") }
 
     fun restore(c: AccountCopy) = busyWork {
-        offered.value = null
         val rows = account.restore(c)
         settings.update { it.copy(onboarded = true, demo = false, seenVersion = BuildConfig.VERSION_CODE) }
         matchBaseCurrency(db, settings)
@@ -143,7 +153,7 @@ class AccountViewModel(
     }
 
     fun changePassword(old: String, new: String, done: () -> Unit) = busyWork(done) { account.changePassword(old, new); found.value = account.copies(); Messages.show("Password changed") }
-    fun logOut() = busyWork { account.logOut(); found.value = null; offered.value = null }
+    fun logOut() = busyWork { account.logOut(); found.value = null }
     fun delete() = busyWork { account.deleteAccount(); found.value = null; Messages.show("Account deleted. Your data is still on this phone.") }
     fun automatic(on: Boolean) = work { settings.update { it.copy(accountBackup = on) }; if (on) Schedule.accountCopy(context, 0) }
 
@@ -161,11 +171,13 @@ private fun moment(at: Long): String { val f = fmt; val o = Clock.offset(at); re
 fun AccountScreen(c: AppSettings, vm: AccountViewModel, onSkip: (() -> Unit)? = null, onBack: () -> Unit) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val link by vm.arrived.collectAsStateWithLifecycle()
-    val offer by vm.offer.collectAsStateWithLifecycle()
+    val cloud by vm.cloud.collectAsStateWithLifecycle()
     LaunchedEffect(link) { link?.let(vm::returned) }
     LaunchedEffect(c.accountEmail, c.accountReady) { if (c.accountReady) vm.load() }
     Screen(t("Account"), onBack, help = HelpPage.ACCOUNT) { inner ->
         ScreenList(inner) {
+            val back = cloud as? app.mizan.budget.account.CloudState.Restoring
+            if (back != null) { item(key = "back") { WelcomeBack(back) }; return@ScreenList }
             if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             when {
                 // Nobody has to make an account, and nobody has to choose a password to go on.
@@ -176,6 +188,7 @@ fun AccountScreen(c: AppSettings, vm: AccountViewModel, onSkip: (() -> Unit)? = 
                 !c.accountReady -> item(key = "password") { BackupPassword(c, vm, busy, onSkip ?: onBack) }
                 else -> {
                     item(key = "mine") { MyAccount(c, vm, busy) }
+                    item(key = "friends") { Friends(c, vm, busy) }
                     item(key = "copies") { Copies(vm, busy) }
                     item(key = "manage") { ManageAccount(c, vm, busy) }
                 }
@@ -184,12 +197,19 @@ fun AccountScreen(c: AppSettings, vm: AccountViewModel, onSkip: (() -> Unit)? = 
             if (!c.onboarded && c.accountReady) item(key = "on") { Button(onBack, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("account_continue")) { Text(t("Continue")) } }
         }
     }
-    offer?.let { x ->
-        ConfirmDialog(
-            t("Load your data?"),
-            t("Your account has a copy from %1. Loading it replaces what is on this phone. A safety copy is saved first.", moment(x.at)),
-            t("Load it"), vm::decline,
-        ) { vm.restore(x) }
+}
+
+/** Nothing to decide and nothing to press: what was saved comes back by itself. */
+@Composable
+private fun WelcomeBack(x: app.mizan.budget.account.CloudState.Restoring) {
+    val f = fmt
+    HeroCard {
+        Column(Modifier.fillMaxWidth().padding(vertical = 20.dp).testTag("welcome_back"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(Icons.Rounded.CloudDownload, null, Modifier.size(44.dp))
+            Text(t("Welcome back"), style = MaterialTheme.typography.headlineSmall, color = LocalContentColor.current)
+            HeroText(if (x.all == 0) t("Restoring your data…") else t("Restoring your photos: %1 of %2", f.digits("${x.photos}"), f.digits("${x.all}")))
+            if (x.all == 0) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator({ x.photos.toFloat() / x.all }, Modifier.fillMaxWidth())
+        }
     }
 }
 
@@ -296,6 +316,25 @@ private fun MyAccount(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
     }
 }
 
+/** Being found by friends is off until somebody wants it. */
+@Composable
+private fun Friends(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val on = c.handle.isNotEmpty() || c.findByEmail
+    SectionCard {
+        NavRow(t("Friends can find me"), Icons.Rounded.PersonSearch, if (!on) t("Off. Switch it on to share bills by username or email.") else listOfNotNull(c.handle.takeIf { it.isNotEmpty() }?.let { "@$it" }, if (c.findByEmail) c.accountEmail else null).joinToString(" · ")) { editing = true }
+    }
+    if (editing) {
+        var handle by rememberSaveable { mutableStateOf(c.handle) }
+        var mail by rememberSaveable { mutableStateOf(c.findByEmail) }
+        FormSheet(t("Friends can find me"), { editing = false }, t("Save"), !busy, { vm.publish(handle, mail) { editing = false } }) {
+            Hint(t("Somebody who types exactly this can send you an invitation to a shared bill or group. They see nothing else of you."))
+            TextBox(handle, { handle = it.trim().lowercase().take(30) }, t("Username (optional)"), Modifier.testTag("account_handle"))
+            if (!c.accountEmail.startsWith("+")) SwitchRow(t("By my email address"), mail) { mail = it }
+        }
+    }
+}
+
 @Composable
 private fun Copies(vm: AccountViewModel, busy: Boolean) {
     val f = fmt
@@ -304,8 +343,8 @@ private fun Copies(vm: AccountViewModel, busy: Boolean) {
     val here by vm.phone.collectAsStateWithLifecycle()
     SectionCard {
         CardTitle(t("Copies in your account"))
-        Hint(t("Copies are never mixed. Loading one replaces what is on this phone, after a safety copy."))
-        Hint(t("Receipt photos are included as far as they fit, the newest first. A backup file or Google Drive keeps all of them."))
+        Hint(t("Every change is saved within a minute. Loading an older copy replaces what is on this phone, after a safety copy."))
+        Hint(t("Photos are saved next to the copies, up to 120 MB, the newest first. A backup file or Google Drive keeps all of them."))
         val l = list
         when {
             l == null -> Hint(t("Loading"), Modifier.padding(top = 8.dp))
@@ -326,7 +365,7 @@ private fun ManageAccount(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
     var leaving by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     SectionCard {
-        SwitchRow(t("Save copies automatically"), c.accountBackup, t("A few minutes after a change, when there is a connection.")) { vm.automatic(it) }
+        SwitchRow(t("Save copies automatically"), c.accountBackup, t("Within a minute after a change, when there is a connection.")) { vm.automatic(it) }
         NavRow(if (c.accountSeparate) t("Change the backup password") else t("Change password"), Icons.Rounded.Key) { if (!busy) changing = true }
         NavRow(t("Log out"), Icons.AutoMirrored.Rounded.Logout, t("Your data stays on this phone"), 0xFF5F6F79) { leaving = true }
         NavRow(t("Delete account"), Icons.Rounded.Delete, t("Removes the account and its copies"), 0xFFB5483A) { deleting = true }
