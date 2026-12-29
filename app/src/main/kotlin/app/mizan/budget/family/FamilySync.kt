@@ -66,11 +66,15 @@ class FamilySync(
 
     init { scope.launch(Dispatchers.IO) { for (x in wanted) once() } }
 
+    private fun cutOff(): Boolean = network != null && runCatching { network.activeNetwork == null }.getOrDefault(false)
+
     /** Asks for a sync and returns at once. Several wishes in a row become one. */
     fun now() { wanted.trySend(Unit) }
 
     /** One exchange with the server. The result is in [status], and true means that everything went through. */
     suspend fun once(): Boolean {
+        // Without any network the answer is known at once. A try would say "Syncing" until it runs out of time.
+        if (cutOff()) { state.value = SyncStatus.Offline; return false }
         val before = state.value
         state.value = SyncStatus.Syncing
         return try {
@@ -94,7 +98,7 @@ class FamilySync(
     fun stop() { line?.cancel(); line = null; open.value = false }
 
     private suspend fun watchNetwork() {
-        val callback = object : ConnectivityManager.NetworkCallback() { override fun onAvailable(n: Network) = now() }
+        val callback = object : ConnectivityManager.NetworkCallback() { override fun onAvailable(n: Network) = now(); override fun onLost(n: Network) { if (cutOff()) state.value = SyncStatus.Offline } }
         val asked = runCatching { network?.registerNetworkCallback(NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), callback) }.isSuccess
         // Without that right the first sync still has to happen.
         now()

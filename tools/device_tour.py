@@ -669,9 +669,9 @@ def home():
 
 TOOLS = {  # in the order of the page, so that one way down passes all of them
     "Shopping lists": "lists", "Savings": "savings", "Family budget": "family", "Accounts": "accounts", "Subscriptions": "subscriptions", "Bills and income": "recurring", "Installments and circles": "commitments", "Debts": "debts", "Goals and saving for bills": "goals",
-    "Outlook": "outlook", "What a month costs": "monthcost", "Wait-first list": "planned", "1-tap shortcuts": "shortcuts", "Cash check": "cash",
-    "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Investments": "assets", "Exchange rates": "rates",
-    "My outings": "outings", "Group costs": "groups", "Shared bills and IOUs": "ious", "Business and tax": "business", "Loyalty & gift cards": "cards", "IDs Vault": "vault", "Ask Mizan": "copilot",
+    "Outlook": "outlook", "What a month costs": "monthcost", "Wait-first list": "planned", "1-tap shortcuts": "shortcuts", "Compare futures": "scenarios", "Cash check": "cash",
+    "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Investments": "assets", "Zakat": "zakat", "Exchange rates": "rates",
+    "My outings": "outings", "Group costs": "groups", "Shared bills and IOUs": "ious", "Expense claim": "claims", "Business and tax": "business", "Loyalty & gift cards": "cards", "IDs Vault": "vault", "Files and voice notes": "attachments", "Undo history": "undo", "On your computer": "desktop", "Ask Mizan": "copilot",
 }
 
 
@@ -1608,6 +1608,69 @@ def scan():
     shot("scan_own_result")
 
 
+def extras():
+    """The tools of version 2.2: taking back an old change, the view on a computer, an expense claim and the simple mode."""
+    setting("Undo history")
+    time.sleep(1.5)
+    shot("new_undo")
+    if not [n for n in nodes() if (n.get("resource-id") or "").startswith("undo_")]:
+        problems.append("the undo history is empty")
+    setting("Zakat")
+    time.sleep(1.5)
+    shot("new_zakat")
+    setting("Compare futures")
+    time.sleep(1.5)
+    shot("new_scenarios")
+    setting("Expense claim")
+    time.sleep(1.5)
+    shot("new_claim")
+    if find("#claim_make") is not None:
+        tap("#claim_make")
+        time.sleep(3)
+        shot("new_claim_made")
+        back()
+    setting("On your computer")
+    time.sleep(2)
+    shot("new_desktop")
+    address = next((re.search(r"http://[\d.]+:(\d+)", n.get("text") or "") for n in nodes() if "http://" in (n.get("text") or "")), None)
+    if address is None:
+        problems.append("the address for the computer is not shown")
+    else:
+        adb("forward", "tcp:18080", "tcp:" + address.group(1))
+        try:
+            import urllib.request
+            page = urllib.request.urlopen("http://127.0.0.1:18080/", timeout=10).read().decode()
+            if "<title>Mizan" not in page:
+                problems.append("the page for the computer is another one")
+            print("computer page:", len(page), "characters")
+        except Exception as e:
+            problems.append(f"the computer cannot open the page: {e}")
+    home()
+    tap("#tab_tools")
+    up()
+    tap("#open_settings")
+    time.sleep(1)
+    tap("Simple mode")
+    time.sleep(1.5)
+    shot("new_simple_message")
+    home()
+    up()
+    shot("new_simple_home")
+    if find("#tab_insights") is not None:
+        problems.append("Insights is still there in the simple mode")
+    tap("#tab_tools")
+    time.sleep(1)
+    up()
+    shot("new_simple_tools")
+    tap("#open_settings")
+    time.sleep(1)
+    tap("Simple mode")
+    time.sleep(1)
+    home()
+    if find("#tab_insights") is None:
+        problems.append("Insights did not come back")
+
+
 def upgrade():
     """What was added in 2.0, page by page."""
     home()
@@ -1636,6 +1699,8 @@ def upgrade():
     if find("#due_strip") is None:
         problems.append("what is due soon is not on Home")
     shot("up_home_due")
+    if find("#start_strip") is None:
+        problems.append("the first steps did not fold away")
 
     tool("Bills and income", "recurring")
     shot("up_bills_presets")
@@ -1654,11 +1719,9 @@ def upgrade():
     home()
     up()
     shot("up_home_after_payday")
-    for _ in range(3):
-        if find("#start_strip") is None:
-            swipe_up()
-    if find("#start_strip") is None:
-        problems.append("the first steps did not fold away")
+    # Salary, a paid bill and savings came in one go, so there is nothing left to begin with.
+    if find("#start_strip") is not None:
+        problems.append("the first steps are still there though they are done")
 
     tap("#tab_tools")
     time.sleep(0.8)
@@ -1783,6 +1846,7 @@ def upgrade():
     home()
     swipe_up(3)
     shot("up_home_widgets")
+    extras()
     setting("Language and formats")
     tap("العربية")
     time.sleep(2)
