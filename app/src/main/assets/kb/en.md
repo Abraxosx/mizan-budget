@@ -92,7 +92,7 @@ In Quick Add open More options, Share this bill, and choose how many people paid
 
 ## currencies | Currencies and your own rate
 tags: currency, exchange rate, street rate, fx, dollar, dinar, convert, exchange rate wrong, wrong rate, update rates, second currency, no rate
-Every account has its own currency. Open Settings, Exchange rates, to download rates or type your own, such as the street rate; your own rate always wins. Each entry keeps the rate it was saved with, so old entries never change when rates move.
+Every account has its own currency. Open Tools, Exchange rates. Live rate keeps itself up to date: when you open Mizan, while it stays open, and from time to time in the background. My rate locks a rate you type, such as the one of your exchange shop, and it always wins. Without internet the last known rate stays in use. Each entry keeps the rate it was saved with, so old entries never change when rates move.
 
 ## alerts | Bank notifications and SMS
 tags: notification, sms, bank alert, automatic, permission, alerts, bank alerts
@@ -246,8 +246,8 @@ Check the internet connection, then open Settings, Backup and restore and connec
 
 ## sync | Use Mizan on two phones
 tags: sync, synchronize, two phones, second phone, family, wife, husband, partner, share account, tablet, computer, iphone
-open: backup | Backup and restore
-Mizan keeps one person's data on one phone. There is no iPhone or web version. To go on with another phone, log in to the same account there and load the copy, or restore a backup file. Restoring replaces what is there; it does not merge. To track money shared with someone, use the family budget or Group costs.
+open: account | Account
+Log in to the same account on both phones, for example a phone and a tablet. While Mizan is open, each one takes over what the other changed, within half a minute. When both changed something, both changes are kept; if it was the same entry, the newer one counts. There is no iPhone version. To track money shared with someone, use the family budget or Group costs.
 
 ## connect-bank | Can Mizan connect to my bank?
 tags: connect bank, link bank, bank sync, bank login, automatic bank, online banking, card payments
@@ -561,3 +561,63 @@ After a scan, tap Keep the receipt only. The picture, the words on it, the shop,
 tags: voice chat, talk, speak to mizan, hands free, microphone, read aloud, voice answers, mute, speech
 open: copilot?voice=1 | Talk to Mizan
 Open Ask Mizan and tap the microphone, or hold the + button and choose Talk to Mizan. Ask in your own words, and the answer is spoken and shown with its chart. Then it listens again, until you say stop. Hold the microphone to say only one sentence. When you ask for a change, you see before and after; say apply, or undo. In the panel you can silence the answers, change the speed and choose the language you speak. Tap Stop speaking to go on at once. Speech is recognised by your phone; without its language pack, type instead.
+
+## simple-mode | Simple mode
+tags: simple mode, simple, too much, declutter, easier, hide tools, minimal, calm
+open: settings | Settings
+Open Settings and switch on Simple mode. Then only Home, entries, limits and the most needed tools are left, and the form for an expense asks for the amount, the category and the account. Nothing is deleted: switch it off and everything is back. You can also hold any tool or card on Home and tap Hide.
+
+## undo-history | Undo history
+tags: undo, take back, history, mistake, restore change, changed by accident, revert
+open: undo | Undo history
+Open Tools, Undo history. Every change of the last 180 days is there: what you typed, changes to many entries at once, Payday, bills and the assistant. Undo puts back everything that belonged to that step. If the same thing was changed again later, take that back first.
+
+## savings-plan | What do the savings plans mean?
+tags: savings plan, 50/30/20, pay yourself first, zero based, plan, change plan, custom plan
+open: budgets | Budgets
+50/30/20 gives half of the income to needs, 30% to wants and 20% to savings. Pay yourself first saves its part on payday, and the rest is free. Zero-based gives every dinar a job until nothing is left. With Custom you set the parts yourself. Your plan is a card under Budgets and Savings that compares the plan with this period. Tap Change plan there. Divide money and Payday start with its parts.
+
+## zakat | Zakat
+tags: zakat, nisab, charity, hijri, islamic, alms
+open: zakat | Zakat
+Open Tools, Zakat. It adds your cash, savings, gold and silver, and you can add goods for trade and money that was lent. Choose the nisab of gold or of silver; it follows the live price of the metal and your dollar rate. Tell it since when you have this much, and it shows the next due date in both calendars. It is an estimate: for your own case, ask somebody you trust.
+
+## round-up | Round up and save
+tags: round up, spare change, automatic saving, sweep, leftover, save the rest
+open: goals | Goals
+Open Goals and choose a step under Round up and save, such as 1,000. An expense of 4,300 then puts 700 aside for your goal. The money stays in your account; Mizan only sets it aside, and it comes back when you delete the entry. What your limits have left at the end of a period can go to the same goal, with one tap or by itself.
+
+## scenarios | Compare two futures
+tags: scenario, what if, car, bigger flat, life event, compare plans, twelve months, future
+open: scenarios | Compare futures
+Open Tools, Compare futures. Put what would change into plan A and plan B, such as a car with 5,000,000 now and 400,000 a month. You see the balance of the next 12 months for both, beside how things go on without a change, and when the money would run short. Nothing is written into your ledger.
+
+## desktop | See Mizan on a computer
+tags: computer, desktop, browser, laptop, web, big screen, pc
+open: desktop | On your computer
+Open Tools, On your computer. Type the address into the browser of a computer in the same Wi-Fi, then the code from your phone. You see your month, categories, accounts and entries. Nothing can be changed there, no internet and no server is used, and it ends when you leave the page on the phone.
+
+## files | Attach files and voice notes
+tags: attach, pdf, contract, voice note, voice memo, document, invoice file, warranty
+open: attachments | Files and voice notes
+Open an entry, an installment plan or an invoice and tap Attach file or Voice note. PDF files, pictures and sound up to 15 MB fit. They are encrypted on this phone, and Tools, Files and voice notes lists all of them.
+
+## claim | Get expenses paid back
+tags: claim, reimbursement, accountant, expense report, mileage, pay back, boss
+open: claims | Expense claim
+Open Tools, Expense claim. Choose the month, untick what does not belong, and tap Make the PDF. It has a table with the sum, your drives, and small copies of the receipts with the number of their line. Entries marked as business or tax are chosen by themselves.
+
+## card-payment | Why is money set aside for my card?
+tags: credit card, card payment, owe bank, pay card, envelope, card debt
+open: budgets | Budgets
+What you pay with a credit card is spent, but the bank still has to get it. Budgets shows that amount under Credit card payment, and from which categories it came, so that you do not spend it a second time. Pay card opens a transfer with the amount filled in.
+
+## allowance | Pocket money and chores
+tags: allowance, pocket money, chores, kids, child, reward, match savings
+open: family | Family budget
+In the family budget, set an allowance for a child under Members. On the card of the child you can add chores with a reward: the child ticks what is done, and Pay adds the reward. Under Rules the allowance can be paid out week by week, and you can add a part, such as 50%, to whatever the child saves.
+
+## watch | Mizan on a watch
+tags: watch, wear os, smartwatch, tile, galaxy watch, pixel watch
+open: settings | Settings
+There is a small app for watches with Wear OS, such as Galaxy Watch and Pixel Watch. Install its file on the watch and switch on Show Mizan on my watch in Settings. The tile shows what is left, three shortcuts and a microphone: say taxi 3000, and the entry is saved on your phone. Huawei watches do not run Wear OS, so it does not work there.

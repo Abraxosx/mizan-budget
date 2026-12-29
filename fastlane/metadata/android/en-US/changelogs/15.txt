@@ -1,0 +1,8 @@
+Version 2.2
+• Reinstall, log in, and everything is back. Two phones at the same time
+• Simple mode, and a + button that covers nothing
+• Undo history for 180 days
+• Dollar rate updates by itself; gold by karat and mithqal
+• Every tool writes into your accounts and entries
+• Zakat, round-ups, expense claims, two futures side by side
+• Files, voice notes, watch tile, and a view in your browser
