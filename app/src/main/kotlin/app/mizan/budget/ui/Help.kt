@@ -74,7 +74,7 @@ enum class HelpTopic(val title: String, val steps: List<String>, val start: (Hel
     CHART("How do I get another chart?", listOf("Open the assistant.", "Ask for it in your own words, such as: chart of coffee by month.", "Keep it, and it stays under Insights."), { it.go("copilot") }),
     REPORT("How do I see a whole month as a table?", listOf("Tap the table icon at the top.", "Choose the month or the year.", "Share it or save it as a file."), { it.go("reports") }),
     FAMILY("How do I start a family budget?", listOf("Tap Start a family and give it a name.", "Invite the others with a code they scan or paste.", "Everyone keeps their own private entries."), { it.go("family") }),
-    SHARE("How do I share an expense with my family?", listOf("Add the expense as usual.", "Open More options and turn on Share with family.", "The others see the amount and the category."), { it.expense() }),
+    SHARE("How do I share an expense with my family?", listOf("Add the expense as usual.", "Tap More and turn on Share with family.", "The others see the amount and the category."), { it.expense() }),
     TRY("Can I try it without my family?", listOf("Choose Try it first.", "You see a pretend family with two parents and a child.", "Look at it through everyone's eyes, then remove it."), { it.go("family") }),
     LIST("How do I make a shopping list?", listOf("Tap + and give the list a name.", "Type what you need, such as: 2 kg tomatoes.", "Tick it off while you shop."), { it.go("lists") }),
     BOUGHT("How does a list become an expense?", listOf("Type the prices, or keep the ones from last time.", "Tick what you bought.", "Tap Finish shopping and it is saved as an expense."), { it.go("lists") }),
@@ -97,7 +97,7 @@ enum class HelpTopic(val title: String, val steps: List<String>, val start: (Hel
 enum class HelpPage(val title: String, val about: String, val topics: List<HelpTopic>) {
     HOME("Home", "Home shows what you can still spend this month and what is coming. The four buttons are what you need every day.", listOf(HelpTopic.SALARY, HelpTopic.LIMIT, HelpTopic.SAVINGS)),
     BUDGETS("Categories and limits", "Here is every category with what you want to spend there each month, and what is left of it. Tap a number to change it.", listOf(HelpTopic.LIMIT, HelpTopic.CATEGORY, HelpTopic.DIVIDE)),
-    TRANSACTIONS("Transactions", "Everything you spent, earned and moved, newest first.", listOf(HelpTopic.EXPENSE, HelpTopic.FIND, HelpTopic.CORRECT)),
+    TRANSACTIONS("Entries", "Everything you spent, earned and moved, newest first.", listOf(HelpTopic.EXPENSE, HelpTopic.FIND, HelpTopic.CORRECT)),
     INSIGHTS("Insights", "Charts of your own numbers: where the money goes, how it changes, and what comes next.", listOf(HelpTopic.WHERE, HelpTopic.CHART, HelpTopic.REPORT)),
     FAMILY("Family budget", "A shared budget for one household. The others see only what you share.", listOf(HelpTopic.FAMILY, HelpTopic.SHARE, HelpTopic.TRY)),
     SHOPPING("Shopping lists", "Lists for the bazaar and the supermarket. They remember what things cost last time.", listOf(HelpTopic.LIST, HelpTopic.BOUGHT, HelpTopic.PRICES)),

@@ -72,7 +72,7 @@ Before every import, bulk change, restore and currency change, Mizan saves a saf
 
 ## transfers | Move money between accounts
 tags: transfer, move, atm, withdraw, credit card payment, transfer counted, counted as expense, counted twice, own accounts, between accounts, cash withdrawal, pay credit card
-Tap + and choose Transfer. A transfer changes two balances but is never income or spending, so taking cash from an ATM or paying a credit card does not distort your charts. In Transactions it is one row that says from where to where, and both halves only when you look at a single account. If the accounts use different currencies, enter the amount that arrived.
+Tap + and choose Transfer. A transfer changes two balances but is never income or spending, so taking cash from an ATM or paying a credit card does not distort your charts. In Entries it is one row that says from where to where, and both halves only when you look at a single account. If the accounts use different currencies, enter the amount that arrived.
 
 ## reconcile | My balance does not match
 tags: reconcile, adjust, wrong balance, difference, cash, mismatch, balance is wrong, balance wrong, wrong total, does not match, does not add up
@@ -84,11 +84,11 @@ Mark an entry as pending when the money has not moved yet, such as an expected r
 
 ## split | Split a purchase
 tags: split, categories, supermarket, parts, allocate
-In Quick Add open More options, Split across categories. You can only save when Left to divide is zero. Scanning a receipt can fill in the parts for you.
+In Quick Add tap More, Split across categories. You can only save when Left to divide is zero. Scanning a receipt can fill in the parts for you.
 
 ## shared | Shared bills and IOUs
 tags: iou, friends, share, owe, reimbursement, lend, borrow, split a bill, split bill, owes me, lent, borrowed, roommate
-In Quick Add open More options, Share this bill, and choose how many people paid together. Only your share counts as spending; the rest appears under Shared bills and IOUs. When someone pays you back, tap Settle. Repayments change your balance but are not income.
+In Quick Add tap More, Share this bill, and choose how many people paid together. Only your share counts as spending; the rest appears under Shared bills and IOUs. When someone pays you back, tap Settle. Repayments change your balance but are not income.
 
 ## currencies | Currencies and your own rate
 tags: currency, exchange rate, street rate, fx, dollar, dinar, convert, exchange rate wrong, wrong rate, update rates, second currency, no rate
@@ -113,7 +113,7 @@ Tap the microphone in Quick Add and say something like: paid 18,000 for dinner, 
 ## templates | 1-tap shortcuts and pinned favorites
 tags: favorite, saved filter, template, preset, speed dial, frequent, coffee, shortcut, one tap, 1-tap, quick log, habit, suggestion
 open: shortcuts | 1-tap shortcuts
-A shortcut holds everything about something you buy often: amount, category, account and note. One tap saves it at once; the message below offers Undo and Edit. Make one under Tools, 1-tap shortcuts, or from the add form with More options, Save as 1-tap shortcut. Mizan also learns from what you write down: how often, how recently, at what time and on which day. Such suggestions have a star; tap Keep to make one yours, or the cross to never see it again. Your own shortcuts never disappear. Drag them to change the order. They are on Home and, with the 1-tap shortcuts widget, on the home screen of your phone, where a tap saves without opening Mizan. The bar of favorites on Home shows accounts and categories with Pin to the front turned on, and filters you save from the Transactions filter.
+A shortcut holds everything about something you buy often: amount, category, account and note. One tap saves it at once; the message below offers Undo and Edit. Make one under Tools, 1-tap shortcuts, or from the add form with More, Save as 1-tap shortcut. Mizan also learns from what you write down: how often, how recently, at what time and on which day. Such suggestions have a star; tap Keep to make one yours, or the cross to never see it again. Your own shortcuts never disappear. Drag them to change the order. They are on Home and, with the 1-tap shortcuts widget, on the home screen of your phone, where a tap saves without opening Mizan. The bar of favorites on Home shows accounts and categories with Pin to the front turned on, and filters you save from the Transactions filter.
 
 ## notes | Notes on everything
 tags: note, notes, comment, remark, description, write something, find note, search note, memo
@@ -152,22 +152,22 @@ Net worth is what you own minus what you owe: every account that is set to count
 ## add-entry | Add an expense or income
 tags: add expense, add income, record, log entry, enter spending, new entry, my salary, add my salary, wage, log again, calculator
 open: home | Home
-Tap the + button at the bottom of Home, Transactions, Budgets or Insights. Choose Expense, Income, Savings or Transfer, type the amount, pick the account and category, then tap Save. When a category has subcategories, they appear as soon as you tap it, and Search finds any of them by name. You can type a sum such as 12000+3500. For another day, tap Yesterday or Other date. More options has notes, tags, pending, sharing and splitting. To repeat an old entry, open it and tap Log again. For a salary that comes regularly, add it once under Bills and income.
+Tap the + button at the bottom of Home, Entries, Budgets or Insights. Choose Expense, Income, Savings or Transfer, type the amount, pick the account and category, then tap Save. When a category has subcategories, they appear as soon as you tap it, and Search finds any of them by name. You can type a sum such as 12000+3500. For another day, tap Yesterday or Other date. More has notes, tags, pending, sharing and splitting. To repeat an old entry, open it and tap Log again. For a salary that comes regularly, add it once under Bills and income.
 
 ## edit-entry | Change, delete or undo an entry
 tags: edit entry, delete entry, delete transaction, remove, change entry, fix mistake, wrong amount, wrong category, undo, bulk
-open: transactions | Transactions
-Open Transactions and tap the entry. Choose Edit or Delete. You can also swipe an entry left to delete it or right to change it; keep pulling to the right to copy it. To change many at once, press and hold one entry, tap the others, then tap the pencil or the bin. An Undo button appears right after a delete. Later, deleted entries are in Settings, Trash for 30 days.
+open: transactions | Entries
+Open Entries and tap the entry. Choose Edit or Delete. You can also swipe an entry left to delete it or right to change it; keep pulling to the right to copy it. To change many at once, press and hold one entry, tap the others, then tap the pencil or the bin. An Undo button appears right after a delete. Later, deleted entries are in Settings, Trash for 30 days.
 
 ## find | Find old entries and the calendar
 tags: search, find, filter, calendar, history, old entries, list, missing transaction, disappeared
-open: transactions | Transactions
-Open Transactions. Swipe the month at the top, or tap its arrows, to step through the months. The magnifier searches the shop name and the note. The filter button narrows by account, category, tag, date and more. The calendar button shows each day's income, spending and coming bills. If an entry seems to be missing, clear the filters first, then look in Settings, Trash.
+open: transactions | Entries
+Open Entries. Swipe the month at the top, or tap its arrows, to step through the months. The magnifier searches the shop name and the note. The filter button narrows by account, category, tag, date and more. The calendar button shows each day's income, spending and coming bills. If an entry seems to be missing, clear the filters first, then look in Settings, Trash.
 
 ## accounts | Add or change an account
 tags: add account, bank account, wallet, cash, savings account, credit card, opening balance, archive account, delete account, card
 open: accounts | Accounts
-Open Tools, Accounts, Add account. Choose the kind first, such as cash, card, savings, crypto or loan, then give it any name, a currency and what is in it today. For a loan, enter what you owe. The currency cannot change once the account has entries. Tap an account to see its curve and entries. Its color is under More options and is the color of its card on Home. Order of the accounts, at the end of the list, puts them in the order you like. Archive at the end of its page hides an old account and keeps its history. Delete is inside Edit, the pencil at the top.
+Open Tools, Accounts, Add account. Choose the kind first, such as cash, card, savings, crypto or loan, then give it any name, a currency and what is in it today. For a loan, enter what you owe. The currency cannot change once the account has entries. Tap an account to see its curve and entries. Its color is under More and is the color of its card on Home. Order of the accounts, at the end of the list, puts them in the order you like. Archive at the end of its page hides an old account and keeps its history. Delete is inside Edit, the pencil at the top.
 
 ## categories | Add or change categories
 tags: category, categories, subcategory, needs or wants, rename, icon, uncategorized
@@ -303,7 +303,7 @@ There is no support team; this assistant is the help desk and works offline. Ask
 ## refund | Record a refund
 tags: refund, got a refund, money back, returned item, cashback, reimbursed
 open: home | Home
-Tap +, choose Income, type the amount and pick the account it arrived in. It then counts as income. If you do not want it in your income, turn on Leave out of statistics under More options; your balance still changes. If the whole purchase was returned, you can delete the original expense instead of adding income. For money that has not arrived yet, turn on Pending. When a friend pays you back, use Shared bills and IOUs instead.
+Tap +, choose Income, type the amount and pick the account it arrived in. It then counts as income. If you do not want it in your income, turn on Leave out of statistics under More; your balance still changes. If the whole purchase was returned, you can delete the original expense instead of adding income. For money that has not arrived yet, turn on Pending. When a friend pays you back, use Shared bills and IOUs instead.
 
 ## negative | Why is Safe to spend negative?
 tags: safe to spend negative, minus, below zero, over, red, safe to spend wrong, safe to spend zero
@@ -313,7 +313,7 @@ It means this period's bills, savings and spending are more than its income. Oft
 ## business | Business, tax, mileage and invoices
 tags: business, freelance, tax, taxes, deductible, mileage, km, trip, invoice, client
 open: business | Business and tax
-In Quick Add, More options, mark an entry as Business or freelance, or as Tax-deductible. Tools, Business and tax, adds these up for the year. The same page keeps a list of trips with a rate per km, and invoices with due and paid dates. To list the entries, use the Transactions filter. These are totals of what you marked, not tax advice.
+In Quick Add, tap More and mark an entry as Business or freelance, or as Tax-deductible. Tools, Business and tax, adds these up for the year. The same page keeps a list of trips with a rate per km, and invoices with due and paid dates. To list the entries, use the Transactions filter. These are totals of what you marked, not tax advice.
 
 ## insights | Charts and statistics
 tags: chart, charts, graph, graphs, statistics, report, heatmap, insights, trend, no spend days, streak
