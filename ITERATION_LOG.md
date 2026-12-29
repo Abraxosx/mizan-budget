@@ -169,3 +169,4 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 163 | Tour of the family | Our own check could not read the QR code; the app on the other phone could | The reader of OpenCV gives up at dense codes, seen with the same picture in six sizes | The check reads with ZXing, like phones do |
 | 164 | Unit tests | "Nothing private leaves the phone" failed now and then | The three letters "Dad" turn up by chance in encrypted text | Short words count only when they stand alone |
 | 165 | Pictures of an own theme | The name of the open tab was dim on dark bars | It was checked like an icon, though it is small text | Checked and repaired at 4.5 to 1 |
+| 166 | Full run of 2.1.0 | One tour of ten: the assistant got half a sentence | The typing of adb stopped in the middle on a busy machine; the text field itself keeps every letter | The tour types the missing part. Build, unit tests, both APKs and the other nine tours passed |
