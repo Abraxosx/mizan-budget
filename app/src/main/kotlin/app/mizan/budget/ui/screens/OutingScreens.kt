@@ -272,7 +272,7 @@ fun OutingScreen(id: Long, s: FinanceState, vm: TogetherViewModel, share: ShareV
     paying?.let { p -> PartSheet(x, p, { paying = null }) { vm.pay(x, OutingPayment(p.from, p.to, it, s.today)); paying = null } }
     if (naming) NameSheet(x, s, { naming = false }) { change(x.copy(people = x.people + it)); naming = false }
     if (booking) BookForm(x, s, vm) { booking = false }
-    inviting?.takeIf { it.kind == SharedOuting.KIND && it.localId == id }?.let { InviteToShare(it, x.name, x.people[0].name, space, share) }
+    inviting?.takeIf { it.kind == SharedOuting.KIND && it.localId == id }?.let { InviteToShare(it, x.name, x.people[0].name, space, share, s.outings.map { o -> o.people[0].name }.firstOrNull { n -> n != t("Me") }) { n -> change(x.copy(people = listOf(x.people[0].copy(name = n)) + x.people.drop(1))) } }
     if (sending) FormSheet(t("Send everyone their part"), { sending = false }) {
         app.mizan.budget.ui.NavRow(t("As text"), Icons.Rounded.Share, t("For a group chat, with every dish")) { sending = false; send(context, x.name, outingText(x, f)) }
         app.mizan.budget.ui.NavRow(t("As a picture"), Icons.Rounded.Image, t("One page with all names and figures")) { sending = false; sendPicture(context, x.name, outingText(x, f), f.strings.rtl) }

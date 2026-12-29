@@ -154,3 +154,6 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 148 | Same | "Get started" stayed open after two steps | A saved "open" came back after every visit of another page | Only what was tapped is remembered |
 | 149 | Same | "Add an item" lay over "Mark paid" | Only the five main pages moved their button out of the way | Every page with a list does it now |
 | 150 | Same | "Your 1 subscriptions cost" | – | Said without the number |
+| 151 | Same, Arabic receipt | The shop was called "glgul" | The Arabic reader missed the heading, and the Latin one made up letters for it | On an Arabic page small Latin letters without a capital are no name; the field stays empty |
+| 152 | Two phones, one bill, real server | The guest read "Paid at the till by Me" | The owner had never typed a name | Sharing asks for it once and remembers it from earlier bills |
+| 153 | Emulator tour | The amount of a new shortcut was far below a wall of suggestions | They stayed after a name was typed | The name comes first, and the suggestions leave when there is one. The same for goals |

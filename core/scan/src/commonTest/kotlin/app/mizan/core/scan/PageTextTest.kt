@@ -17,6 +17,13 @@ class PageTextTest {
         assertEquals(listOf("المجموع   ٦٤,٠٠٠", "Total   5,500"), PageText.lines(latin, listOf(w("المجموع", 400, 50, 90, 30), w("٦٤٫", 22, 56, 60, 18)), listOf(Word("٦٤,٠٠٠", Box(20, 56, 90, 74)))))
     }
 
+    @Test fun aHeadingThatNobodyCouldReadIsNoName() {
+        val names = listOf("حليب", "خبز", "دجاج", "شاي", "المجموع").mapIndexed { i, t -> w(t, 400, 60 + 40 * i) }
+        assertEquals("حليب", PageText.lines(listOf(w("äilaluull", 150, 5), w("glgul", 260, 6)), names).first())
+        assertEquals("Carrefour", PageText.lines(listOf(w("Carrefour", 150, 5)), names).first())
+        assertEquals("corner shop", PageText.lines(listOf(w("corner", 150, 5), w("shop", 240, 5))).first())
+    }
+
     @Test fun westernFiguresInAnArabicRowAreKept() =
         assertEquals(listOf("حليب   2,000"), PageText.lines(listOf(w("2,000", 20, 52)), listOf(w("حليب", 400, 50)), emptyList()))
 

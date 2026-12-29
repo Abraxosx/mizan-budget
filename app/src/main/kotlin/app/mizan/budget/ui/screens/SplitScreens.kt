@@ -221,7 +221,7 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, share: Shar
             ListRow(t("Balance"), trailing = { Text(f.money(balances[i], g.currency, signed = true), Modifier.testTag("proof_total"), style = MaterialTheme.typography.titleMedium) })
         }
     }
-    inviting?.takeIf { it.kind == SharedGroup.KIND && it.localId == id }?.let { InviteToShare(it, g.name, g.members[0], space, share) }
+    inviting?.takeIf { it.kind == SharedGroup.KIND && it.localId == id }?.let { InviteToShare(it, g.name, g.members[0], space, share) { n -> vm.saveGroup(g.copy(members = listOf(n) + g.members.drop(1))) { } } }
     if (changing) GroupForm(g, s, vm, { changing = false }, onDeleted = onBack) { changing = false }
     editing?.let { c -> if (c.settlement) SettlementSheet(c, g, vm) { editing = null } else androidx.compose.runtime.key(c.id, c.title) { CostForm(c, g, s, vm, { editing = it }) { editing = null } } }
 }

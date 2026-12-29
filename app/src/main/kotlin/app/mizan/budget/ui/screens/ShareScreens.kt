@@ -181,15 +181,21 @@ internal fun ShareLine(x: SharedSpace, vm: ShareViewModel) {
 
 /** The code for the whole table, and two ways to send it. */
 @Composable
-internal fun InviteToShare(p: Inviting, name: String, me: String, space: SharedSpace?, vm: ShareViewModel) {
+internal fun InviteToShare(p: Inviting, name: String, me: String, space: SharedSpace?, vm: ShareViewModel, known: String? = null, rename: (String) -> Unit) {
     val context = LocalContext.current
     val busy by vm.busy.collectAsStateWithLifecycle()
+    var mine by rememberSaveable { mutableStateOf(known.orEmpty()) }
     var who by rememberSaveable { mutableStateOf("") }
     var stopping by rememberSaveable { mutableStateOf(false) }
     val link = p.link
     val message = link?.let { t("Join \"%1\" in Mizan and tap what you had. Copy this whole message, then open Mizan, My outings, Paste invite code.", name) + "\n\n" + it.text }
     FormSheet(t("Share live"), vm::hideInvite, t("Share"), message != null, { runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message), name)) } }) {
         Hint(t("Everybody scans the same code, then taps their own dishes on their own phone. Nobody sees anything else of your wallet."))
+        // "Me" says nothing on the phone of somebody else.
+        if (me == t("Me")) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextBox(mine, { mine = it.take(40) }, t("Your name for the others"), Modifier.weight(1f).testTag("invite_me"))
+            OutlinedButton({ rename(mine.trim()) }, Modifier.testTag("invite_me_save"), enabled = mine.isNotBlank()) { Text(t("Save")) }
+        }
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(260.dp).clip(MaterialTheme.shapes.medium).background(if (link != null) Color.White else MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
                 val image by produceState<ImageBitmap?>(null, link) { value = link?.let { withContext(Dispatchers.Default) { QrCode.draw(it.text, 840).asImageBitmap() } } }

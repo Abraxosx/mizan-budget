@@ -1330,7 +1330,7 @@ def together():
     tool("Installments and circles", "commitments")
     tap("#add_commitment")
     time.sleep(1)
-    tap("An installment plan")
+    tap("#preset_own")
     time.sleep(1)
     fill("#plan_name", "Laptop", in_sheet=True)
     fill("#plan_total", "1200000", in_sheet=True)
@@ -1457,9 +1457,17 @@ def scan():
     time.sleep(1)
     shot("scan_review")
     for f in ("ORIGINAL", "GRAY", "BLACK_WHITE"):
+        if find(f"#filter_{f}") is None and (n := find("#filter_ORIGINAL")) is not None:
+            x1, y1, x2, y2 = box(n)
+            shell(f"input swipe 900 {(y1 + y2) // 2} 250 {(y1 + y2) // 2} 300")
+            time.sleep(0.6)
         tap(f"#filter_{f}")
         time.sleep(1.5)
         shot("scan_" + f.lower())
+    if find("#filter_ENHANCE") is None and (n := find("#filter_GRAY")) is not None:
+        x1, y1, x2, y2 = box(n)
+        shell(f"input swipe 250 {(y1 + y2) // 2} 900 {(y1 + y2) // 2} 300")
+        time.sleep(0.6)
     tap("#filter_ENHANCE")
     tap("#scan_corners")
     if (n := wait_for("#corner_0", 15)) is not None:
@@ -1973,6 +1981,14 @@ def family():
         if wait_for("#invite_qr", 40) is None:
             problems.append("no code for the shared bill")
         time.sleep(1)
+        fill("#invite_me", "Sara", in_sheet=True)
+        tap("#invite_me_save")
+        time.sleep(1)
+        shell("input keyevent 111") if "mInputShown=true" in shell("dumpsys input_method") else None
+        time.sleep(3)
+        if find("#invite_qr") is None:
+            tap("#invite_outing")
+            wait_for("#invite_qr", 30)
         bill = read_code("share_qr", "share")
         back()
         person(0)
@@ -1980,6 +1996,8 @@ def family():
         if wait_for("#seat_Ali", 40) is None:
             problems.append("the shared bill did not open for the other one")
         shot("share_who_are_you")
+        if find("#seat_Me") is not None:
+            problems.append("the owner is called Me on the other phone")
         tap("#seat_Ali")
         arrives("Kebab", 20)
         tap("#eats_0_0", scroll=3)

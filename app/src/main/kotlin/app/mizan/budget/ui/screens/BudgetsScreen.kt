@@ -384,9 +384,9 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, onSave
         var due by remember { mutableStateOf(g.due) }
         var account by rememberSaveable { mutableStateOf(g.accountId) }
         FormSheet(if (g.id == 0L) t("Add goal") else t("Edit goal"), { editing = null }, t("Save"), name.isNotBlank() && (target ?: 0) > 0, { plan.saveGoal(g.copy(name = name, kind = kind, target = target ?: 0, monthly = monthly ?: 0, due = due, accountId = account)) { editing = null } }, if (g.id == 0L) null else ({ plan.trash(TrashKind.GOAL, g.id, g.name); editing = null })) {
-            if (g.id == 0L) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { app.mizan.core.domain.Presets.goals.forEach { (n, icon, k) -> Chip(f.t(n), name == f.t(n), CategoryIcons.of(icon), Modifier.testTag("goal_$n")) { name = f.t(n); kind = k } } }
-            ChoiceChips(app.mizan.core.domain.GoalKind.entries.toList(), kind, { f.t(kindName(it)) }) { kind = it }
             TextBox(name, { name = it }, t("Name"))
+            if (g.id == 0L && name.isBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { app.mizan.core.domain.Presets.goals.forEach { (n, icon, k) -> Chip(f.t(n), false, CategoryIcons.of(icon), Modifier.testTag("goal_$n")) { name = f.t(n); kind = k } } }
+            ChoiceChips(app.mizan.core.domain.GoalKind.entries.toList(), kind, { f.t(kindName(it)) }) { kind = it }
             AmountBox(target, { target = it }, t("Target"), s.settings.baseCurrency)
             AmountBox(monthly, { monthly = it }, t("Monthly amount (optional)"), s.settings.baseCurrency)
             app.mizan.budget.ui.DateBox(t("Due date (optional)"), due, clearable = true) { due = it }

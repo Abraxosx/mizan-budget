@@ -15,10 +15,14 @@ object PageText {
             val t = w.text.filter { it.isLetter() || it == ' ' || it == '-' || it == '/' || it == ':' || it == '.' }.trim(' ', '-', '/', '.', ':')
             if (t.count(::isArabic) >= 2 && eastern.none { covers(it.box, w.box) }) Word(t, w.box) else null
         }
+        // On an Arabic page a word that the Arabic reader missed comes back as small Latin letters without a sense, such as
+        // "glgul". Shops that print their name in Latin letters begin it with a capital one.
+        val arabicPage = names.size >= 4 && names.sumOf { it.text.length } * 2 > latin.sumOf { w -> w.text.count { it.isLetter() } }
+        fun nonsense(t: String) = arabicPage && t.length > 3 && t.all { it.isLetter() } && (t[0].isLowerCase() || t.any { it > '\u007F' && !isArabic(it) })
         val rest = latin.filter { w ->
             val letters = w.text.count { it.isLetter() }; val digits = w.text.count { it in '0'..'9' }
             when {
-                w.text.isBlank() || eastern.any { covers(it.box, w.box) || covers(w.box, it.box) && digits * 2 <= w.text.length } -> false
+                w.text.isBlank() || nonsense(w.text) || eastern.any { covers(it.box, w.box) || covers(w.box, it.box) && digits * 2 <= w.text.length } -> false
                 // Arabic words come back as a few odd Latin letters. A clean number is believed even there.
                 else -> names.none { covers(it.box, w.box) } || digits >= 2 && letters == 0
             }
