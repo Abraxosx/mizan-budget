@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Savings
+import app.mizan.budget.ui.sideScroll
 import app.mizan.budget.ui.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -196,6 +197,8 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
                     }
                 }
             }
+            // With less to see, only amount, account and category are there at first.
+            val rest = !s.settings.simpleMode || ui.more || ui.editId != 0L
             val modes = when { ui.editId == 0L -> EntryMode.entries.toList(); ui.type == TxType.TRANSFER -> emptyList(); else -> listOf(EntryMode.EXPENSE, EntryMode.INCOME) }
             if (modes.isNotEmpty()) Segments(modes, ui.mode, { f.t(it.label) }, { "type_" + it.name.lowercase() }) { vm.mode(it, s) }
             when (ui.mode) { EntryMode.SAVINGS -> Hint(t("This is not spending. The money stays yours.")); EntryMode.TRANSFER -> Hint(t("From one of your accounts to another. It does not count as spending.")); else -> Unit }
@@ -205,11 +208,11 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             if (ui.pages.isNotEmpty()) ScanStrip(ui.pages, { capture.edit(ui.pages, it) }, { vm.set { it.copy(pages = emptyList()) } })
 
             val pinned = s.shortcuts
-            if (!ui.started && pinned.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!ui.started && pinned.isNotEmpty()) Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pinned.forEach { x -> Chip(x.name, icon = Icons.Rounded.Bolt) { vm.openTemplate(x) } }
             }
 
-            if (!ui.started && !ui.typing && ui.editId == 0L && ui.mode == EntryMode.EXPENSE) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!s.settings.simpleMode && !ui.started && !ui.typing && ui.editId == 0L && ui.mode == EntryMode.EXPENSE) Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(t("Several at once"), icon = Icons.Rounded.PlaylistAdd, modifier = Modifier.testTag("quick_several")) { vm.set { it.copy(typing = true) } }
                 Chip(t("Deposit to account"), icon = Icons.Rounded.AddCard, modifier = Modifier.testTag("quick_deposit")) { vm.openDeposit() }
             }
@@ -222,7 +225,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             vm.deduction(ui, s)?.let { DeductionCard(it, ui.coverFrom, s) { id -> vm.set { it.copy(coverFrom = id) } } }
 
             // Nothing to add a tip to or to share before there is an amount.
-            if (ui.expression.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (ui.expression.isNotEmpty()) Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // "25" in dinars is nearly always 25 000.
                 if (ui.expression.all(Char::isDigit)) amount?.let { SmallNotes.thousands(it, currency) }?.let { v ->
                     Chip(f.money(v, currency, reveal = true), selected = true, icon = Icons.Rounded.Bolt, modifier = Modifier.testTag("thousands")) { vm.set { it.copy(expression = it.expression + "000") } }
@@ -242,22 +245,19 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
                 if (to != null && to.currency != currency) androidx.compose.runtime.key(ui.accountId, ui.toAccountId, ui.expression) { AmountBox(ui.toAmount, { v -> vm.set { it.copy(toAmount = v) } }, t("Amount received, if you know it"), to.currency) }
             } else {
                 ChoiceChips(accounts, s.account(ui.accountId), { it.name }) { a -> vm.account(a.id, s) }
-                if (ui.splits.isEmpty()) CategoryPicker(s, ui.type, ui.categoryId) { id -> vm.set { it.copy(categoryId = id, coverFrom = null) } }
-                TextBox(ui.payee, vm::payee, if (ui.type == TxType.INCOME) t("Received from") else t("Paid to"))
+                if (ui.splits.isEmpty()) CategoryPicker(s, ui.type, ui.categoryId) { id -> vm.set { it.copy(categoryId = id, guessed = false, coverFrom = null) } }
+                if (rest || ui.payee.isNotBlank()) TextBox(ui.payee, vm::payee, if (ui.type == TxType.INCOME) t("Received from") else t("Paid to"))
                 if (ui.type == TxType.EXPENSE) CardNudge(ui.payee)
-                if (ui.suggestions.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (rest && ui.suggestions.isNotEmpty()) Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ui.suggestions.take(5).forEach { x -> Chip(x.payee) { vm.choose(x, s) } }
                 }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (rest || ui.date != s.today) Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0 to "Today", 1 to "Yesterday", 2 to "2 days ago").forEach { (back, name) -> Chip(f.t(name), ui.date == s.today.plusDays(-back)) { vm.set { it.copy(date = s.today.plusDays(-back)) } } }
                 Chip(if (s.today.daysUntil(ui.date) in -2..0) t("Other date") else f.date(ui.date), s.today.daysUntil(ui.date) !in -2..0) { pickDate = true }
             }
-            if (!noteFirst) note()
-            if (!ui.savings) TextButton({ vm.set { it.copy(more = !it.more) } }) {
-                Icon(if (ui.more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
-                Text(if (ui.more) t("Fewer options") else t("More options"))
-            }
+            if (!noteFirst && (ui.more || ui.savings || ui.note.isNotBlank())) note()
+            if (!ui.savings) Chip(if (ui.more) t("Less") else t("More"), icon = if (ui.more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, modifier = Modifier.testTag("quick_more")) { vm.set { it.copy(more = !it.more) } }
             AnimatedVisibility(ui.more && !ui.savings) { MoreOptions(ui, s, vm, currency, amount, space) }
         }
         // Two keyboards on top of each other leave no room for what is being typed.
@@ -335,7 +335,7 @@ private fun SavingsPlace(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             Text(t("Share of your income"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             typed?.let { a -> MoneyMath.ratioBps(a, s.planIncome) }?.let { Text(t("%1 of income", f.percent(it)), Modifier.testTag("save_share_now"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SavingsMath.SHARES.forEach { x ->
                 val part = SavingsMath.part(s.planIncome, x, shareStep(s.settings.baseCurrency))
                 Chip(f.percent(x), typed == part, modifier = Modifier.testTag("save_share_${x / 100}")) { vm.saveShare(part, s) }
@@ -453,7 +453,7 @@ private fun DeductionCard(d: Deduction, coverFrom: Long?, s: FinanceState, onCov
             if (d.shortfall > 0) {
                 val donors = BucketMath.donors(d.categoryId, d.shortfall, s.buckets.values)
                 Text(if (donors.isEmpty()) t("This bucket is %1 short. You can save anyway.", f.money(d.shortfall)) else t("This bucket is %1 short. Save anyway, or cover it from:", f.money(d.shortfall)), style = MaterialTheme.typography.bodySmall, color = tone)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     donors.take(6).forEach { b -> Chip("${s.category(b.categoryId)?.let { f.t(it.name) }.orEmpty()} · ${f.money(b.remaining)}", b.categoryId == coverFrom) { onCover(if (coverFrom == b.categoryId) null else b.categoryId) } }
                 }
             }

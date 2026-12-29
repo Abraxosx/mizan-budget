@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.data.SettingsStore
+import app.mizan.budget.ui.sideScroll
 import app.mizan.budget.ui.BarColumn
 import app.mizan.budget.ui.BarSegment
 import app.mizan.budget.ui.BigMoney
@@ -407,7 +408,7 @@ private fun Months(r: Report, f: Formatter, open: (Period, Long?) -> Unit) {
         VSpace(10.dp)
         StackedBars(columns) { i, id -> open(r.months[i].month, id) }
         VSpace(8.dp)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             order.take(7).forEach { id -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { LegendDot(palette.getValue(id)); Hint(f.t(known[id]?.name ?: app.mizan.core.domain.Analytics.UNCATEGORIZED)) } }
         }
     }

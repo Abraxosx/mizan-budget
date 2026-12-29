@@ -199,6 +199,19 @@ class PlanViewModel(
         // Subcategories first, so none of them is left without its category.
         Messages.show("Categories added: %1", "${ids.size}", undo = { ids.reversed().forEach { ledger.moveToTrash(TrashKind.CATEGORY, it) } })
     }
+    /** One entry from the inbox gets its category, and Mizan remembers it for that shop. */
+    fun sortEntry(x: app.mizan.core.domain.Transaction, categoryId: Long) = work {
+        val before = ledger.bulkEdit(setOf(x.id), app.mizan.core.data.BulkEdit(categoryId = categoryId))
+        val rules = planning.rulesNow(); val d = app.mizan.core.domain.RuleTrial.draftOf(x)
+        val rule = app.mizan.core.domain.RulesEngine.learn(rules, d, d.copy(categoryId = categoryId))?.let { r -> r.copy(id = planning.saveRule(r).let { if (r.id != 0L) r.id else it }) }
+        Messages.show("Sorted", undo = { ledger.restoreState(before); if (rule != null) rules.firstOrNull { it.id == rule.id }?.let { planning.saveRule(it) } ?: planning.deleteRule(rule.id) })
+    }
+    /** Applies a rule to entries that are there already. */
+    fun applyRule(rule: app.mizan.core.domain.Rule, changes: List<Pair<app.mizan.core.domain.Transaction, EntryDraft>>, done: () -> Unit = {}) = work(done) {
+        changes.map { it.second }.let { l -> ledger.saveAll(l) }
+        Messages.show("%1 entries updated", "${changes.size}", undo = { ledger.restoreState(changes.map { it.first }) })
+    }
+
     fun archiveCategory(c: Category) = work { ledger.setCategoryArchived(c.id, !c.archived) }
 
     fun trash(kind: TrashKind, id: Long, name: String) = work {

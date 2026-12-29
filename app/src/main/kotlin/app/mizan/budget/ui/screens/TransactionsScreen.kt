@@ -85,6 +85,7 @@ import app.mizan.budget.data.SavedFilter
 import app.mizan.budget.data.SettingsStore
 import app.mizan.budget.data.TransactionFilter
 import app.mizan.budget.data.toDomain
+import app.mizan.budget.ui.sideScroll
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.CategoryDot
 import app.mizan.budget.ui.Chip
@@ -301,7 +302,7 @@ private fun ActiveFilters(f: TransactionFilter, s: FinanceState, vm: Transaction
     // A whole month is already named in the bar above.
     if (f.activeCount == 0 || (f.activeCount == 1 && wholeMonth(f.period) != null)) return
     val x = fmt
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().sideScroll().padding(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable fun chip(label: String, clear: (TransactionFilter) -> TransactionFilter) = Chip(label, true, Icons.Rounded.Close) { vm.setFilter(clear) }
         f.period?.takeIf { wholeMonth(it) == null }?.let { p -> chip("${x.date(p.start)} – ${x.date(p.end)}") { it.copy(period = null) } }
         f.accountId?.let { id -> chip(s.account(id)?.name.orEmpty()) { it.copy(accountId = null) } }

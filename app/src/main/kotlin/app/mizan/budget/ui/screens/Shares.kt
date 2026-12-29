@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.mizan.budget.data.FinanceState
+import app.mizan.budget.ui.sideScroll
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.Chip
 import app.mizan.budget.ui.Hint
@@ -48,7 +49,7 @@ fun ShareBox(share: Long?, income: Long, currency: String, tag: String, choices:
     val f = fmt
     var text by rememberSaveable { mutableStateOf(share?.let(::plainShare).orEmpty()) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             choices.forEach { x -> Chip(f.percent(x), share == x, modifier = Modifier.testTag("${tag}_${x / 100}")) { text = plainShare(x); onChange(x) } }
         }
         OutlinedTextField(

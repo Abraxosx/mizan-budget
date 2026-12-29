@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import app.mizan.budget.ui.sideScroll
 import app.mizan.budget.ui.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -53,7 +54,7 @@ fun CalculatorScreen(s: FinanceState, quick: QuickAddViewModel, onBack: () -> Un
                     Text(if (line.isEmpty()) f.digits("0") else if (Calculator.isExpression(line)) f.digits(line) else grouped(line, f.settings.easternDigits, f.settings.thousandSeparator, f.settings.decimalSeparator), Modifier.fillMaxWidth().testTag("calc_line"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     BigMoney(result ?: 0, Modifier.testTag("calc_result"), currency)
                 }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("÷2", "÷3", "÷4", "+5%", "+10%", "+15%", "-10%", "-20%").forEach { c -> Chip("\u2066" + f.digits(c.replace("-", "−")) + "\u2069") { line = adjusted(line, c) } }
                 }
                 if (result != null && result > 0) SectionCard {

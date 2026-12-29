@@ -76,6 +76,17 @@ object BillGuess {
 }
 
 /** Subscriptions nobody has said they still use, and what a year without them would save. */
+/** What somebody usually pays for at this time of the day. Only a clear habit counts, and never a guess from two entries. */
+object Habit {
+    private const val AROUND = 90
+    /** [past] holds the minute of the day and the category of earlier expenses. */
+    fun category(past: List<Pair<Int, Long>>, minute: Int): Long? {
+        val near = past.filter { (m, _) -> val d = if (m > minute) m - minute else minute - m; minOf(d, 1_440 - d) <= AROUND }
+        val (id, n) = near.groupingBy { it.second }.eachCount().maxByOrNull { it.value } ?: return null
+        return id.takeIf { n >= 4 && n * 2 >= near.size }
+    }
+}
+
 object SubscriptionAudit {
     data class Idle(val item: RecurringItem, val yearly: Long, val lastUsed: CalendarDate?)
     const val QUARTER = 90

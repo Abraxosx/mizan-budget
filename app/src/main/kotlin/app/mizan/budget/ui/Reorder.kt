@@ -44,6 +44,9 @@ fun <T> List<T>.withShownOrder(shown: List<T>): List<T> {
 class ReorderState(val list: LazyListState) {
     internal var onMove: (Any, Any) -> Unit = { _, _ -> }
     internal var onDrop: () -> Unit = {}
+    /** Held and let go without moving it. */
+    var onHold: ((Any) -> Unit)? = null
+    internal var travelled = 0f
     internal var canMove: (Any) -> Boolean = { true }
 
     var dragged by mutableStateOf<Any?>(null)
@@ -126,11 +129,11 @@ fun Modifier.reorderItem(state: ReorderState, key: Any): Modifier {
     return pointerInput(state, key) {
         var mine = false
         detectDragGesturesAfterLongPress(
-            onDragStart = { mine = !state.handled && state.pick(key); if (mine) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
-            onDragEnd = { if (mine) state.drop() },
+            onDragStart = { mine = !state.handled && state.pick(key); state.travelled = 0f; if (mine) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+            onDragEnd = { if (mine) { val still = state.travelled < 24f; state.drop(); if (still) state.onHold?.invoke(key) } },
             onDragCancel = { if (mine) state.drop() },
         ) { change, amount ->
-            if (mine && state.dragged == key) { change.consume(); state.top += amount.y; state.settle() }
+            if (mine && state.dragged == key) { change.consume(); state.travelled += kotlin.math.abs(amount.y) + kotlin.math.abs(amount.x); state.top += amount.y; state.settle() }
         }
     }
 }

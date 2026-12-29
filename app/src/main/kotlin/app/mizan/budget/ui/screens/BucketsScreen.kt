@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInbox
+import app.mizan.budget.ui.sideScroll
 import app.mizan.budget.ui.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -184,7 +185,7 @@ private fun MoveForm(c: Category, b: BucketBalance, s: FinanceState, vm: Buckets
     val label: @Composable (Category) -> String = { x -> s.fullName(x, f) + (s.buckets[x.id]?.let { " · " + f.money(it.remaining) } ?: "") }
     val all = QuickAddViewModel.categoriesFor(s.activeCategories, app.mizan.core.domain.TxType.EXPENSE).filter { it.id != c.id }
     FormSheet(f.t(c.name), onDismiss, t("Move"), other != null && (amount ?: 0) > 0, { if (out) vm.move(c.id, other!!, amount ?: 0, onDismiss) else vm.move(other!!, c.id, amount ?: 0, onDismiss) }) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip(t("Take money out"), out) { out = true; other = null }
             Chip(t("Put money in"), !out) { out = false; other = null }
         }

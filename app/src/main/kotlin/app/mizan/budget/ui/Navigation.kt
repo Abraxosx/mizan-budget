@@ -191,17 +191,20 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 }
 
 private val tabs = listOf(
-    Tab("home", "Home", Icons.Rounded.Home, Icons.Outlined.Home, Icons.TwoTone.Home), Tab("transactions", "Transactions", Icons.AutoMirrored.Rounded.List, Icons.AutoMirrored.Outlined.ListAlt, Icons.AutoMirrored.TwoTone.ListAlt),
+    Tab("home", "Home", Icons.Rounded.Home, Icons.Outlined.Home, Icons.TwoTone.Home), Tab("transactions", "Entries", Icons.AutoMirrored.Rounded.List, Icons.AutoMirrored.Outlined.ListAlt, Icons.AutoMirrored.TwoTone.ListAlt),
     Tab("budgets", "Budgets", Icons.Rounded.PieChart, Icons.Outlined.PieChart, Icons.TwoTone.PieChart), Tab("insights", "Insights", Icons.Rounded.Insights, Icons.Outlined.Insights, Icons.TwoTone.Insights), Tab("tools", "Tools", Icons.Rounded.GridView, Icons.Outlined.GridView, Icons.TwoTone.GridView),
 )
+
+/** With less to see, the tools are what else there is. */
+private fun tabsFor(simple: Boolean): List<Tab> = if (simple) tabs.filter { it.route != "insights" }.map { if (it.route == "tools") it.copy(label = "More") else it } else tabs
 
 internal fun navItems(s: app.mizan.core.theme.IconStyle): List<ImageVector> = tabs.map { it.of(s) }
 
 object MizanNavigation {
     private val WIDE = 700.dp
     fun isWide(width: Dp) = width >= WIDE
-    /** Above the bar, and beside the + button instead of over it. */
-    fun snackbarPadding(width: Dp): Modifier = if (isWide(width)) Modifier.padding(16.dp) else Modifier.padding(start = 16.dp, end = 88.dp, bottom = 92.dp)
+    /** Right above the bar. */
+    fun snackbarPadding(width: Dp): Modifier = if (isWide(width)) Modifier.padding(16.dp) else Modifier.padding(start = 8.dp, end = 8.dp, bottom = 88.dp)
 
     /** `transactions?category=3&from=2026-12-01&to=2026-12-31` */
     fun filterFrom(route: String): TransactionFilter {
@@ -278,20 +281,17 @@ object MizanNavigation {
         CompositionLocalProvider(LocalHelp provides help) { Column(Modifier.fillMaxSize()) {
             if (ui.settings.demo) DemoBanner { app.leaveDemo() }
             Row(Modifier.weight(1f).then(if (ui.settings.demo) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
-            if (wide) NavigationRail(containerColor = MaterialTheme.colorScheme.background, header = { AddButton(quick, ::go) }) {
-                tabs.forEach { x -> NavigationRailItem(x.route == here, { if (x.route == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x.route) }, { Icon(x.icon, null) }, Modifier.testTag("tab_${x.route}"), label = { Text(t(x.label), maxLines = 1) }) }
+            if (wide) NavigationRail(containerColor = MaterialTheme.colorScheme.background, header = { AddButton(quick, 60.dp, ::go) }) {
+                tabsFor(ui.settings.simpleMode).forEach { x -> NavigationRailItem(x.route == here, { if (x.route == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x.route) }, { Icon(x.icon, null) }, Modifier.testTag("tab_${x.route}"), label = { Text(t(x.label), maxLines = 1) }) }
             }
-            val hiding = rememberHideOnScroll(here)
-            Box(Modifier.weight(1f).then(if (onTab && !wide) Modifier.nestedScroll(hiding) else Modifier)) {
+            Box(Modifier.weight(1f)) {
                 val bottom = if (onTab && !wide) 80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 Graph(nav, s, app, quick, ledger, tools, PaddingValues(bottom = bottom), wide, ::go)
-                if (onTab && !wide) {
-                    BottomBar(here, Modifier.align(Alignment.BottomCenter)) { x -> if (x == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x) }
-                    // Low and at the side, where a thumb is, and above the five tabs instead of between them.
-                    if (here != "tools") androidx.compose.animation.AnimatedVisibility(hiding.visible, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 14.dp), enter = androidx.compose.animation.scaleIn() + fadeIn(), exit = androidx.compose.animation.scaleOut() + fadeOut()) { AddButton(quick, ::go) }
-                }
+                // The button is part of the bar, so it can never lie over anything on the page.
+                if (onTab && !wide) BottomBar(here, ui.settings.simpleMode, Modifier.align(Alignment.BottomCenter), { AddButton(quick, 52.dp, ::go) }) { x -> if (x == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x) }
             }
-        } } }
+            }
+        } }
         QuickAddHost(quick, s, onOuting = { go("outing/$it") })
         val adding by quick.ui.collectAsStateWithLifecycle()
         val divide by quick.divide.collectAsStateWithLifecycle()
@@ -320,11 +320,11 @@ private fun DemoBanner(onLeave: () -> Unit) = androidx.compose.material3.Surface
 /** A tap adds an expense. Holding it opens the other things one can add. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun AddButton(quick: QuickAddViewModel, go: (String) -> Unit) {
+private fun AddButton(quick: QuickAddViewModel, size: Dp, go: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box {
-        androidx.compose.material3.Surface(Modifier.size(60.dp), shape = MaterialTheme.shapes.large, color = androidx.compose.ui.graphics.Color(style.tokens.fab), contentColor = androidx.compose.ui.graphics.Color(style.tokens.onFab), shadowElevation = 6.dp) {
+        androidx.compose.material3.Surface(Modifier.size(size), shape = MaterialTheme.shapes.large, color = androidx.compose.ui.graphics.Color(style.tokens.fab), contentColor = androidx.compose.ui.graphics.Color(style.tokens.onFab), shadowElevation = 2.dp) {
             Box(
                 Modifier.fillMaxSize().combinedClickable(role = androidx.compose.ui.semantics.Role.Button, onLongClickLabel = t("More ways to add"), onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); open = true }) { quick.openNew() }.testTag("add"),
                 contentAlignment = Alignment.Center,
@@ -345,13 +345,18 @@ private fun AddButton(quick: QuickAddViewModel, go: (String) -> Unit) {
 }
 
 @Composable
-private fun BottomBar(here: String, modifier: Modifier, onTab: (String) -> Unit) {
+private fun BottomBar(here: String, simple: Boolean, modifier: Modifier, add: @Composable () -> Unit, onTab: (String) -> Unit) {
+    val shown = tabsFor(simple)
+    @Composable fun androidx.compose.foundation.layout.RowScope.all() = shown.forEachIndexed { i, x ->
+        if (i == shown.size / 2) Box(Modifier.weight(1f).align(Alignment.CenterVertically), contentAlignment = Alignment.Center) { add() }
+        Item(x, here, onTab)
+    }
     val s = style; val color = androidx.compose.ui.graphics.Color(s.tokens.navBar)
-    if (s.look.nav != app.mizan.core.theme.NavStyle.PILL) return NavigationBar(modifier.fillMaxWidth(), containerColor = color, tonalElevation = 0.dp) { tabs.forEach { x -> Item(x, here, onTab) } }
+    if (s.look.nav != app.mizan.core.theme.NavStyle.PILL) return NavigationBar(modifier.fillMaxWidth(), containerColor = color, tonalElevation = 0.dp) { all() }
     // Floats above the page. Its corners are clear, so what scrolls behind it can be seen there.
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
     androidx.compose.material3.Surface(modifier.padding(WindowInsets.navigationBars.asPaddingValues()).padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth(), shape = shape, color = color, border = s.border ?: androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shadowElevation = 6.dp) {
-        NavigationBar(Modifier.fillMaxWidth().height(68.dp), containerColor = androidx.compose.ui.graphics.Color.Transparent, tonalElevation = 0.dp, windowInsets = WindowInsets(0, 0, 0, 0)) { tabs.forEach { x -> Item(x, here, onTab) } }
+        NavigationBar(Modifier.fillMaxWidth().height(68.dp), containerColor = androidx.compose.ui.graphics.Color.Transparent, tonalElevation = 0.dp, windowInsets = WindowInsets(0, 0, 0, 0)) { all() }
     }
 }
 

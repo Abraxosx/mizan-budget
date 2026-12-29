@@ -1930,7 +1930,7 @@ def looks():
     time.sleep(1)
     tap("#edit_account")
     time.sleep(1)
-    tap("More options", scroll=2)
+    tap("More", scroll=2)
     tap("#style_section", scroll=4)
     time.sleep(1)
     tap("Two colors", scroll=3)

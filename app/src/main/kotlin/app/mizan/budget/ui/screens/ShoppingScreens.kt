@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import app.mizan.budget.ui.sideScroll
 import app.mizan.budget.ui.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -189,7 +190,7 @@ private fun ListForm(l: ShoppingList, s: FinanceState, vm: ShoppingViewModel, on
     val categories = QuickAddViewModel.categoriesFor(s.activeCategories, TxType.EXPENSE)
     FormSheet(if (l.id == 0L) t("New list") else t("Edit list"), onDismiss, t("Save"), name.isNotBlank(), { vm.saveList(l.copy(name = name, categoryId = category, familyId = if (shared) space?.id else null, createdAt = l.createdAt), onSaved) }, if (l.id == 0L) null else ({ deleting = true })) {
         TextBox(name, { name = it }, t("Name"))
-        if (l.id == 0L) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Weekly bazaar", "Supermarket", "Household", "Trip").forEach { x -> f.t(x).let { v -> Chip(v) { name = v } } } }
+        if (l.id == 0L) Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Weekly bazaar", "Supermarket", "Household", "Trip").forEach { x -> f.t(x).let { v -> Chip(v) { name = v } } } }
         CategoryBox(s, categories, s.category(category), label = t("Paid from this category"), none = t("Uncategorized")) { category = it?.id }
         if (l.id == 0L && FamilyRepository.can(space?.role, FamilyAction.MANAGE_LISTS)) SwitchRow(t("Share with family"), shared, t("Everyone in the family sees this list and can tick things off")) { shared = it }
     }
@@ -229,7 +230,7 @@ fun ShoppingListScreen(id: Long, s: FinanceState, vm: ShoppingViewModel, onBack:
                         TextBox(text, { text = it }, t("Add, for example: 2 kg tomatoes, bread"), Modifier.weight(1f).testTag("add_item"))
                         IconButton({ vm.add(text, list); text = "" }, Modifier.testTag("add_item_button"), enabled = text.isNotBlank()) { Icon(Icons.Rounded.Add, t("Add to list")) }
                     }
-                    if (again.isNotEmpty()) { VSpace(8.dp); Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { again.forEach { x -> Chip(x.name, icon = if (x.favorite) Icons.Rounded.Star else null) { vm.addAgain(x, list); text = "" } } } }
+                    if (again.isNotEmpty()) { VSpace(8.dp); Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { again.forEach { x -> Chip(x.name, icon = if (x.favorite) Icons.Rounded.Star else null) { vm.addAgain(x, list); text = "" } } } }
                 }
             }
             if (manage) item(key = "shelves") { Shelves(items.map { it.name.lowercase() }.toSet(), items.isEmpty()) { vm.add(it, list) } }

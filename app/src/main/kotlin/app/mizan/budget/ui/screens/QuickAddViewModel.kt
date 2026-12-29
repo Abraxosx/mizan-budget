@@ -116,6 +116,8 @@ data class QuickAddUi(
     val suggestions: List<Transaction> = emptyList(),
     val listening: Boolean = false,
     val heard: String = "",
+    /** The category came from the time of the day and gives way to anything that is known better. */
+    val guessed: Boolean = false,
     val scanning: Boolean = false,
     val askFor: AskFor = AskFor.NOTHING,
     val more: Boolean = false,
@@ -305,6 +307,16 @@ class QuickAddViewModel(
         return recent ?: active.firstOrNull { it.pinned }?.id ?: active.firstOrNull()?.id
     }
 
+    /** Coffee in the morning and dinner in the evening, once that is really a habit. */
+    private fun usualCategory(s: FinanceState): Long? {
+        val zone = java.time.ZoneId.systemDefault()
+        fun minute(at: Long) = java.time.Instant.ofEpochMilli(at).atZone(zone).let { it.hour * 60 + it.minute }
+        val fit = s.activeCategories.filter { it.kind == CategoryKind.EXPENSE }.map { it.id }.toSet()
+        // Only entries typed in on the day itself tell a time.
+        val past = s.transactions.asSequence().filter { it.type == TxType.EXPENSE && it.splits.isEmpty() && it.source == TxSource.MANUAL && it.categoryId in fit && it.date > s.today.plusDays(-60) }.take(400).map { minute(it.utcMillis) to it.categoryId!! }.toList()
+        return app.mizan.core.domain.Habit.category(past, minute(Clock.now()))
+    }
+
     /** Where money from this account went last time. */
     private fun lastTarget(s: FinanceState, from: Long?): Long? {
         val group = s.transactions.firstOrNull { it.type == TxType.TRANSFER && it.accountId == from && it.amount < 0 }?.transferGroup ?: return null
@@ -314,7 +326,8 @@ class QuickAddViewModel(
     fun openNew(type: TxType = TxType.EXPENSE, accountId: Long? = null, categoryId: Long? = null, ask: QuickAddUi.AskFor = QuickAddUi.AskFor.NOTHING) = work {
         val s = store.current()
         val from = accountId?.takeIf { id -> s.activeAccounts.any { it.id == id } } ?: spendingAccount(s, if (type == TxType.INCOME) type else TxType.EXPENSE)
-        show(QuickAddUi(open = true, type = type, accountId = from, toAccountId = if (type == TxType.TRANSFER) lastTarget(s, from) else null, categoryId = categoryId, date = s.today, askFor = ask))
+        val usual = if (type == TxType.EXPENSE && ask == QuickAddUi.AskFor.NOTHING) usualCategory(s) else null
+        show(QuickAddUi(open = true, type = type, accountId = from, toAccountId = if (type == TxType.TRANSFER) lastTarget(s, from) else null, categoryId = categoryId ?: usual, guessed = categoryId == null && usual != null, date = s.today, askFor = ask))
         suggest("")
     }
 
@@ -567,7 +580,7 @@ class QuickAddViewModel(
     /** Autocomplete also brings back the category used last time, unless one was chosen already or it no longer fits. */
     fun choose(t: Transaction, s: FinanceState) = state.update { u ->
         val kind = if (u.type == TxType.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE
-        u.copy(payee = t.payee, categoryId = u.categoryId ?: t.categoryId?.takeIf { id -> s.activeCategories.any { it.id == id && it.kind == kind } }, suggestions = emptyList())
+        u.copy(payee = t.payee, guessed = false, categoryId = u.categoryId?.takeIf { !u.guessed } ?: t.categoryId?.takeIf { id -> s.activeCategories.any { it.id == id && it.kind == kind } } ?: u.categoryId, suggestions = emptyList())
     }
 
     fun listen(language: String) {

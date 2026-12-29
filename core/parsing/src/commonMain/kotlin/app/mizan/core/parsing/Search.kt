@@ -44,7 +44,7 @@ data class SearchQuery(val words: List<String> = emptyList(), val min: Long? = n
                     x == "this" && y == "week" || x == "هذا" && y == "الاسبوع" -> Period(today.plusDays(-6), today) to 2
                     x == "this" && y == "month" || x == "هذا" && y == "الشهر" -> TimeRanges.monthOf(today) to 2
                     x == "last" && y == "year" -> Period(CalendarDate.of(today.year - 1, 1, 1), CalendarDate.of(today.year - 1, 12, 31)) to 2
-                    x.length >= 3 && months.any { it == x || it.take(3) == x && x != "may" } && (i == 0 || at(i - 1) in fill || w.size > 1) -> {
+                    x.length >= 3 && (x != "may" || w.size > 1) && months.any { it == x || it.take(3) == x } && (i == 0 || at(i - 1) in fill || w.size > 1) -> {
                         val m = months.indexOfFirst { it == x || it.take(3) == x } + 1
                         TimeRanges.monthOf(CalendarDate.of(if (m > today.month) today.year - 1 else today.year, m, 1)) to 1
                     }

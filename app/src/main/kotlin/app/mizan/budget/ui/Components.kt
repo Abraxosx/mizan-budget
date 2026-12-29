@@ -553,6 +553,10 @@ fun Modifier.fadingEdge(more: () -> Boolean, before: () -> Boolean = { false }):
     }
 }
 
+/** A row that scrolls to the side and fades out where there is more. */
+@Composable
+fun Modifier.sideScroll(state: androidx.compose.foundation.ScrollState = rememberScrollState()): Modifier = fadingEdge({ state.canScrollForward }, { state.canScrollBackward }).horizontalScroll(state)
+
 /** Horizontally scrolling single choice. */
 @Composable
 fun <T> ChoiceChips(options: List<T>, selected: T?, label: @Composable (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
@@ -892,7 +896,7 @@ fun ColorChoice(colors: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
     val f = fmt
     var own by rememberSaveable { mutableStateOf(false) }
     if (own) app.mizan.budget.ui.look.ColorSheet(t("Color of your own"), selected, { own = false }) { onSelect(it) }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         val mine = selected != 0 && selected !in colors
         Box(Modifier.size(48.dp).clip(CircleShape).selectable(mine, role = Role.Button) { own = true }.testTag("own_color"), contentAlignment = Alignment.Center) {
             val rainbow = remember { androidx.compose.ui.graphics.Brush.sweepGradient(listOf(0xFFE35D5D, 0xFFE8B04A, 0xFF4CB27A, 0xFF4A90D9, 0xFF9A6BD0, 0xFFE35D5D).map { Color(it) }) }

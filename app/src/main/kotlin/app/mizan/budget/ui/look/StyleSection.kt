@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.mizan.budget.data.Styled
+import app.mizan.budget.ui.sideScroll
 import app.mizan.budget.ui.AccentChoices
 import app.mizan.budget.ui.CategoryIcons
 import app.mizan.budget.ui.ChoiceChips
@@ -71,7 +72,7 @@ fun StyleSection(kind: Styled, id: Long, color: Int, name: String, account: Bool
                 ChoiceChips(CardShape.entries.toList(), s.shape, { f.t(when (it) { CardShape.CARD -> "Card"; CardShape.PILL -> "Pill"; CardShape.ROW -> "Flat row" }) }) { put(s.copy(shape = it)) }
                 SwitchRow(t("Show the last 4 digits"), s.tail) { put(s.copy(tail = it)) }
                 Text(t("Sign"), style = MaterialTheme.typography.titleSmall)
-                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.sideScroll(), verticalAlignment = Alignment.CenterVertically) {
                     listOf("", "bank", "payments", "savings", "add_card", "home", "work", "store", "car", "phone", "trend", "diamond", "gift", "shield", "key", "flight", "child", "leaf").filter { it.isEmpty() || CategoryIcons.has(it) }.forEach { k ->
                         IconButton({ put(s.copy(emblem = k)) }, Modifier.testTag("emblem_$k")) { if (k.isEmpty()) Text(t("Auto"), style = MaterialTheme.typography.labelMedium, color = if (s.emblem.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) else Icon(CategoryIcons.of(k), k, tint = if (s.emblem == k) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
                     }

@@ -26,11 +26,13 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED, TIMED }
 enum class Digest { OFF, DAILY, WEEKLY }
 
 enum class HomeCard {
-    SAFE, ACTIONS, PILLS, START, DUE, CONSCIENCE, ALERTS, CASH, SPEED, ACCOUNTS, BUDGETS, RECENT, UPCOMING, TEMPLATES, RATE, DISCOVER, SAVINGS, GOALS, WORTH, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, TIP, NARRATIVE, SHORTCUTS, SUBSCRIPTIONS, INSTALLMENTS, OUTINGS, GROUPS, LOYALTY;
+    SAFE, ACTIONS, PILLS, START, DUE, CHECKIN, CONSCIENCE, ALERTS, CASH, SPEED, ACCOUNTS, BUDGETS, RECENT, PLAN, CHART, UPCOMING, TEMPLATES, RATE, DISCOVER, SAVINGS, GOALS, WORTH, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, TIP, NARRATIVE, SHORTCUTS, SUBSCRIPTIONS, INSTALLMENTS, OUTINGS, GROUPS, LOYALTY;
 
     companion object {
         /** What a new person sees. A few calm cards; notices show up only when there is something to say. */
-        val SHOWN = setOf(SAFE, ACTIONS, PILLS, START, DUE, CONSCIENCE, ALERTS, CASH, SPEED, ACCOUNTS, BUDGETS, RECENT)
+        /** The only ones while it has to be simple. */
+        val SIMPLE = setOf(SAFE, ACTIONS, PILLS, START, DUE, CHECKIN, ALERTS, SPEED, ACCOUNTS, BUDGETS, RECENT)
+        val SHOWN = setOf(SAFE, ACTIONS, PILLS, START, DUE, CHECKIN, CONSCIENCE, ALERTS, CASH, SPEED, ACCOUNTS, BUDGETS, RECENT)
         /** Everything else waits in the catalog. */
         val HIDDEN: Set<HomeCard> = entries.toSet() - SHOWN
         val COMPACT = emptySet<HomeCard>()
@@ -193,6 +195,27 @@ data class AppSettings(
     val findByEmail: Boolean = false,
     /** Routes of the tools in the first row, with commas. Empty shows the usual ones. */
     val pinnedTools: String = "",
+    /** What was typed in: trade, lent and owed. */
+    val zakatExtra: String = "",
+    /** The Islamic day zakat is due, as month-day. */
+    val zakatDay: String = "",
+    val zakatGold: Boolean = false,
+    val zakatSolar: Boolean = false,
+    /** Two lists of life events to compare, see [app.mizan.core.domain.LifeEvent]. */
+    val scenarios: String = "",
+    /** The first day of the last period whose rest was moved or left. */
+    val sweepDone: Long = 0,
+    val roundUpGoal: Long = 0,
+    /** Expenses are rounded up to this and the rest goes to a goal. 0 is off. */
+    val roundUp: Long = 0,
+    /** The question whose chart is on Home. */
+    val pinnedChart: String = "",
+    /** Tools opened last, the newest first, with commas. */
+    val recentTools: String = "",
+    /** The day of the last weekly look, counted from 1970. */
+    val lastCheckin: Long = 0,
+    /** Whoever has seen once how Safe to spend is worked out needs no hint any more. */
+    val formulaSeen: Boolean = false,
     /** Only what is needed every day. Everything else is one switch away and nothing is deleted. */
     val simpleMode: Boolean = false,
     /** How the income is divided, see [app.mizan.core.math.MoneyPlan]. Empty without a plan. */
@@ -310,6 +333,18 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             p[K_HANDLE] = s.handle
             p[K_FIND] = s.findByEmail
             p[K_PINNED] = s.pinnedTools
+            p[K_ZAKAT_EXTRA] = s.zakatExtra
+            p[K_ZAKAT_DAY] = s.zakatDay
+            p[K_ZAKAT_GOLD] = s.zakatGold
+            p[K_ZAKAT_SOLAR] = s.zakatSolar
+            p[K_SCENARIOS] = s.scenarios
+            p[K_SWEEP_DONE] = s.sweepDone
+            p[K_ROUND_UP_GOAL] = s.roundUpGoal
+            p[K_ROUND_UP] = s.roundUp
+            p[K_PINNED_CHART] = s.pinnedChart
+            p[K_RECENT_TOOLS] = s.recentTools
+            p[K_LAST_CHECKIN] = s.lastCheckin
+            p[K_FORMULA_SEEN] = s.formulaSeen
             p[K_SIMPLE_MODE] = s.simpleMode
             p[K_MONEY_PLAN] = s.moneyPlan
             p[K_HIDDEN_TOOLS] = s.hiddenTools
@@ -488,6 +523,18 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             handle = p[K_HANDLE] ?: d.handle,
             findByEmail = p[K_FIND] ?: d.findByEmail,
             pinnedTools = p[K_PINNED] ?: d.pinnedTools,
+            zakatExtra = p[K_ZAKAT_EXTRA] ?: d.zakatExtra,
+            zakatDay = p[K_ZAKAT_DAY] ?: d.zakatDay,
+            zakatGold = p[K_ZAKAT_GOLD] ?: d.zakatGold,
+            zakatSolar = p[K_ZAKAT_SOLAR] ?: d.zakatSolar,
+            scenarios = p[K_SCENARIOS] ?: d.scenarios,
+            sweepDone = p[K_SWEEP_DONE] ?: d.sweepDone,
+            roundUpGoal = p[K_ROUND_UP_GOAL] ?: d.roundUpGoal,
+            roundUp = p[K_ROUND_UP] ?: d.roundUp,
+            pinnedChart = p[K_PINNED_CHART] ?: d.pinnedChart,
+            recentTools = p[K_RECENT_TOOLS] ?: d.recentTools,
+            lastCheckin = p[K_LAST_CHECKIN] ?: d.lastCheckin,
+            formulaSeen = p[K_FORMULA_SEEN] ?: d.formulaSeen,
             simpleMode = p[K_SIMPLE_MODE] ?: d.simpleMode,
             moneyPlan = p[K_MONEY_PLAN] ?: d.moneyPlan,
             hiddenTools = p[K_HIDDEN_TOOLS] ?: d.hiddenTools,
@@ -603,6 +650,18 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val K_HANDLE = string("handle")
         val K_FIND = boolean("find_email")
         val K_PINNED = string("pinned_tools")
+        val K_ZAKAT_EXTRA = string("zakat_extra")
+        val K_ZAKAT_DAY = string("zakat_day")
+        val K_ZAKAT_GOLD = boolean("zakat_gold")
+        val K_ZAKAT_SOLAR = boolean("zakat_solar")
+        val K_SCENARIOS = string("scenarios")
+        val K_SWEEP_DONE = long("sweep_done")
+        val K_ROUND_UP_GOAL = long("round_up_goal")
+        val K_ROUND_UP = long("round_up")
+        val K_PINNED_CHART = string("pinned_chart")
+        val K_RECENT_TOOLS = string("recent_tools")
+        val K_LAST_CHECKIN = long("last_checkin")
+        val K_FORMULA_SEEN = boolean("formula_seen")
         val K_SIMPLE_MODE = boolean("simple_mode")
         val K_MONEY_PLAN = string("money_plan")
         val K_HIDDEN_TOOLS = string("hidden_tools")

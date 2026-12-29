@@ -43,6 +43,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mizan.budget.data.FinanceState
+import app.mizan.budget.ui.sideScroll
 import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.BigMoney
@@ -171,7 +172,7 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, share: Shar
                 SectionCard {
                     CardTitle(t("Ask for your money"))
                     Hint(t("Opens your messages with a friendly text. You choose who gets it."))
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth().sideScroll().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         plan.filter { it.to == 0 }.forEach { x ->
                             Chip(g.members[x.from] + " · " + f.money(x.amount, g.currency), icon = Icons.AutoMirrored.Rounded.Send, modifier = Modifier.testTag("remind_${x.from}")) {
                                 val text = f.t("Hi %1! For %2 there is still %3 open between us. Whenever it suits you.", g.members[x.from], g.name, f.money(x.amount, g.currency, reveal = true))

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PushPin
+import app.mizan.budget.ui.sideScroll
 import app.mizan.budget.ui.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -355,6 +356,7 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
         c.debts.filter { it.balance > 0 }.take(3).forEach { add("Debt ${it.name}: ${money(it.balance)}") }
     }.joinToString("\n")
 
+    fun home(chart: String) = work { settings.update { it.copy(pinnedChart = chart, hiddenCards = it.hiddenCards - app.mizan.budget.data.HomeCard.CHART) }; Messages.show("The chart is on Home now") }
     fun keep(chart: String) = work { settings.update { it.copy(savedCharts = (it.savedCharts - chart + chart).takeLast(MOST_CHARTS)) }; Messages.show("Kept under Insights") }
 
     private companion object {
@@ -375,7 +377,7 @@ fun KeptChart(question: String, s: FinanceState, onRemove: () -> Unit, go: (Stri
             IconButton({ go("copilot") }) { Icon(Icons.Rounded.AutoAwesome, t("Ask Mizan")) }
             IconButton(onRemove) { Icon(Icons.Rounded.Close, t("Remove")) }
         }
-        a?.let { x -> x.messages.lastOrNull()?.let { Hint(f.message(it)) }; x.chart?.let { VSpace(10.dp); AnswerPicture(it, f, go = go) } ?: Hint(t("Nothing recorded for this period yet.")) }
+        a?.let { x -> x.messages.lastOrNull()?.let { Hint(f.message(it)) }; x.chart?.let { c -> VSpace(10.dp); Shareable(question, { c.table(f) }, null) { AnswerPicture(c, f, go = go) } } ?: Hint(t("Nothing recorded for this period yet.")) }
     }
 }
 
@@ -401,7 +403,7 @@ fun CopilotScreen(s: FinanceState, vm: CopilotViewModel, plan: PlanViewModel, st
                 items(turns.size, key = { turns[it].id }) { i -> Turn(turns[i], f, plan, vm, go, if (i == turns.lastIndex) ::send else null) }
             }
             if (talk.on) VoicePanel(talk, s.settings, vm, { vm.interrupt(f) }) { mic(false) }
-            else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            else Row(Modifier.fillMaxWidth().sideScroll().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("How much can I spend today?", "Chart of my spending by weekday", "Pie chart of my spending by shop", "Compare this month with last month", "Projection of my savings for 5 years", "Burn-down pace of this month", "Show my notes", "Raise my Dining limit to 15%", "Show my cash flow", "Report of all categories", "Tell me a joke", "Forecast 90 days", "Show my spending month by month", "Check my finances", "What if I save 100,000 a month?", "Create a 50/30/20 budget", "Compare with last month", "How is my portfolio?", "How do I import a CSV file?").forEach { q -> f.t(q).let { x -> Chip(x) { send(x) } } }
             }
             Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -461,7 +463,7 @@ private fun VoicePanel(talk: VoiceTalk, settings: app.mizan.budget.data.AppSetti
                 }
                 IconButton({ vm.endVoice() }, Modifier.testTag("voice_end")) { Icon(Icons.Rounded.Close, t("End the conversation")) }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (talk.step == VoiceTalk.Step.SPEAKING) Chip(t("Stop speaking"), icon = Icons.Rounded.Close, modifier = Modifier.testTag("voice_interrupt"), onClick = onInterrupt)
                 if (talk.step == VoiceTalk.Step.IDLE) Chip(t("Speak"), icon = Icons.Rounded.Mic, modifier = Modifier.testTag("voice_again"), onClick = onAgain)
                 Chip(if (settings.voiceReplies) t("Answers aloud") else t("Answers silent"), settings.voiceReplies, modifier = Modifier.testTag("voice_mute")) { vm.voice { it.copy(voiceReplies = !it.voiceReplies) } }
@@ -484,7 +486,7 @@ private fun Turn(turn: ChatTurn, f: Formatter, plan: PlanViewModel, vm: CopilotV
         if (a == null) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else AnswerCard(a, turn.reworded, f, plan, go, turn, vm)
         if (turn.free) Hint(t("Written by the language model on this phone. It can be wrong."))
         if (a?.made == true && a.chart != null) OutlinedButton({ vm.keep(turn.asked) }, Modifier.testTag("keep_chart")) { Icon(Icons.Rounded.PushPin, null, Modifier.padding(end = 8.dp).size(18.dp)); Text(t("Keep this chart")) }
-        if (a != null && onAsk != null && a.next.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { a.next.forEach { q -> f.t(q).let { x -> Chip(x) { onAsk(x) } } } }
+        if (a != null && onAsk != null && a.next.isNotEmpty()) Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { a.next.forEach { q -> f.t(q).let { x -> Chip(x) { onAsk(x) } } } }
     }
 }
 
@@ -497,7 +499,7 @@ fun AnswerCard(a: CopilotAnswer, reworded: String?, f: Formatter, plan: PlanView
         else a.messages.forEachIndexed { i, m -> Text(f.message(m), Modifier.padding(top = if (i == 0) 0.dp else 6.dp), style = if (i == 0) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium) }
         a.articles.forEachIndexed { i, x -> if (i > 0) VSpace(14.dp); Text(x.title, style = MaterialTheme.typography.titleMedium); VSpace(4.dp); Text(x.body, style = MaterialTheme.typography.bodyMedium) }
         if (a.series.size > 1) { VSpace(10.dp); TrendChart(a.series.toImmutableList(), t("Now"), "", height = 110.dp) }
-        a.chart?.let { VSpace(12.dp); AnswerPicture(it, f, legend = a.breakdown.isEmpty(), go = go) }
+        a.chart?.let { c -> VSpace(12.dp); if (a.made && turn != null && vm != null) Shareable(turn.asked, { c.table(f) }, { vm.home(turn.asked) }) { AnswerPicture(c, f, legend = a.breakdown.isEmpty(), go = go) } else AnswerPicture(c, f, legend = a.breakdown.isEmpty(), go = go) }
         if (a.breakdown.isNotEmpty()) {
             VSpace(8.dp)
             val max = a.breakdown.maxOf { MoneyMath.abs(it.amount) }
