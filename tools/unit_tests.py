@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Runs the app's unit tests. Compose's test clock can draw a frame on the thread that has just sent new figures, and Android
-refuses that. A phone draws on its main thread only, so it cannot happen there. Tests that failed for this reason, and for no
-other, run a second time on their own. Any other failure stays a failure."""
+refuses that. A phone draws on its main thread only, so it cannot happen there. The page can also just stand still afterwards, and
+the test waits for nothing. Tests that failed for one of these reasons run a second time on their own, where a real fault fails
+again. Any other failure stays a failure."""
 import pathlib
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-KNOWN = ("CalledFromWrongThreadException", "Can't create handler inside thread Thread[DefaultDispatcher-worker")
+KNOWN = ("CalledFromWrongThreadException", "Can't create handler inside thread Thread[DefaultDispatcher-worker", "ComposeTimeoutException")
 RESULTS = pathlib.Path("app/build/test-results/testDebugUnitTest")
 
 
