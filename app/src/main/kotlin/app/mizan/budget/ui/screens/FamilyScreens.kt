@@ -431,7 +431,7 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
                     val ever = r.contributedIn(null)
                     r.shares.forEachIndexed { i, c ->
                         val difference = c.difference
-                        RankedBar(name(c.memberId), f.money(c.amount, currency), f.percent(c.shareBps) + " · " + t("all time %1", f.money(ever[c.memberId] ?: 0, currency)), c.amount, max, chartColor(0, i)) {}
+                        RankedBar(name(c.memberId), f.money(c.amount, currency), f.percent(c.shareBps) + " · " + t("all time %1", f.money(ever[c.memberId] ?: 0, currency)), c.amount, max, chartColor(0, i))
                         if (difference != null && c.target != 0L) Hint(if (difference >= 0) t("Agreed %1, %2 more than that", f.money(c.target!!, currency), f.money(difference, currency)) else t("Agreed %1, %2 to go", f.money(c.target!!, currency), f.money(-difference, currency)))
                     }
                     if (r.contributed.values.all { it == 0L }) Hint(t("Nothing was contributed in this month."))
@@ -462,7 +462,7 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
                         }
                         VSpace(8.dp)
                         Text(t("Paid by"), style = MaterialTheme.typography.titleSmall)
-                        r.byMember.forEachIndexed { i, (m, v) -> RankedBar(name(m), f.money(v, currency), null, v, r.byMember.first().second, chartColor(0, i)) {} }
+                        r.byMember.forEachIndexed { i, (m, v) -> RankedBar(name(m), f.money(v, currency), null, v, r.byMember.first().second, chartColor(0, i)) }
                     }
                 }
                 item(key = "trend") {

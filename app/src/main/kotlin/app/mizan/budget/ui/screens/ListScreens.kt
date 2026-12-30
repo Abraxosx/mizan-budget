@@ -467,7 +467,7 @@ fun ReviewScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel,
                 item(key = x.id) {
                     SectionCard(Modifier.animateItem()) {
                         ListRow(x.payee.ifBlank { f.t(f.typeName(x.type)) }, subtitle = listOfNotNull(f.date(x.date), x.categoryHint?.let(f::t), x.accountHint?.let { "•••• $it" }).joinToString(" · "), trailing = { MoneyText(if (x.type == TxType.INCOME) x.amount else -x.amount, currency = x.currency, signed = true, color = if (x.type == TxType.INCOME) moneyColors.income else MaterialTheme.colorScheme.onSurface) })
-                        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) { Button({ quick.openSuggestion(x) }) { Text(t("Review and save")) }; LinkButton({ plan.dismissSuggestion(x) }) { Text(t("Dismiss")) } }
+                        Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) { Button({ quick.openSuggestion(x) }) { Text(t("Review and save")) }; LinkButton({ plan.dismissSuggestion(x) }) { Text(t("Dismiss")) } }
                     }
                 }
             }

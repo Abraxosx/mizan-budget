@@ -159,7 +159,7 @@ private fun BucketCard(c: Category, b: BucketBalance, s: FinanceState, vm: Bucke
         Hint(
             t("%1 of %2", f.money(b.spent), f.money(b.available)) + (if (b.carriedIn != 0L) " · " + t("%1 carried over", f.money(b.carriedIn, signed = true)) else "") + if (b.moved != 0L) " · " + t("%1 moved", f.money(b.moved, signed = true)) else "",
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
             if (b.remaining < 0) Button({ moving = true }) { Text(t("Cover it")) } else LinkButton({ moving = true }) { Text(t("Move money")) }
             LinkButton({ go("transactions?from=${s.context.period.start}&to=${s.context.period.end}&category=${c.id}") }) { Text(t("See entries")) }
         }

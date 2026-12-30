@@ -219,7 +219,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, onBack: (() -> Unit)
             if (view == InsightView.OVERVIEW) s.settings.savedCharts.forEach { q ->
                 item(key = "chart:$q", contentType = "chart") { KeptChart(q, s, { work.launch { settings.update { it.copy(savedCharts = it.savedCharts - q) } } }, go) }
             }
-            if (view == InsightView.OVERVIEW) item(key = "draw", contentType = "link") { SectionCard(onClick = { go("copilot") }) { CardTitle(t("Another chart?")); Hint(t("Ask Mizan for it, such as: groceries and fuel per month, or a pie of my shops. Keep it, and it stays on this page.")) } }
+            if (view == InsightView.OVERVIEW) item(key = "draw", contentType = "link") { SectionCard(onClick = { go("copilot") }) { CardTitle(t("Another chart?"), opens = true); Hint(t("Ask Mizan for it, such as: groceries and fuel per month, or a pie of my shops. Keep it, and it stays on this page.")) } }
             if (habits) item(key = "heat", contentType = "heat") {
                 val month = TimeRanges.monthOf(minOf(period.end, s.today))
                 SectionCard {
@@ -229,8 +229,8 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, onBack: (() -> Unit)
             }
             if (habits) item(key = "week", contentType = "bars") { WeekAndHours(r, s, f) { entries("&type=EXPENSE$it") } }
             // These describe the whole of your money, not one side of it.
-            if (trends && scope == null) item(key = "year", contentType = "link") { SectionCard(onClick = { go("year") }) { CardTitle(t("Your year in review")); Hint(t("The year in a few figures, with a picture you can share. It shows no amounts.")) } }
-            if (trends && scope == null) item(key = "savings", contentType = "link") { SectionCard(onClick = { go("savings") }) { CardTitle(t("Savings and projections")); Hint(t("What you saved each month, and where that leads in 1 and 5 years")) } }
+            if (trends && scope == null) item(key = "year", contentType = "link") { SectionCard(onClick = { go("year") }) { CardTitle(t("Your year in review"), opens = true); Hint(t("The year in a few figures, with a picture you can share. It shows no amounts.")) } }
+            if (trends && scope == null) item(key = "savings", contentType = "link") { SectionCard(onClick = { go("savings") }) { CardTitle(t("Savings and projections"), opens = true); Hint(t("What you saved each month, and where that leads in 1 and 5 years")) } }
             if (trends && scope == null) item(key = "gauge", contentType = "gauge") { SavingsAndRunway(r, s, f) }
             if (habits && r.merchants.isNotEmpty()) item(key = "merchants", contentType = "merchants") {
                 SectionCard {

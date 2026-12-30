@@ -259,7 +259,7 @@ fun ToolsHubScreen(settings: AppSettings, app: AppViewModel, padding: PaddingVal
             if (wanted.isEmpty()) {
                 item(key = "pinned", contentType = "pinned") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { SectionLabel(t("Pinned"), Modifier.weight(1f)); androidx.compose.material3.TextButton({ pinning = true }, Modifier.testTag("edit_pins")) { Text(t("Edit")) } }
+                        Row(verticalAlignment = Alignment.Bottom) { SectionLabel(t("Pinned"), Modifier.weight(1f)); LinkButton({ pinning = true }, Modifier.testTag("edit_pins"), cut = 14.dp) { Text(t("Edit")) } }
                         PlaceGrid(pins, "pin", ::go)
                         if (recent.isNotEmpty()) { SectionLabel(t("Used last")); PlaceGrid(recent, "recent", ::go) }
                     }

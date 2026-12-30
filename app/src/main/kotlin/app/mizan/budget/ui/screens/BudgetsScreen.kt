@@ -229,7 +229,7 @@ private fun TotalCard(s: FinanceState, views: List<BudgetPlanner.BudgetView>, ru
         val saving = s.limitOf(s.savingsCategory?.id)?.limit ?: s.context.safe.input.goalContributions
         val spending = BudgetPlanner.apart(views.filter { v -> v.budget.categoryIds.isNotEmpty() && v.budget.categoryIds != listOfNotNull(s.savingsCategory?.id) }, s.categories)
         val free = ZeroBased.unassigned(s.context.safe.input.income, spending.map { it.budget.limit } + saving + s.context.safe.input.sinkingFunds)
-        if (running && s.context.safe.input.income > 0) { VSpace(4.dp); if (free >= 0) HeroText(t("Income not divided yet: %1", f.money(free)))
+        if (running && s.context.safe.input.income > 0) { VSpace(if (free < 0) 8.dp else 2.dp); if (free >= 0) HeroText(t("Income not divided yet: %1", f.money(free)))
             else androidx.compose.material3.Surface(onFix, Modifier.heightIn(min = 48.dp).testTag("fix_over"), shape = MaterialTheme.shapes.large, color = moneyColors.warning, contentColor = moneyColors.warning.let { w -> if (0.2126f * w.red * w.red + 0.7152f * w.green * w.green + 0.0722f * w.blue * w.blue > 0.18f) androidx.compose.ui.graphics.Color(0xFF1B1200) else androidx.compose.ui.graphics.Color.White }) { Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(t("%1 more than your income. Fix it", f.money(-free)), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge); Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp)) } } }
     }
 }
@@ -399,7 +399,7 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, settings: app.mizan.budget
                 }
             }
             item(key = "round") { RoundUpCard(s, settings) }
-            item { SectionCard(onClick = { plan.planSinkingFunds {} }) { CardTitle(t("Save up for your bills")); Hint(t("Sets money aside every month for each bill that is due less often than monthly.")) } }
+            item { SectionCard { CardTitle(t("Save up for your bills"), action = t("Set up"), onAction = { plan.planSinkingFunds {} }); Hint(t("Sets money aside every month for each bill that is due less often than monthly.")) } }
         }
     }
     editing?.let { g ->

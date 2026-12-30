@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -159,9 +160,11 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, share: Shar
                     Hint(t("As few payments as possible"))
                     plan.forEach { x ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text(g.members[x.from], Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(g.members[x.to], Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(g.members[x.from], Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(g.members[x.to], Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
                             Text(f.money(x.amount, g.currency), style = MaterialTheme.typography.titleSmall)
                             LinkButton({ part = x }) { Text(t("Part")) }
                             LinkButton({ settle(x, x.amount) }, Modifier.testTag("settle_${x.from}")) { Text(t("Paid")) }
@@ -188,7 +191,7 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, share: Shar
                     CardTitle(t("Who paid and who used"))
                     val part = remember(costs, g) { SplitMath.shares(g.members.size, costs) }
                     val max = part.maxOf { maxOf(it.paid, it.used) }
-                    part.withIndex().sortedByDescending { it.value.paid }.forEach { (i, x) -> RankedBar(g.members[i], f.money(x.paid, g.currency), t("used %1 · paid %2×", f.money(x.used, g.currency), f.digits("${x.times}")), x.paid, max, chartColor(0, i)) {} }
+                    part.withIndex().sortedByDescending { it.value.paid }.forEach { (i, x) -> RankedBar(g.members[i], f.money(x.paid, g.currency), t("used %1 · paid %2×", f.money(x.used, g.currency), f.digits("${x.times}")), x.paid, max, chartColor(0, i)) }
                 }
             }
             item(key = "people") {

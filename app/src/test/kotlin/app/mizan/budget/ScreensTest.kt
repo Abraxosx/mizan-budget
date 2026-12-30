@@ -695,6 +695,7 @@ class ScreensTest {
                 }
             }
         }
+        waitFor(hasTestTag("page"))
         for (r in listOf(false, true)) for (w in listOf(320, 360, 390, 412, 480)) {
             rtl = r; width = w; rule.waitForIdle()
             fun at(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().let { androidx.compose.ui.geometry.Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }

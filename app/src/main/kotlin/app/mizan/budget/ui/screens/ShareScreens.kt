@@ -240,7 +240,7 @@ internal fun JoinShared(vm: ShareViewModel, go: (String) -> Unit) {
     letters.forEach { x ->
         SectionCard(color = MaterialTheme.colorScheme.secondaryContainer) {
             ListRow(t("%1 shares \"%2\" with you", x.from, x.what), leading = { Icon(Icons.Rounded.Mail, null) })
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) { Button({ vm.open(x) }, enabled = !busy) { Text(t("Join")) }; LinkButton({ vm.dismiss(x) }) { Text(t("Dismiss")) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) { Button({ vm.open(x) }, enabled = !busy) { Text(t("Join")) }; LinkButton({ vm.dismiss(x) }) { Text(t("Dismiss")) } }
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

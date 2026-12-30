@@ -363,7 +363,7 @@ class PlanViewModel(
         val s = store.current()
         val irregular = s.context.recurring.filter { r -> r.active && r.type == TxType.EXPENSE && r.recurrence.monthlyEquivalent(r.amount) < r.amount && s.context.goals.none { it.name == r.name } }
         irregular.forEach { r -> planning.saveGoal(Goal(name = r.name, kind = GoalKind.SINKING_FUND, target = s.context.toBase(r.accountId, r.amount), due = r.nextDate)) }
-        Messages.show("Savings plans for bills: %1", "${irregular.size}")
+        if (irregular.isEmpty()) Messages.show("There is no bill that comes less often than monthly. Add one under Bills and income.") else Messages.show("Savings plans for bills: %1", "${irregular.size}")
     }
 
     private companion object {

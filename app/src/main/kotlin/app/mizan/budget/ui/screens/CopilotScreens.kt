@@ -732,9 +732,9 @@ fun BlueprintsScreen(s: FinanceState, app: AppViewModel, copilot: Copilot, plan:
                     if (r.shortfall > 0 && c.goals.none { it.kind == GoalKind.EMERGENCY }) Button({ plan.accept(ActionProposal.CreateGoal(Msg("Emergency fund"), Goal(name = f.t("Emergency fund"), kind = GoalKind.EMERGENCY, target = r.target, monthly = MoneyMath.mulDiv(r.shortfall, 1, 12))), go) }) { Text(t("Start this fund")) }
                 }
             }
-            item { SectionCard(onClick = { go("debts") }) { CardTitle(t("Snowball or avalanche")); Hint(t("Compare payoff dates and interest on your real debts.")) } }
-            item { SectionCard(onClick = { go("goals") }) { CardTitle(t("Saving for bills")); Hint(t("Spread yearly bills over the months before they are due.")) } }
-            item { SectionCard(onClick = { go("planned") }) { CardTitle(t("Wait before you buy")); Hint(t("Wait one to three days before you buy something you want but do not need.")) } }
+            item { SectionCard(onClick = { go("debts") }) { CardTitle(t("Snowball or avalanche"), opens = true); Hint(t("Compare payoff dates and interest on your real debts.")) } }
+            item { SectionCard(onClick = { go("goals") }) { CardTitle(t("Saving for bills"), opens = true); Hint(t("Spread yearly bills over the months before they are due.")) } }
+            item { SectionCard(onClick = { go("planned") }) { CardTitle(t("Wait before you buy"), opens = true); Hint(t("Wait one to three days before you buy something you want but do not need.")) } }
             item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { CardTitle(t("Subscriptions and unusual spending")); AnswerCard(remember(s) { copilot.answer("subscription", c).let { a -> a.copy(messages = a.messages + copilot.answer("duplicate", c).messages) } }, null, f, plan, go) } }
         }
     }

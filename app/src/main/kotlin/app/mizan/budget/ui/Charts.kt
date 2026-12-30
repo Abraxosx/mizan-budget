@@ -218,9 +218,9 @@ fun BandChart(middle: ImmutableList<Long>, low: ImmutableList<Long>, high: Immut
 
 /** One thing at two times: a strong bar for now and a pale one for before. */
 @Composable
-fun CompareBar(label: String, now: String, before: String, a: Long, b: Long, max: Long, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun CompareBar(label: String, now: String, before: String, a: Long, b: Long, max: Long, color: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).heightIn(min = 48.dp).padding(vertical = 6.dp)) {
+    Column(modifier.fillMaxWidth().let { if (onClick != null) it.clip(MaterialTheme.shapes.small).clickable(onClick = onClick) else it }.heightIn(min = 48.dp).padding(vertical = 6.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         for ((value, text, tone) in listOf(Triple(a, now, color), Triple(b, before, color.copy(alpha = 0.38f)))) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // The same room for every bar, whatever stands behind it. Otherwise equal amounts would look different.
@@ -502,10 +502,10 @@ private fun DayFigure(text: String, color: Color) = Text(text, style = MaterialT
 
 /** Ranked horizontal bars. */
 @Composable
-fun RankedBar(label: String, value: String, detail: String?, amount: Long, max: Long, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun RankedBar(label: String, value: String, detail: String?, amount: Long, max: Long, color: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val track = moneyColors.track
-    Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).heightIn(min = 48.dp).padding(vertical = 6.dp)) {
+    Column(modifier.fillMaxWidth().let { if (onClick != null) it.clip(MaterialTheme.shapes.small).clickable(onClick = onClick) else it }.heightIn(min = 48.dp).padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1)

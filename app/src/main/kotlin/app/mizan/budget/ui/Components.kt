@@ -172,11 +172,13 @@ val LocalQuietTitles = androidx.compose.runtime.staticCompositionLocalOf { false
 
 /** [delta] is the change of the figure the card is about, against the period before. */
 @Composable
-fun CardTitle(text: String, modifier: Modifier = Modifier, action: String? = null, delta: Long? = null, goodWhenUp: Boolean = false, leads: Boolean = true, onAction: () -> Unit = {}) {
+fun CardTitle(text: String, modifier: Modifier = Modifier, action: String? = null, delta: Long? = null, goodWhenUp: Boolean = false, leads: Boolean = true, opens: Boolean = false, onAction: () -> Unit = {}) {
     Row(modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val quiet = LocalQuietTitles.current
         Text(text, Modifier.weight(1f).semantics { heading() }, style = if (quiet) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium, color = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified)
         DeltaChip(delta, goodWhenUp)
+        // The whole card opens a page, and this is how one can tell.
+        if (opens) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         // The button keeps its full touch height but takes no more room than the title, so all cards start at the same line.
         if (action != null) LinkButton(onAction, Modifier.padding(start = 12.dp), cut = 12.dp) {
             Text(action)
