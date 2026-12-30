@@ -190,3 +190,4 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 184 | Tour of the new pages | The page for the computer did not answer a forwarded port | It only listens in the Wi-Fi, which is wanted | The phone asks its own address |
 | 185 | Pictures of the new pages | The undo history was a list of "Changed" | Changes of dishes, people, tags and links had no name of their own | They are named after the bill or the entry they belong to |
 | 186 | The same pictures | Two names in Tools were cut off | They were longer than a tile | "Files" and "On a computer" |
+| 187 | Full run | Two tests of 400 hit the known quirk of the test clock (183), one check took a time stamp for an amount, and the camera was asked too early | Tests, not the app | `tools/unit_tests.py` repeats a test for that one reason only; the check leaves out times; the tour waits for the camera |

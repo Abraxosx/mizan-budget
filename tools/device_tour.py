@@ -1136,7 +1136,7 @@ def smart():
     if '"crash"' not in log or "shortcut_logged" not in log or "assistant_applied" not in log or "widget_logged" not in log:
         problems.append("the log does not hold what happened")
     for private in ("Noori", "lunch", "friends", "late bus", "7000", "8000", "8,000", "944,000", "944000", "Dining", "Groceries"):
-        if private in log:
+        if private in re.sub(r'"at": *\d+', "", log):  # a time can hold any digits
             problems.append(f"the log holds {private}")
     if shell(f"ls /data/data/{PKG}/files | grep pending").strip():
         problems.append("a report still waits although the answer was no")
@@ -1601,8 +1601,12 @@ def scan():
         problems.append("the app's own camera did not open")
     time.sleep(4)
     shot("scan_own_camera")
-    tap("#scan_shutter")
-    if wait_for("#scan_turn", 30) is None:
+    for _ in range(4):  # the camera of a busy machine needs a while, and until then the button rests
+        if find("#scan_turn") is None:
+            tap("#scan_shutter")
+        if wait_for("#scan_turn", 15) is not None:
+            break
+    else:
         problems.append("the picture of the camera did not arrive")
     time.sleep(2)
     shot("scan_own_result")

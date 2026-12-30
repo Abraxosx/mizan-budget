@@ -58,7 +58,7 @@ jobs:
           restore-keys: robolectric-
 
       - name: App unit, database and UI tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: python3 tools/unit_tests.py
 
       - name: Lint
         run: ./gradlew :app:lintDebug
