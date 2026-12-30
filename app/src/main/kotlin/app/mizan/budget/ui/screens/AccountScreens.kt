@@ -289,7 +289,8 @@ fun AccountScreen(c: AppSettings, vm: AccountViewModel, onSkip: (() -> Unit)? = 
     val code by vm.code.collectAsStateWithLifecycle()
     if (code.isNotEmpty()) RecoverySheet(code) { vm.codeSeen() }
     Screen(t("Account"), onBack, help = HelpPage.ACCOUNT) { inner ->
-        ScreenList(inner) {
+        // Each of these is a page of its own, so it starts at its top and not where the form before it was left.
+        androidx.compose.runtime.key(c.accountReset, c.accountEmail.isEmpty(), c.accountReady) { ScreenList(inner) {
             val back = cloud as? app.mizan.budget.account.CloudState.Restoring
             if (back != null) { item(key = "back") { WelcomeBack(back) }; return@ScreenList }
             if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -314,7 +315,7 @@ fun AccountScreen(c: AppSettings, vm: AccountViewModel, onSkip: (() -> Unit)? = 
             }
             // During the first start there is still a budget to set up.
             if (!c.onboarded && c.accountReady && !c.accountLoading) item(key = "on") { Button(onBack, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("account_continue")) { Text(t("Continue")) } }
-        }
+        } }
     }
 }
 
@@ -656,7 +657,7 @@ private fun RecoverySheet(key: String, onDismiss: () -> Unit) {
     val note = t("My recovery code for Mizan: %1", key)
     FormSheet(t("Your recovery code"), onDismiss) {
         Hint(t("It opens your copies if the password is lost, even without an email or Google. Keep it in a password manager, in a note to yourself, or on paper. It is shown only once, and a new one replaces it."))
-        androidx.compose.foundation.text.selection.SelectionContainer { Text(key, Modifier.fillMaxWidth().testTag("recovery_key"), style = MaterialTheme.typography.titleLarge.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)) }
+        androidx.compose.foundation.text.selection.SelectionContainer { Text(key.split('-').chunked(4).joinToString("-\n") { it.joinToString("-") }, Modifier.fillMaxWidth().testTag("recovery_key"), style = MaterialTheme.typography.titleLarge.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)) }
         OutlinedButton({
             context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Mizan", key).apply { description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) } })
             Messages.show("Copied")
