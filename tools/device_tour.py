@@ -2411,6 +2411,22 @@ def locked():
     if wait_for("#key_nothing", 60) is None:
         problems.append("the search for the key did not end")
     shot("locked_lost")
+    # A sheet once closed by itself in the moment the keyboard came, but not every time.
+    for i in range(5):
+        tap("New password (optional), at least 8 characters", scroll=3)
+        shell("input text 'abc'")
+        time.sleep(2)
+        if find("3. Start fresh") is None:
+            problems.append(f"the sheet did not stay when the keyboard came, try {i + 1}")
+            break
+        shell("input keyevent 4")  # the keyboard
+        time.sleep(1.2)
+        shell("input keyevent 4")  # the sheet
+        time.sleep(1.2)
+        if find("#fresh_start") is not None:
+            problems.append(f"the sheet cannot be closed, try {i + 1}")
+        tap("#password_lost", scroll=2)
+        wait_for("#key_nothing", 60)
     tap("New password (optional), at least 8 characters", scroll=3)
     shell("input text 'battery-staple'")
     time.sleep(1)
