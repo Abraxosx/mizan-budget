@@ -232,7 +232,8 @@ class LedgerRepositoryTest {
         val euro = account("Euro", "EUR", opening = 50_00)
         val e = assertFailsWith<LedgerException> { ledger.save(draft(euro, 1_00)) }
         assertEquals("Add an exchange rate for this currency first.", e.key)
-        assertEquals(0, balance(euro).base)
+        // An entry needs a real rate. A total takes one that is about right rather than leaving the account out.
+        assertTrue(balance(euro).base > 0)
     }
 
     @Test

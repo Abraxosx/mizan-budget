@@ -403,7 +403,8 @@ object SafeToSpendPlanner {
                 fundsToGo = maxOf(0L, funds - maxOf(0L, funded)),
                 promised = maxOf(0L, MoneyMath.sum(aside.values) - released),
                 // What came in and what is still scheduled: limits that are a part of the income need both.
-                income = counted.filter { it.type == TxType.INCOME }.flatMap { ahead(it, period.end) }.sumOf { it.second } + inPeriod.sumOf { it.income },
+                // A starting balance only stands in for an income while there is none: 20% of the salary is not 20% of everything somebody owns.
+                income = (counted.filter { it.type == TxType.INCOME }.flatMap { ahead(it, period.end) }.sumOf { it.second } + inPeriod.filter { it.categoryId != Analytics.OPENING }.sumOf { it.income }).takeIf { it > 0 } ?: inPeriod.sumOf { it.income },
                 goalContributions = maxOf(planned, moved),
                 sinkingFunds = funds,
                 spent = spentLines.sumOf { it.spend } - spentCovered,

@@ -158,8 +158,8 @@ private fun SubscriptionRow(r: RecurringItem, s: FinanceState, plan: PlanViewMod
     val info = s.subscriptions[r.id]
     val currency = s.account(r.accountId)?.currency ?: s.settings.baseCurrency
     val look = BillPresets.of(info?.preset.orEmpty()) ?: BillPresets.guess(r.name)
-    SectionCard(onClick = onOpen) {
-        ListRow(r.name, Modifier.testTag("sub_${r.name}"), subtitle = f.t(frequencyName(r.recurrence.frequency, r.recurrence.interval), f.digits("${r.recurrence.interval}")) + " · " + (if (!r.active) (info?.endsOn?.takeIf { info.pausedOn == null }?.let { d -> if (d > s.today) f.t("Paid until %1", f.date(d)) else f.t("Ended on %1", f.date(d)) } ?: f.t("Paused")) else f.t("next %1", f.dayHeading(r.nextDate, s.today))), leading = { CategoryDot(look?.icon ?: s.category(r.categoryId)?.icon, look?.color ?: s.category(r.categoryId)?.color ?: 0xFF577590.toInt()) }, trailing = {
+    SectionCard(Modifier.testTag("sub_${r.name}"), onClick = onOpen) {
+        ListRow(r.name, subtitle = f.t(frequencyName(r.recurrence.frequency, r.recurrence.interval), f.digits("${r.recurrence.interval}")) + " · " + (if (!r.active) (info?.endsOn?.takeIf { info.pausedOn == null }?.let { d -> if (d > s.today) f.t("Paid until %1", f.date(d)) else f.t("Ended on %1", f.date(d)) } ?: f.t("Paused")) else f.t("next %1", f.dayHeading(r.nextDate, s.today))), leading = { CategoryDot(look?.icon ?: s.category(r.categoryId)?.icon, look?.color ?: s.category(r.categoryId)?.color ?: 0xFF577590.toInt()) }, trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(horizontalAlignment = Alignment.End) { Text(f.money(r.amount, currency), style = MaterialTheme.typography.titleSmall); Hint(t("%1 a year", f.money(BillInsight.yearly(r.amount, r.recurrence), currency))) }
                 IconButton({ if (r.active) plan.pause(r, true) else onRenew() }, Modifier.testTag("pause_${r.name}")) { Icon(if (r.active) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (r.active) t("Pause") else t("Resume")) }

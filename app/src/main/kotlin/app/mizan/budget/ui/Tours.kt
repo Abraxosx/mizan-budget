@@ -174,7 +174,7 @@ fun FullTour(from: Int, onPlace: (Int) -> Unit, onOpen: (String) -> Unit, onDone
             }
             LinearProgressIndicator({ (at + 1f) / stops.size }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp))
             // The parts of the tour. One tap goes to the first page of a part.
-            Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chapters.forEach { c -> Chip(t(c), c == chapter) { scope.launch { pager.scrollToPage(stops.indexOfFirst { it.chapter == c }) } } } }
+            Row(Modifier.sideScroll().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chapters.forEach { c -> Chip(t(c), c == chapter) { scope.launch { pager.scrollToPage(stops.indexOfFirst { it.chapter == c }) } } } }
             HorizontalPager(pager, Modifier.fillMaxWidth().testTag("full_tour")) { i -> StopCard(stops[i]) }
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val last = at == stops.lastIndex
