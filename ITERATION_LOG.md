@@ -188,3 +188,5 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 182 | Tour of the family | Without a network the page kept saying "Syncing" for a long while | Every try waited for its time to run out | No network is known at once and said at once |
 | 183 | Unit tests, once in many runs | "Only the original thread can touch its views" in the test of the account page | Compose's test clock ran a frame on the thread that had just sent new figures; on a phone frames only run on the main thread | Run again |
 | 184 | Tour of the new pages | The page for the computer did not answer a forwarded port | It only listens in the Wi-Fi, which is wanted | The phone asks its own address |
+| 185 | Pictures of the new pages | The undo history was a list of "Changed" | Changes of dishes, people, tags and links had no name of their own | They are named after the bill or the entry they belong to |
+| 186 | The same pictures | Two names in Tools were cut off | They were longer than a tile | "Files" and "On a computer" |

@@ -108,9 +108,15 @@ class Journal(private val db: MizanDatabase, private val now: () -> Long = Clock
             val e = entries[0]
             return (if (e.before == null) "Entry added" else if (gone(e)) "Entry deleted" else if (o(e).isNull("deletedAt") && !JSONObject(e.before).isNull("deletedAt")) "Entry restored" else "Entry changed") to name
         }
-        val first = others.firstOrNull() ?: return "Changed" to ""
+        val first = others.firstOrNull() ?: return part(rows[0])
         val name = o(first).let { x -> listOf("name", "title", "person", "client", "purpose").firstNotNullOfOrNull { k -> x.optString(k).takeIf { it.isNotBlank() && it != "null" } }.orEmpty() }
         return NAMES.getValue(first.table) to if (others.count { it.table == first.table } > 1) "${others.count { it.table == first.table }}" else name
+    }
+    /** A row that only belongs to something, such as a dish of a bill, is named after what it belongs to. */
+    private fun part(r: Row): Pair<String, String> {
+        val (title, key, from) = OWNERS[r.table] ?: return "Changed" to ""
+        val id = JSONObject(r.after ?: r.before!!).optString(key)
+        return title to runCatching { db.openHelper.writableDatabase.query("SELECT ${from.first} FROM ${from.second} WHERE id = ?", arrayOf(id)).use { c -> if (c.moveToFirst()) c.getString(0).orEmpty() else "" } }.getOrDefault("")
     }
     private fun gone(r: Row) = r.after == null || r.before != null && JSONObject(r.before).isNull("deletedAt") && !JSONObject(r.after).isNull("deletedAt")
 
@@ -124,6 +130,15 @@ class Journal(private val db: MizanDatabase, private val now: () -> Long = Clock
             "shopping_lists" to "Shopping list changed", "shopping_items" to "Shopping list changed", "category_allocations" to "Buckets changed", "holdings" to "Investment changed", "split_groups" to "Group changed", "split_costs" to "Group cost changed", "outings" to "Outing changed",
             "loyalty_gift_cards" to "Card changed", "gift_card_uses" to "Card changed", "tags" to "Tag changed", "budget_adjustments" to "Limits changed", "subscriptions" to "Subscription changed",
         )
+        /** The sentence, the column that points to the owner, and where the name of the owner stands. */
+        private val OWNERS = run {
+            val entry = "COALESCE(NULLIF(payee, ''), note)" to "transactions"
+            mapOf(
+                "splits" to Triple("Entry changed", "transactionId", entry), "transaction_tags" to Triple("Entry changed", "transactionId", entry), "entry_links" to Triple("Entry changed", "transactionId", entry),
+                "recurring_prices" to Triple("Bill changed", "recurringId", "name" to "recurring"),
+                "outing_items" to Triple("Outing changed", "outingId", "name" to "outings"), "outing_participants" to Triple("Outing changed", "outingId", "name" to "outings"), "outing_payments" to Triple("Outing changed", "outingId", "name" to "outings"),
+            )
+        }
         /** Everything a person can change, and what belongs to it. */
         private val WATCHED = NAMES.keys.toList() + listOf("transactions", "splits", "transaction_tags", "entry_links", "recurring_prices", "outing_items", "outing_participants", "outing_payments")
         private val KEYS = mapOf("transaction_tags" to listOf("transactionId", "tagId"), "entry_links" to listOf("transactionId"), "category_allocations" to listOf("categoryId", "periodStart"), "subscriptions" to listOf("recurringId"))

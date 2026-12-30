@@ -1624,6 +1624,8 @@ def extras():
     setting("Expense claim")
     time.sleep(1.5)
     shot("new_claim")
+    tap("All expenses")
+    time.sleep(1)
     if find("#claim_make") is not None:
         tap("#claim_make")
         time.sleep(3)

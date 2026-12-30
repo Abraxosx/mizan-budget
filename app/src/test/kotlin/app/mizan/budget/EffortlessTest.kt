@@ -146,6 +146,11 @@ class EffortlessTest {
         assertTrue(db.links().steps().first().all { it.undone })
         // Taking back is not a change of its own.
         journal.collect(); assertEquals(3, db.links().steps().first().size)
+        // A mark on an entry is named after the entry.
+        val second = spend(2_000, "Bazaar"); val raw = db.openHelper.writableDatabase
+        raw.execSQL("INSERT INTO tags (id, name, color) VALUES (77, 'Trip', 0)"); journal.collect()
+        raw.execSQL("INSERT INTO transaction_tags (transactionId, tagId) VALUES ($second, 77)"); journal.collect()
+        db.links().steps().first().first().let { assertEquals("Entry changed" to "Bazaar", it.title to it.detail) }
     }
 
     @Test
