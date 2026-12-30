@@ -5,6 +5,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -148,7 +150,7 @@ private class Report(s: FinanceState, val period: Period, kind: RangeKind, val s
 }
 
 @Composable
-fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit) {
+fun InsightsScreen(s: FinanceState, padding: PaddingValues, onBack: (() -> Unit)? = null, go: (String) -> Unit) {
     val f = fmt
     val settings = koinInject<SettingsStore>()
     val work = rememberCoroutineScope()
@@ -166,7 +168,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
     val report by produceState<Report?>(null, s, period, kind, scope) { value = withContext(Dispatchers.Default) { Report(s, period, kind, scope) } }
     fun entries(extra: String = "") = go("transactions?from=${period.start}&to=${period.end}$extra" + (scope?.let { "&scope=${it.name}" } ?: ""))
 
-    Screen(t("Insights"), null, help = HelpPage.INSIGHTS, actions = { IconButton({ go("reports") }, Modifier.testTag("open_reports")) { Icon(Icons.Rounded.TableChart, t("Reports")) }; IconButton({ go("copilot") }) { Icon(Icons.Rounded.AutoAwesome, t("Ask")) } }) { inner ->
+    Screen(t("Insights"), onBack, help = HelpPage.INSIGHTS, actions = { IconButton({ go("reports") }, Modifier.testTag("open_reports")) { Icon(Icons.Rounded.TableChart, t("Reports")) }; IconButton({ go("copilot") }) { Icon(Icons.Rounded.AutoAwesome, t("Ask")) } }) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             item(key = "view", contentType = "view") { Segments(InsightView.entries.toList(), view, { f.t(when (it) { InsightView.OVERVIEW -> "Overview"; InsightView.FLOW -> "Cash flow"; InsightView.HABITS -> "Habits"; InsightView.TRENDS -> "Trends" }) }, { "view_" + it.name.lowercase() }) { view = it } }
             if (view != InsightView.FLOW) item(key = "range", contentType = "range") {
@@ -212,8 +214,8 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, go: (String) -> Unit
             }
             if (overview && r.income > 0) item(key = "needs", contentType = "needs") { NeedsRing(r, f) { b -> entries("&bucket=${b.name}") } }
             if (trends && s.context.debts.any { it.balance > 0 }) item(key = "debts", contentType = "link") { SectionCard(onClick = { go("debts") }) { ListRow(t("Debts"), subtitle = t("%1 a month at least", f.money(s.context.debts.sumOf { it.minimum })), trailing = { Text(f.money(s.context.debts.sumOf { it.balance }), style = MaterialTheme.typography.titleMedium) }) } }
-            if (trends) item(key = "trend", contentType = "trend") { CategoryTrend(s, f, go) }
-            if (trends) item(key = "months", contentType = "months") { Months(r, f) { p, id -> go("transactions?from=${p.start}&to=${p.end}" + (id?.let { "&category=$it" } ?: "") + (scope?.let { "&scope=${it.name}" } ?: "")) } }
+            // One item for both: an item without a card would still leave its gap.
+            if (trends) item(key = "months", contentType = "months") { Column(verticalArrangement = Arrangement.spacedBy(app.mizan.budget.ui.LocalDensityMode.current.gap)) { CategoryTrend(s, f, go); Months(r, f) { p, id -> go("transactions?from=${p.start}&to=${p.end}" + (id?.let { "&category=$it" } ?: "") + (scope?.let { "&scope=${it.name}" } ?: "")) } } }
             if (view == InsightView.OVERVIEW) s.settings.savedCharts.forEach { q ->
                 item(key = "chart:$q", contentType = "chart") { KeptChart(q, s, { work.launch { settings.update { it.copy(savedCharts = it.savedCharts - q) } } }, go) }
             }
@@ -295,7 +297,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.flowView(s: FinanceSt
         if (days != null) SectionCard {
             CardTitle(t("Age of money"))
             Text(t("%1 days", f.digits("$days")), style = MaterialTheme.typography.headlineSmall)
-            Hint(if (days >= 30) t("The money you spend today arrived more than a month ago. You are not waiting for payday.") else t("So old is the money you spend today. Above 30 days you live on last month's income."))
+            Hint(if (days >= 30) t("The money you spend today arrived more than a month ago. You are not waiting for payday.") else t("This is how long your money waits before you spend it. Above 30 days, you live on last month's income."))
         }
     }
 }
@@ -365,6 +367,7 @@ private fun CategoriesRing(r: Report, f: Formatter, onAll: () -> Unit, open: (Lo
             ListRow(f.t(c.name), onClick = { open(c.categoryId) }, leading = { LegendDot(colors[i]) }, trailing = {
                 Column(horizontalAlignment = Alignment.End) { Text(f.money(c.total), style = MaterialTheme.typography.titleSmall); DeltaChip(MoneyMath.deltaBps(c.total, c.previous), goodWhenUp = false) }
                 if (parts.isNotEmpty()) IconButton({ opened = if (unfolded) opened - c.categoryId!! else opened + c.categoryId!! }) { Icon(if (unfolded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, t("Subcategories of %1", f.t(c.name))) }
+                else if (r.inside.any { it.value.isNotEmpty() }) Spacer(Modifier.width(48.dp))
             })
             if (unfolded) parts.forEach { x ->
                 Box(Modifier.padding(start = 28.dp)) {

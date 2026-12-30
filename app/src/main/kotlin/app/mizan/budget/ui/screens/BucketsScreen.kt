@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -122,7 +123,7 @@ private fun DivideForm(s: FinanceState, vm: BucketsViewModel, onDismiss: () -> U
     FormSheet(t("Fill the buckets"), onDismiss, t("Save"), true, { vm.divide(amounts.toMap(), done = onDismiss) }) {
         Text(if (left >= 0) t("Left to divide: %1", f.money(left)) else t("%1 more than you have", f.money(-left)), style = MaterialTheme.typography.titleMedium, color = if (left >= 0) moneyColors.income else moneyColors.expense, modifier = Modifier.testTag("left_to_divide"))
         val usual = remember { s.analytics.categoryAverages(s.today).mapValues { it.value.second }.filterValues { it > 0 } }
-        if (usual.isNotEmpty()) TextButton({ usual.forEach { (id, v) -> amounts[id] = v }; version++ }) { Text(t("Fill in what you usually spend")) }
+        if (usual.isNotEmpty()) LinkButton({ usual.forEach { (id, v) -> amounts[id] = v }; version++ }) { Text(t("Fill in what you usually spend")) }
         // Two hundred fields would be too many, so subcategories open one category at a time. Those with money in them always show.
         val children = remember(categories) { categories.filter { it.parentId != null }.groupBy { it.parentId } }
         var opened by rememberSaveable { mutableStateOf(listOf<Long>()) }
@@ -133,7 +134,7 @@ private fun DivideForm(s: FinanceState, vm: BucketsViewModel, onDismiss: () -> U
             inside.filter { c.id in opened || it.id in filled }.forEach { x ->
                 androidx.compose.runtime.key(x.id, version) { AmountBox(amounts[x.id], { v -> amounts[x.id] = maxOf(0, v ?: 0) }, f.t(x.name), s.settings.baseCurrency, Modifier.padding(start = 20.dp)) }
             }
-            if (inside.isNotEmpty() && c.id !in opened) TextButton({ opened = opened + c.id }) { Text(t("Subcategories of %1", f.t(c.name))) }
+            if (inside.isNotEmpty() && c.id !in opened) LinkButton({ opened = opened + c.id }) { Text(t("Subcategories of %1", f.t(c.name))) }
         }
         Hint(t("The plan repeats every period until you change it. An expense is taken from the subcategory's bucket, or from the category above it when it has none."))
     }
@@ -158,9 +159,9 @@ private fun BucketCard(c: Category, b: BucketBalance, s: FinanceState, vm: Bucke
         Hint(
             t("%1 of %2", f.money(b.spent), f.money(b.available)) + (if (b.carriedIn != 0L) " · " + t("%1 carried over", f.money(b.carriedIn, signed = true)) else "") + if (b.moved != 0L) " · " + t("%1 moved", f.money(b.moved, signed = true)) else "",
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (b.remaining < 0) Button({ moving = true }) { Text(t("Cover it")) } else TextButton({ moving = true }) { Text(t("Move money")) }
-            TextButton({ go("transactions?from=${s.context.period.start}&to=${s.context.period.end}&category=${c.id}") }) { Text(t("See entries")) }
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (b.remaining < 0) Button({ moving = true }) { Text(t("Cover it")) } else LinkButton({ moving = true }) { Text(t("Move money")) }
+            LinkButton({ go("transactions?from=${s.context.period.start}&to=${s.context.period.end}&category=${c.id}") }) { Text(t("See entries")) }
         }
     }
     if (moving) MoveForm(c, b, s, vm) { moving = false }

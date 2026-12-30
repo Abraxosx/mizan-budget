@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import app.mizan.core.parsing.ParsedReceipt
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.SharedOuting
@@ -229,7 +230,7 @@ fun CommitmentsScreen(s: FinanceState, vm: TogetherViewModel, onBack: () -> Unit
                         BudgetBar(p.paid * 10_000L / p.count, null, BudgetLevel.OK)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Hint(t("%1 of %2 paid", f.digits("${p.paid}"), f.digits("${p.count}")) + if (p.overdue(s.today)) " · " + t("late") else "", Modifier.weight(1f))
-                            if (!p.done) TextButton({ vm.pay(x) }, Modifier.testTag("pay_${x.name}")) { Text(t("Paid")) }
+                            if (!p.done) LinkButton({ vm.pay(x) }, Modifier.padding(start = 12.dp).testTag("pay_${x.name}")) { Text(t("Paid")) }
                         }
                     }
                 }
@@ -246,8 +247,8 @@ fun CommitmentsScreen(s: FinanceState, vm: TogetherViewModel, onBack: () -> Unit
                         BudgetBar(p.paid * 10_000L / p.members, null, BudgetLevel.OK)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Hint(t("Round %1 of %2 paid · your turn is %3", f.digits("${p.paid}"), f.digits("${p.members}"), f.digits("${p.turn}")), Modifier.weight(1f))
-                            if (!x.received && p.payoutDate <= s.today.plusDays(7)) TextButton({ vm.receive(x) }, Modifier.testTag("receive_${x.name}")) { Text(t("Received")) }
-                            if (p.nextDue != null) TextButton({ vm.pay(x) }, Modifier.testTag("pay_${x.name}")) { Text(t("Paid")) }
+                            if (!x.received && p.payoutDate <= s.today.plusDays(7)) LinkButton({ vm.receive(x) }, Modifier.padding(start = 12.dp).testTag("receive_${x.name}")) { Text(t("Received")) }
+                            if (p.nextDue != null) LinkButton({ vm.pay(x) }, Modifier.padding(start = 12.dp).testTag("pay_${x.name}")) { Text(t("Paid")) }
                         }
                     }
                 }

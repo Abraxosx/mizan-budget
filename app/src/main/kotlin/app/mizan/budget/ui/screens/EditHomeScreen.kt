@@ -103,7 +103,7 @@ fun EditHomeScreen(settings: AppSettings, app: AppViewModel, onBack: () -> Unit)
             item(key = "density", contentType = "density") {
                 Segments(listOf(false, true), settings.compact, { if (it) t("Compact") else t("Comfortable") }, { if (it) "density_compact" else "density_comfortable" }) { on -> app.update { it.copy(compact = on) } }
             }
-            item(key = "how", contentType = "text") { Hint(t("Hold a row and drag it, or tap it for more. Everything is kept at once.")) }
+            item(key = "how", contentType = "text") { Hint(t("Hold and drag a row to move it, or tap it for more. Changes are saved right away.")) }
             order.forEach { card ->
                 item(key = card.name, contentType = "row") {
                     val w = homeWidgets.first { it.card == card }

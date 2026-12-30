@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -215,7 +216,7 @@ internal fun InviteToShare(p: Inviting, name: String, me: String, space: SharedS
                 OutlinedButton({ vm.send(who, me, name, link) { who = "" } }, Modifier.testTag("invite_send"), enabled = who.isNotBlank() && !busy) { Text(t("Send")) }
             }
         }
-        if (space != null) TextButton({ stopping = true }) { Text(if (space.owner) t("Stop sharing for everybody") else t("Stop taking part")) }
+        if (space != null) LinkButton({ stopping = true }) { Text(if (space.owner) t("Stop sharing for everybody") else t("Stop taking part")) }
     }
     if (stopping && space != null) ConfirmDialog(t("Stop sharing?"), t("Your copy stays on this phone. Changes no longer travel."), t("Stop sharing"), { stopping = false }) { vm.stop(space.id) { vm.hideInvite() } }
 }
@@ -239,7 +240,7 @@ internal fun JoinShared(vm: ShareViewModel, go: (String) -> Unit) {
     letters.forEach { x ->
         SectionCard(color = MaterialTheme.colorScheme.secondaryContainer) {
             ListRow(t("%1 shares \"%2\" with you", x.from, x.what), leading = { Icon(Icons.Rounded.Mail, null) })
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button({ vm.open(x) }, enabled = !busy) { Text(t("Join")) }; TextButton({ vm.dismiss(x) }) { Text(t("Dismiss")) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) { Button({ vm.open(x) }, enabled = !busy) { Text(t("Join")) }; LinkButton({ vm.dismiss(x) }) { Text(t("Dismiss")) } }
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

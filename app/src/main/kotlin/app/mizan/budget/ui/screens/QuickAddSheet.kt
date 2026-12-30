@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -463,7 +464,7 @@ private fun SentenceBox(onDone: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextBox(text, { text = it }, t("For example: 50 coffee and 120 gas"), Modifier.weight(1f).testTag("sentence"))
-        TextButton({ onDone(text) }, enabled = text.isNotBlank()) { Text(t("Fill in")) }
+        LinkButton({ onDone(text) }, enabled = text.isNotBlank()) { Text(t("Fill in")) }
     }
 }
 
@@ -513,8 +514,8 @@ private fun MoreOptions(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
         }
         if (naming) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextBox(templateName, { templateName = it }, t("Name of the shortcut"), Modifier.weight(1f))
-            TextButton({ vm.saveAsShortcut(templateName); naming = false }, enabled = templateName.isNotBlank()) { Text(t("Save")) }
-        } else TextButton({ templateName = ui.payee; naming = true }) { Text(t("Save as 1-tap shortcut")) }
+            LinkButton({ vm.saveAsShortcut(templateName); naming = false }, enabled = templateName.isNotBlank()) { Text(t("Save")) }
+        } else LinkButton({ templateName = ui.payee; naming = true }) { Text(t("Save as 1-tap shortcut")) }
     }
 }
 
@@ -522,7 +523,7 @@ private fun MoreOptions(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
 private fun SplitEditor(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, currency: String, amount: Long?) {
     val f = fmt
     if (ui.splits.isEmpty()) {
-        TextButton({
+        LinkButton({
             val total = amount ?: 0
             vm.set { it.copy(shareWays = 1, splits = MoneyMath.splitEvenly(total, 2).mapIndexed { i, v -> SplitRow(categoryId = if (i == 0) it.categoryId else null, amount = v) }) }
         }, enabled = amount != null && amount > 1) { Text(t("Split across categories")) }
@@ -548,7 +549,7 @@ private fun SplitEditor(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
     val left = vm.remaining(ui, currency)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(t("Left to divide: %1", f.money(left, currency, reveal = true)), Modifier.weight(1f).testTag("split_remaining"), color = if (left == 0L) moneyColors.income else moneyColors.expense, style = MaterialTheme.typography.titleSmall)
-        TextButton({ vm.set { it.copy(splits = it.splits + SplitRow(amount = maxOf(0, left))) } }) { Text(t("Add part")) }
+        LinkButton({ vm.set { it.copy(splits = it.splits + SplitRow(amount = maxOf(0, left))) } }) { Text(t("Add part")) }
     }
 }
 
@@ -558,7 +559,7 @@ private fun ListeningCard(heard: String, onStop: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Rounded.Mic, null)
             Text(heard.ifEmpty { t("Listening. Try: lunch 12,000 yesterday") }, Modifier.weight(1f))
-            TextButton(onStop) { Text(t("Stop")) }
+            LinkButton(onStop) { Text(t("Stop")) }
         }
     }
 }

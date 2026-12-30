@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.clickable
@@ -116,7 +117,7 @@ fun LockScreen(settings: AppSettings, lock: AppLock) {
             }
             VSpace(18.dp)
             Button(::submit, enabled = pin.length >= 4 && wait == 0L && !checking) { Text(t("Unlock")) }
-            TextButton({ forgotten = 1 }) { Text(t("Forgot your PIN?")) }
+            LinkButton({ forgotten = 1 }) { Text(t("Forgot your PIN?")) }
         }
     }
 }

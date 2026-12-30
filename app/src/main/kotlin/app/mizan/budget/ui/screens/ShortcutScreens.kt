@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -183,7 +184,7 @@ fun ShortcutsScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewMod
                                     Text(listOfNotNull(amountOf(x, s), x.name).joinToString(" · "), style = MaterialTheme.typography.bodyLarge)
                                     Hint(listOfNotNull(about(x, s).ifEmpty { null }, if (x.uses > 0) t("Used %1 times", f.digits("${x.uses}")) else null).joinToString(" · "))
                                 }
-                                TextButton({ quick.logNow(x) }, Modifier.testTag("log_${x.name}")) { Text(t(if (x.ready) "Save" else "Open")) }
+                                LinkButton({ quick.logNow(x) }, Modifier.padding(start = 12.dp).testTag("log_${x.name}")) { Text(t(if (x.ready) "Save" else "Open")) }
                             }
                         }
                     }
@@ -196,7 +197,7 @@ fun ShortcutsScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewMod
                         SectionCard(Modifier.animateItem()) {
                             ListRow(listOfNotNull(amountOf(x, s), x.name).joinToString(" · "), subtitle = about(x, s), leading = { Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary) }, trailing = {
                                 Row {
-                                    TextButton({ plan.keepShortcut(x) }, Modifier.testTag("keep_${x.name}")) { Text(t("Keep")) }
+                                    LinkButton({ plan.keepShortcut(x) }, Modifier.padding(start = 12.dp).testTag("keep_${x.name}")) { Text(t("Keep")) }
                                     IconButton({ plan.dismissShortcut(x) }, Modifier.testTag("dismiss_${x.name}")) { Icon(Icons.Rounded.Close, t("Do not suggest it again")) }
                                 }
                             })
@@ -209,11 +210,11 @@ fun ShortcutsScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewMod
                 val widgets = remember { android.appwidget.AppWidgetManager.getInstance(context) }
                 if (widgets.isRequestPinAppWidgetSupported) SectionCard {
                     ListRow(t("Without opening Mizan"), subtitle = t("Put these buttons on the home screen of your phone."), trailing = {
-                        TextButton({ widgets.requestPinAppWidget(android.content.ComponentName(context, app.mizan.budget.platform.ShortcutsWidgetReceiver::class.java), null, null) }, Modifier.testTag("pin_widget")) { Text(t("Add")) }
+                        LinkButton({ widgets.requestPinAppWidget(android.content.ComponentName(context, app.mizan.budget.platform.ShortcutsWidgetReceiver::class.java), null, null) }, Modifier.testTag("pin_widget")) { Text(t("Add")) }
                     })
                 }
             }
-            if (s.allShortcuts.any { it.dismissed }) item(key = "forgive") { TextButton({ plan.forgiveShortcuts() }) { Text(t("Allow dismissed suggestions again")) } }
+            if (s.allShortcuts.any { it.dismissed }) item(key = "forgive") { LinkButton({ plan.forgiveShortcuts() }) { Text(t("Allow dismissed suggestions again")) } }
         }
     }
     editing?.let { x -> androidx.compose.runtime.key(x.id) { ShortcutForm(x, s, plan) { editing = null } } }

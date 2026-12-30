@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -155,7 +156,7 @@ fun DivideScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
                         ) { v -> amounts = HashMap(amounts).also { it[c.id] = v } }
                     }
                 }
-                if (rest.isNotEmpty()) item(key = "all") { TextButton({ all = !all }, Modifier.testTag("divide_all")) { Text(if (all) t("Show fewer") else t("All categories: %1 more", f.digits("${rest.size}"))) } }
+                if (rest.isNotEmpty()) item(key = "all") { LinkButton({ all = !all }, Modifier.testTag("divide_all")) { Text(if (all) t("Show fewer") else t("All categories: %1 more", f.digits("${rest.size}"))) } }
                 item(key = "note") { Hint(if (percent) t("Percentages follow your income: when more comes in, the limits grow with it.") else t("These limits stay the same every month until you change them.")) }
             }
             Button(

@@ -1,5 +1,6 @@
 package app.mizan.budget.scan
 
+import app.mizan.budget.ui.LinkButton
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -101,7 +102,7 @@ fun CameraScreen(ui: ScanUi, auto: Boolean, vm: ScanViewModel, onGallery: () -> 
         else if (asked) Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(t("Camera access is off. You can choose a photo instead, or turn the camera on in the phone's settings."), color = Color.White, textAlign = TextAlign.Center)
             Button(onGallery) { Text(t("Choose photos")) }
-            TextButton({ runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) } }) { Text(t("Open settings")) }
+            LinkButton({ runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) } }) { Text(t("Open settings")) }
             TextButton(onClose) { Text(t("Close")) }
         }
     }

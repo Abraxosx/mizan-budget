@@ -2,6 +2,7 @@ package app.mizan.budget
 
 import app.mizan.budget.data.LooksRepository
 import app.mizan.budget.data.Styled
+import app.mizan.budget.ui.BottomBar
 import app.mizan.budget.ui.look.AppearanceStudio
 import app.mizan.budget.ui.look.LooksViewModel
 import app.mizan.budget.ui.look.ThemeStudio
@@ -21,6 +22,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
@@ -560,7 +564,7 @@ class ScreensTest {
     @Test
     fun aLimitCanBeAPercentage() {
         show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues()) {} }
-        sees("Categories and limits")
+        sees("Budgets")
         fun own(name: String) = app.ui.value!!.finance!!.let { x -> x.limitOf(x.categories.first { it.name == name && it.parentId == null }.id) }
         val income = app.ui.value!!.finance!!.planIncome
         roll("limit_Dining")
@@ -678,6 +682,30 @@ class ScreensTest {
         rule.onAllNodes(hasText("Family income")).assertCountEquals(0)
         rule.saveScreenshot("family_child")
         family.viewModelScope.cancel()
+    }
+
+    /** The + in the exact middle, four tabs of one width, and the same distance to both sides: at every width and in both directions. */
+    @Test
+    fun theBottomBarIsEven() {
+        var width by androidx.compose.runtime.mutableIntStateOf(360); var rtl by androidx.compose.runtime.mutableStateOf(false)
+        show { _ ->
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.requiredWidth(width.dp).testTag("page")) {
+                    BottomBar("home", false, androidx.compose.ui.Modifier, { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.size(52.dp).testTag("plus")) }) {}
+                }
+            }
+        }
+        for (r in listOf(false, true)) for (w in listOf(320, 360, 390, 412, 480)) {
+            rtl = r; width = w; rule.waitForIdle()
+            fun at(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().let { androidx.compose.ui.geometry.Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
+            val page = at("page"); val plus = at("plus"); val tabs = listOf("home", "transactions", "budgets", "tools").map { at("tab_$it") }.sortedBy { it.left }
+            assertEquals(page.center.x, plus.center.x, 1f, "the + at $w, $r")
+            assertEquals(true, tabs.maxOf { it.width } - tabs.minOf { it.width } <= 1f, "widths at $w, $r: $tabs")
+            assertEquals(tabs.first().left - page.left, page.right - tabs.last().right, 1f, "sides at $w, $r")
+            assertEquals(1, tabs.map { it.top to it.bottom }.toSet().size)
+            assertEquals(if (r) at("tab_home") else at("tab_tools"), tabs.last())
+        }
+        rule.saveScreenshot("bottom_bar")
     }
 
     @Test
@@ -1416,7 +1444,7 @@ class ScreensTest {
                 "onboarding" -> OnboardingScreen(s.settings, app, {}) {}
             }
         }
-        val titles = mapOf("home" to "المتاح للصرف", "insights" to "التحليلات", "transactions" to "القيود", "budgets" to "الفئات والحدود", "savings" to "الادخار", "settings" to "الإعدادات", "year" to "السنة في لمحة", "alerts" to "تنبيهات المصرف", "bills" to "الفواتير والدخل", "setup" to "إعداد البداية", "account" to "الحساب", "onboarding" to "اعرف كم تستطيع أن تصرف")
+        val titles = mapOf("home" to "المتاح للصرف", "insights" to "التحليلات", "transactions" to "القيود", "budgets" to "الميزانيات", "savings" to "الادخار", "settings" to "الإعدادات", "year" to "السنة في لمحة", "alerts" to "تنبيهات المصرف", "bills" to "الفواتير والدخل", "setup" to "إعداد البداية", "account" to "الحساب", "onboarding" to "اعرف كم تستطيع أن تصرف")
         for ((name, title) in titles) {
             page = name
             sees(title)
@@ -1652,7 +1680,7 @@ class ScreensTest {
     @Test
     fun aLimitIsChangedByTappingItsNumber() {
         show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues()) {} }
-        sees("Categories and limits")
+        sees("Budgets")
         roll("limit_Dining")
         rule.onNodeWithTag("limit_Dining").performClick()
         waitFor(hasTestTag("limit_field"))

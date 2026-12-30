@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -382,7 +383,7 @@ private fun BackupHealth(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
         ) { if (c.driveMirror) vm.disconnectDrive() else vm.connectDrive(::ask) }
         VSpace(8.dp)
         OutlinedButton({ vm.runDrill() }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("health_test"), enabled = !busy) { Text(t("Test recovery on a new phone")) }
-        TextButton({ loading = true }, enabled = !busy) { Text(t("Load a copy from Google Drive")) }
+        LinkButton({ loading = true }, enabled = !busy) { Text(t("Load a copy from Google Drive")) }
     }
     drill?.let { d -> DrillSheet(d) { vm.drillSeen() } }
     if (choosing) {
@@ -406,7 +407,7 @@ private fun Health(name: String, good: Boolean, about: String, action: String? =
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(if (good) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, if (good) t("Ready") else t("Missing"), Modifier.size(22.dp), tint = if (good) app.mizan.budget.ui.moneyColors.income else MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f)) { Text(name, style = MaterialTheme.typography.titleMedium); Hint(about) }
-        if (action != null) TextButton(onClick, Modifier.testTag(tag), enabled = enabled) { Text(action) }
+        if (action != null) LinkButton(onClick, Modifier.testTag(tag), enabled = enabled) { Text(action) }
     }
 }
 
@@ -439,7 +440,7 @@ private fun NewPassword(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
         SecretBox(new, { new = it }, t("New password, at least 8 characters")); VSpace(8.dp); SecretBox(again, { again = it }, t("Repeat the password"))
         VSpace(12.dp)
         Button({ vm.finishReset(new) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("reset_save"), enabled = !busy && new.length >= AccountRepository.SHORTEST && new == again) { Text(t("Save")) }
-        TextButton({ vm.dropReset() }, Modifier.testTag("reset_later")) { Text(t("Not now")) }
+        LinkButton({ vm.dropReset() }, Modifier.testTag("reset_later")) { Text(t("Not now")) }
     }
 }
 
@@ -455,7 +456,7 @@ private fun ForgotSheet(vm: AccountViewModel, busy: Boolean, email: String, onDi
         } else {
             Hint(t("If %1 has an account, the email is on its way. Look in the spam folder too. The link works for one hour, on this phone.", typed), Modifier.testTag("forgot_sent"))
             Button(onDismiss, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(t("Got it")) }
-            TextButton({ sent = false }) { Text(t("Send it again")) }
+            LinkButton({ sent = false }) { Text(t("Send it again")) }
         }
     }
 }
@@ -504,9 +505,9 @@ private fun EnterAccount(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
                 enabled = ready && !busy && email.isNotEmpty() && password.length >= AccountRepository.SHORTEST && (!creating || password == repeat),
             ) { Text(if (creating) t("Create account") else t("Log in")) }
             if (creating) Hint(t("If you forget it, an email to this address opens your account and your copies again. For that, the server keeps a secret that could open them. You can turn this off later."), Modifier.padding(top = 8.dp))
-            else TextButton({ forgot = true }, Modifier.align(Alignment.CenterHorizontally).testTag("account_forgot"), enabled = ready) { Text(t("Forgot password?")) }
+            else LinkButton({ forgot = true }, Modifier.align(Alignment.CenterHorizontally).testTag("account_forgot"), enabled = ready) { Text(t("Forgot password?")) }
         }
-        if (ready) TextButton({ server = true }) { Text(t("Account server")) }
+        if (ready) LinkButton({ server = true }) { Text(t("Account server")) }
     }
     if (server) ServerForm(c, vm) { server = false }
 }
@@ -528,7 +529,7 @@ private fun PhoneLogin(vm: AccountViewModel, busy: Boolean) {
             OutlinedButton({ vm.leaving(); runCatching { links.openUri(bot) }.onFailure { Messages.show("Telegram could not be opened on this phone.") } }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("account_telegram")) { Text(t("Open Telegram")) }
             TextBox(code, { code = Numerals.normalize(it).filter(Char::isDigit).take(8) }, t("Code from the message"), Modifier.testTag("account_code"), keyboard = KeyboardType.Number)
             Button({ vm.checkCode(phone, code) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("account_check"), enabled = !busy && code.length >= 6) { Text(t("Log in")) }
-            TextButton({ vm.sendCode(phone) { bot = it } }, enabled = !busy) { Text(t("Send a new code")) }
+            LinkButton({ vm.sendCode(phone) { bot = it } }, enabled = !busy) { Text(t("Send a new code")) }
         }
     }
 }
@@ -560,8 +561,8 @@ private fun BackupPassword(c: AppSettings, vm: AccountViewModel, busy: Boolean, 
         // These two are the way out, so nothing may switch them off: not an empty box, and not something that is still loading.
         OutlinedButton({ vm.skip({ skipping = true }, onHome) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("password_skip")) { Text(t("Skip for now")) }
         if (found == null) Hint(t("Without a password, Google services on this phone keep a key for you, if they can. If not, nothing is saved in your account until you choose one."), Modifier.padding(top = 6.dp))
-        if (look != AccountViewModel.Look.None) TextButton({ lost = true }, Modifier.testTag("password_lost")) { Text(t("I lost the old password")) }
-        TextButton({ vm.logOut() }) { Text(t("Log out")) }
+        if (look != AccountViewModel.Look.None) LinkButton({ lost = true }, Modifier.testTag("password_lost")) { Text(t("I lost the old password")) }
+        LinkButton({ vm.logOut() }) { Text(t("Log out")) }
     }
     if (skipping) FormSheet(t("Go on without the password?"), { skipping = false }) {
         Hint(t("Your account has copies that are locked with another password. They stay as they are, and nothing is written over them."))
@@ -611,7 +612,7 @@ private fun LostPassword(c: AppSettings, vm: AccountViewModel, busy: Boolean, fo
             if (c.accountSeparate && mail) OutlinedButton({ vm.google { page -> runCatching { links.openUri(page) }.onFailure { Messages.show("No browser was found on this phone.") } } }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("lost_google"), enabled = !busy) { Text(t("Continue with Google")) }
             if (mail) OutlinedButton({ mailing = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("lost_email"), enabled = !busy) { Text(t("Send reset email to %1", c.accountEmail)) }
         }
-        TextButton({ vm.searchKey(home) }, Modifier.testTag("key_search"), enabled = search != AccountViewModel.Search.RUNNING) { Text(t("Look again")) }
+        LinkButton({ vm.searchKey(home) }, Modifier.testTag("key_search"), enabled = search != AccountViewModel.Search.RUNNING) { Text(t("Look again")) }
         CardTitle(t("2. Your recovery code"))
         Hint(t("Only if you made one under Account and wrote it down."))
         TextBox(code, { code = it.take(60) }, t("Recovery code"), Modifier.testTag("recovery_code"), keyboard = KeyboardType.Password)
@@ -635,9 +636,9 @@ private fun OldCopies(vm: AccountViewModel, busy: Boolean) {
     SectionCard(Modifier.testTag("old_copies")) {
         CardTitle(t("Old copies, put aside"))
         Hint(t("They are locked with another password. The newest is from %1.", moment(newest.at)))
-        Row {
-            TextButton({ opening = true }, Modifier.testTag("old_open")) { Text(t("I found the password")) }
-            TextButton({ deleting = true }) { Text(t("Delete"), color = MaterialTheme.colorScheme.error) }
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            LinkButton({ opening = true }, Modifier.testTag("old_open")) { Text(t("I found the password")) }
+            LinkButton({ deleting = true }) { Text(t("Delete"), color = MaterialTheme.colorScheme.error) }
         }
     }
     if (opening) {
@@ -717,7 +718,7 @@ private fun Copies(vm: AccountViewModel, busy: Boolean) {
             l == null -> Hint(t("Loading"), Modifier.padding(top = 8.dp))
             l.isEmpty() -> Hint(t("No copies yet."), Modifier.padding(top = 8.dp))
             else -> l.take(12).forEach { x ->
-                ListRow(moment(x.at), subtitle = (if (x.phone == here) t("This phone") else t("Another phone")) + " · " + size(f, x.size), trailing = { TextButton({ asked = x }, enabled = !busy) { Text(t("Load")) } })
+                ListRow(moment(x.at), subtitle = (if (x.phone == here) t("This phone") else t("Another phone")) + " · " + size(f, x.size), trailing = { LinkButton({ asked = x }, enabled = !busy) { Text(t("Load")) } })
             }
         }
     }
@@ -754,7 +755,7 @@ private fun ManageAccount(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
             SecretBox(old, { old = it }, t("Old password"))
             SecretBox(new, { new = it }, t("New password, at least 8 characters"))
             SecretBox(again, { again = it }, t("Repeat the password"))
-            if (c.accountEmail.contains('@')) TextButton({ changing = false; forgot = true }, Modifier.testTag("change_forgot")) { Text(t("I forgot the old one")) }
+            if (c.accountEmail.contains('@')) LinkButton({ changing = false; forgot = true }, Modifier.testTag("change_forgot")) { Text(t("I forgot the old one")) }
         }
     }
 }

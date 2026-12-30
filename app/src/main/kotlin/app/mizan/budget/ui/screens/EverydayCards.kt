@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -205,9 +206,9 @@ fun DollarCard(s: FinanceState, plan: PlanViewModel) {
             val other = remember(s, rates) { RateView.netWorth(s.balances, base) { x -> if (x == DOLLAR) official.rateNanos else s.quotes.filter { q -> !q.manual && q.base == DOLLAR && q.quote == x }.maxByOrNull { it.date }?.let { Fx.cross(it.rateNanos, official.rateNanos) } } }
             if (other != null && other != s.context.netWorth) { ListRow(if (c.streetUsed && street != null) t("Net worth at the market price") else t("Net worth at your rate"), trailing = { Text(f.money(s.context.netWorth), style = MaterialTheme.typography.titleSmall) }); ListRow(t("Net worth at the international rate"), trailing = { Text(f.money(other), style = MaterialTheme.typography.titleSmall) }) }
         }
-        if (c.streetOn) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton({ plan.refreshStreet(quiet = false) }, enabled = !busy) { Text(if (busy) t("Loading") else t("Update now")) }
-            TextButton({ source = true }) { Text(t("City and channel")) }
+        if (c.streetOn) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            LinkButton({ plan.refreshStreet(quiet = false) }, enabled = !busy) { Text(if (busy) t("Loading") else t("Update now")) }
+            LinkButton({ source = true }) { Text(t("City and channel")) }
         } else if (c.streetCurrency == base) {
             VSpace(6.dp)
             Hint(t("Mizan can read the market price from the public Telegram channel %1 and compare it with the international rate. Nothing about you is sent.", c.streetChannel))
@@ -220,7 +221,7 @@ fun DollarCard(s: FinanceState, plan: PlanViewModel) {
         FormSheet(t("Price of 100 dollars"), { editing = false }, t("Save"), (price ?: 0) > 0, { plan.saveDollarPrice(price ?: 0) { editing = false } }) {
             Hint(t("Entries you already saved keep their own rate."))
             AmountBox(price, { price = it }, t("100 dollars cost"), base, Modifier.testTag("dollar_price"))
-            price?.let { SmallNotes.thousands(it, base) }?.let { v -> TextButton({ plan.saveDollarPrice(v) { editing = false } }) { Text(t("Use %1", f.money(v, reveal = true))) } }
+            price?.let { SmallNotes.thousands(it, base) }?.let { v -> LinkButton({ plan.saveDollarPrice(v) { editing = false } }) { Text(t("Use %1", f.money(v, reveal = true))) } }
         }
     }
 }

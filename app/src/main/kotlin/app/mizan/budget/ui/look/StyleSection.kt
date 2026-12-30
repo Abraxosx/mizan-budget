@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.look
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -78,7 +79,7 @@ fun StyleSection(kind: Styled, id: Long, color: Int, name: String, account: Bool
                     }
                 }
             }
-            if (!s.plain) androidx.compose.material3.TextButton({ put(ItemStyle()) }, Modifier.padding(top = 2.dp).testTag("style_reset")) { Text(t("Back to plain")) }
+            if (!s.plain) LinkButton({ put(ItemStyle()) }, Modifier.padding(top = 2.dp).testTag("style_reset")) { Text(t("Back to plain")) }
         }
     }
 }

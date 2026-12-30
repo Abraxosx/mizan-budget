@@ -13,6 +13,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,15 +43,12 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PieChart
-import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.twotone.Home
 import androidx.compose.material.icons.twotone.PieChart
-import androidx.compose.material.icons.twotone.Insights
 import androidx.compose.material.icons.twotone.GridView
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.automirrored.twotone.ListAlt
-import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -54,8 +57,6 @@ import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
@@ -199,13 +200,14 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
     fun of(s: app.mizan.core.theme.IconStyle) = when (s) { app.mizan.core.theme.IconStyle.FILLED -> icon; app.mizan.core.theme.IconStyle.OUTLINED -> outlined; app.mizan.core.theme.IconStyle.TWO_TONE -> twoTone }
 }
 
+/** Four, so that two stand on each side of the + and it is in the middle. A fifth would push it aside. */
 private val tabs = listOf(
     Tab("home", "Home", Icons.Rounded.Home, Icons.Outlined.Home, Icons.TwoTone.Home), Tab("transactions", "Entries", Icons.AutoMirrored.Rounded.List, Icons.AutoMirrored.Outlined.ListAlt, Icons.AutoMirrored.TwoTone.ListAlt),
-    Tab("budgets", "Budgets", Icons.Rounded.PieChart, Icons.Outlined.PieChart, Icons.TwoTone.PieChart), Tab("insights", "Insights", Icons.Rounded.Insights, Icons.Outlined.Insights, Icons.TwoTone.Insights), Tab("tools", "Tools", Icons.Rounded.GridView, Icons.Outlined.GridView, Icons.TwoTone.GridView),
+    Tab("budgets", "Budgets", Icons.Rounded.PieChart, Icons.Outlined.PieChart, Icons.TwoTone.PieChart), Tab("tools", "Tools", Icons.Rounded.GridView, Icons.Outlined.GridView, Icons.TwoTone.GridView),
 )
 
 /** With less to see, the tools are what else there is. */
-private fun tabsFor(simple: Boolean): List<Tab> = if (simple) tabs.filter { it.route != "insights" }.map { if (it.route == "tools") it.copy(label = "More") else it } else tabs
+private fun tabsFor(simple: Boolean): List<Tab> = if (simple) tabs.map { if (it.route == "tools") it.copy(label = "More") else it } else tabs
 
 internal fun navItems(s: app.mizan.core.theme.IconStyle): List<ImageVector> = tabs.map { it.of(s) }
 
@@ -355,28 +357,40 @@ private fun AddButton(quick: QuickAddViewModel, size: Dp, go: (String) -> Unit) 
     }
 }
 
+/** Two tabs, the +, two tabs. The four are equally wide, and the + is laid over the exact middle instead of being counted along. */
 @Composable
-private fun BottomBar(here: String, simple: Boolean, modifier: Modifier, add: @Composable () -> Unit, onTab: (String) -> Unit) {
+internal fun BottomBar(here: String, simple: Boolean, modifier: Modifier, add: @Composable () -> Unit, onTab: (String) -> Unit) {
     val shown = tabsFor(simple)
-    @Composable fun androidx.compose.foundation.layout.RowScope.all() = shown.forEachIndexed { i, x ->
-        if (i == shown.size / 2) Box(Modifier.weight(1f).align(Alignment.CenterVertically), contentAlignment = Alignment.Center) { add() }
-        Item(x, here, onTab)
+    @Composable fun bar(height: Dp) = Box(Modifier.fillMaxWidth().height(height).testTag("bottom_bar"), contentAlignment = Alignment.Center) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 8.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+            shown.take(2).forEach { Item(it, here, onTab) }
+            androidx.compose.foundation.layout.Spacer(Modifier.width(72.dp))
+            shown.drop(2).forEach { Item(it, here, onTab) }
+        }
+        add()
     }
     val s = style; val color = androidx.compose.ui.graphics.Color(s.tokens.navBar)
-    if (s.look.nav != app.mizan.core.theme.NavStyle.PILL) return NavigationBar(modifier.fillMaxWidth(), containerColor = color, tonalElevation = 0.dp) { all() }
+    if (s.look.nav != app.mizan.core.theme.NavStyle.PILL) return androidx.compose.material3.Surface(modifier.fillMaxWidth(), color = color) { Box(Modifier.padding(WindowInsets.navigationBars.asPaddingValues())) { bar(80.dp) } }
     // Floats above the page. Its corners are clear, so what scrolls behind it can be seen there.
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
-    androidx.compose.material3.Surface(modifier.padding(WindowInsets.navigationBars.asPaddingValues()).padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth(), shape = shape, color = color, border = s.border ?: androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shadowElevation = 6.dp) {
-        NavigationBar(Modifier.fillMaxWidth().height(68.dp), containerColor = androidx.compose.ui.graphics.Color.Transparent, tonalElevation = 0.dp, windowInsets = WindowInsets(0, 0, 0, 0)) { all() }
-    }
+    androidx.compose.material3.Surface(modifier.padding(WindowInsets.navigationBars.asPaddingValues()).padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth(), shape = shape, color = color, border = s.border ?: androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shadowElevation = 6.dp) { bar(68.dp) }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Item(x: Tab, here: String, onTab: (String) -> Unit) =
-    NavigationBarItem(x.route == here, { onTab(x.route) }, { Icon(x.of(style.look.icons), if (style.look.nav == app.mizan.core.theme.NavStyle.ICONS) t(x.label) else null) }, Modifier.testTag("tab_${x.route}"),
-        label = if (style.look.nav == app.mizan.core.theme.NavStyle.ICONS) null else ({ Text(t(x.label), maxLines = 1, style = tabLabel()) }),
-        colors = androidx.compose.material3.NavigationBarItemDefaults.colors(selectedIconColor = androidx.compose.ui.graphics.Color(style.tokens.navActive), selectedTextColor = androidx.compose.ui.graphics.Color(style.tokens.navActive), indicatorColor = MaterialTheme.colorScheme.secondaryContainer, unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant),
-    )
+private fun androidx.compose.foundation.layout.RowScope.Item(x: Tab, here: String, onTab: (String) -> Unit) {
+    val on = x.route == here
+    val active = androidx.compose.ui.graphics.Color(style.tokens.navActive); val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val icons = style.look.nav == app.mizan.core.theme.NavStyle.ICONS
+    Column(
+        Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.large).selectable(on, role = androidx.compose.ui.semantics.Role.Tab) { onTab(x.route) }.testTag("tab_${x.route}"),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(56.dp, 32.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (on) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.Center) {
+            Icon(x.of(style.look.icons), if (icons) t(x.label) else null, Modifier.size(24.dp), tint = if (on) active else quiet)
+        }
+        if (!icons) Text(t(x.label), Modifier.padding(top = 4.dp), maxLines = 1, softWrap = false, style = tabLabel(), color = if (on) active else quiet)
+    }
+}
 
 @Composable
 private fun Graph(
@@ -413,7 +427,7 @@ private fun Graph(
         composable("family") { FamilyScreen(s, koinViewModel<FamilyViewModel>(), back, go) }
         composable("family/members") { FamilyMembersScreen(koinViewModel<FamilyViewModel>(), back) }
         composable("family/entries") { FamilyEntriesScreen(koinViewModel<FamilyViewModel>(), back) }
-        composable("insights") { InsightsScreen(s, padding, go) }
+        composable("insights") { InsightsScreen(s, padding, back, go) }
         composable("tx/{id}") { e -> Shared(this) { TransactionScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, ledger, quick, back) } }
         composable("accounts") { AccountsScreen(s, plan, back, go) }
         composable("accountpage/{id}") { e -> AccountPage(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, plan, koinViewModel<WealthViewModel>(), back, go) }

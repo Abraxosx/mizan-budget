@@ -296,7 +296,7 @@ private fun PeriodSwitch(s: FinanceState, shown: Period, onPick: (Int) -> Unit) 
 
 @Composable
 private fun MoreRow(count: Int, open: Boolean, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onClick).testTag("home_more").heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
+    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onClick).testTag("home_more").heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Text(t("More on Home"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (!open) Text(fmt.digits("$count"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -305,7 +305,7 @@ private fun MoreRow(count: Int, open: Boolean, onClick: () -> Unit) = Row(
 
 /** The title above a rail, which has no card around it. */
 @Composable
-internal fun RailTitle(text: String, action: String, onAction: () -> Unit) = Box(Modifier.padding(horizontal = 4.dp)) { CardTitle(text, action = action, onAction = onAction) }
+internal fun RailTitle(text: String, action: String, onAction: () -> Unit) = Box { CardTitle(text, action = action, onAction = onAction) }
 
 /** The one figure that matters: what can still be spent, how much of that a day, and whether that is more than an even pace. */
 @Composable
@@ -333,10 +333,10 @@ private fun SafeCard(s: FinanceState, period: Period, compact: Boolean, onFormul
             style = if (compact) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge, color = LocalContentColor.current,
         )
         HeroText(
-            when { !running -> t("%1 spent", f.money(s.analytics.spend(period))); safe.input.income == 0L && safe.input.spent == 0L && left == 0L -> t("Add your salary to begin"); left == 0L -> t("Nothing left until %1", f.date(period.end)); left < 0 -> t("Over by this amount for the period ending %1", f.date(period.end)); else -> t("About %1 left a day", f.money(safe.dailyAllowance)) },
+            when { !running -> t("%1 spent", f.money(s.analytics.spend(period))); safe.input.income == 0L && safe.input.spent == 0L && left == 0L -> t("Add your salary to begin"); left == 0L -> t("Nothing left until %1", f.date(period.end)); left < 0 && safe.input.income == 0L -> t("Spent before any income was added"); left < 0 -> t("Over budget until %1", f.date(period.end)); else -> t("About %1 left a day", f.money(safe.dailyAllowance)) },
             Modifier.testTag("safe_daily"),
         )
-        if (running) HeroText(dailyWords(s), Modifier.testTag("daily_line"))
+        if (running) HeroText(dailyWords(s), Modifier.padding(top = 2.dp).testTag("daily_line"))
         // How much of the money is gone, against how much of the time.
         val spent = safe.input.spent
         val whole = MoneyMath.add(spent, maxOf(0L, safe.total))

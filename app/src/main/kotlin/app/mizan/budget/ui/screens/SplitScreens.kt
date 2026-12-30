@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import app.mizan.core.domain.SharedGroup
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -157,13 +158,13 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, share: Shar
                     CardTitle(t("Who pays whom"))
                     Hint(t("As few payments as possible"))
                     plan.forEach { x ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Text(g.members[x.from], Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                             Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(g.members[x.to], Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                             Text(f.money(x.amount, g.currency), style = MaterialTheme.typography.titleSmall)
-                            TextButton({ part = x }) { Text(t("Part")) }
-                            TextButton({ settle(x, x.amount) }, Modifier.testTag("settle_${x.from}")) { Text(t("Paid")) }
+                            LinkButton({ part = x }) { Text(t("Part")) }
+                            LinkButton({ settle(x, x.amount) }, Modifier.testTag("settle_${x.from}")) { Text(t("Paid")) }
                         }
                     }
                 }
@@ -194,7 +195,7 @@ fun SplitGroupScreen(id: Long, s: FinanceState, vm: WealthViewModel, share: Shar
                 SectionCard {
                     CardTitle(t("Balances"))
                     g.members.forEachIndexed { i, name -> ListRow(name, Modifier.testTag("member_$i"), onClick = { proof = i }, trailing = { Text(f.money(balances[i], g.currency, signed = true), style = MaterialTheme.typography.titleSmall, color = if (balances[i] > 0) moneyColors.income else if (balances[i] < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface) }) }
-                    TextButton({ naming = true }, Modifier.testTag("add_member")) { Text(t("Add a person")) }
+                    LinkButton({ naming = true }, Modifier.testTag("add_member")) { Text(t("Add a person")) }
                 }
             }
             item(key = "costs") {
@@ -311,7 +312,7 @@ private fun CostForm(c: SplitCost, g: SplitGroup, s: FinanceState, vm: WealthVie
         // A converted amount has to appear in the box, which otherwise keeps what was typed.
         androidx.compose.runtime.key(converted) { AmountBox(amount, { amount = it }, t("Amount"), g.currency, Modifier.testTag("cost_amount")) }
         // Paid in another currency: the group keeps its own, so the amount is converted once, at today's rate.
-        if (!foreign) TextButton({ foreign = true }, Modifier.testTag("cost_foreign")) { Text(t("Paid in another currency")) }
+        if (!foreign) LinkButton({ foreign = true }, Modifier.testTag("cost_foreign")) { Text(t("Paid in another currency")) }
         else {
             CurrencyPicker(t("Currency"), other?.let(Currencies::of), without = g.currency) { other = it.code }
             other?.let { o -> androidx.compose.runtime.key(o) {

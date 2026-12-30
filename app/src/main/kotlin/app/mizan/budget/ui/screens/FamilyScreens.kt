@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -288,7 +289,7 @@ private fun Welcome(s: FinanceState, vm: FamilyViewModel, busy: Boolean, onBack:
                     OutlinedButton({ paste() }, Modifier.fillMaxWidth().testTag("paste_invite"), enabled = !busy) { Icon(Icons.Rounded.ContentPaste, null, Modifier.padding(end = 8.dp)); Text(t("Paste invite code")) }
                 }
             }
-            item { TextButton({ vm.demo(f, s.settings.baseCurrency) }, Modifier.testTag("family_demo"), enabled = !busy) { Text(t("Look at an example family first")) } }
+            item { LinkButton({ vm.demo(f, s.settings.baseCurrency) }, Modifier.testTag("family_demo"), enabled = !busy) { Text(t("Look at an example family first")) } }
         }
     }
     if (creating) {
@@ -376,7 +377,7 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
         if (refreshing) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = inner.calculateTopPadding()).zIndex(1f))
         ScreenList(inner) {
             if (!x.demo && x.access == FamilyAccess.OPEN) item(key = "sync") { SyncLine(x, vm) }
-            (status as? SyncStatus.Problem)?.takeIf { !x.demo && x.access == FamilyAccess.OPEN }?.let { p -> item(key = "problem") { SectionCard(Modifier.testTag("family_problem"), color = MaterialTheme.colorScheme.errorContainer) { CardTitle(if (p.setup) t("Family sync is not set up") else t("Family sync stopped")); Text(t(p.key), style = MaterialTheme.typography.bodyMedium); if (!p.setup) TextButton(vm::refresh) { Text(t("Try again")) } } } }
+            (status as? SyncStatus.Problem)?.takeIf { !x.demo && x.access == FamilyAccess.OPEN }?.let { p -> item(key = "problem") { SectionCard(Modifier.testTag("family_problem"), color = MaterialTheme.colorScheme.errorContainer) { CardTitle(if (p.setup) t("Family sync is not set up") else t("Family sync stopped")); Text(t(p.key), style = MaterialTheme.typography.bodyMedium); if (!p.setup) LinkButton(vm::refresh) { Text(t("Try again")) } } } }
             if (x.access != FamilyAccess.OPEN) item(key = "access") {
                 SectionCard(Modifier.testTag("family_access")) {
                     CardTitle(when (x.access) { FamilyAccess.REMOVED -> t("You were removed from this family"); FamilyAccess.GONE -> t("This family was closed by its owner"); else -> t("This family needs a new invitation") })
@@ -384,7 +385,7 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
                     VSpace(8.dp); Button({ leaving = true }) { Text(t("Close it on this phone")) }
                 }
             }
-            if (x.demo) item(key = "demo") { SectionCard { CardTitle(t("Demo family")); Hint(t("Look at it as:")); ChoiceChips(x.state.active, x.state.members[x.myId], { "${it.name} · ${f.t(roleName(it.role))}" }) { vm.actAs(it.id) }; TextButton({ leaving = true }) { Text(t("Close the example and start my own")) } } }
+            if (x.demo) item(key = "demo") { SectionCard { CardTitle(t("Demo family")); Hint(t("Look at it as:")); ChoiceChips(x.state.active, x.state.members[x.myId], { "${it.name} · ${f.t(roleName(it.role))}" }) { vm.actAs(it.id) }; LinkButton({ leaving = true }) { Text(t("Close the example and start my own")) } } }
             if (x.role == null) { if (x.access == FamilyAccess.OPEN) item { SectionCard { CardTitle(t("Fetching the family")); Hint(t("You are in. The budgets, entries and lists appear here as soon as they have arrived.")) } }; return@ScreenList }
             item(key = "month") { ChoiceChips((0..11).map { TimeRanges.monthOf(s.today.withDayClamped(1).plusMonths(-it)).start.epochDay }, month, { f.month(CalendarDate(it)) }) { month = it } }
             item(key = "totals") {
@@ -440,7 +441,7 @@ private fun Dashboard(x: FamilySpace, s: FinanceState, vm: FamilyViewModel, busy
                 SectionCard {
                     CardTitle(t("Shared goals"), action = if (can(FamilyAction.EDIT_GOAL)) t("Add") else null) { goal = FamilyGoal("", "", 0) }
                     r.goals.forEach { g ->
-                        ListRow(g.goal.name, subtitle = t("%1 of %2", f.money(g.saved, currency), f.money(g.goal.target, currency)) + (g.goal.due?.let { " · " + f.date(it) } ?: ""), onClick = if (can(FamilyAction.EDIT_GOAL)) ({ goal = g.goal }) else null, trailing = { if (can(FamilyAction.CONTRIBUTE)) TextButton({ contributing = g.goal }) { Text(t("Add money")) } })
+                        ListRow(g.goal.name, subtitle = t("%1 of %2", f.money(g.saved, currency), f.money(g.goal.target, currency)) + (g.goal.due?.let { " · " + f.date(it) } ?: ""), onClick = if (can(FamilyAction.EDIT_GOAL)) ({ goal = g.goal }) else null, trailing = { if (can(FamilyAction.CONTRIBUTE)) LinkButton({ contributing = g.goal }) { Text(t("Add money")) } })
                         BudgetBar(MoneyMath.ratioBps(g.saved, g.goal.target) ?: 0, null, BudgetLevel.OK)
                         if (g.byMember.isNotEmpty()) Hint(g.byMember.entries.sortedByDescending { it.value }.joinToString(" · ") { (m, v) -> name(m) + " " + f.money(v, currency) })
                     }
@@ -505,13 +506,13 @@ private fun KidCard(x: FamilySpace, k: FamilyMember, month: app.mizan.core.math.
             ListRow(c.name, subtitle = if (c.done) t("Done, waits for a parent") else null, leading = { androidx.compose.material3.Checkbox(c.done, { vm.tickChore(c) }) }, trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(f.money(c.reward, currency), style = MaterialTheme.typography.titleSmall)
-                    if (adult) { if (c.done) TextButton({ vm.payChore(c) }, Modifier.testTag("pay_chore")) { Text(t("Pay")) } else IconButton({ vm.dropChore(c) }) { Icon(Icons.Rounded.Close, t("Delete")) } }
+                    if (adult) { if (c.done) LinkButton({ vm.payChore(c) }, Modifier.padding(start = 12.dp).testTag("pay_chore")) { Text(t("Pay")) } else IconButton({ vm.dropChore(c) }) { Icon(Icons.Rounded.Close, t("Delete")) } }
                 }
             })
         }
-        if (adult) TextButton({ adding = true }, Modifier.testTag("add_chore")) { Text(t("Add a chore")) }
+        if (adult) LinkButton({ adding = true }, Modifier.testTag("add_chore")) { Text(t("Add a chore")) }
         val due = if (adult) Kids.match(x.state, k.id, month) else 0L
-        if (due > 0) ListRow(t("Your part of the savings"), subtitle = t("%1 saved %2", k.name, f.money(p.saved, currency)), trailing = { TextButton({ vm.match(k.id, due, x.state.contributions.firstOrNull { it.memberId == k.id && it.date in month }?.goalId) }, Modifier.testTag("match")) { Text(t("Add %1", f.money(due, currency))) } })
+        if (due > 0) ListRow(t("Your part of the savings"), subtitle = t("%1 saved %2", k.name, f.money(p.saved, currency)), trailing = { LinkButton({ vm.match(k.id, due, x.state.contributions.firstOrNull { it.memberId == k.id && it.date in month }?.goalId) }, Modifier.testTag("match")) { Text(t("Add %1", f.money(due, currency))) } })
         else if (rules.matchBps > 0) Hint(t("The parents add %1 to everything that is saved.", f.percent(rules.matchBps)))
     }
     if (adding) {
@@ -564,7 +565,7 @@ private fun InviteSheet(x: FamilySpace, p: InvitePage, vm: FamilyViewModel) {
             Hint(t("On the other phone: Mizan, Family budget, Scan QR code. Works once, until %1.", java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(link.expires))))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Mizan", link.text).apply { description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) } }); Messages.show("Invite code copied") }, Modifier.testTag("invite_copy")) { Icon(Icons.Rounded.ContentCopy, null, Modifier.padding(end = 8.dp).size(18.dp)); Text(t("Copy code")) }
-                TextButton({ vm.revoke() }) { Text(t("Cancel invitations")) }
+                LinkButton({ vm.revoke() }) { Text(t("Cancel invitations")) }
             }
             Hint(t("Only give this to the person you are inviting. Whoever has it can join."))
         }
@@ -690,7 +691,7 @@ fun FamilyMembersScreen(vm: FamilyViewModel, onBack: () -> Unit) {
             if (owner && !x.demo) {
                 item { SectionCard { CardTitle(t("Invite someone")); Hint(t("Shows a code to scan or to send. Whoever uses it is in at once, also while your phone is off.")); VSpace(8.dp); Button({ vm.invite(FamilyRole.ADULT) }, Modifier.testTag("member_invite"), enabled = !busy) { Text(t("Show the code")) } } }
             }
-            item { TextButton({ leaving = true }) { Text(if (x.demo) t("Close the example family") else if (owner) t("Delete the family") else t("Leave the family"), color = MaterialTheme.colorScheme.error) } }
+            item { LinkButton({ leaving = true }) { Text(if (x.demo) t("Close the example family") else if (owner) t("Delete the family") else t("Leave the family"), color = MaterialTheme.colorScheme.error) } }
         }
     }
     if (x != null) invite?.let { InviteSheet(x, it, vm) }
@@ -721,7 +722,7 @@ fun FamilyEntriesScreen(vm: FamilyViewModel, onBack: () -> Unit) {
                 ListRow(e.title.ifEmpty { f.t(e.category.ifEmpty { "Uncategorized" }) }, subtitle = listOfNotNull(f.date(e.date), x.state.members[e.paidBy]?.name, e.childId?.let { x.state.members[it]?.name }).distinct().joinToString(" · "), trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(f.money(if (e.kind == FamilyKind.INCOME) e.amount else -e.amount, x.state.currency, signed = true), color = if (e.kind == FamilyKind.INCOME) moneyColors.income else MaterialTheme.colorScheme.onSurface)
-                        if (FamilyRepository.can(x.role, FamilyAction.DELETE_ENTRY, e.author == x.myId)) TextButton({ vm.deleteEntry(e) }) { Text(t("Delete")) }
+                        if (FamilyRepository.can(x.role, FamilyAction.DELETE_ENTRY, e.author == x.myId)) LinkButton({ vm.deleteEntry(e) }, Modifier.padding(start = 12.dp)) { Text(t("Delete")) }
                     }
                 })
             }
@@ -730,7 +731,7 @@ fun FamilyEntriesScreen(vm: FamilyViewModel, onBack: () -> Unit) {
                 ListRow(t("Contribution from %1", x.state.members[c.memberId]?.name.orEmpty()), subtitle = listOfNotNull(f.date(c.date), x.state.goals.firstOrNull { it.id == c.goalId }?.name, c.note.ifBlank { null }).joinToString(" · "), trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(f.money(c.amount, x.state.currency))
-                        if (FamilyRepository.can(x.role, FamilyAction.DELETE_CONTRIBUTION, c.author == x.myId)) TextButton({ vm.deleteContribution(c) }) { Text(t("Delete")) }
+                        if (FamilyRepository.can(x.role, FamilyAction.DELETE_CONTRIBUTION, c.author == x.myId)) LinkButton({ vm.deleteContribution(c) }, Modifier.padding(start = 12.dp)) { Text(t("Delete")) }
                     }
                 })
             }

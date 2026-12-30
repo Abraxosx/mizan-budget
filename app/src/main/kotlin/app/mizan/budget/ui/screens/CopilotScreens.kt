@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -545,10 +546,10 @@ private fun ApplyCard(p: ActionProposal.Apply, index: Int, choice: Boolean, turn
             VSpace(10.dp)
             when {
                 turn.undone -> Text(t("Taken back. Everything is as it was before."), style = MaterialTheme.typography.bodyMedium)
-                mine -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                mine -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Icon(Icons.Rounded.CheckCircle, null, tint = moneyColors.income); Text(t("Done"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton({ go("changes") }) { Text(t("All changes")) }
-                    TextButton({ vm.undo(turn.id) }, Modifier.testTag("change_undo")) { Text(t("Undo")) }
+                    LinkButton({ go("changes") }) { Text(t("All changes")) }
+                    LinkButton({ vm.undo(turn.id) }, Modifier.testTag("change_undo")) { Text(t("Undo")) }
                 }
                 else -> Button({ vm.apply(turn.id, index, p, f) }, Modifier.fillMaxWidth().testTag("change_apply"), enabled = !turn.busy) { Text(t(if (choice) "This one" else "Apply")) }
             }

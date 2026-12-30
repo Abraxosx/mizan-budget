@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -162,7 +163,7 @@ val homeWidgets: List<HomeWidget> = listOf(
 internal fun PromptCard(title: String, text: String, action: String, onClick: () -> Unit) = SectionCard {
     CardTitle(title)
     Hint(text)
-    TextButton(onClick, Modifier.offset(x = (-12).dp)) { Text(action) }
+    LinkButton(onClick, Modifier.offset(x = (-12).dp)) { Text(action) }
 }
 
 @Composable
@@ -333,7 +334,7 @@ internal fun ConscienceCard(x: Conscience, app: AppViewModel, go: (String) -> Un
             Text(f.message(x.text), Modifier.weight(1f).padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
             androidx.compose.material3.IconButton({ app.update { it.copy(conscienceDone = x.key) } }, Modifier.offset(x = 12.dp, y = (-8).dp).testTag("conscience_done")) { androidx.compose.material3.Icon(Icons.Rounded.Close, t("All good"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        TextButton({ go("reports/THIS_MONTH") }, Modifier.offset(x = (-12).dp).testTag("where_did_it_go")) { Text(t("Where did my money go?")) }
+        LinkButton({ go("reports/THIS_MONTH") }, Modifier.offset(x = (-12).dp).testTag("where_did_it_go")) { Text(t("Where did my money go?")) }
     }
 }
 
@@ -428,7 +429,7 @@ internal fun SubscriptionsWidget(s: FinanceState, compact: Boolean, go: (String)
         CardTitle(t("Subscriptions"))
         BigMoney(year / 12, style = MaterialTheme.typography.headlineMedium)
         Hint(t("each month · %1 a year", f.money(year)))
-        s.hikes.keys.count { id -> on.any { it.id == id } }.takeIf { it > 0 }?.let { Text(t("Became dearer: %1", f.digits("$it")), color = moneyColors.warning, style = MaterialTheme.typography.bodyMedium) }
+        s.hikes.keys.count { id -> on.any { it.id == id } }.takeIf { it > 0 }?.let { Text(t("More expensive: %1", f.digits("$it")), color = moneyColors.warning, style = MaterialTheme.typography.bodyMedium) }
         if (!compact) on.sortedBy { it.nextDate }.take(3).forEach { x -> ListRow(x.name, subtitle = f.dayHeading(x.nextDate, s.today), trailing = { Text(f.money(x.amount, s.account(x.accountId)?.currency ?: f.baseCurrency), style = MaterialTheme.typography.titleSmall) }) }
     }
 }

@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -117,7 +118,7 @@ fun YourPlanCard(s: FinanceState, plan: PlanViewModel, go: (String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(t("Your plan"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(t(p.kind.title), style = MaterialTheme.typography.titleMedium) }
             IconButton({ explaining = true }, Modifier.testTag("plan_explain")) { Icon(Icons.AutoMirrored.Rounded.HelpOutline, t("Explain this plan")) }
-            TextButton({ changing = true }, Modifier.testTag("plan_change")) { Text(t("Change plan")) }
+            LinkButton({ changing = true }, Modifier.padding(start = 12.dp).testTag("plan_change")) { Text(t("Change plan")) }
         }
         val income = s.planIncome
         if (income <= 0) Hint(t("Add your salary, and the parts of this plan appear here."))
@@ -133,7 +134,7 @@ fun YourPlanCard(s: FinanceState, plan: PlanViewModel, go: (String) -> Unit) {
             if (p.kind == PlanKind.ZERO) {
                 val saving = s.limitOf(s.savingsCategory?.id)?.limit ?: s.context.safe.input.goalContributions
                 val free = ZeroBased.unassigned(income, BudgetPlanner.apart(s.context.budgets.filter { v -> v.budget.categoryIds.isNotEmpty() && v.budget.categoryIds != listOfNotNull(s.savingsCategory?.id) }, s.categories).map { it.budget.limit } + saving)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(if (free == 0L) t("Every part has a job") else if (free > 0) t("Still without a job: %1", f.money(free)) else t("Divided more than your income: %1", f.money(-free)), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); if (free != 0L) TextButton({ go("divide") }) { Text(t("Divide money")) } }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(if (free == 0L) t("Everything is assigned") else if (free > 0) t("Not assigned yet: %1", f.money(free)) else t("Divided more than your income: %1", f.money(-free)), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); if (free != 0L) TextButton({ go("divide") }) { Text(t("Divide money")) } }
             }
         }
     }
@@ -150,13 +151,15 @@ fun YourPlanCard(s: FinanceState, plan: PlanViewModel, go: (String) -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun Part(name: String, now: Long, target: Long, saving: Boolean) {
     val f = fmt
     val used = MoneyMath.ratioBps(now, target) ?: 0
     VSpace(8.dp)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+    // With large letters the amounts go below the name, which would otherwise be broken letter by letter.
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge)
         Text(t("%1 of %2", f.money(now), f.money(target)), style = MaterialTheme.typography.bodyMedium, color = if (!saving && now > target) moneyColors.expense else MaterialTheme.colorScheme.onSurfaceVariant)
     }
     BudgetBar(used, null, if (saving || used < 7_500) BudgetLevel.OK else if (used <= MoneyMath.BPS) BudgetLevel.WARNING else BudgetLevel.OVER, height = 8.dp)

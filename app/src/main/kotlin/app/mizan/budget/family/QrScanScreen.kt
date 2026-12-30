@@ -1,5 +1,6 @@
 package app.mizan.budget.family
 
+import app.mizan.budget.ui.LinkButton
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -90,7 +91,7 @@ fun QrScanScreen(onClose: () -> Unit, onPicture: (Uri, (String) -> Unit) -> Unit
         else if (asked) Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(t("Camera access is off. You can choose a photo of the code instead, paste the code, or turn the camera on in the phone's settings."), color = Color.White, textAlign = TextAlign.Center)
             Button(::pick) { Text(t("Scan from gallery")) }
-            TextButton({ runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) } }) { Text(t("Open settings")) }
+            LinkButton({ runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) } }) { Text(t("Open settings")) }
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
             IconButton(onClose, Modifier.background(Shade, CircleShape)) { Icon(Icons.Rounded.Close, t("Close"), tint = Color.White) }

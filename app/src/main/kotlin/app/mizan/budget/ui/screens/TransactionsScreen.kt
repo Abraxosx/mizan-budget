@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -350,7 +351,7 @@ private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Se
                 contentType = rows.itemContentType { r -> if (r is LedgerRow.Heading) "heading" else "entry" },
             ) { i ->
                 when (val r = rows[i]) {
-                    is LedgerRow.Heading -> Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    is LedgerRow.Heading -> Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(f.dayHeading(r.date, s.today), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (whole) perDay[r.date]?.takeIf { it > 0 }?.let { Text(f.money(-it), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
@@ -476,7 +477,7 @@ private fun FilterSheet(f: TransactionFilter, s: FinanceState, vm: TransactionsV
                 IconButton({ scope.launch { settings.update { it.copy(savedFilters = it.savedFilters - saved) } } }) { Icon(Icons.Rounded.Close, t("Remove %1", saved.name)) }
             }
         }
-        TextButton({ vm.setFilter { TransactionFilter(text = it.text) } }) { Text(t("Clear filters")) }
+        LinkButton({ vm.setFilter { TransactionFilter(text = it.text) } }) { Text(t("Clear filters")) }
     }
 }
 

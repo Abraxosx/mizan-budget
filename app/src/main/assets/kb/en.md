@@ -4,7 +4,7 @@ Format: `## id | Title`, then optional `tags:` and `open: route | Label` lines, 
 
 ## start | First steps
 tags: begin, setup, new, onboarding, get started, how does this work, how to use, tutorial, guide, beginner
-Tap Add salary on Home and type what you earn. Mizan then offers to divide it over your categories. From then on tap + whenever you spend something. Add your real accounts under Accounts, each with its opening balance. The question mark at the top of every page explains that page.
+Tap Salary on Home and type what you earn. Mizan then offers to divide it over your categories. From then on tap + whenever you spend something. Add your real accounts under Accounts, each with its opening balance. The question mark at the top of every page explains that page.
 
 ## safe-to-spend | How Safe to spend works
 tags: safe to spend, formula, allowance, daily, hero, why is safe to spend, what is safe to spend, how is it calculated
@@ -152,7 +152,7 @@ Net worth is what you own minus what you owe: every account that is set to count
 ## add-entry | Add an expense or income
 tags: add expense, add income, record, log entry, enter spending, new entry, my salary, add my salary, wage, log again, calculator
 open: home | Home
-Tap the + button at the bottom of Home, Entries, Budgets or Insights. Choose Expense, Income, Savings or Transfer, type the amount, pick the account and category, then tap Save. When a category has subcategories, they appear as soon as you tap it, and Search finds any of them by name. You can type a sum such as 12000+3500. For another day, tap Yesterday or Other date. More has notes, tags, pending, sharing and splitting. To repeat an old entry, open it and tap Log again. For a salary that comes regularly, add it once under Bills and income.
+Tap the + button in the middle of the bottom bar. Choose Expense, Income, Savings or Transfer, type the amount, pick the account and category, then tap Save. When a category has subcategories, they appear as soon as you tap it, and Search finds any of them by name. You can type a sum such as 12000+3500. For another day, tap Yesterday or Other date. More has notes, tags, pending, sharing and splitting. To repeat an old entry, open it and tap Log again. For a salary that comes regularly, add it once under Bills and income.
 
 ## edit-entry | Change, delete or undo an entry
 tags: edit entry, delete entry, delete transaction, remove, change entry, fix mistake, wrong amount, wrong category, undo, bulk
@@ -182,7 +182,7 @@ Open Tools, Bills and income, Add bill, and tap what it is: rent, electricity, w
 ## goals | Savings goals
 tags: goal, savings goal, add goal, save for, target, car, house, wedding, trip, add money
 open: goals | Goals
-Tap Move to savings on Home, then New goal: say what it is for and how much you need. Or open Goals to add a monthly amount or a due date as well. A monthly amount is kept out of Safe to spend. Tap Put in savings on the goal when you put something aside. If the goal is kept in a savings account, the money moves there; without one, only the goal grows and your account balances stay the same. The card shows when you will reach it at this speed.
+Tap Savings on Home, then New goal: say what it is for and how much you need. Or open Goals to add a monthly amount or a due date as well. A monthly amount is kept out of Safe to spend. Tap Put in savings on the goal when you put something aside. If the goal is kept in a savings account, the money moves there; without one, only the goal grows and your account balances stay the same. The card shows when you will reach it at this speed.
 
 ## spend-less | Ways to spend less
 tags: save money, spend less, cut spending, reduce, tips, overspending, spending too much, stop spending, lower costs
@@ -477,7 +477,7 @@ Ask for a raise with three concrete results of your work and a figure, not with 
 ## salary | Add your salary
 tags: salary, wage, pay, payday, income, add my salary, got paid, received money, log salary
 open: home | Home
-Tap Add salary on Home. The category is chosen already, so type the amount and tap Save. Mizan then asks whether you want to divide the money over your categories. If your salary comes on a fixed day, add it under Bills and income as a regular income: then it appears by itself and Safe to spend counts it beforehand.
+Tap Salary on Home. The category is chosen already, so type the amount and tap Save. Mizan then asks whether you want to divide the money over your categories. If your salary comes on a fixed day, add it under Bills and income as a regular income: then it appears by itself and Safe to spend counts it beforehand.
 
 ## divide | Divide your income
 tags: divide, divide money, distribute, split my salary, share out, plan income, left to assign, allocate, assign
@@ -487,7 +487,7 @@ Tap Divide money in Budgets, or choose it right after you saved your salary. The
 ## save-money | Put money in savings
 tags: put money in savings, move to savings, save money, add to savings, set aside, put aside, savings account, savings goal
 open: savings | Savings
-Tap Move to savings on Home, or tap + and choose Savings. Type the amount and choose a savings account or a goal; the one from last time is chosen already. If you have none yet, Mizan opens a first savings account for you. It is not spending: the money leaves your wallet, your savings grow, and Safe to spend goes down. Delete the entry and everything goes back.
+Tap Savings on Home, or tap + and choose Savings. Type the amount and choose a savings account or a goal; the one from last time is chosen already. If you have none yet, Mizan opens a first savings account for you. It is not spending: the money leaves your wallet, your savings grow, and Safe to spend goes down. Delete the entry and everything goes back.
 
 ## help-button | The question mark at the top
 tags: help button, question mark, tour, walkthrough, show the tour again, tutorial again, explain this page
@@ -497,7 +497,7 @@ Every main page has a question mark at the top. It says what the page is for and
 ## reports | Reports: any span, down to one entry
 tags: report, reports, spending report, matrix, month by month, last 30 days, last 90 days, six months, custom range, subcategory share, export report, compare months
 open: reports | Open Reports
-Open Reports from Insights, from Budgets or from Tools. Choose a span, such as Last 30 days, Last 6 months or your own dates. You see every month with its change, every category with its part of the total, and the table of both. Tap a category to see its subcategories, and tap one of those to see exactly the entries behind the figure. There you can search, sort, edit, and export them as Excel, CSV or PDF. A running month is compared with the same days of the month before.
+Open Reports from Insights or from Tools. Choose a span, such as Last 30 days, Last 6 months or your own dates. You see every month with its change, every category with its part of the total, and the table of both. Tap a category to see its subcategories, and tap one of those to see exactly the entries behind the figure. There you can search, sort, edit, and export them as Excel, CSV or PDF. A running month is compared with the same days of the month before.
 
 ## outings | Split a restaurant bill
 tags: outing, outings, split the bill, restaurant, who had what, tax, service, tip, discount, share bill, friends, dinner, several payers, alcohol, half

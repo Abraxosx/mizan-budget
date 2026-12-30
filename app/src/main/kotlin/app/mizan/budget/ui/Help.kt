@@ -60,10 +60,10 @@ val LocalHelp = staticCompositionLocalOf { HelpActions() }
 
 /** One question somebody has on a page, with its answer in steps and a way to do it right now. */
 enum class HelpTopic(val title: String, val steps: List<String>, val start: (HelpActions) -> Unit) {
-    SALARY("How do I add my salary?", listOf("Tap Add salary on Home.", "Type the amount and tap Save.", "Mizan then offers to divide it over your categories."), { it.salary() }),
-    EXPENSE("How do I add an expense?", listOf("Tap Add expense on Home, or the + button on any page.", "Type the amount and choose a category.", "Tap Save."), { it.expense() }),
+    SALARY("How do I add my salary?", listOf("Tap Salary on Home.", "Type the amount and tap Save.", "Mizan then offers to divide it over your categories."), { it.salary() }),
+    EXPENSE("How do I add an expense?", listOf("Tap Expense on Home, or the + button in the bottom bar.", "Type the amount and choose a category.", "Tap Save."), { it.expense() }),
     LIMIT("How do I set a monthly limit for a category?", listOf("Tap Categories on Home.", "Tap Set limit next to the category.", "Type the amount, or tap % of income and type a percentage. Then tap the check mark."), { it.go("categories") }),
-    SAVINGS("How do I put money in savings?", listOf("Tap Move to savings on Home.", "Type the amount, or tap a percentage of your income.", "Choose a savings account or a goal and tap Save. Nothing of it counts as spent."), { it.savings() }),
+    SAVINGS("How do I put money in savings?", listOf("Tap Savings on Home.", "Type the amount, or tap a percentage of your income.", "Choose a savings account or a goal and tap Save. Nothing of it counts as spent."), { it.savings() }),
     CATEGORY("How do I make a new category?", listOf("Tap Categories on Home, then Add category.", "Type a name and, if you like, a monthly limit.", "Tap Save."), { it.go("categories") }),
     DIVIDE("How do I divide my income?", listOf("Tap Divide money.", "Give each category an amount, or let 50/30/20 do it.", "Tap Save limits."), { it.go("divide") }),
     FIND("How do I find an old entry?", listOf("Tap the search icon and type a shop or a note.", "Or swipe the month at the top to see earlier ones.", "The filter shows only one category, account or person."), { it.go("transactions") }),
@@ -77,7 +77,7 @@ enum class HelpTopic(val title: String, val steps: List<String>, val start: (Hel
     LIST("How do I make a shopping list?", listOf("Tap + and give the list a name.", "Type what you need, such as: 2 kg tomatoes.", "Tick it off while you shop."), { it.go("lists") }),
     BOUGHT("How does a list become an expense?", listOf("Type the prices, or keep the ones from last time.", "Tick what you bought.", "Tap Finish shopping and it is saved as an expense."), { it.go("lists") }),
     PRICES("Did something get more expensive?", listOf("Mizan remembers what you paid for each thing.", "The list shows the last price and how much it changed.", "Tap an item to see its lowest and highest price."), { it.go("lists") }),
-    GOAL("How do I save for something?", listOf("Tap Move to savings on Home, then New goal.", "Say what it is for and how much you need.", "Every amount you put in brings the goal closer."), { it.savings() }),
+    GOAL("How do I save for something?", listOf("Tap Savings on Home, then New goal.", "Say what it is for and how much you need.", "Every amount you put in brings the goal closer."), { it.savings() }),
     BILL("How do I add a bill?", listOf("Tap Add bill at the bottom.", "Type the name, the amount and the next date.", "Mizan keeps the money aside and reminds you."), { it.go("recurring") }),
     HOME_EDIT("How do I change my Home page?", listOf("Tap the pencil at the top of Home.", "Choose comfortable or compact, add what you need and remove what you do not.", "Hold a row and drag it to its place, or tap it to move it under More on Home."), { it.go("customize") }),
     SHORTCUT("How do I log something with one tap?", listOf("Open 1-tap shortcuts and tap Add shortcut, or keep one that Mizan suggests.", "Give it a name, an amount and an account.", "Tap it on Home or on the widget of your launcher. Undo takes it back."), { it.go("shortcuts") }),
@@ -199,9 +199,9 @@ private fun NumberedStep(n: Int, text: String) {
 private class TourCard(val title: String, val text: String, val icon: ImageVector, val color: Long)
 
 private val tourCards = listOf(
-    TourCard("Add your salary", "Tap Add salary on Home and type the amount. Mizan then knows what you have for the month.", Icons.Rounded.Payments, 0xFF2F8F5B),
+    TourCard("Add your salary", "Tap Salary on Home and type the amount. Mizan then knows what you have for the month.", Icons.Rounded.Payments, 0xFF2F8F5B),
     TourCard("Set your limits", "Tap Categories and give each one a monthly limit. Or tap Divide money and do them all at once.", Icons.Rounded.Tune, 0xFF0F766E),
-    TourCard("Watch your savings grow", "Tap Move to savings whenever you put something aside. You see each month, and where it leads in 1 and 5 years.", Icons.Rounded.Savings, 0xFF7A6BC4),
+    TourCard("Watch your savings grow", "Tap Savings whenever you put something aside. You see each month, and where it leads in 1 and 5 years.", Icons.Rounded.Savings, 0xFF7A6BC4),
 )
 
 /** Three cards for somebody new. They can be skipped at once and opened again from every help page. */

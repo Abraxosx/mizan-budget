@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -178,7 +179,7 @@ internal fun CodeSheet(c: LoyaltyCardEntity, vm: WealthViewModel, today: app.miz
         val sides = listOfNotNull(c.front, c.back)
         if (sides.isNotEmpty()) ReceiptPages(sides.mapIndexed { i, n -> app.mizan.core.domain.Receipt(id = i.toLong(), transactionId = null, fileName = n, createdAt = c.createdAt, page = i) })
         if (c.note.isNotBlank()) Hint(c.note)
-        TextButton(onEdit) { Text(t("Edit")) }
+        LinkButton(onEdit) { Text(t("Edit")) }
     }
 }
 

@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.ui.AmountBox
@@ -43,11 +46,14 @@ internal fun NumberSheet(title: String, value: Long, currency: String, onDismiss
     FormSheet(title, onDismiss, t("Save"), (v ?: 0) > 0, { onSave(v ?: 0); onDismiss() }) { AmountBox(v, { v = it }, t("Amount"), currency, Modifier.testTag("number_sheet")) }
 }
 
+/** What was spent with cards and is still to be paid to the bank. */
+internal fun cardsOwed(s: FinanceState) = CardEnvelope.of(s.accounts, s.balances.associate { it.account.id to it.base }, s.transactions, s.context.period) { id -> id?.let { s.category(it)?.parentId ?: it } }
+
 /** What the cards were used for is spent, but the bank has not been paid yet. This money is spoken for. */
 @Composable
 internal fun CardPaymentCard(s: FinanceState, onPay: (Long, Long) -> Unit) {
     val f = fmt
-    val cards = remember(s) { CardEnvelope.of(s.accounts, s.balances.associate { it.account.id to it.base }, s.transactions, s.context.period) { id -> id?.let { s.category(it)?.parentId ?: it } } }
+    val cards = remember(s) { cardsOwed(s) }
     if (cards.isEmpty()) return
     SectionCard(Modifier.testTag("card_payment")) {
         CardTitle(t("Credit card payment"))
@@ -65,7 +71,6 @@ internal fun CardPaymentCard(s: FinanceState, onPay: (Long, Long) -> Unit) {
 internal fun LeftOverCard(s: FinanceState, plan: PlanViewModel) {
     val f = fmt
     val x = remember(s) { plan.leftOver(s) } ?: return
-    LaunchedEffect(s.context.period) { plan.sweepIfAsked(s) }
     if (s.context.goals.isEmpty() || s.settings.sweepAuto) return
     val first = s.context.goals.firstOrNull { it.id == s.settings.roundUpGoal } ?: s.context.goals.first()
     var goal by remember(first.id) { mutableStateOf(first) }
@@ -73,9 +78,9 @@ internal fun LeftOverCard(s: FinanceState, plan: PlanViewModel) {
         CardTitle(t("Left over from last period"))
         Hint(t("Your limits had %1 left when the last period ended.", f.money(x.first)))
         if (s.context.goals.size > 1) Picker(t("Goal"), s.context.goals, goal, { it.name }) { g -> g?.let { goal = it } }
-        Row(Modifier.fillMaxWidth(), Arrangement.End) {
-            TextButton({ plan.keepLeftOver(s) }) { Text(t("Keep it")) }
-            TextButton({ plan.sweep(s, goal, x.first) }, Modifier.testTag("sweep")) { Text(t("Move to %1", goal.name)) }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp, Alignment.End)) {
+            LinkButton({ plan.keepLeftOver(s) }) { Text(t("Keep it")) }
+            LinkButton({ plan.sweep(s, goal, x.first) }, Modifier.testTag("sweep")) { Text(t("Move to %1", goal.name)) }
         }
     }
 }
@@ -108,7 +113,7 @@ internal fun AuditCard(s: FinanceState, plan: PlanViewModel) {
         Hint(t("Without them you would keep %1 a year.", f.money(idle.sumOf { it.yearly })), Modifier.testTag("audit_saving"))
         idle.take(5).forEach { x ->
             ListRow(x.item.name, subtitle = if (x.lastUsed == null) t("%1 a year", f.money(x.yearly)) else t("%1 a year · used %2", f.money(x.yearly), f.date(x.lastUsed!!)), trailing = {
-                Row { TextButton({ plan.used(x.item, s) }, Modifier.testTag("audit_used_${x.item.name}")) { Text(t("I use it")) }; TextButton({ plan.pause(x.item, true) }) { Text(t("Cancel it")) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { LinkButton({ plan.used(x.item, s) }, Modifier.testTag("audit_used_${x.item.name}")) { Text(t("I use it")) }; LinkButton({ plan.pause(x.item, true) }) { Text(t("Cancel it")) } }
             })
         }
         Hint(t("Cancel it here pauses it in Mizan. End the subscription itself with the provider."))
@@ -122,6 +127,6 @@ internal fun RuleTrialRow(rule: Rule, s: FinanceState, plan: PlanViewModel, onDo
     val found = remember(rule, s.transactions) { RuleTrial.changes(rule, s.transactions) }
     if (found.isEmpty()) { Hint(t("No past entry would change.")); return }
     var asking by rememberSaveable { mutableStateOf(false) }
-    ListRow(t("Matches %1 past entries", f.digits("${found.size}")), Modifier.testTag("rule_matches"), subtitle = found.take(3).joinToString(" · ") { it.first.payee.ifBlank { it.first.note }.ifBlank { f.date(it.first.date) } }, trailing = { TextButton({ asking = true }, Modifier.testTag("rule_apply")) { Text(t("Update them all")) } })
+    ListRow(t("Matches %1 past entries", f.digits("${found.size}")), Modifier.testTag("rule_matches"), subtitle = found.take(3).joinToString(" · ") { it.first.payee.ifBlank { it.first.note }.ifBlank { f.date(it.first.date) } }, trailing = { LinkButton({ asking = true }, Modifier.testTag("rule_apply")) { Text(t("Update them all")) } })
     if (asking) LaunchedEffect(Unit) { plan.applyRule(rule, found) { onDone() }; asking = false }
 }

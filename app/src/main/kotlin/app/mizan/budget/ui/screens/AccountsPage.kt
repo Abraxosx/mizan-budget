@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -128,10 +129,10 @@ fun AccountsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
                     }
                 }
             }
-            if (active.size > 1) item(key = "order") { SectionCard { Column(Modifier.testTag("account_order")) { NavRow(t("Order of the accounts"), Icons.Rounded.SwapVert, t("Drag them the way you want to see them on Home")) { go("accountorder") } } } }
+            if (active.size > 1) item(key = "order") { SectionCard { Column(Modifier.testTag("account_order")) { NavRow(t("Account order"), Icons.Rounded.SwapVert, t("Drag them the way you want to see them on Home")) { go("accountorder") } } } }
             if (cashCheckDue(s)) item(key = "cash") { SectionCard { NavRow(t("Cash check"), Icons.Rounded.Payments, t("Count your wallet and find the gap")) { go("cash") } } }
             if (archived.isNotEmpty()) item(key = "archived") {
-                TextButton({ old = !old }) { Text(t("Archived accounts: %1", f.digits("${archived.size}"))) }
+                LinkButton({ old = !old }) { Text(t("Archived accounts: %1", f.digits("${archived.size}"))) }
                 if (old) SectionCard { archived.forEach { b -> AccountRow(b, s) { go("accountpage/${b.account.id}") } } }
             }
         }
@@ -209,7 +210,7 @@ fun AccountPage(id: Long, s: FinanceState, plan: PlanViewModel, wealth: WealthVi
                     }
                 }
             }
-            item(key = "archive") { TextButton({ plan.archiveAccount(a); if (!a.archived) onBack() }) { Text(if (a.archived) t("Unarchive") else t("Archive this account")) } }
+            item(key = "archive") { LinkButton({ plan.archiveAccount(a); if (!a.archived) onBack() }) { Text(if (a.archived) t("Unarchive") else t("Archive this account")) } }
         }
     }
     if (reconciling) {
@@ -260,7 +261,7 @@ fun AccountForm(a: Account, plan: PlanViewModel, onDeleted: () -> Unit = {}, onD
         CurrencyPicker(t("Currency"), Currencies.of(currency)) { currency = it.code }
         AmountBox(opening, { opening = it }, if (owed) t("What you owe now") else if (a.id == 0L) t("What is in it now") else t("Opening balance"), currency, Modifier.testTag("account_opening"))
         if (type == AccountType.CRYPTO || type == AccountType.INVESTMENT) Hint(t("Add your coins, shares or gold afterwards on the page of this account."))
-        if (!more) TextButton({ more = true }) { Text(t("More options")) }
+        if (!more) LinkButton({ more = true }) { Text(t("More options")) }
         else {
             TextBox(tail, { tail = it }, t("Last 4 digits of the card (optional)"), keyboard = androidx.compose.ui.text.input.KeyboardType.Number)
             ColorChoice(AccountColors, color) { color = it }
@@ -285,7 +286,7 @@ fun AccountOrderScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit)
     androidx.compose.runtime.LaunchedEffect(own.map { it.account.id }) { draft = null }
     val reorder = rememberReorderState(rememberLazyListState(), canMove = { it is Long }, onMove = { a, b -> draft = order.moved(a as Long, b as Long) }, onDrop = { draft?.let { if (it != own.map { x -> x.account.id }) plan.orderAccounts(it) } })
     fun move(i: Int, by: Int) = plan.orderAccounts(order.moved(order[i], order[i + by]))
-    Screen(t("Order of the accounts"), onBack, help = HelpPage.ACCOUNTS) { inner ->
+    Screen(t("Account order"), onBack, help = HelpPage.ACCOUNTS) { inner ->
         ScreenList(inner, state = reorder.list, listModifier = Modifier.testTag("account_order_list")) {
             item(key = "how") { Hint(t("Hold a row and drag it. Accounts pinned to the front stay first on Home.")) }
             order.forEachIndexed { i, id ->

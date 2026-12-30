@@ -95,10 +95,10 @@ fun MiniMizan(tokens: ThemeTokens, look: Appearance, modifier: Modifier = Modifi
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(Color(tokens.navBar)).padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Color(tokens.navBar)).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             navItems(look.icons).forEachIndexed { i, icon ->
                 if (i == 2) Box(Modifier.size(34.dp).clip(MaterialTheme.shapes.small).background(Color(tokens.fab)), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, null, Modifier.size(20.dp), tint = Color(tokens.onFab)) }
-                Icon(icon, null, Modifier.size(20.dp), tint = if (i == 0) Color(tokens.navActive) else Color(tokens.muted))
+                Icon(icon, null, Modifier.weight(1f).size(20.dp), tint = if (i == 0) Color(tokens.navActive) else Color(tokens.muted))
             }
         }
     }

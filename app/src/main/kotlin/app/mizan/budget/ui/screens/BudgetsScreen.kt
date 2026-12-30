@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Insights
 import app.mizan.budget.ui.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -106,6 +108,9 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
     // A period is kept by one of its days, so it survives a change of the payday.
     val period = at?.let { s.context.cycle.periodContaining(CalendarDate(it)) }?.takeIf { it.end < s.today } ?: s.context.period
     val running = period == s.context.period
+    val leftOver = remember(s) { s.context.goals.isNotEmpty() && !s.settings.sweepAuto && plan.leftOver(s) != null }
+    val owing = remember(s) { cardsOwed(s).isNotEmpty() }
+    if (s.settings.sweepAuto) androidx.compose.runtime.LaunchedEffect(s.context.period) { plan.sweepIfAsked(s) }
     val views = remember(s, period) { s.budgetsIn(period) }
     var divided by rememberSaveable { mutableStateOf(false) }
     val fresh = Budget(name = "", categoryIds = emptyList(), limit = 0, startDate = s.context.period.start)
@@ -127,7 +132,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
     }
     var opened by rememberSaveable { mutableStateOf(single.keys.mapNotNull { s.category(it)?.parentId }.distinct()) }
 
-    Screen(t("Categories and limits"), onBack, help = HelpPage.BUDGETS, actions = { IconButton({ go("reports") }, Modifier.testTag("budget_reports")) { Icon(Icons.Rounded.TableChart, t("Reports")) } }) { inner ->
+    Screen(if (onBack == null) t("Budgets") else t("Categories and limits"), onBack, help = HelpPage.BUDGETS, actions = { if (!s.settings.simpleMode) IconButton({ go("insights") }, Modifier.testTag("open_insights")) { Icon(Icons.Rounded.Insights, t("Insights")) }; IconButton({ go("reports") }, Modifier.testTag("budget_reports")) { Icon(Icons.Rounded.TableChart, t("Reports")) } }) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             // The second way of planning only shows up for those who use it.
             if (!s.settings.simpleMode && (divided || s.buckets.isNotEmpty())) item(key = "mode", contentType = "mode") {
@@ -155,14 +160,15 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                     val later: () -> Unit = { if (!running) at = s.context.cycle.next(period).takeIf { it.end < s.today }?.start?.epochDay }
                     Row(Modifier.fillMaxWidth().swipePeriods(earlier, later).testTag("budget_period"), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(earlier, enabled = period.start > first) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, t("Earlier")) }
-                        TextButton({ at = null }, Modifier.weight(1f)) { Text("${f.date(period.start)} – ${f.date(period.end)}") }
+                        TextButton({ at = null }, Modifier.weight(1f)) { Text("${f.date(period.start)} – ${f.date(period.end)}", textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                         IconButton(later, enabled = !running) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, t("Later")) }
                     }
                 }
                 item(key = "total", contentType = "total") { TotalCard(s, views, running) { go("divide") } }
             }
             if (running && s.settings.plan != null) item(key = "plan", contentType = "plan") { YourPlanCard(s, plan, go) }
-            if (running) { item(key = "left") { LeftOverCard(s, plan) }; item(key = "cards") { CardPaymentCard(s) { id, owed -> go("pay/$id?amount=$owed") } } }
+            // Both are there only now and then. An item without a card would still leave its gap.
+            if (running && (leftOver || owing)) item(key = "left") { Column(verticalArrangement = Arrangement.spacedBy(app.mizan.budget.ui.LocalDensityMode.current.gap)) { LeftOverCard(s, plan); CardPaymentCard(s) { id, owed -> go("pay/$id?amount=$owed") } } }
             item(key = "kind", contentType = "kind") { ChoiceChips(CategoryKind.entries.toList(), kind, { f.t(if (it == CategoryKind.EXPENSE) "Expense" else "Income") }) { kind = it } }
             ordered.forEach { c ->
                 item(key = "c${c.id}", contentType = "category") {
@@ -187,7 +193,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                             Hint(t("%1 of %2", f.money(v.status.spent), f.money(v.status.available)))
                         }
                     }
-                    TextButton({ editing = fresh }, Modifier.testTag("add_budget")) { Text(t("Add a limit for several categories or all spending")) }
+                    LinkButton({ editing = fresh }, Modifier.testTag("add_budget")) { Text(t("Add a limit for several categories or all spending")) }
                 }
             }
             if (running && s.settings.plan == null) item(key = "plan", contentType = "plan") { YourPlanCard(s, plan, go) }
@@ -224,7 +230,7 @@ private fun TotalCard(s: FinanceState, views: List<BudgetPlanner.BudgetView>, ru
         val spending = BudgetPlanner.apart(views.filter { v -> v.budget.categoryIds.isNotEmpty() && v.budget.categoryIds != listOfNotNull(s.savingsCategory?.id) }, s.categories)
         val free = ZeroBased.unassigned(s.context.safe.input.income, spending.map { it.budget.limit } + saving + s.context.safe.input.sinkingFunds)
         if (running && s.context.safe.input.income > 0) { VSpace(4.dp); if (free >= 0) HeroText(t("Income not divided yet: %1", f.money(free)))
-            else androidx.compose.material3.Surface(onFix, Modifier.heightIn(min = 48.dp).testTag("fix_over"), shape = MaterialTheme.shapes.large, color = moneyColors.warning, contentColor = moneyColors.warning.let { w -> if (0.2126f * w.red * w.red + 0.7152f * w.green * w.green + 0.0722f * w.blue * w.blue > 0.18f) androidx.compose.ui.graphics.Color(0xFF1B1200) else androidx.compose.ui.graphics.Color.White }) { Text(t("%1 more than your income. Fix it", f.money(-free)) + " →", Modifier.padding(horizontal = 14.dp, vertical = 12.dp), style = MaterialTheme.typography.labelLarge) } }
+            else androidx.compose.material3.Surface(onFix, Modifier.heightIn(min = 48.dp).testTag("fix_over"), shape = MaterialTheme.shapes.large, color = moneyColors.warning, contentColor = moneyColors.warning.let { w -> if (0.2126f * w.red * w.red + 0.7152f * w.green * w.green + 0.0722f * w.blue * w.blue > 0.18f) androidx.compose.ui.graphics.Color(0xFF1B1200) else androidx.compose.ui.graphics.Color.White }) { Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(t("%1 more than your income. Fix it", f.money(-free)), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge); Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp)) } } }
     }
 }
 
@@ -387,7 +393,7 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, settings: app.mizan.budget
                         Text(t("%1 of %2", f.money(g.saved), f.money(g.target)), Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = f.t("Change the target")) { aiming = g }.padding(vertical = 4.dp).testTag("goal_target_${g.name}"), style = MaterialTheme.typography.bodyMedium)
                         milestone(MoneyMath.ratioBps(g.saved, g.target) ?: 0)?.let { Text(t(it), style = MaterialTheme.typography.labelLarge, color = moneyColors.income) }
                         if (g.saved < g.target) Hint(if (monthly > 0 && eta != null) t("%1 a month gets you there in %2", f.money(monthly), f.month(eta)) else t("Set a monthly amount or a due date to see when you get there."))
-                        Row { TextButton({ onSave(g.id) }) { Text(t("Put in savings")) }; TextButton({ adding = g }) { Text(t("Correct the amount")) } }
+                        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { LinkButton({ onSave(g.id) }) { Text(t("Put in savings")) }; LinkButton({ adding = g }) { Text(t("Correct the amount")) } }
                         WhatWentIn(g.id, s, plan)
                     }
                 }
@@ -433,7 +439,7 @@ private fun WhatWentIn(goal: Long, s: FinanceState, plan: PlanViewModel) {
     val all = remember(s.goalContributions, goal) { s.goalContributions.filter { it.goalId == goal && it.amount != 0L }.sortedWith(compareByDescending<app.mizan.core.domain.GoalContribution> { it.date }.thenByDescending { it.id }) }
     if (all.isEmpty()) return
     var open by rememberSaveable(goal) { mutableStateOf(false) }
-    TextButton({ open = !open }, Modifier.testTag("goal_history_$goal")) { Text(if (open) t("Hide") else t("What went in: %1", f.digits("${all.size}"))) }
+    LinkButton({ open = !open }, Modifier.testTag("goal_history_$goal")) { Text(if (open) t("Hide") else t("What went in: %1", f.digits("${all.size}"))) }
     if (open) all.take(40).forEach { c ->
         app.mizan.budget.ui.ListRow(f.date(c.date), trailing = { Text(f.money(c.amount, signed = true)) })
         NoteEditor(c.note, "goal_note_${c.id}", small = true) { plan.noteOnContribution(c.id, it) }

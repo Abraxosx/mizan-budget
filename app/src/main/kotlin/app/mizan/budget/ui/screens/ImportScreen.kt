@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -214,7 +215,7 @@ fun ImportScreen(s: FinanceState, vm: ImportViewModel, onBack: () -> Unit, go: (
                 }
             }
             if (ui.statement == null && ui.imported == null) item { SectionCard { CardTitle(t("What the sample looks like")); Table(Csv.parse(Csv.sampleTemplate)) } }
-            ui.imported?.let { n -> item { SectionCard { CardTitle(t("Done")); Text(t("Imported: %1", f.digits("$n"))); TextButton({ go("transactions") }) { Text(t("See entries")) } } } }
+            ui.imported?.let { n -> item { SectionCard { CardTitle(t("Done")); Text(t("Imported: %1", f.digits("$n"))); LinkButton({ go("transactions") }) { Text(t("See entries")) } } } }
             if (ui.statement != null) item { SectionCard { Picker(t("Into account"), s.activeAccounts, s.account(ui.accountId), { "${it.name} · ${it.currency}" }) { a -> a?.let { vm.choose(it.id) } } } }
             ui.mapping?.let { m ->
                 item {

@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -139,7 +140,7 @@ private fun StepRow(x: UndoStepEntity, vm: ExtrasViewModel) {
     SectionCard(Modifier.testTag("step_${x.id}")) {
         ListRow(
             if (counted) t(x.title, f.digits(x.detail)) else t(x.title), subtitle = listOfNotNull(x.detail.takeIf { !counted && it.isNotBlank() }?.let { f.t(it) }, f.time(x.atUtcMillis, Clock.offset())).joinToString(" · "),
-            trailing = { if (x.undone) Hint(t("Taken back")) else TextButton({ vm.undo(x) }, Modifier.testTag("undo_${x.id}")) { Text(t("Undo")) } },
+            trailing = { if (x.undone) Hint(t("Taken back")) else LinkButton({ vm.undo(x) }, Modifier.testTag("undo_${x.id}")) { Text(t("Undo")) } },
         )
     }
 }
@@ -303,7 +304,7 @@ fun ScenarioScreen(s: FinanceState, app: AppViewModel, onBack: () -> Unit) {
                         events.forEachIndexed { i, e ->
                             ListRow(e.name, onClick = { editing = side to i }, subtitle = listOfNotNull(e.once.takeIf { it != 0L }?.let { f.money(it, signed = true) + " " + t("once") }, e.monthly.takeIf { it != 0L }?.let { f.money(it, signed = true) + " " + t("a month") }, if (e.afterMonths > 0) t("in %1 months", f.digits("${e.afterMonths}")) else null).joinToString(" · "))
                         }
-                        if (side == 1 && events.isEmpty() && two[0].isNotEmpty()) TextButton({ save(1, two[0]) }) { Text(t("Begin with a copy of plan %1", "A")) }
+                        if (side == 1 && events.isEmpty() && two[0].isNotEmpty()) LinkButton({ save(1, two[0]) }) { Text(t("Begin with a copy of plan %1", "A")) }
                     }
                 }
             }
@@ -387,7 +388,7 @@ fun AttachmentsScreen(s: FinanceState, vm: ExtrasViewModel, onBack: () -> Unit, 
     val files by vm.files.collectAsStateWithLifecycle()
     Screen(t("Files and voice notes"), onBack, help = HelpPage.FILES) { inner ->
         ScreenList(inner) {
-            item(key = "add") { SectionCard { CardTitle(t("Loose papers")); Files(FileOf.DOCUMENT, 0, vm) } }
+            item(key = "add") { SectionCard { CardTitle(t("Files on their own")); Files(FileOf.DOCUMENT, 0, vm) } }
             val of = files.filter { it.kind != FileOf.DOCUMENT.name }
             if (of.isEmpty()) item(key = "hint") { Hint(t("Contracts, invoices and voice notes can also hang on an entry, an installment plan or an invoice. Open it and tap Attach.")) }
             else item(key = "rest") {
@@ -445,7 +446,7 @@ private fun FileRow(x: AttachmentEntity, vm: ExtrasViewModel, belongs: String?, 
                     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, x.mime).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
                 }.onFailure { Messages.show("No app was found that can open this file.") }
             }
-        }, trailing = { Row { if (onGo != null) TextButton(onGo) { Text(t("Open")) }; IconButton({ vm.detach(x) }) { Icon(Icons.Rounded.Close, t("Remove")) } } })
+        }, trailing = { Row { if (onGo != null) LinkButton(onGo) { Text(t("Open")) }; IconButton({ vm.detach(x) }) { Icon(Icons.Rounded.Close, t("Remove")) } } })
 }
 
 /** Records into a file that only this app can read, and which is gone as soon as it is sealed. */

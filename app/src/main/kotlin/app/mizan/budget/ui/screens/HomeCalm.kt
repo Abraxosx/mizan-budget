@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,7 +65,7 @@ internal fun dailyWords(s: FinanceState): String {
     val x = DailyLine.of(s.dueSoon, safe.total, safe.input.income, MoneyMath.ratioBps(safe.input.spent, whole) ?: 0, p.dayIndex(s.today) * 10_000L / p.days, s.today)
     return when (x.kind) {
         DailyLine.Kind.NO_INCOME -> t("Nothing due today")
-        DailyLine.Kind.OVER -> t("More planned than there is. A small limit less brings it back.")
+        DailyLine.Kind.OVER -> if (safe.input.income == 0L) t("Add your salary to see what is safe to spend.") else t("Lower a limit or a savings goal to get back on track.")
         DailyLine.Kind.DUE_TODAY -> t("%1 is due today", f.t(x.name))
         DailyLine.Kind.SEVERAL_TODAY -> t("%1 bills are due today", f.digits("${x.days}"))
         DailyLine.Kind.DUE_SOON -> if (x.days == 1) t("%1 is due tomorrow", f.t(x.name)) else t("%1 is due in %2 days", f.t(x.name), f.digits("${x.days}"))
@@ -78,11 +79,11 @@ internal fun dailyWords(s: FinanceState): String {
 internal fun FormulaHint(s: FinanceState, onDone: () -> Unit) {
     val f = fmt; val x = s.context.safe.input
     val parts = listOfNotNull(f.money(x.income), x.upcomingBills.takeIf { it > 0 }?.let { "− " + f.money(it) + " " + t("bills") }, x.goalContributions.takeIf { it > 0 }?.let { "− " + f.money(it) + " " + t("savings") }, x.sinkingFunds.takeIf { it > 0 }?.let { "− " + f.money(it) + " " + t("set aside") }, x.spent.takeIf { it > 0 }?.let { "− " + f.money(it) + " " + t("spent") })
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(MaterialTheme.shapes.medium).background(LocalContentColor.current.copy(alpha = 0.14f)).border(1.dp, LocalContentColor.current.copy(alpha = 0.35f), MaterialTheme.shapes.medium).padding(12.dp).testTag("formula_hint")) {
-        Text(t("This is how it is worked out"), style = MaterialTheme.typography.labelLarge)
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(MaterialTheme.shapes.medium).background(LocalContentColor.current.copy(alpha = 0.14f)).border(1.dp, LocalContentColor.current.copy(alpha = 0.35f), MaterialTheme.shapes.medium).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp).testTag("formula_hint")) {
+        Text(t("How this is calculated"), style = MaterialTheme.typography.labelLarge)
         Text(parts.joinToString(" ") + " = " + f.money(s.context.safe.total), style = MaterialTheme.typography.bodyMedium)
         Text(t("Tap the big figure to see it again."), style = MaterialTheme.typography.bodySmall)
-        Text(t("Got it"), Modifier.align(Alignment.End).clip(MaterialTheme.shapes.small).clickable(onClick = onDone).testTag("formula_ok").padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge)
+        Text(t("Got it"), Modifier.align(Alignment.End).offset(x = 12.dp).clip(MaterialTheme.shapes.small).clickable(onClick = onDone).testTag("formula_ok").padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -131,7 +132,7 @@ internal fun CheckinCard(s: FinanceState, plan: PlanViewModel, app: AppViewModel
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(if (nothing) Icons.Rounded.CheckCircle else Icons.Rounded.Inbox, null, tint = if (nothing) moneyColors.income else MaterialTheme.colorScheme.primary)
             Text(if (nothing) t("All good this week") else t("Your week in five seconds"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            TextButton({ app.update { it.copy(lastCheckin = s.today.epochDay.toLong()) } }, Modifier.testTag("checkin_done")) { Text(t("Done")) }
+            LinkButton({ app.update { it.copy(lastCheckin = s.today.epochDay.toLong()) } }, Modifier.testTag("checkin_done")) { Text(t("Done")) }
         }
         if (open > 0) ListRow(t("%1 entries without a category", f.digits("$open")), onClick = { go("inbox") }, trailing = { Text(t("Sort"), color = MaterialTheme.colorScheme.primary) })
         if (waiting.isNotEmpty()) ListRow(t("Bank alerts to review: %1", f.digits("${waiting.size}")), onClick = { go("review") })

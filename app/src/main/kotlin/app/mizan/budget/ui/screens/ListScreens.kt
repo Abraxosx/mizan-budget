@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -332,7 +333,7 @@ fun IousScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
                     val sum = list.sumOf { it.amount }
                     SectionCard {
                         ListRow(key.first, subtitle = if (sum >= 0) t("owes you") else t("you owe"), trailing = { MoneyText(kotlin.math.abs(sum), currency = key.second, color = if (sum >= 0) moneyColors.income else moneyColors.expense) })
-                        list.forEach { x -> ListRow(x.note.ifBlank { t("Loan") }, subtitle = f.date(x.date), onClick = { editing = x }, trailing = { Row(verticalAlignment = Alignment.CenterVertically) { Text(f.money(x.amount, x.currency, signed = true)); TextButton({ settling = x }) { Text(t("Settle")) } } }) }
+                        list.forEach { x -> ListRow(x.note.ifBlank { t("Loan") }, subtitle = f.date(x.date), onClick = { editing = x }, trailing = { Row(verticalAlignment = Alignment.CenterVertically) { Text(f.money(x.amount, x.currency, signed = true)); LinkButton({ settling = x }, Modifier.padding(start = 12.dp)) { Text(t("Settle")) } } }) }
                     }
                 }
             }
@@ -466,7 +467,7 @@ fun ReviewScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel,
                 item(key = x.id) {
                     SectionCard(Modifier.animateItem()) {
                         ListRow(x.payee.ifBlank { f.t(f.typeName(x.type)) }, subtitle = listOfNotNull(f.date(x.date), x.categoryHint?.let(f::t), x.accountHint?.let { "•••• $it" }).joinToString(" · "), trailing = { MoneyText(if (x.type == TxType.INCOME) x.amount else -x.amount, currency = x.currency, signed = true, color = if (x.type == TxType.INCOME) moneyColors.income else MaterialTheme.colorScheme.onSurface) })
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button({ quick.openSuggestion(x) }) { Text(t("Review and save")) }; TextButton({ plan.dismissSuggestion(x) }) { Text(t("Dismiss")) } }
+                        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) { Button({ quick.openSuggestion(x) }) { Text(t("Review and save")) }; LinkButton({ plan.dismissSuggestion(x) }) { Text(t("Dismiss")) } }
                     }
                 }
             }
@@ -496,7 +497,7 @@ fun CategoryLibraryScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Un
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CategoryDot(c.icon, c.color)
                             Text(f.t(c.name), Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.titleMedium)
-                            if (keys.isNotEmpty()) TextButton({ chosen = if (all) chosen - keys.toSet() else (chosen + keys).distinct() }) { Text(if (all) t("None") else t("Choose all")) }
+                            if (keys.isNotEmpty()) LinkButton({ chosen = if (all) chosen - keys.toSet() else (chosen + keys).distinct() }, Modifier.padding(start = 12.dp)) { Text(if (all) t("None") else t("Choose all")) }
                         }
                         VSpace(6.dp)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -524,7 +525,7 @@ fun CategoryLibraryScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Un
 private fun <T> Growing(all: List<T>, step: Int, row: @Composable (T) -> Unit) {
     var shown by rememberSaveable { mutableStateOf(step) }
     all.take(shown).forEach { row(it) }
-    if (all.size > shown) TextButton({ shown += step * 2 }) { Text(t("Show more: %1", fmt.digits("${all.size - shown}"))) }
+    if (all.size > shown) LinkButton({ shown += step * 2 }) { Text(t("Show more: %1", fmt.digits("${all.size - shown}"))) }
 }
 
 @Composable
@@ -608,7 +609,7 @@ fun TrashScreen(plan: PlanViewModel, onBack: () -> Unit) {
             items.forEach { x ->
                 item(key = "${x.kind}${x.id}") {
                     val left = 30 - ((System.currentTimeMillis() - x.deletedAt) / 86_400_000L).coerceIn(0, 30)
-                    SectionCard { ListRow(x.title.ifBlank { t("Entry") }, subtitle = listOfNotNull(x.amount?.let { f.money(it, x.currency ?: f.baseCurrency) }, t("%1 days left", f.digits("$left"))).joinToString(" · "), trailing = { TextButton({ plan.restore(x) }) { Text(t("Restore")) } }) }
+                    SectionCard { ListRow(x.title.ifBlank { t("Entry") }, subtitle = listOfNotNull(x.amount?.let { f.money(it, x.currency ?: f.baseCurrency) }, t("%1 days left", f.digits("$left"))).joinToString(" · "), trailing = { LinkButton({ plan.restore(x) }) { Text(t("Restore")) } }) }
                 }
             }
         }

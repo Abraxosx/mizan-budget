@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -210,11 +211,11 @@ private fun HoldingSheet(v: HoldingView, s: FinanceState, vm: WealthViewModel, o
         if (h.linked) {
             Hint(if (':' in h.source) t("Read from the public address %1.", h.source.substringAfter(':')) else t("Read from %1.", Exchange.valueOf(h.source).title))
             OutlinedButton({ editing = true }) { Text(t("Enter what you paid")) }
-            TextButton({ unlinking = true }) { Text(t("Unlink")) }
+            LinkButton({ unlinking = true }) { Text(t("Unlink")) }
         } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ trade = 1 }) { Text(t("Buy more")) }
             OutlinedButton({ trade = -1 }) { Text(t("Sell")) }
-            TextButton({ editing = true }) { Text(t("Edit")) }
+            LinkButton({ editing = true }) { Text(t("Edit")) }
         }
     }
     if (unlinking) ConfirmDialog(t("Unlink?"), t("Mizan forgets this address or key and removes what it read. Your coins stay where they are."), t("Unlink"), { unlinking = false }) { vm.delete(h); onDismiss() }
@@ -330,7 +331,7 @@ private fun TradeForm(v: HoldingView, s: FinanceState, vm: WealthViewModel, buyi
         if (buying) vm.buy(h, units, a, other, m, day, onDismiss) else vm.sell(h, units, a, other, m, day, onDismiss)
     }) {
         TextBox(quantity, { quantity = it }, if (h.kind == AssetKind.GOLD || h.kind == AssetKind.SILVER) t("Weight in grams") else t("How many"), Modifier.testTag("trade_quantity"), keyboard = KeyboardType.Decimal)
-        if (!buying) TextButton({ quantity = plainUnits(h.quantity); amount = v.value }) { Text(t("Everything")) }
+        if (!buying) LinkButton({ quantity = plainUnits(h.quantity); amount = v.value }) { Text(t("Everything")) }
         AmountBox(amount, { amount = it }, if (buying) t("Paid in all") else t("Received in all"), here.currency, Modifier.testTag("trade_amount"))
         Picker(if (buying) t("Paid from") else t("Received in"), money, from, { it.name }, none = t("Do not touch another account")) { other = it?.id }
         if (foreign) AmountBox(moved, { moved = it }, if (buying) t("Taken from %1", from!!.name) else t("Arrived in %1", from!!.name), from.currency)

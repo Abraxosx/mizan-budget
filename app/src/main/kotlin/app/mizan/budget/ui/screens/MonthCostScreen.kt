@@ -54,7 +54,7 @@ fun MonthCostScreen(s: FinanceState, onBack: () -> Unit, go: (String) -> Unit) {
             }
             item(key = "parts") {
                 SectionCard {
-                    CardTitle(t("What it is made of"))
+                    CardTitle(t("Breakdown"))
                     ListRow(t("Bills and subscriptions"), subtitle = t("Everything regular, as a monthly amount"), onClick = { go("recurring") }, leading = { IconTile(Icons.Rounded.EventRepeat, 0xFF2B6CB0) }, trailing = { Text(f.money(m.bills)) })
                     ListRow(t("Everyday spending"), subtitle = t("Your average beside the bills"), onClick = { go("reports") }, leading = { IconTile(Icons.Rounded.ShoppingCart, 0xFFC4683C) }, trailing = { Text(f.money(m.everyday)) })
                     if (m.goals > 0) ListRow(t("Goals and saving for bills"), onClick = { go("goals") }, leading = { IconTile(Icons.Rounded.Flag, 0xFF0F766E) }, trailing = { Text(f.money(m.goals)) })

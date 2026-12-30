@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import app.mizan.budget.ui.Messages
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.PushPin
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HourglassTop
@@ -137,14 +139,14 @@ private const val QUIET = 0xFF64748B
 private val hints = mapOf(
     "lists" to "What to buy, with prices", "savings" to "What you put aside", "family" to "A budget for the whole house", "divide" to "Give your income a plan",
     "accounts" to "Wallets, banks and cards", "subscriptions" to "What renews, and when", "recurring" to "What comes every month", "commitments" to "Paid in parts, or in turns",
-    "debts" to "What you owe, and until when", "goals" to "Save for something", "categories" to "How much for what", "whatif" to "See what a purchase changes",
+    "debts" to "What you owe, and until when", "goals" to "Save for something", "categories" to "A limit for each category", "whatif" to "See what a purchase changes",
     "calculator" to "Sums, tips and shares", "outlook" to "Your money in the next months", "monthcost" to "What living costs you", "blueprints" to "Budgets to copy",
     "planned" to "Sleep on it, then decide", "shortcuts" to "Save it with one tap", "cash" to "Match your wallet to Mizan", "reports" to "Every category and month",
-    "year" to "Your year on one page", "scan" to "A photo becomes an entry", "receipts" to "Find any receipt again", "assets" to "Gold, coins and shares",
+    "insights" to "Charts of your spending", "year" to "Your year on one page", "scan" to "A photo becomes an entry", "receipts" to "Find any receipt again", "assets" to "Gold, coins and shares",
     "rates" to "What the dollar costs today", "outings" to "Share a restaurant bill", "groups" to "Trips and shared flats", "ious" to "Who owes whom",
-    "business" to "Work, tax and trips", "cards" to "Cards for the till", "vault" to "Passport, ID and papers", "import" to "Bring in a bank file",
-    "export" to "Excel, CSV or PDF", "backup" to "So nothing gets lost", "rules" to "Sorted by themselves", "copilot" to "Ask about your money",
-    "settings" to "Look, lock and language", "zakat" to "What is due on savings", "undo" to "Take back any change", "scenarios" to "Compare two futures",
+    "business" to "Work, tax and trips", "cards" to "Show them at the checkout", "vault" to "Passport, ID and papers", "import" to "Bring in a bank file",
+    "export" to "Excel, CSV or PDF", "backup" to "So nothing gets lost", "rules" to "Categories filled in for you", "copilot" to "Ask about your money",
+    "settings" to "Look, lock and language", "zakat" to "What is due on savings", "undo" to "Take back any change", "scenarios" to "See where two plans lead",
     "claims" to "A PDF for the accountant", "attachments" to "Contracts, PDFs and voice notes", "desktop" to "See your reports in a browser",
 )
 
@@ -175,6 +177,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
         Place("Cash check", "cash", Icons.Rounded.Payments, VIOLET, "count wallet"),
     ),
     "Look back" to listOf(
+        Place("Insights", "insights", Icons.Rounded.Insights, STEEL, "chart charts graph trends habits heatmap statistics cash flow تحليلات رسوم"),
         Place("Reports", "reports", Icons.Rounded.TableChart, STEEL, "all categories table month statistics تقرير"),
         Place("Year in review", "year", Icons.Rounded.WorkspacePremium, STEEL, "summary"),
         Place("Scan a receipt", "scan", Icons.Rounded.DocumentScanner, STEEL, "receipt photo camera ocr bill فاتورة وصل مسح"),
@@ -232,7 +235,7 @@ val settingPlaces: List<Pair<String, List<Place>>> = listOf(
     "Help" to listOf(Place("Help", "copilot", Icons.AutoMirrored.Rounded.HelpOutline, 0xFF577590)),
 )
 
-/** The fifth tab: all of the app on one page, with a search that also knows the settings. */
+/** The last tab: all of the app on one page, with a search that also knows the settings. */
 @Composable
 fun ToolsHubScreen(settings: AppSettings, app: AppViewModel, padding: PaddingValues, open: (String) -> Unit) {
     val f = fmt
@@ -266,8 +269,8 @@ fun ToolsHubScreen(settings: AppSettings, app: AppViewModel, padding: PaddingVal
                     if (places.any { it.route !in hidden })
                     item(key = title, contentType = "group") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { SectionLabel(t(title)); PlaceTiles(places.filter { it.route !in hidden }, ::go) { menu = it } } }
                 }
-                if (hidden.isNotEmpty()) item(key = "hidden") { androidx.compose.material3.TextButton({ app.update { it.copy(hiddenTools = "") } }, Modifier.testTag("show_hidden")) { Text(t("Show %1 hidden tools", f.digits("${hidden.size}"))) } }
-                if (settings.simpleMode) item(key = "simple") { androidx.compose.material3.TextButton({ app.update { it.copy(simpleMode = false) } }, Modifier.testTag("leave_simple")) { Text(t("Simple mode is on. Show everything")) } }
+                if (hidden.isNotEmpty()) item(key = "hidden") { LinkButton({ app.update { it.copy(hiddenTools = "") } }, Modifier.testTag("show_hidden")) { Text(t("Show %1 hidden tools", f.digits("${hidden.size}"))) } }
+                if (settings.simpleMode) item(key = "simple") { LinkButton({ app.update { it.copy(simpleMode = false) } }, Modifier.testTag("leave_simple")) { Text(t("Simple mode is on. Show everything")) } }
                 return@ScreenList
             }
             val account = Place("Account", "account", Icons.Rounded.AccountCircle, 0xFF2B6CB0, "login log in sign up google email phone number telegram password حساب دخول")
@@ -327,7 +330,7 @@ private fun PlaceTiles(places: List<Place>, go: (String) -> Unit, onHold: (Place
 fun placeHint(route: String?): String? = route?.substringBefore('?')?.let { r -> hints[r] }?.takeIf { it.isNotEmpty() && route != "settings" }
 
 private const val PINS = 4
-private val firstPins = listOf("divide", "savings", "subscriptions", "lists")
+private val firstPins = listOf("insights", "divide", "savings", "subscriptions")
 
 /** The four at the top, in the order in which they were chosen. */
 fun pinnedPlaces(settings: AppSettings): List<Place> {
@@ -422,14 +425,14 @@ fun StartCard(s: FinanceState, app: AppViewModel, onStep: (String) -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Get started"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 Hint(t("%1 of %2 done", f.digits("$done"), f.digits("${steps.size}")))
-                androidx.compose.material3.TextButton({ app.update { it.copy(startHidden = true) }; Messages.show("Hidden for good", undo = { app.update { it.copy(startHidden = false) } }) }, Modifier.testTag("start_forever")) { Text(t("Dismiss forever")) }
+                LinkButton({ app.update { it.copy(startHidden = true) }; Messages.show("Hidden for good", undo = { app.update { it.copy(startHidden = false) } }) }, Modifier.padding(start = 12.dp).testTag("start_forever")) { Text(t("Dismiss forever")) }
             }
             BudgetBar(done * 10_000L / steps.size, null, BudgetLevel.OK, height = 4.dp)
         }
         return
     }
     SectionCard {
-        CardTitle(t("Get started"), action = t("Hide"), onAction = { app.update { it.copy(startHidden = true) } })
+        CardTitle(t("Get started"), action = t("Hide"), leads = false, onAction = { app.update { it.copy(startHidden = true) } })
         BudgetBar(done * 10_000L / steps.size, null, BudgetLevel.OK, height = 8.dp)
         VSpace(4.dp)
         steps.forEach { x ->

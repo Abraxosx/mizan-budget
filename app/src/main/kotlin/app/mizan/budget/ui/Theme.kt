@@ -215,7 +215,7 @@ internal fun scheme(t: ThemeTokens): ColorScheme {
         surfaceBright = c(t.raised), surfaceDim = c(t.background), surfaceContainerLowest = c(if (t.dark) t.background else t.card), surfaceContainerLow = c(t.card),
         surfaceContainer = c(if (t.dark) Argb.mix(t.background, t.raised, if (t.amoled) 1.0 else 0.8) else Argb.mix(t.background, t.text, 0.045)), surfaceContainerHigh = c(t.raised), surfaceContainerHighest = c(raisedMore),
         outline = c(Contrast.fix(t.hint, listOf(t.background, t.card), Contrast.LARGE)), outlineVariant = c(Argb.over(Argb.withAlpha(t.line, t.lineAlpha.coerceIn(12, 40)), t.card)),
-        error = c(t.expense), onError = ink(t.expense), errorContainer = c(bad), onErrorContainer = c(Contrast.fix(t.text, listOf(bad))), inversePrimary = c(Contrast.fix(t.primary, listOf(base.inverseSurface.toArgb()))),
+        error = c(t.expense), onError = ink(t.expense), errorContainer = c(bad), onErrorContainer = c(Contrast.fix(t.text, listOf(bad))), inversePrimary = c(Contrast.fix(t.primary, listOf(base.inverseSurface.toArgb()), 7.0)),
     )
 }
 

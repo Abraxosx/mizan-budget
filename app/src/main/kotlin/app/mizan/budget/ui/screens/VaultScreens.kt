@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -280,7 +281,7 @@ private fun DocumentSheet(d: IdDocument, title: String, vm: VaultViewModel, onDi
         if (d.number.isNotBlank()) ListRow(d.number, Modifier.testTag("doc_number"), subtitle = t("Number"), trailing = { IconButton({ copySecret(context, d.number); Messages.show("Number copied") }, Modifier.testTag("copy_number")) { Icon(Icons.Rounded.ContentCopy, t("Copy the number")) } })
         listOf("Name" to d.name, "Issued by" to d.authority, "Issued on" to d.issued?.let(f::date).orEmpty(), "Notes" to d.notes).filter { it.second.isNotBlank() }.forEach { (n, v) -> ListRow(if (n == "Notes") t(v) else v, subtitle = t(n)) }
         ExpiryText(d.expires, Clock.today())
-        TextButton(onEdit, Modifier.testTag("doc_edit")) { Text(t("Edit")) }
+        LinkButton(onEdit, Modifier.testTag("doc_edit")) { Text(t("Edit")) }
     }
 }
 
@@ -314,7 +315,7 @@ private fun DocumentForm(d: IdDocument, vm: VaultViewModel, busy: Boolean, onDis
             OutlinedButton({ toBack = false; vm.onErrand(); scanner.camera() }, Modifier.weight(1f).testTag("scan_front"), enabled = !busy) { Text(if (front == null) t("Scan the front") else t("Front ✓")) }
             OutlinedButton({ toBack = true; vm.onErrand(); scanner.camera() }, Modifier.weight(1f).testTag("scan_back"), enabled = !busy) { Text(if (back == null) t("Scan the back") else t("Back ✓")) }
         }
-        TextButton({ toBack = front != null && back == null; vm.onErrand(); scanner.gallery() }, enabled = !busy) { Text(t("From a photo")) }
+        LinkButton({ toBack = front != null && back == null; vm.onErrand(); scanner.gallery() }, enabled = !busy) { Text(t("From a photo")) }
         if (busy) CircularProgressIndicator()
         TextBox(title, { title = it.take(60) }, t("Title (optional)"))
         TextBox(name, { name = it.take(80) }, t("Full name"), Modifier.testTag("doc_name"))

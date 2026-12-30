@@ -151,7 +151,7 @@ private fun SubscriptionRow(r: RecurringItem, s: FinanceState, plan: PlanViewMod
 @Composable
 internal fun HikeText(s: FinanceState, id: Long, currency: String) {
     val f = fmt
-    s.hikes[id]?.let { h -> Text(t("Dearer by %1: %2 before, %3 now", f.percent(h.bps), f.money(h.before, currency), f.money(h.now, currency)), Modifier.testTag("hike_$id"), color = moneyColors.warning, style = MaterialTheme.typography.bodyMedium) }
+    s.hikes[id]?.let { h -> Text(t("Up by %1: %2 before, %3 now", f.percent(h.bps), f.money(h.before, currency), f.money(h.now, currency)), Modifier.testTag("hike_$id"), color = moneyColors.warning, style = MaterialTheme.typography.bodyMedium) }
 }
 
 /** The month as a grid. A day with a renewal is marked, and a tap opens it. */

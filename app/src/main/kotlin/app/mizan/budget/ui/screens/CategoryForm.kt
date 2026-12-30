@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -156,7 +157,7 @@ fun CategoryForm(c: Category, s: FinanceState, plan: PlanViewModel, onDismiss: (
                 }
             }
         }
-        TextButton({ more = !more }) { Icon(if (more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null); Text(if (more) t("Fewer options") else t("More options")) }
+        LinkButton({ more = !more }) { Icon(if (more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null); Text(if (more) t("Fewer options") else t("More options")) }
         AnimatedVisibility(more) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (spending && (limit ?: 0) > 0) {

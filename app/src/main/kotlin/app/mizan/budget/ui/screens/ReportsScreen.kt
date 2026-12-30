@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -187,7 +188,7 @@ fun ReportsScreen(s: FinanceState, onBack: () -> Unit, first: String? = null, go
                             p.parts.forEach { c ->
                                 ListRow(if (c.name.isEmpty()) t("Without a subcategory") else f.t(c.name), Modifier.testTag("sub_${c.name}"), subtitle = t("%1 of %2 · %3 of everything", f.percent(c.shareOfParent), f.t(p.name), f.percent(c.shareOfAll)), onClick = { records(c.categoryId, exact = true) }, trailing = { Text(f.money(c.amount), style = MaterialTheme.typography.titleSmall) })
                             }
-                            TextButton({ records(p.categoryId) }, Modifier.testTag("all_${p.name}")) { Text(t("All %1 entries", f.digits("${p.count}"))) }
+                            LinkButton({ records(p.categoryId) }, Modifier.testTag("all_${p.name}")) { Text(t("All %1 entries", f.digits("${p.count}"))) }
                         }
                     }
                 }

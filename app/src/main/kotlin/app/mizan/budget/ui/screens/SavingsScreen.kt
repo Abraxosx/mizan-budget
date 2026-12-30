@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -105,11 +106,11 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, o
             item(key = "rate") { RateCard(s, finished, onGoal) }
             item(key = "places") {
                 SectionCard {
-                    CardTitle(t("Where it lies"))
+                    CardTitle(t("Where it is kept"))
                     s.balances.filter { it.account.savings && !it.account.archived }.forEach { b -> ListRow(b.account.name, subtitle = t("Account"), leading = { AccountMark(b.account, s) }, trailing = { PartOf(b.base, total) }) }
                     SavingsAnalytics.countedGoals(s.context.goals, s.accounts).filter { it.saved != 0L }.forEach { g -> ListRow(g.name, subtitle = t("Goal"), trailing = { PartOf(g.saved, total) }) }
                     if (!marked) Hint(t("Mark an account as savings, or start a goal, and it is counted here."))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { TextButton({ go("accounts") }) { Text(t("Accounts")) }; TextButton({ go("goals") }) { Text(t("Goals")) } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { LinkButton({ go("accounts") }) { Text(t("Accounts")) }; LinkButton({ go("goals") }) { Text(t("Goals")) } }
                 }
             }
             item(key = "history") {
@@ -166,7 +167,7 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, o
                     if (extra != 0f && one != null && five != null) {
                         val (a, b) = project(12, pace) to project(60, pace)
                         if (a != null && b != null) Text(t("Difference: %1 in 1 year, %2 in 5 years", f.money(one.saved - a.saved, signed = true), f.money(five.saved - b.saved, signed = true)), style = MaterialTheme.typography.bodyMedium, color = if (extra > 0) moneyColors.income else moneyColors.expense)
-                        TextButton({ extra = 0f }) { Text(t("Reset")) }
+                        LinkButton({ extra = 0f }) { Text(t("Reset")) }
                     }
                 }
             }

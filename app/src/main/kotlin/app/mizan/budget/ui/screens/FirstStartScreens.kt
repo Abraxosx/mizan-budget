@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -171,7 +172,7 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextBox(typed, { typed = it.take(40) }, t("New category"), Modifier.weight(1f).testTag("onboarding_category"))
-                                TextButton({ add() }, enabled = typed.isNotBlank()) { Text(t("Add")) }
+                                LinkButton({ add() }, enabled = typed.isNotBlank()) { Text(t("Add")) }
                             }
                         }
                         FirstPage.PAYDAY -> Page(page, t("When do you get paid?"), t("Your budgets start again on that day."), {
@@ -252,9 +253,9 @@ private fun Welcome(settings: AppSettings, app: AppViewModel, onNext: () -> Unit
                 Button(onNext, Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("onboarding_next")) { Text(t("Continue")) }
             }
             TextButton(onQuick, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("onboarding_quick")) { Text(t("Just pick a currency and start")) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onDemo, Modifier.heightIn(min = 48.dp).testTag("onboarding_demo")) { Text(t("Try the demo household")) }
-                TextButton(onRestore, Modifier.heightIn(min = 48.dp)) { Text(t("I have a backup")) }
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                LinkButton(onDemo, Modifier.heightIn(min = 48.dp).testTag("onboarding_demo")) { Text(t("Try the demo household")) }
+                LinkButton(onRestore, Modifier.heightIn(min = 48.dp)) { Text(t("I have a backup")) }
             }
         }
     }

@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.look
 
+import app.mizan.budget.ui.LinkButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -181,7 +182,7 @@ fun AppearanceStudio(c: AppSettings, app: AppViewModel, vm: LooksViewModel, onBa
                     ChoiceChips(IconStyle.entries.toList(), a.icons, { f.t(when (it) { IconStyle.FILLED -> "Filled"; IconStyle.OUTLINED -> "Outlined"; IconStyle.TWO_TONE -> "Two tones" }) }) { v -> vm.set { it.copy(icons = v) } }
                 } }
                 item(key = "density") { SectionCard {
-                    CardTitle(t("Space between things")); VSpace(8.dp)
+                    CardTitle(t("Spacing")); VSpace(8.dp)
                     val dense = if (a.density != RowDensity.COMFORTABLE) a.density else if (c.compact) RowDensity.COMPACT else RowDensity.COMFORTABLE
                     ChoiceChips(RowDensity.entries.toList(), dense, { f.t(when (it) { RowDensity.COMFORTABLE -> "Comfortable"; RowDensity.COMPACT -> "Compact"; RowDensity.ULTRA -> "Very compact" }) }) { v -> app.update { it.copy(compact = v != RowDensity.COMFORTABLE, look = it.look.copy(density = v)) } }
                 } }
@@ -233,8 +234,8 @@ fun ThemesScreen(c: AppSettings, vm: LooksViewModel, onBack: () -> Unit, go: (St
             item(key = "now") { SectionCard {
                 Text(t(now.name), style = MaterialTheme.typography.titleMedium)
                 val mine = own.firstOrNull { it.id == now.id }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton({ go("theme/${now.id}") }, Modifier.testTag("customize_theme")) { Icon(if (mine != null) Icons.Rounded.Edit else Icons.Rounded.ContentCopy, null, Modifier.padding(end = 6.dp).size(18.dp)); Text(if (mine != null) t("Edit") else t("Duplicate and customize")) }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    LinkButton({ go("theme/${now.id}") }, Modifier.testTag("customize_theme")) { Icon(if (mine != null) Icons.Rounded.Edit else Icons.Rounded.ContentCopy, null, Modifier.padding(end = 6.dp).size(18.dp)); Text(if (mine != null) t("Edit") else t("Duplicate and customize")) }
                     IconButton({ share(context, vm.code(now)) }, Modifier.testTag("share_theme")) { Icon(Icons.Rounded.Share, t("Share the theme")) }
                     if (mine != null) IconButton({ deleting = mine }, Modifier.testTag("delete_theme")) { Icon(Icons.Rounded.Delete, t("Delete")) }
                 }
@@ -376,7 +377,7 @@ private fun Readable(x: ThemeTokens, onFix: () -> Unit) {
         val worst = hard.minBy { it.ratio }
         Text(t("Hard to read: %1", names(hard).map { t(it) }.joinToString()), Modifier.testTag("hard_to_read"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
         ContrastLine(worst.color, worst.paper, worst.needed)
-        TextButton(onFix, Modifier.testTag("fix_contrast")) { Icon(Icons.Rounded.AutoFixHigh, null, Modifier.padding(end = 6.dp).size(18.dp)); Text(t("Fix the contrast")) }
+        LinkButton(onFix, Modifier.testTag("fix_contrast")) { Icon(Icons.Rounded.AutoFixHigh, null, Modifier.padding(end = 6.dp).size(18.dp)); Text(t("Fix the contrast")) }
     }
 }
 
@@ -404,8 +405,8 @@ private fun GradientEditor(title: String, g: Gradient?, start: List<Int>, key: S
         Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(MaterialTheme.shapes.medium).background(shown))
         Row(verticalAlignment = Alignment.CenterVertically) {
             x.colors.forEachIndexed { i, c -> Box(Modifier.size(48.dp).clickable(role = Role.Button) { open = i }.testTag("${key}_color_$i"), contentAlignment = Alignment.Center) { Swatch(Color(c)) } }
-            if (x.colors.size < 3) TextButton({ val l = listOf(x.colors[0], Argb.mix(x.colors[0], x.colors[1], 0.5), x.colors[1]); set(x = x.copy(colors = l, stops = Gradient.even(3))) }, Modifier.testTag("${key}_third")) { Text(t("Third color")) }
-            else TextButton({ set(x = x.copy(colors = listOf(x.colors.first(), x.colors.last()), stops = Gradient.even(2))) }) { Text(t("Only two")) }
+            if (x.colors.size < 3) LinkButton({ val l = listOf(x.colors[0], Argb.mix(x.colors[0], x.colors[1], 0.5), x.colors[1]); set(x = x.copy(colors = l, stops = Gradient.even(3))) }, Modifier.padding(start = 12.dp).testTag("${key}_third")) { Text(t("Third color")) }
+            else LinkButton({ set(x = x.copy(colors = listOf(x.colors.first(), x.colors.last()), stops = Gradient.even(2))) }, Modifier.padding(start = 12.dp)) { Text(t("Only two")) }
         }
         ChoiceChips(GradientType.entries.toList(), x.type, { f.t(when (it) { GradientType.LINEAR -> "Straight"; GradientType.RADIAL -> "Round"; GradientType.SWEEP -> "Around" }) }) { v -> set(x = x.copy(type = v)) }
         if (x.type == GradientType.LINEAR) Strand(t("Angle"), x.angle.toFloat(), 360f, MaterialTheme.colorScheme.primary, "${x.angle}°", "${key}_angle", vm::release) { v -> set("angle", x.copy(angle = v.roundToInt())) }

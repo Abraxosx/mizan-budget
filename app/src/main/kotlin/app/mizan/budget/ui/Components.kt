@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -171,18 +172,35 @@ val LocalQuietTitles = androidx.compose.runtime.staticCompositionLocalOf { false
 
 /** [delta] is the change of the figure the card is about, against the period before. */
 @Composable
-fun CardTitle(text: String, modifier: Modifier = Modifier, action: String? = null, delta: Long? = null, goodWhenUp: Boolean = false, onAction: () -> Unit = {}) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+fun CardTitle(text: String, modifier: Modifier = Modifier, action: String? = null, delta: Long? = null, goodWhenUp: Boolean = false, leads: Boolean = true, onAction: () -> Unit = {}) {
+    Row(modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val quiet = LocalQuietTitles.current
         Text(text, Modifier.weight(1f).semantics { heading() }, style = if (quiet) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium, color = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified)
         DeltaChip(delta, goodWhenUp)
         // The button keeps its full touch height but takes no more room than the title, so all cards start at the same line.
-        if (action != null) TextButton(onAction, Modifier.layout { m, c -> val p = m.measure(c); val cut = 12.dp.roundToPx(); layout(p.width, maxOf(p.height - 2 * cut, 0)) { p.placeRelative(0, -cut) } }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+        if (action != null) LinkButton(onAction, Modifier.padding(start = 12.dp), cut = 12.dp) {
             Text(action)
-            if (quiet) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp))
+            // The arrow has empty room around it, which would keep it away from the edge.
+            if (quiet && leads) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.offset(x = 5.dp).size(18.dp))
         }
     }
 }
+
+/**
+ * A text to tap, whose letters stand exactly where other text would: at the edge of the card and not a few steps inside. The area that
+ * takes the tap and shows it is larger than what the page counts, on all sides. Several in a row need a gap of their own.
+ */
+@Composable
+fun LinkButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, cut: Dp = 6.dp, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
+    TextButton(
+        onClick,
+        modifier.layout { m, c ->
+            val side = 12.dp.roundToPx(); val rim = cut.roundToPx()
+            val p = m.measure(c.copy(minWidth = if (c.minWidth > 0) c.minWidth + 2 * side else 1, maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * side else c.maxWidth, minHeight = if (c.minHeight > 0) c.minHeight + 2 * rim else 0))
+            layout(maxOf(p.width - 2 * side, 0), maxOf(p.height - 2 * rim, 0)) { p.place(-side, -rim) }
+        },
+        enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), content = content,
+    )
 
 /** Lets a row that scrolls sideways run to the edges of the screen, although the page around it has a margin. */
 fun Modifier.toScreenEdges(): Modifier = layout { m, c ->
@@ -224,7 +242,7 @@ fun PageOutline() {
 
 /** Names a group of cards. */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) = Text(text, modifier.padding(start = 4.dp, top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun SectionLabel(text: String, modifier: Modifier = Modifier) = Text(text, modifier.padding(top = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** An icon on a soft square of its own color. */
 @Composable
@@ -577,7 +595,7 @@ fun <T> ChoiceChips(options: List<T>, selected: T?, label: @Composable (T) -> St
     // Where the chosen one stands, counted from the side one starts reading. A choice far down the row is in sight from the start.
     var at by remember { mutableStateOf<Int?>(null) }
     androidx.compose.runtime.LaunchedEffect(at != null, scroll.maxValue) { at?.let { if (it > scroll.viewportSize && scroll.value == 0) scroll.scrollTo((it - scroll.viewportSize).coerceIn(0, scroll.maxValue)) } }
-    Row(modifier.fillMaxWidth().fadingEdge({ scroll.canScrollForward }, { scroll.canScrollBackward }).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.fillMaxWidth().padding(vertical = 4.dp).fadingEdge({ scroll.canScrollForward }, { scroll.canScrollBackward }).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { o ->
             val on = o == selected
             Chip(label(o), on, modifier = if (on) Modifier.onPlaced { c -> if (at == null) at = c.parentLayoutCoordinates?.size?.width?.let { w -> val x = c.positionInParent().x.toInt(); (if (rtl) w - x else x + c.size.width) + 48 } } else Modifier) { onSelect(o) }

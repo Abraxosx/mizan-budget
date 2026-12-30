@@ -106,6 +106,33 @@ def tap(want, scroll=0, exact=True, wait=12):
     return False
 
 
+def open_tab(tab):
+    """Insights is a page of its own, opened from the top of Budgets."""
+    if tab == "insights":
+        tap("#tab_budgets")
+        time.sleep(0.8)
+        tap("#open_insights")
+    else:
+        tap(f"#tab_{tab}")
+    time.sleep(1)
+
+
+def check_bar():
+    """The + stands in the exact middle, and the four tabs are equally wide and equally far from both sides."""
+    width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])
+    b = {t: box(find(f"#tab_{t}")) for t in ("home", "transactions", "budgets", "tools")}
+    plus = box(find("#add"))
+    order = sorted(b.values())
+    wide = [x[2] - x[0] for x in order]
+    print("bar:", width, order, "plus:", plus)
+    if abs(plus[0] + plus[2] - width) > 2:
+        problems.append(f"the + is {(plus[0] + plus[2] - width) / 2} pixels beside the middle")
+    if max(wide) - min(wide) > 1 or abs(order[0][0] - (width - order[-1][2])) > 1:
+        problems.append(f"the tabs are uneven: {order}")
+    if len({(x[1], x[3]) for x in order}) != 1:
+        problems.append("the tabs are not at the same height")
+
+
 def swipe_up(times=1):
     for _ in range(times):
         shell("input swipe 540 1700 540 800 250")
@@ -416,9 +443,9 @@ def screens():
     swipe_up(2)
     shot("home_lower")
 
+    check_bar()
     for tab in ("transactions", "budgets", "insights"):
-        tap(f"#tab_{tab}")
-        time.sleep(1)
+        open_tab(tab)
         shot(f"tab_{tab}")
     swipe_up(2)
     shot("insights_lower")
@@ -428,6 +455,8 @@ def screens():
         tap(f"#view_{view}")
         time.sleep(1)
         shot(f"insights_{view}")
+    back()
+    time.sleep(1)
     tap("#tab_transactions")
     bar = find("#month_bar")
     if bar is None:
@@ -845,9 +874,9 @@ def arabic():
         problems.append("a text is cut off in Arabic")
     swipe_up()
     shot("ar_home_lower")
+    check_bar()
     for tab in ("transactions", "budgets", "insights"):
-        tap(f"#tab_{tab}")
-        time.sleep(1)
+        open_tab(tab)
         shot(f"ar_{tab}")
         if tab == "budgets":
             if find("#mode_limits") is not None:
@@ -864,6 +893,8 @@ def arabic():
             back()
     swipe_up(2)
     shot("ar_insights_lower")
+    back()
+    time.sleep(1)
     tap("#add")
     for k in ("2", "5"):
         tap(f"#key_{k}")
@@ -1663,7 +1694,9 @@ def extras():
     home()
     up()
     shot("new_simple_home")
-    if find("#tab_insights") is not None:
+    tap("#tab_budgets")
+    time.sleep(1)
+    if find("#open_insights") is not None:
         problems.append("Insights is still there in the simple mode")
     tap("#tab_tools")
     time.sleep(1)
@@ -1674,7 +1707,9 @@ def extras():
     tap("Simple mode")
     time.sleep(1)
     home()
-    if find("#tab_insights") is None:
+    tap("#tab_budgets")
+    time.sleep(1)
+    if find("#open_insights") is None:
         problems.append("Insights did not come back")
 
 

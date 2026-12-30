@@ -1,0 +1,6 @@
+A tidier app.
+- The + button is in the exact middle of the bottom bar, with two tabs on each side.
+- Insights opens from the top of Budgets and from Tools.
+- Straight edges and even gaps on every page.
+- Clearer words, also when you are over budget.
+- Large letters no longer break names apart.

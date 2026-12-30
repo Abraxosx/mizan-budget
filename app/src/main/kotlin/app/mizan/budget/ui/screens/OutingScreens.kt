@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -200,9 +201,9 @@ fun OutingScreen(id: Long, s: FinanceState, vm: TogetherViewModel, share: ShareV
                     if (check.doubles.isNotEmpty()) Text(t("On the bill twice: %1", check.doubles.joinToString { x.items[it].name }), style = MaterialTheme.typography.bodyMedium)
                     if (check.missing != 0L) {
                         Text(if (check.missing > 0) t("The paper says %1. %2 is missing here.", f.money(x.printed!!, x.currency), f.money(check.missing, x.currency)) else t("The paper says %1. Here it is %2 more.", f.money(x.printed!!, x.currency), f.money(-check.missing, x.currency)), Modifier.testTag("bill_missing"), style = MaterialTheme.typography.bodyMedium)
-                        Row {
-                            if (check.missing > 0) TextButton({ change(x.copy(items = x.items + BillItem(f.t("Not readable"), 1, check.missing, emptySet()))) }) { Text(t("Add as an item")) }
-                            TextButton({ change(x.copy(printed = null)) }) { Text(t("It is right as it is")) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                            if (check.missing > 0) LinkButton({ change(x.copy(items = x.items + BillItem(f.t("Not readable"), 1, check.missing, emptySet()))) }) { Text(t("Add as an item")) }
+                            LinkButton({ change(x.copy(printed = null)) }) { Text(t("It is right as it is")) }
                         }
                     }
                 }
@@ -235,7 +236,7 @@ fun OutingScreen(id: Long, s: FinanceState, vm: TogetherViewModel, share: ShareV
                             }
                         })
                     }
-                    TextButton({ naming = true }, Modifier.testTag("add_person")) { Icon(Icons.Rounded.PersonAdd, null, Modifier.padding(end = 8.dp)); Text(t("Add a person")) }
+                    LinkButton({ naming = true }, Modifier.testTag("add_person")) { Icon(Icons.Rounded.PersonAdd, null, Modifier.padding(end = 8.dp)); Text(t("Add a person")) }
                 }
             }
             if (x.items.isNotEmpty()) item(key = "pay") {
@@ -245,7 +246,7 @@ fun OutingScreen(id: Long, s: FinanceState, vm: TogetherViewModel, share: ShareV
                     else Hint(t("As few payments as possible"))
                     x.plan.forEach { p ->
                         ListRow(t("%1 pays %2", x.people[p.from].name, x.people[p.to].name), subtitle = f.money(p.amount, x.currency), trailing = {
-                            Row { TextButton({ paying = p }, Modifier.testTag("part_${p.from}")) { Text(t("Part")) }; TextButton({ vm.pay(x, OutingPayment(p.from, p.to, p.amount, s.today)) }, Modifier.testTag("paid_${p.from}")) { Text(t("Mark paid")) } }
+                            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { LinkButton({ paying = p }, Modifier.testTag("part_${p.from}")) { Text(t("Part")) }; LinkButton({ vm.pay(x, OutingPayment(p.from, p.to, p.amount, s.today)) }, Modifier.testTag("paid_${p.from}")) { Text(t("Mark paid")) } }
                         })
                     }
                     x.payments.forEach { p ->
@@ -260,7 +261,7 @@ fun OutingScreen(id: Long, s: FinanceState, vm: TogetherViewModel, share: ShareV
                 if (entry != null) SectionCard {
                     ListRow(t("In your entries"), subtitle = t("Only your share counts as spending."), leading = { Icon(Icons.Rounded.CheckCircle, null, tint = moneyColors.income) }, onClick = { go("tx/${entry.id}") })
                     val spent = if (entry.splits.isEmpty()) entry.amount else entry.splits.filter { !it.excluded }.sumOf { it.amount }
-                    if (spent != x.mine) { Text(t("The bill has changed. Your entry still says %1.", f.money(spent, x.currency)), color = moneyColors.warning, style = MaterialTheme.typography.bodyMedium); TextButton({ vm.rebook(x, entry) }, Modifier.testTag("rebook")) { Text(t("Update my entry")) } }
+                    if (spent != x.mine) { Text(t("The bill has changed. Your entry still says %1.", f.money(spent, x.currency)), color = moneyColors.warning, style = MaterialTheme.typography.bodyMedium); LinkButton({ vm.rebook(x, entry) }, Modifier.testTag("rebook")) { Text(t("Update my entry")) } }
                 }
                 else if (x.items.isNotEmpty()) Button({ booking = true }, Modifier.fillMaxWidth().testTag("book_outing"), enabled = bill.open == 0L && (x.puts[0] > 0 || x.mine > 0)) { Text(t("Add my share to my entries")) }
             }
@@ -418,7 +419,7 @@ private fun PersonSheet(x: Outing, i: Int, onDismiss: () -> Unit, onRemove: () -
             x.proof(i).forEach { (b, v) -> Row { Text((if (b.quantity > 1) f.digits("${b.quantity} × ") else "") + b.name + if (b.who.size > 1) " " + t("(shared by %1)", f.digits("${b.who.size}")) else "", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(f.money(v, x.currency), style = MaterialTheme.typography.bodyMedium) } }
             listOf("Tax" to part.tax, "Service" to part.service, "Tip" to part.tip, "Delivery and fees" to part.fees, "Discount" to -part.discount, "Rounding and changes" to part.adjusted).filter { it.second != 0L }.forEach { (n, v) -> Row { Text(t(n), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Text(f.money(v, x.currency), style = MaterialTheme.typography.bodyMedium) } }
             Row { Text(t("Total"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall); Text(f.money(part.total, x.currency), Modifier.testTag("proof_total"), style = MaterialTheme.typography.titleSmall) }
-            if (part.total > 0) TextButton({ send(context, x.name, personText(x, i, f)) }) { Text(t("Send this part")) }
+            if (part.total > 0) LinkButton({ send(context, x.name, personText(x, i, f)) }) { Text(t("Send this part")) }
         }
         TextBox(name, { name = it.take(40) }, t("Name"), Modifier.testTag("person_name"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { PersonTag.entries.forEach { g -> Chip(t(tagName(g)), g in tags, modifier = Modifier.testTag("tag_${g.name}")) { tags = if (g in tags) tags - g else tags + g } } }

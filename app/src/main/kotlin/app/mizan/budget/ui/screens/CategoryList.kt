@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -187,7 +188,7 @@ private fun CategorySheet(s: FinanceState, options: List<Category>, selected: Ca
                                 }
                             }
                         }
-                        item(key = "hide") { TextButton({ hiding = true }, Modifier.padding(top = 8.dp).testTag("hide_categories")) { Text(t("Hide categories you do not use")) } }
+                        item(key = "hide") { LinkButton({ hiding = true }, Modifier.padding(top = 8.dp).testTag("hide_categories")) { Text(t("Hide categories you do not use")) } }
                     }
                 }
             }

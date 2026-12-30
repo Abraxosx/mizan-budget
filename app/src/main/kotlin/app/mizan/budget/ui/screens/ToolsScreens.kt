@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.LinkButton
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -389,10 +390,10 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
             item { SectionCard {
                 SwitchRow(t("Show Mizan on my watch"), s.settings.watchOn, t("For watches with Wear OS and the Mizan app for watches. The watch gets what is left and three shortcuts.")) { v -> vm.setWatch(v) }
                 SwitchRow(t("Tell me about new versions"), s.settings.updateCheck, t("Asks GitHub once a day. Nothing about you or your money is sent.")) { v -> vm.setUpdateCheck(v) }
-                TextButton({ vm.checkUpdate() }) { Text(t("Check now")) }
+                LinkButton({ vm.checkUpdate() }) { Text(t("Check now")) }
             } }
-            item { TextButton({ changelog = true }) { Text("Mizan " + fmt.digits(BuildConfig.VERSION_NAME) + " · " + t("What is new")) } }
-            item { TextButton({ go("licenses") }) { Text(t("Open source licenses")) } }
+            item { LinkButton({ changelog = true }) { Text("Mizan " + fmt.digits(BuildConfig.VERSION_NAME) + " · " + t("What is new")) } }
+            item { LinkButton({ go("licenses") }) { Text(t("Open source licenses")) } }
         }
     }
     if (changelog) ChangelogDialog { changelog = false }
@@ -402,7 +403,7 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
 fun ChangelogDialog(onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
     onDismiss, title = { Text(t("What is new")) }, confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
     text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(
-        "A new phone needs only your login. With Google there is no backup password to remember, and a forgotten one is reset by email.", "Backup health shows every way back to your data, and tests it.", "Nobody is locked out any more: go on without the backup password, find the key again, or start fresh and keep the old copies aside.", "A recovery code for paper opens your copies if the password is lost.", "Log in after reinstalling, and everything is back before the first question. Two phones can be used at the same time.", "Simple mode: only what you need every day, with one switch.", "Undo history: take back any change of the last 180 days.", "The dollar rate updates by itself, and every tool asks which account the money comes from.", "Your savings plan stays with you, with its parts and how the month compares.", "Zakat, gold by karat and mithqal, two futures side by side, expense claims as a PDF, files and voice notes.", "Round up and save, pocket money with chores, and Mizan in the browser of your computer.",
+        "The + button is in the exact middle of the bottom bar, with two tabs on each side. Insights opens from the top of Budgets and from Tools.", "Every page was checked again: straight edges, even gaps, clearer words, and room for large letters.", "A new phone needs only your login. With Google there is no backup password to remember, and a forgotten one is reset by email.", "Backup health shows every way back to your data, and tests it.", "Nobody is locked out any more: go on without the backup password, find the key again, or start fresh and keep the old copies aside.", "A recovery code for paper opens your copies if the password is lost.", "Log in after reinstalling, and everything is back before the first question. Two phones can be used at the same time.", "Simple mode: only what you need every day, with one switch.", "Undo history: take back any change of the last 180 days.", "The dollar rate updates by itself, and every tool asks which account the money comes from.", "Your savings plan stays with you, with its parts and how the month compares.", "Zakat, gold by karat and mithqal, two futures side by side, expense claims as a PDF, files and voice notes.", "Round up and save, pocket money with chores, and Mizan in the browser of your computer.",
         "31 themes, from calm to vivid, seven of them for OLED screens.", "Make a theme of your own, with a check that everything can be read, and send it to a friend as a code.", "Two colors, a finish and a sign for every account, category, goal and card.", "Choose the font, corners, bottom bar, icons and the icon of the app.",
         "Log in on a new phone or after reinstalling, and everything is back by itself: entries, photos, documents and your Home.", "My outings reads whole restaurant bills with tax, service, tip and discount. Everybody can tap their dishes on their own phone.", "Subscriptions have a page of their own, with ready names, a calendar, free trials and a warning when a price goes up.", "Talk with Mizan: ask out loud, hear the answer, and say apply.", "After a scan you choose: deduct it, sort it yourself, or only keep the receipt with its warranty.", "An IDs Vault behind your fingerprint, with reminders before a document runs out.", "Payday in one go, loyalty and gift cards with balance and points, and ready names on every page.",
         "Your family now syncs by itself over the internet. No more files to send.", "Join with one scan of a QR code, or by pasting the invitation.", "A line on top tells when the family was last synced. Offline changes wait and go out later.",
@@ -470,7 +471,7 @@ fun CycleEditor(cycle: BudgetCycle, today: app.mizan.core.math.CalendarDate, onC
         is BudgetCycle.Monthly -> Picker(t("Starts on day"), (1..31).toList(), cycle.startDay, { f.digits("$it") }) { d -> d?.let { onChange(BudgetCycle.Monthly(it)) } }
         is BudgetCycle.EveryDays -> DateBox(t("A recent payday"), cycle.anchor) { d -> d?.let { onChange(cycle.copy(anchor = it)) } }
         is BudgetCycle.Paydays -> {
-            cycle.dates.sorted().forEach { d -> ListRow(f.date(d), trailing = { if (cycle.dates.size > 1) TextButton({ onChange(BudgetCycle.Paydays(cycle.dates - d)) }) { Text(t("Remove")) } }) }
+            cycle.dates.sorted().forEach { d -> ListRow(f.date(d), trailing = { if (cycle.dates.size > 1) LinkButton({ onChange(BudgetCycle.Paydays(cycle.dates - d)) }) { Text(t("Remove")) } }) }
             DateBox(t("Add a payday"), null) { d -> d?.let { onChange(BudgetCycle.Paydays(cycle.dates + it)) } }
         }
     }
@@ -497,7 +498,7 @@ fun SecurityScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBac
                     if (biometrics) SwitchRow(t("Unlock with fingerprint or face"), c.biometric) { v -> app.update { it.copy(biometric = v) } }
                     Text(t("Lock again after"), style = MaterialTheme.typography.titleSmall)
                     ChoiceChips(listOf(0, 30, 60, 300), c.lockTimeoutSeconds, { f.t(when (it) { 0 -> "Immediately"; 30 -> "30 seconds"; 60 -> "1 minute"; else -> "5 minutes" }) }) { v -> app.update { it.copy(lockTimeoutSeconds = v) } }
-                    TextButton({ asking = "change" }) { Text(t("Change PIN")) }
+                    LinkButton({ asking = "change" }) { Text(t("Change PIN")) }
                 }
                 Hint(t("There is no way to recover a forgotten PIN. Keep an encrypted backup."))
             } }
@@ -507,10 +508,10 @@ fun SecurityScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBac
                 Box(Modifier.testTag("own_scanner")) { SwitchRow(t("Scan with Mizan's own camera"), c.ownScanner, t("Instead of the scanner of Google Play services. Both straighten the photo on the phone.")) { v -> app.update { it.copy(ownScanner = v) } } }
                 SwitchRow(t("Hide balances"), c.hideBalances) { v -> app.update { it.copy(hideBalances = v) } }
                 Box(Modifier.testTag("diagnostics")) { SwitchRow(t("Share anonymous crash and usage diagnostics"), c.crashReports, t("Sends the type of error, the lines of code, the last screens, and the model of the phone. Never amounts, names, notes or accounts.")) { v -> app.update { it.copy(crashReports = v, crashAsked = true) } } }
-                TextButton({ scope.launch { shareLog(context) } }, Modifier.testTag("export_log")) { Text(t("Export debug log")) }
+                LinkButton({ scope.launch { shareLog(context) } }, Modifier.testTag("export_log")) { Text(t("Export debug log")) }
                 Hint(t("Your data is encrypted with a key kept in this phone's secure hardware. There are no ads, and copies in your account or on Google Drive are encrypted before they leave the phone."))
             } }
-            item { SectionCard { CardTitle(t("Delete all data")); Hint(t("Deletes all entries, photos, safety copies, settings and encryption keys from this phone. Backup files, exported files and Google Drive backups are kept.")); TextButton({ wiping = true }) { Text(t("Delete everything"), color = MaterialTheme.colorScheme.error) } } }
+            item { SectionCard { CardTitle(t("Delete all data")); Hint(t("Deletes all entries, photos, safety copies, settings and encryption keys from this phone. Backup files, exported files and Google Drive backups are kept.")); LinkButton({ wiping = true }) { Text(t("Delete everything"), color = MaterialTheme.colorScheme.error) } } }
         }
     }
     if (wiping) ConfirmDialog(t("Delete everything?"), t("This cannot be undone. The app closes when it is done."), t("Delete everything"), { wiping = false }, danger = true) { vm.wipe() }
@@ -572,14 +573,14 @@ fun BackupScreen(s: FinanceState?, vm: ToolsViewModel, onBack: () -> Unit) {
                 Hint(t("Optional. Once a day, uploads the encrypted backup to a hidden folder in your own Google Drive. Google cannot read what is in it."))
                 if (s.settings.driveBackup) {
                     if (s.settings.lastDriveBackupAt > 0) Text(t("Last backup: %1", time(s.settings.lastDriveBackupAt)), Modifier.padding(top = 6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { TextButton({ vm.loadDrive { consent.launch(it) } }) { Text(t("Show backups")) }; TextButton({ vm.disconnectDrive() }) { Text(t("Disconnect")) } }
-                    drive?.forEach { b -> ListRow(b.name, subtitle = time(b.modifiedAt), trailing = { TextButton({ restoringDrive = b }) { Text(t("Restore")) } }) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { LinkButton({ vm.loadDrive { consent.launch(it) } }) { Text(t("Show backups")) }; LinkButton({ vm.disconnectDrive() }) { Text(t("Disconnect")) } }
+                    drive?.forEach { b -> ListRow(b.name, subtitle = time(b.modifiedAt), trailing = { LinkButton({ restoringDrive = b }) { Text(t("Restore")) } }) }
                 } else OutlinedButton({ driveSetup = true }, Modifier.padding(top = 8.dp), enabled = !busy) { Text(t("Connect Google Drive")) }
             } }
             if (points.isNotEmpty()) item { SectionCard {
                 CardTitle(t("Safety copies"))
                 Hint(t("Saved automatically before an import, a restore, a currency change or a change to many entries. Receipt photos are not included."))
-                points.forEach { p -> ListRow(f.t(when (p.reason) { "import" -> "Before an import"; "bulk-edit" -> "Before editing many entries"; "bulk-delete" -> "Before deleting many entries"; "restore" -> "Before a restore"; else -> "Before a currency change" }), subtitle = time(p.createdAt), trailing = { TextButton({ rolling = p }) { Text(t("Go back")) } }) }
+                points.forEach { p -> ListRow(f.t(when (p.reason) { "import" -> "Before an import"; "bulk-edit" -> "Before editing many entries"; "bulk-delete" -> "Before deleting many entries"; "restore" -> "Before a restore"; else -> "Before a currency change" }), subtitle = time(p.createdAt), trailing = { LinkButton({ rolling = p }) { Text(t("Go back")) } }) }
             } }
         }
     }
@@ -678,7 +679,7 @@ fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, plan: Pl
                 val manual = quotes.firstOrNull { it.manual && ((it.base == code && it.quote == base) || (it.base == base && it.quote == code)) }
                 val sample = if (base == "USD") quotes.firstOrNull { !it.manual && it.quote == code } else null
                 SectionCard {
-                    ListRow(code, onClick = { editing = code }, subtitle = when { live && manual != null -> t("Market price: 1 %1 = %2 %3", manual.base, f.digits(Fx.formatRate(manual.rateNanos)), manual.quote); manual != null -> t("Your own rate: 1 %1 = %2 %3", manual.base, f.digits(Fx.formatRate(manual.rateNanos)), manual.quote); code in s.missingRates -> t("No rate yet"); sample != null -> t("Downloaded on %1", f.date(sample.date)); else -> t("Downloaded rate") }, trailing = { TextButton({ editing = code }) { Text(t("Set my rate")) } })
+                    ListRow(code, onClick = { editing = code }, subtitle = when { live && manual != null -> t("Market price: 1 %1 = %2 %3", manual.base, f.digits(Fx.formatRate(manual.rateNanos)), manual.quote); manual != null -> t("Your own rate: 1 %1 = %2 %3", manual.base, f.digits(Fx.formatRate(manual.rateNanos)), manual.quote); code in s.missingRates -> t("No rate yet"); sample != null -> t("Downloaded on %1", f.date(sample.date)); else -> t("Downloaded rate") }, trailing = { LinkButton({ editing = code }) { Text(t("Set my rate")) } })
                     LiveOrOwn(live || manual == null, "rate_$code", { if (code == "USD") plan.useLive() else vm.clearRate(code, base) }, { editing = code })
                     if (live || manual == null) { VSpace(6.dp); FreshBadge(if (live) s.settings.lastStreetAt else s.settings.lastFxAt, true) }
                 }
@@ -686,8 +687,8 @@ fun RatesScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, plan: Pl
             item { SectionCard { CurrencyPicker(t("Add a currency"), null, without = base) { c -> editing = c.code } } }
             item { SectionCard {
                 SwitchRow(t("Keep rates up to date"), s.settings.fxAuto, t("When you open Mizan and from time to time in the background. It downloads one public list and sends nothing about your money.")) { v -> app.update { it.copy(fxAuto = v) }; if (v) vm.refreshRates() }
-                TextButton({ vm.refreshRates() }) { Text(t("Update now")) }
-                TextButton({ runCatching { links.openUri(RoomFxRepository.ATTRIBUTION) } }) { Text("Rates By Exchange Rate API") }
+                LinkButton({ vm.refreshRates() }) { Text(t("Update now")) }
+                LinkButton({ runCatching { links.openUri(RoomFxRepository.ATTRIBUTION) } }) { Text("Rates By Exchange Rate API") }
             } }
             item { Hint(t("Your own rate, such as the street rate, is always used first. Each entry keeps the rate it was saved with.")) }
         }
@@ -712,7 +713,7 @@ private fun StreetCard(s: FinanceState, plan: PlanViewModel) {
                 app.mizan.budget.platform.StreetRateCheck.local(c, code)?.let { v -> ListRow(code, subtitle = Currencies.find(code)?.let(f::currencyName), trailing = { Text(f.digits(Fx.formatRate(v)) + " " + c.streetCurrency, style = MaterialTheme.typography.titleSmall) }) }
             }
         }
-        TextButton({ source = true }) { Text(t("City and channel")) }
+        LinkButton({ source = true }) { Text(t("City and channel")) }
     }
     if (source) StreetForm(c, plan) { source = false }
 }
@@ -734,15 +735,15 @@ fun AlertsScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack:
         ScreenList(inner) {
             item { SectionCard {
                 SwitchRow(t("Read bank notifications"), c.alertsEnabled && granted, t("Suggests an entry when your bank app reports a payment")) { on -> if (on) disclosure = "notifications" else app.update { it.copy(alertsEnabled = false) } }
-                if (c.alertsEnabled && !granted) { Hint(t("Notification access is off, so nothing is read.")); TextButton({ context.startActivity(BankNotificationListener.settingsIntent(context)) }) { Text(t("Open phone settings")) } }
-                if (c.alertsEnabled && granted) TextButton({ choosing = true }) { Text(if (c.alertApps.isEmpty()) t("Choose your bank apps") else t("Apps that are read: %1", f.digits("${c.alertApps.size}"))) }
+                if (c.alertsEnabled && !granted) { Hint(t("Notification access is off, so nothing is read.")); LinkButton({ context.startActivity(BankNotificationListener.settingsIntent(context)) }) { Text(t("Open phone settings")) } }
+                if (c.alertsEnabled && granted) LinkButton({ choosing = true }) { Text(if (c.alertApps.isEmpty()) t("Choose your bank apps") else t("Apps that are read: %1", f.digits("${c.alertApps.size}"))) }
                 if (c.alertsEnabled && c.alertApps.isEmpty()) Hint(t("No app is chosen yet, so nothing is read."))
-                TextButton({ go("review") }) { Text(t("Alerts to review")) }
+                LinkButton({ go("review") }) { Text(t("Alerts to review")) }
             } }
             item { SectionCard { CardTitle(t("Bank SMS")); Hint(t("Checks messages from the last 60 days, only when you tap the button.")); OutlinedButton({ disclosure = "sms" }, Modifier.padding(top = 8.dp)) { Text(t("Scan bank SMS")) }; Hint(t("You can also share one message with Mizan from your SMS app. That needs no permission."), Modifier.padding(top = 6.dp)) } }
             item { SectionCard {
                 CardTitle(t("Reminders"))
-                if (!allowed) { Hint(t("Notifications are off for Mizan, so no reminder can appear.")); TextButton({ allowNotifications() }) { Text(t("Allow notifications")) } }
+                if (!allowed) { Hint(t("Notifications are off for Mizan, so no reminder can appear.")); LinkButton({ allowNotifications() }) { Text(t("Allow notifications")) } }
                 SwitchRow(t("Quiet hours"), c.quietHours, t("No notifications between %1 and %2", f.digits("${c.quietStart}:00"), f.digits("${c.quietEnd}:00"))) { v -> app.update { it.copy(quietHours = v) }; allowNotifications() }
                 if (c.quietHours) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Picker(t("From"), (0..23).toList(), c.quietStart, { f.digits("$it:00") }, Modifier.weight(1f)) { v -> v?.let { h -> app.update { it.copy(quietStart = h) } } }
@@ -785,7 +786,7 @@ fun AlertsScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack:
         }) {
             Text(if (sms) t("When you tap Scan bank SMS, Mizan reads the SMS messages in your inbox, up to 60 days back, to find bank payments. They may contain private text.") else t("Mizan reads the text of notifications from the apps you choose next to find bank payments, also while the app is closed."))
             listOf("Reading happens only on this phone.", "Text that is not about a payment is ignored at once. The original text is never stored.", "From a payment, Mizan keeps only the amount, currency, type, shop, date, time and the last four digits of the card or account.", "Nothing is shared with anyone. If you turn on Google Drive backup, saved payments are part of the encrypted backup.", "You can take back this access at any time in your phone's settings.").forEach { Text("•  " + t(it), style = MaterialTheme.typography.bodyMedium) }
-            TextButton({ disclosure = null }) { Text(t("No thanks")) }
+            LinkButton({ disclosure = null }) { Text(t("No thanks")) }
         }
     }
 }
@@ -810,14 +811,14 @@ fun AssistantScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBa
                 if (installed) {
                     SwitchRow(t("Use the model"), s.settings.llmEnabled) { v -> app.update { it.copy(llmEnabled = v) } }
                     Hint(t("Size: %1 MB", f.digits("${vm.llm.sizeBytes / 1_048_576}")))
-                    TextButton({ vm.removeModel() }) { Text(t("Remove the model")) }
+                    LinkButton({ vm.removeModel() }) { Text(t("Remove the model")) }
                 } else when (val d = download) {
                     is LocalLlm.Download.Running -> { LinearProgressIndicator({ d.percent / 100f }, Modifier.fillMaxWidth()); Hint(f.digits("${d.percent}%")); TextButton({ vm.llm.cancelDownload() }) { Text(t("Cancel")) } }
-                    LocalLlm.Download.Waiting -> { Hint(t("Waiting for Wi-Fi")); TextButton({ vm.llm.cancelDownload() }) { Text(t("Cancel")) } }
+                    LocalLlm.Download.Waiting -> { Hint(t("Waiting for Wi-Fi")); LinkButton({ vm.llm.cancelDownload() }) { Text(t("Cancel")) } }
                     else -> {
                         if (d is LocalLlm.Download.Failed) Text(t("The download failed. Check your Wi-Fi, the address and free storage, then try again."), color = moneyColors.expense)
                         Button({ app.update { it.copy(llmUrl = url.trim(), llmEnabled = true) }; vm.llm.startDownload(url.trim()) }, enabled = !busy) { Text(t("Download on Wi-Fi")) }
-                        TextButton({ file.launch(arrayOf("*/*")) }, enabled = !busy) { Text(t("Use a model file from this phone")) }
+                        LinkButton({ file.launch(arrayOf("*/*")) }, enabled = !busy) { Text(t("Use a model file from this phone")) }
                         TextBox(url, { url = it }, t("Other model address (optional)"), keyboard = KeyboardType.Uri)
                     }
                 }
