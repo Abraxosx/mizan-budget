@@ -2414,8 +2414,9 @@ def locked():
     tap("New password (optional), at least 8 characters", scroll=3)
     shell("input text 'battery-staple'")
     time.sleep(1)
-    shell("input keyevent 66")  # Escape would close the sheet
-    time.sleep(1)
+    for _ in range(3):  # above the keyboard, which stays open
+        shell("input swipe 540 1000 540 500 250")
+        time.sleep(0.7)
     shot("locked_lost_lower")
     tap("#fresh_start", scroll=3)
     time.sleep(1)
