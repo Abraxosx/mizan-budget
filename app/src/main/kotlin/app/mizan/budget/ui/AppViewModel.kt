@@ -178,6 +178,9 @@ class AppViewModel(
         if (!attempt { applyTemplate(template, currency, cycle, language, strings, skipped, added, accounts, money) }) failed()
     }
 
+    /** Straight to Home from the account page of the first start, with the start of ten seconds. All of it can be changed later. */
+    fun enterNow(strings: Strings) = work { val s = settings.now(); if (!s.onboarded) applyTemplate(StarterTemplate.MINIMAL, s.baseCurrency, BudgetCycle.Monthly(1), s.language, strings, emptySet(), emptyList(), emptyList(), null) }
+
     /** Runs again safely after it was cut short: what is already there is not added twice. */
     private suspend fun applyTemplate(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String>, added: List<String>, accounts: List<Account>, money: MoneyPlan?) {
         val saving = money?.savings?.takeIf { it > 0 }

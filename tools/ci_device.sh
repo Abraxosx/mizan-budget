@@ -10,7 +10,7 @@ case "$1" in
       adb logcat -d | grep -E "ANR in|FATAL EXCEPTION|app.mizan.budget" | tail -60
       exit 1
     } ;;
-  screens | data | modules | smart | together | scan | family | upgrade | looks | random)
+  screens | data | modules | smart | together | scan | family | upgrade | looks | locked | random)
     python3 -u tools/device_tour.py app/build/outputs/apk/release/app-universal-release.apk app/build/device-screenshots "$1" ;;
   profile)
     timeout 1500 ./gradlew :app:generateReleaseBaselineProfile --stacktrace

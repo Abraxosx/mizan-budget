@@ -1,7 +1,7 @@
 """Drives the installed app through its screens with adb, saves a picture of each, and fails if the app crashes.
 
     pip install uiautomator2
-    python3 tools/device_tour.py app-release.apk out_folder [screens] [data] [modules] [family] [random]
+    python3 tools/device_tour.py app-release.apk out_folder [screens] [data] [modules] [family] [locked] [random]
 
 Used on the optimized release build, because code shrinking can break what works in a debug build.
 """
@@ -2301,7 +2301,150 @@ def family():
         shell("cmd uimode night no")
 
 
-prepare()
+class Server:
+    """The account server the app was built with. A person of its own, who is removed again at the end."""
+
+    def __init__(self):
+        text = pathlib.Path("app/build.gradle.kts").read_text()
+        self.url = os.environ.get("MIZAN_ACCOUNT_URL") or re.search(r'"MIZAN_ACCOUNT_URL", "([^"]+)"', text).group(1)
+        self.key = os.environ.get("MIZAN_ACCOUNT_KEY") or re.search(r'"MIZAN_ACCOUNT_KEY", "([^"]+)"', text).group(1)
+        self.email, self.password = f"tour-{int(time.time())}@example.com", "correct-horse"
+        # The same as AccountKeys in the app.
+        salt = hashlib.sha256(f"mizan-account:{self.email}".encode()).digest()[:16]
+        master = hashlib.pbkdf2_hmac("sha256", self.password.encode(), salt, 600_000)
+        self.secret = base64.urlsafe_b64encode(hmac.new(master, b"login", "sha256").digest()).decode().rstrip("=")
+        session = json.loads(self.ask("POST", "/auth/v1/signup", {"email": self.email, "password": self.secret}))
+        self.token, self.user = session["access_token"], session["user"]["id"]
+
+    def ask(self, method, path, body=None):
+        raw = isinstance(body, bytes)
+        head = {"apikey": self.key, "Content-Type": "application/octet-stream" if raw else "application/json"}
+        if hasattr(self, "token"):
+            head["Authorization"] = "Bearer " + self.token
+        r = urllib.request.Request(self.url + path, method=method, headers=head, data=body if raw or body is None else json.dumps(body).encode())
+        return urllib.request.urlopen(r, timeout=30).read()
+
+    def files(self, folder=""):
+        found = json.loads(self.ask("POST", "/storage/v1/object/list/backups", {"prefix": self.user + folder, "limit": 100}))
+        return sorted(x["name"] for x in found if x.get("id"))
+
+    def leave(self):
+        try:
+            for folder in ("", "/keys", "/old", "/photos"):
+                names = [f"{self.user}{folder}/{n}" for n in self.files(folder)]
+                if names:
+                    self.ask("DELETE", "/storage/v1/object/backups", {"prefixes": names})
+            self.ask("POST", "/rest/v1/rpc/delete_account", {})
+        except Exception as e:  # the app may have removed the account already
+            print("leaving:", e)
+
+
+def locked():
+    """An account with a copy that no password on this phone opens. Both ways out have to lead Home, and the copy has to survive."""
+    global server
+    server = Server()
+    old = f"{int(time.time() * 1000) - 86_400_000 * 3}-0123456789ab-01234567.bak"
+    server.ask("POST", f"/storage/v1/object/backups/{server.user}/{old}", b"MIZANBAK" + (1).to_bytes(4, "big") + (600_000).to_bytes(4, "big") + os.urandom(4_000))
+    print(adb("install", "-r", APK))
+    shell(f"pm clear {PKG}")
+    adb("logcat", "-c")
+    print(shell(f"am start -W -n {PKG}/.AppActivity"))
+    tap("#onboarding_account", scroll=2, wait=30)
+    time.sleep(1.5)
+    tap("#account_email", scroll=3)
+    shell(f"input text '{server.email}'")
+    hide_keyboard()
+    tap("Password", scroll=2)
+    shell(f"input text '{server.password}'")
+    hide_keyboard()
+    tap("#account_go", scroll=3)
+    if wait_for("#copies_found", 60) is None:
+        problems.append("the page of the password did not say that there are copies")
+    shot("locked_page")
+    for tag in ("#password_lost", "#password_skip"):
+        n = find(tag)
+        if n is None or n.get("enabled") != "true":
+            problems.append(f"{tag} is off, so nobody gets out")
+    tap("#password_skip", scroll=2)
+    wait_for("#skip_later", 20)
+    shot("locked_skip")
+    tap("#skip_later")
+    if wait_for("#add", 30) is None:
+        problems.append("skipping did not lead Home")
+    if find("#tour_skip") is not None:
+        tap("#tour_skip")
+    time.sleep(1)
+    shot("locked_home")
+    if server.files() != [old]:
+        problems.append(f"skipping changed the account: {server.files()}")
+    add("5000", "Groceries")
+    time.sleep(8)
+    if server.files() != [old]:
+        problems.append(f"an entry was sent over the old copy: {server.files()}")
+    tap("#tab_tools")
+    up()
+    tap("#open_settings")
+    time.sleep(1)
+    if find("#sync_paused") is None:
+        problems.append("Settings does not say that the sync is paused")
+    shot("locked_settings")
+    tap("#sync_paused")
+    time.sleep(3)
+    tap("#password_lost", scroll=2)
+    if wait_for("#key_nothing", 60) is None:
+        problems.append("the search for the key did not end")
+    shot("locked_lost")
+    tap("New password (optional), at least 8 characters", scroll=3)
+    shell("input text 'battery-staple'")
+    hide_keyboard()
+    shot("locked_lost_lower")
+    tap("#fresh_start", scroll=3)
+    time.sleep(1)
+    shot("locked_sure")
+    tap("Start fresh")
+    if wait_for("#add", 60) is None:
+        problems.append("starting fresh did not lead Home")
+    time.sleep(1)
+    shot("locked_fresh")
+    if find("5,000", exact=False) is None:
+        problems.append("the entry of this phone is gone")
+    for _ in range(30):
+        if server.files() and server.files() != [old]:
+            break
+        time.sleep(2)
+    now, aside, keys = server.files(), server.files("/old"), server.files("/keys")
+    print("copies:", now, "aside:", aside, "keys:", keys)
+    if not now or old in now or aside != [old]:
+        problems.append("the old copy was not put aside, or no new one came")
+    if not any(k[:-5] in now[0] for k in keys if now):
+        problems.append("nothing says how the new copy is locked")
+    tap("#tab_tools")
+    up()
+    tap("#open_settings")
+    time.sleep(1)
+    tap(server.email, exact=False)
+    time.sleep(3)
+    shot("locked_account")
+    if wait_for("#old_copies", 10) is None:
+        swipe_up()
+    shot("locked_old_copies")
+
+
+import base64
+import hashlib
+import hmac
+import json
+import urllib.request
+
+server = None
+if "locked" in PARTS:
+    try:
+        locked()
+    finally:
+        if server is not None:
+            server.leave()
+else:
+    prepare()
 if "scan" in PARTS:
     scan()
 if "looks" in PARTS:

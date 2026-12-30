@@ -64,7 +64,7 @@ class DemoHousehold(
         settings.update { it.copy(onboarded = false) }
         wipe()
         settings.update { old -> AppSettings().copy(language = old.language, theme = old.theme, baseCurrency = old.baseCurrency, easternDigits = old.easternDigits, homeLayout = old.homeLayout, homeTidied = old.homeTidied,
-            accountEmail = old.accountEmail, accountReady = old.accountReady, accountSeparate = old.accountSeparate, accountProblem = old.accountProblem, accountBackup = old.accountBackup, accountServer = old.accountServer) }
+            accountEmail = old.accountEmail, accountReady = old.accountReady, accountSeparate = old.accountSeparate, accountProblem = old.accountProblem, accountBackup = old.accountBackup, accountServer = old.accountServer, accountLater = old.accountLater, accountKeyHere = old.accountKeyHere, accountLoading = old.accountLoading) }
     }
 
     private suspend fun wipe() = withContext(Dispatchers.IO) { db.clearAllTables() }

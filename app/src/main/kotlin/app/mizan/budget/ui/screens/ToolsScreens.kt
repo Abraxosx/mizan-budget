@@ -65,6 +65,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -302,6 +306,8 @@ class ToolsViewModel(
     fun removeModel() = work { llm.remove(); installed.value = false; settings.update { it.copy(llmEnabled = false) } }
     fun checkModel() { installed.value = llm.installed }
 
+    fun pauseSeen() = work { settings.update { it.copy(accountLater = false) } }
+
     /** Android itself erases everything this app has ever stored, its keys and permissions included, and closes it. */
     fun wipe() = work {
         Diagnostics.allow(false)
@@ -359,9 +365,17 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
                     Hint(t("Tap to download it from GitHub. Your data stays on the phone when you install it."))
                 }
             }
+            if (s.settings.accountLater && s.settings.accountEmail.isNotEmpty() && !s.settings.accountReady) item(key = "paused") {
+                SectionCard(Modifier.testTag("sync_paused"), onClick = { go("account") }, color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { CardTitle(t("Cloud sync is paused")); Hint(t("Enter or reset your backup password.")) }
+                        IconButton({ vm.pauseSeen() }, Modifier.testTag("sync_paused_close")) { Icon(Icons.Rounded.Close, t("Close")) }
+                    }
+                }
+            }
             item(key = "account") { SectionCard {
                 val c = s.settings
-                NavRow(if (c.accountEmail.isEmpty()) t("Log in or create an account") else c.accountEmail, Icons.Rounded.AccountCircle, when { c.accountEmail.isEmpty() -> t("Your data on every phone"); c.accountProblem || !c.accountReady -> t("Your account needs you"); else -> t("Encrypted copies are saved to your account") }, 0xFF2B6CB0) { go("account") }
+                NavRow(if (c.accountEmail.isEmpty()) t("Log in or create an account") else c.accountEmail, Icons.Rounded.AccountCircle, when { c.accountEmail.isEmpty() -> t("Your data on every phone"); !c.accountReady -> t("Paused, the copies in it are not touched"); c.accountProblem -> t("Your account needs you"); else -> t("Encrypted copies are saved to your account") }, 0xFF2B6CB0) { go("account") }
             } }
             item(key = "simple") { SectionCard { SwitchRow(t("Simple mode"), s.settings.simpleMode, t("Only Home, entries, limits and the most needed tools. Everything else waits until you switch this off.")) { v -> vm.setSimple(v) } } }
             settingPlaces.map { (title, places) -> title to if (s.settings.simpleMode) places.filter { it.route != "rules" && it.route != "assistant" && it.route != "changes" } else places }.filter { it.second.isNotEmpty() }.forEach { (title, places) ->
@@ -388,7 +402,7 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
 fun ChangelogDialog(onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
     onDismiss, title = { Text(t("What is new")) }, confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
     text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(
-        "Log in after reinstalling, and everything is back before the first question. Two phones can be used at the same time.", "Simple mode: only what you need every day, with one switch.", "Undo history: take back any change of the last 180 days.", "The dollar rate updates by itself, and every tool asks which account the money comes from.", "Your savings plan stays with you, with its parts and how the month compares.", "Zakat, gold by karat and mithqal, two futures side by side, expense claims as a PDF, files and voice notes.", "Round up and save, pocket money with chores, and Mizan in the browser of your computer.",
+        "Nobody is locked out any more: go on without the backup password, find the key again, or start fresh and keep the old copies aside.", "A recovery key for paper opens your copies if the password is lost.", "Log in after reinstalling, and everything is back before the first question. Two phones can be used at the same time.", "Simple mode: only what you need every day, with one switch.", "Undo history: take back any change of the last 180 days.", "The dollar rate updates by itself, and every tool asks which account the money comes from.", "Your savings plan stays with you, with its parts and how the month compares.", "Zakat, gold by karat and mithqal, two futures side by side, expense claims as a PDF, files and voice notes.", "Round up and save, pocket money with chores, and Mizan in the browser of your computer.",
         "31 themes, from calm to vivid, seven of them for OLED screens.", "Make a theme of your own, with a check that everything can be read, and send it to a friend as a code.", "Two colors, a finish and a sign for every account, category, goal and card.", "Choose the font, corners, bottom bar, icons and the icon of the app.",
         "Log in on a new phone or after reinstalling, and everything is back by itself: entries, photos, documents and your Home.", "My outings reads whole restaurant bills with tax, service, tip and discount. Everybody can tap their dishes on their own phone.", "Subscriptions have a page of their own, with ready names, a calendar, free trials and a warning when a price goes up.", "Talk with Mizan: ask out loud, hear the answer, and say apply.", "After a scan you choose: deduct it, sort it yourself, or only keep the receipt with its warranty.", "An IDs Vault behind your fingerprint, with reminders before a document runs out.", "Payday in one go, loyalty and gift cards with balance and points, and ready names on every page.",
         "Your family now syncs by itself over the internet. No more files to send.", "Join with one scan of a QR code, or by pasting the invitation.", "A line on top tells when the family was last synced. Offline changes wait and go out later.",

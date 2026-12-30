@@ -78,6 +78,13 @@ object BackupCrypto {
         }
     }
 
+    /** How a file was made, readable without its password. Null when it is no backup at all. */
+    data class Made(val version: Int, val iterations: Int) { val tooNew: Boolean get() = version > VERSION }
+    fun made(file: ByteArray): Made? = runCatching {
+        val d = DataInputStream(file.inputStream()); val magic = ByteArray(MAGIC.size).also { d.readFully(it) }
+        if (magic.contentEquals(MAGIC)) Made(d.readInt(), d.readInt()) else null
+    }.getOrNull()
+
     /** The whole header is authenticated, so changing any part of it makes the file fail to open. */
     private fun header(iterations: Int, salt: ByteArray): ByteArray =
         java.nio.ByteBuffer.allocate(MAGIC.size + 8 + salt.size).put(MAGIC).putInt(VERSION).putInt(iterations).put(salt).array()

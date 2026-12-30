@@ -56,6 +56,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import app.mizan.budget.account.AccountRepository
+import app.mizan.budget.account.AccountService
 import app.mizan.budget.data.AppSettings
 import app.mizan.budget.data.ChangeLogEntity
 import app.mizan.budget.data.Clock
@@ -184,6 +185,7 @@ import app.mizan.core.math.ReportRange
 import app.mizan.core.math.SavingsMath
 import app.mizan.core.math.TimeRanges
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -994,6 +996,37 @@ class ScreensTest {
     }
 
     private fun waitState(): FinanceState { runBlocking { kotlinx.coroutines.withTimeout(WAIT) { application.koin.get<FinanceStore>().state.first { it != null } } }; return runBlocking { application.koin.get<FinanceStore>().current() } }
+
+    /** The page from the message of the owner: copies in the account, an empty box, and no way out. */
+    @Test
+    fun aLostPasswordLocksNobodyOut() {
+        runBlocking { settings.update { it.copy(accountServer = "https://fake.example|public-key-of-the-project") } }
+        val server = FakeAccountServer(); val number = "+9647701234567"
+        val repository = AccountRepository(testContext(), settings, application.koin.get(), server, NoSeal, 1_000)
+        val account = AccountViewModel(testContext(), repository, settings, db, application.koin.get(), application.koin.get(), application.koin.get())
+        runBlocking { repository.sendCode(number); repository.checkCode(number, server.codeFor(number)) }
+        server.put(number, AccountService.name(1_790_000_000_000, "0123456789ab", "01234567"), "MIZANBAK".toByteArray() + ByteArray(80) { 1 })
+        val before = server.contents(); var home = 0
+        show { s -> AccountScreen(s.settings, account, onHome = { home++ }) {} }
+        waitFor(hasTestTag("copies_found"))
+        // Nothing was typed, and both ways out are open.
+        rule.onNodeWithTag("password_lost").performScrollTo().assertIsEnabled()
+        rule.onNodeWithTag("password_skip").performScrollTo().assertIsEnabled().performClick()
+        waitFor(hasTestTag("skip_local")); rule.saveScreenshot("account_skip_light")
+        rule.onNodeWithTag("skip_later").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); home == 1 }
+        assertTrue(runBlocking { settings.now() }.accountLater); assertEquals(before, server.contents())
+        rule.onNodeWithTag("password_lost").performScrollTo().performClick()
+        waitFor(hasTestTag("key_nothing")); rule.saveScreenshot("account_lost_light")
+        rule.onNodeWithText("New password (optional), at least 8 characters").performScrollTo().performTextInput("battery staple")
+        rule.onNodeWithTag("fresh_start").performScrollTo().performClick()
+        sees("Start fresh?")
+        rule.onNodeWithText("Start fresh").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); home == 2 }
+        waitFor(hasTestTag("account_copy")); waitFor(hasTestTag("old_copies"))
+        assertTrue(runBlocking { settings.now() }.let { it.accountReady && !it.accountLater })
+        rule.saveScreenshot("account_fresh_light")
+    }
 
     @Test
     fun theAccountPageLeadsFromLoginToCopies() {

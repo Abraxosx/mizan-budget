@@ -195,6 +195,8 @@ data class AppSettings(
     val findByEmail: Boolean = false,
     /** Routes of the tools in the first row, with commas. Empty shows the usual ones. */
     val pinnedTools: String = "",
+    /** Logged in without a key for the copies, and Settings should say so. */
+    val accountLater: Boolean = false,
     /** The watch gets what is left and three shortcuts. */
     val watchOn: Boolean = false,
     /** What a period leaves in its limits goes to that goal by itself. */
@@ -341,6 +343,7 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             p[K_HANDLE] = s.handle
             p[K_FIND] = s.findByEmail
             p[K_PINNED] = s.pinnedTools
+            p[K_ACCOUNT_LATER] = s.accountLater
             p[K_WATCH_ON] = s.watchOn
             p[K_SWEEP_AUTO] = s.sweepAuto
             p[K_METALS_AT] = s.metalsAt
@@ -536,6 +539,7 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             handle = p[K_HANDLE] ?: d.handle,
             findByEmail = p[K_FIND] ?: d.findByEmail,
             pinnedTools = p[K_PINNED] ?: d.pinnedTools,
+            accountLater = p[K_ACCOUNT_LATER] ?: d.accountLater,
             watchOn = p[K_WATCH_ON] ?: d.watchOn,
             sweepAuto = p[K_SWEEP_AUTO] ?: d.sweepAuto,
             metalsAt = p[K_METALS_AT] ?: d.metalsAt,
@@ -668,6 +672,7 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val K_HANDLE = string("handle")
         val K_FIND = boolean("find_email")
         val K_PINNED = string("pinned_tools")
+        val K_ACCOUNT_LATER = boolean("account_later")
         val K_WATCH_ON = boolean("watch_on")
         val K_SWEEP_AUTO = boolean("sweep_auto")
         val K_METALS_AT = long("metals_at")
@@ -765,7 +770,7 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val FAILURES = int("failures")
         val FAILURE_BOOT = int("failure_boot")
         val LOCAL_ONLY = setOf(
-            "onboarded", "demo", "gold_gram", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
+            "onboarded", "demo", "account_later", "gold_gram", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
             "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "crash_asked", "sms", "last_digest",
             "failures", "failure_boot", "last_failure", "pending_base", "last_report", "last_reminder", "notified_planned", "voice_notice",
             "last_fx", "phone_id", "account_email", "account_ready", "account_separate", "account_key_here", "account_loading", "account_problem", "account_backup", "account_server", "last_account", "last_street", "last_assets", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",

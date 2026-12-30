@@ -260,7 +260,7 @@ object MizanNavigation {
             val pages = rememberSaveableStateHolder()
             when (first) {
                 "backup" -> BackupScreen(null, tools) { first = "" }
-                "account" -> AccountScreen(ui.settings, koinViewModel<AccountViewModel>(), { ahead = true; first = "" }) { first = "" }
+                "account" -> AccountScreen(ui.settings, koinViewModel<AccountViewModel>(), { ahead = true; first = "" }, { app.enterNow(ui.formatter.strings) }) { first = "" }
                 else -> pages.SaveableStateProvider("first") { OnboardingScreen(ui.settings, app, { ahead = false; first = "account" }, ahead) { first = "backup" } }
             }
             return
@@ -467,7 +467,7 @@ private fun Graph(
         composable("import") { ImportScreen(s, koinViewModel<ImportViewModel>(), back, go) }
         composable("export") { ExportScreen(s, app, tools, back) }
         composable("backup") { BackupScreen(s, tools, back) }
-        composable("account") { AccountScreen(s.settings, koinViewModel<AccountViewModel>(), onBack = back) }
+        composable("account") { AccountScreen(s.settings, koinViewModel<AccountViewModel>(), onHome = { if (!nav.popBackStack("home", false)) back() }, onBack = back) }
         composable("setup") { SetupScreen(s, app, back, go) }
         composable("integrity") { IntegrityScreen(tools, back) }
         composable("tools") { ToolsHubScreen(s.settings, app, padding, go) }

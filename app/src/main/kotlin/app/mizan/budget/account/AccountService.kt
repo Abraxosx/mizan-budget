@@ -70,8 +70,7 @@ class AccountService(address: String, private val http: AccountHttp = AccountHtt
         val body = JSONObject().put("prefix", userId).put("limit", 100).put("sortBy", JSONObject().put("column", "name").put("order", "desc"))
         val a = JSONArray(call("POST", "/storage/v1/object/list/$BUCKET", token, body.toString().toByteArray()).decodeToString())
         List(a.length()) { a.getJSONObject(it) }.mapNotNull { o ->
-            val m = NAME.matchEntire(o.getString("name")) ?: return@mapNotNull null
-            AccountCopy(o.getString("name"), m.groupValues[1].toLong(), m.groupValues[2], m.groupValues[3], o.optJSONObject("metadata")?.optLong("size") ?: 0)
+            read(o.getString("name"), o.optJSONObject("metadata")?.optLong("size") ?: 0)
         }.sortedByDescending { it.at }
     }
 
@@ -83,16 +82,20 @@ class AccountService(address: String, private val http: AccountHttp = AccountHtt
 
     // ---- photos, each one an object of its own that is written once
 
-    fun photos(token: String, userId: String): Map<String, Long> = explain {
+    fun photos(token: String, userId: String): Map<String, Long> = files(token, userId, "photos")
+    /** Everything in a folder of the account, with its size. */
+    fun files(token: String, userId: String, folder: String): Map<String, Long> = explain {
         val out = HashMap<String, Long>()
         while (true) {
-            val body = JSONObject().put("prefix", "$userId/photos").put("limit", 1_000).put("offset", out.size).put("sortBy", JSONObject().put("column", "name").put("order", "asc"))
+            val body = JSONObject().put("prefix", "$userId/$folder").put("limit", 1_000).put("offset", out.size).put("sortBy", JSONObject().put("column", "name").put("order", "asc"))
             val a = JSONArray(call("POST", "/storage/v1/object/list/$BUCKET", token, body.toString().toByteArray()).decodeToString())
             for (i in 0 until a.length()) a.getJSONObject(i).let { o -> out[o.getString("name")] = o.optJSONObject("metadata")?.optLong("size") ?: 0L }
             if (a.length() < 1_000) break
         }
         out
     }
+    /** A second one on the server itself, nothing goes over the phone. One that is there already is fine. */
+    fun copy(token: String, userId: String, from: String, to: String) { explain { try { call("POST", "/storage/v1/object/copy", token, JSONObject().put("bucketId", BUCKET).put("sourceKey", "$userId/$from").put("destinationKey", "$userId/$to").toString().toByteArray()) } catch (e: SecureHttp.HttpException) { if (e.code != 409 && "Duplicate" !in e.text && "already exists" !in e.text) throw e } } }
     fun uploadPhoto(token: String, userId: String, name: String, bytes: ByteArray) { explain { try { call("POST", "/storage/v1/object/$BUCKET/$userId/photos/$name", token, bytes, "application/octet-stream") } catch (e: SecureHttp.HttpException) { if (e.code != 409 && "Duplicate" !in e.text) throw e } } }
     fun downloadPhoto(token: String, userId: String, name: String): ByteArray = download(token, userId, "photos/$name")
     fun deletePhotos(token: String, userId: String, names: Collection<String>) = names.chunked(200).forEach { l -> delete(token, userId, l.map { "photos/$it" }) }
@@ -121,6 +124,7 @@ class AccountService(address: String, private val http: AccountHttp = AccountHtt
         private val NAME = Regex("([0-9]{13})-([0-9a-f]{12})-([0-9a-f]{8})\\.bak")
 
         fun name(at: Long, keyId: String, phone: String) = "$at-$keyId-$phone.bak"
+        fun read(name: String, size: Long): AccountCopy? = NAME.matchEntire(name)?.let { m -> AccountCopy(name, m.groupValues[1].toLong(), m.groupValues[2], m.groupValues[3], size) }
 
         /** The answers of the service differ between versions, so the code decides first and the text only helps. */
         private fun sentence(e: SecureHttp.HttpException): String = e.text.lowercase().let { text ->

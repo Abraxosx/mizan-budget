@@ -1,0 +1,5 @@
+Fixed: nobody is locked out of the app by a lost backup password.
+- "Skip for now" always lets you in and leaves the copies in your account as they are.
+- "I lost the old password" always works: find the key again, use a recovery key, or start fresh. The old copies are put aside, not deleted.
+- New: a recovery key for paper.
+- Mizan says when the old copies were made and why they do not open.

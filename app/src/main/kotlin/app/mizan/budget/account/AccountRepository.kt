@@ -3,6 +3,7 @@ package app.mizan.budget.account
 import android.content.Context
 import android.net.Uri
 import app.mizan.budget.BuildConfig
+import app.mizan.budget.backup.BackupCrypto
 import app.mizan.budget.backup.BackupManager
 import app.mizan.budget.data.AppSettings
 import app.mizan.budget.data.Clock
@@ -84,7 +85,7 @@ class AccountRepository(
         val session = how(service(address), email, keys)
         save(Saved(address, "", email, "", "", 0, keys.secret, keys.data).with(session))
         met.clear()
-        settings.update { it.copy(accountEmail = email, accountReady = true, accountSeparate = false, accountProblem = false, accountKeyHere = false, accountLoading = true, lastAccountBackupAt = 0) }
+        settings.update { it.copy(accountEmail = email, accountReady = true, accountSeparate = false, accountProblem = false, accountKeyHere = false, accountLoading = true, accountLater = false, lastAccountBackupAt = 0) }
     } }
 
     /** Asks for a code and returns the address of the bot that brings it. Telegram carries it, because every SMS costs money. */
@@ -130,24 +131,135 @@ class AccountRepository(
         var data = known?.data.orEmpty()
         // After a new installation the phone still knows the key, if Google services kept it. Only the one that opens the newest copy counts.
         if (data.isEmpty()) keeper.find(session.userId)?.let { key ->
-            val newest = runCatching { service(address).copies(session.access, session.userId).firstOrNull() }.getOrNull()
-            if (newest == null || newest.keyId == AccountKeys.keyId(key)) data = key
+            // Copies that could not be listed are no reason to lose the key. The page of the password looks again.
+            val there = runCatching { service(address).copies(session.access, session.userId) }.getOrNull()
+            if (there != null && (there.isEmpty() || there.first().keyId == AccountKeys.keyId(key))) data = key
         }
         val saved = save(Saved(address, "", "", "", "", 0, known?.secret.orEmpty(), data).with(session))
         if (known == null) met.clear()
-        settings.update { it.copy(accountEmail = saved.email.ifEmpty { name }, accountReady = data.isNotEmpty(), accountSeparate = true, accountProblem = false, accountKeyHere = known != null && it.accountKeyHere, accountLoading = data.isNotEmpty(), lastAccountBackupAt = 0) }
+        settings.update { it.copy(accountEmail = saved.email.ifEmpty { name }, accountReady = data.isNotEmpty(), accountSeparate = true, accountProblem = false, accountKeyHere = known != null && it.accountKeyHere, accountLoading = data.isNotEmpty(), accountLater = false, lastAccountBackupAt = 0) }
+    }
+
+    // ---- the key of the copies
+
+    /** Copies that wait for their key. [slot] is null when they come from a version that did not note how they were locked. */
+    data class Locked(val newest: AccountCopy, val count: Int, val slot: KeySlot?)
+
+    /** Whether copies are waiting that this phone cannot open. Null when there are none, so a key can be chosen freely. */
+    suspend fun locked(): Locked? = one.withLock { withContext(Dispatchers.IO) {
+        val a = saved(); val s = service(a.service); val token = token(a)
+        val there = s.copies(token, a.user)
+        there.firstOrNull()?.let { Locked(it, there.size, slot(s, token, a.user, it.keyId)) }
+    } }
+
+    private fun slot(s: AccountService, token: String, user: String, keyId: String): KeySlot? =
+        try { if ("$keyId.json" in s.files(token, user, SLOTS)) KeySlot.parse(s.download(token, user, "$SLOTS/$keyId.json").decodeToString()) else null } catch (_: LedgerException) { null }
+
+    /** Notes how the copies are locked. It only helps to explain, so nothing depends on whether it works. */
+    private suspend fun note(s: AccountService, token: String, a: Saved, recovery: String? = null, must: Boolean = false) {
+        val id = AccountKeys.keyId(a.data)
+        if (recovery == null && noted == id) return
+        try {
+            val before = slot(s, token, a.user, id)
+            if (before == null || recovery != null) {
+                val type = if (recovery != null) KeySlotType.RECOVERY_KEY else if (settings.now().accountKeyHere) KeySlotType.BLOCK_STORE else KeySlotType.PASSWORD
+                val made = KeySlot(id, type, before?.createdAt ?: Clock.now(), iterations, app = BuildConfig.VERSION_NAME, recovery = recovery ?: "")
+                if (before != null) s.delete(token, a.user, listOf("$SLOTS/$id.json"))
+                s.upload(token, a.user, "$SLOTS/$id.json", made.json().toByteArray())
+            }
+            noted = id
+        } catch (e: LedgerException) { if (must) throw e }
+    }
+    private var noted = ""
+
+    /**
+     * Every key this password can stand for: the way copies are made today, the way this one says it was made, and the ways of older
+     * versions. One at a time, because each of them takes a moment to work out.
+     */
+    private fun keysFor(a: Saved, password: String, slot: KeySlot?): Sequence<String> = sequence {
+        val rounds = listOfNotNull(iterations, slot?.iterations?.takeIf { it in 1_000..2_000_000 }).plus(OLD_ITERATIONS).distinct()
+        // A login without an address was salted with nothing.
+        for (r in rounds) for (name in listOf(a.email, "").distinct()) yield(AccountKeys.of(name, password, r).data)
+        // Files of Backup and restore are locked with the password as it was typed.
+        yield(password)
+    }
+
+    /** The key that opens one of [there], the newest first. The name of a copy tells without a download; its content has the last word. */
+    private suspend fun fitting(s: AccountService, token: String, a: Saved, there: List<AccountCopy>, keys: Sequence<String>, folder: String = ""): Pair<AccountCopy, String>? {
+        val newest = there.firstOrNull() ?: return null
+        val tried = ArrayList<String>()
+        for (k in keys) { tried += k; val id = AccountKeys.keyId(k); there.firstOrNull { it.keyId == id }?.let { return it to k } }
+        val file = s.download(token, a.user, folder + newest.name)
+        for (k in tried) try { backup.unseal(file, k); return newest to k } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+        return null
+    }
+
+    /** Why nothing opened. "Wrong password" alone would send somebody looking for one that never existed. */
+    private suspend fun reason(s: AccountService, token: String, a: Saved, newest: AccountCopy, slot: KeySlot?, folder: String = ""): String {
+        val made = runCatching { BackupCrypto.made(s.download(token, a.user, folder + newest.name)) }
+        return when {
+            made.isSuccess && made.getOrNull() == null -> DAMAGED
+            made.getOrNull()?.tooNew == true || (slot?.encryptionVersion ?: 0) > KeySlot.VERSION -> TOO_NEW
+            slot?.type == KeySlotType.BLOCK_STORE -> PHONE_KEY
+            else -> WRONG
+        }
+    }
+
+    /** From now on the copies are locked with [data]. */
+    private suspend fun take(a: Saved, data: String, phoneKey: Boolean, loading: Boolean) {
+        save((load() ?: a).copy(data = data))
+        settings.update { it.copy(accountReady = true, accountProblem = false, accountKeyHere = phoneKey, accountLoading = loading, accountLater = false) }
+    }
+
+    /** Uses the key that was found. Newer copies that it does not open are put aside, because the newest one leads. */
+    private suspend fun open(s: AccountService, token: String, a: Saved, there: List<AccountCopy>, hit: Pair<AccountCopy, String>, phoneKey: Boolean) {
+        val (copy, key) = hit
+        setAside(s, token, a.user, there.filter { it.at > copy.at && it.keyId != copy.keyId })
+        // An old way of naming keys: the copy is saved once more under the name its key has today.
+        if (copy.keyId != AccountKeys.keyId(key)) {
+            val again = AccountService.name(maxOf(Clock.now(), copy.at + 1), AccountKeys.keyId(key), copy.phone)
+            s.copy(token, a.user, copy.name, again)
+        }
+        if (!phoneKey) keeper.keep(a.user, key)
+        met.clear()
+        take(a, key, phoneKey, loading = true)
     }
 
     /** After Google or a phone number: chooses the backup password, or enters it when copies are there already. */
     suspend fun setPassword(password: String) = one.withLock { withContext(Dispatchers.IO) {
         val a = saved()
         if (password.length < SHORTEST) throw LedgerException("Choose a password with at least 8 characters.")
-        val keys = AccountKeys.of(a.email, password, iterations)
-        val newest = service(a.service).copies(token(a), a.user).firstOrNull()
-        if (newest != null && newest.keyId != keys.id) throw LedgerException("This is not the password your copies were saved with.")
-        save((load() ?: a).copy(data = keys.data))
-        keeper.keep(a.user, keys.data)
-        settings.update { it.copy(accountReady = true, accountProblem = false, accountKeyHere = false, accountLoading = true) }
+        val s = service(a.service); val token = token(a)
+        val there = s.copies(token, a.user)
+        if (there.isEmpty()) { val key = AccountKeys.of(a.email, password, iterations).data; keeper.keep(a.user, key); take(a, key, phoneKey = false, loading = true); return@withContext }
+        val slot = slot(s, token, a.user, there.first().keyId)
+        val hit = fitting(s, token, a, there, keysFor(a, password, slot)) ?: throw LedgerException(reason(s, token, a, there.first(), slot))
+        open(s, token, a, there, hit, phoneKey = false)
+    } }
+
+    /** Looks for the key with Google services. False when they have none that opens a copy. */
+    suspend fun recover(): Boolean = one.withLock { withContext(Dispatchers.IO) {
+        val a = saved(); val key = keeper.find(a.user) ?: return@withContext false
+        val s = service(a.service); val token = token(a); val there = s.copies(token, a.user)
+        val hit = fitting(s, token, a, there, sequenceOf(key)) ?: return@withContext false
+        open(s, token, a, there, hit, phoneKey = slot(s, token, a.user, hit.first.keyId)?.type == KeySlotType.BLOCK_STORE)
+        true
+    } }
+
+    /** Opens the copies with the recovery key from paper. */
+    suspend fun recoverWith(code: String) = one.withLock { withContext(Dispatchers.IO) {
+        RecoveryKey.check(code)
+        val a = saved(); val s = service(a.service); val token = token(a); val there = s.copies(token, a.user)
+        val slots = there.map { it.keyId }.distinct().mapNotNull { slot(s, token, a.user, it) }.filter { it.recovery.isNotEmpty() }
+        if (slots.isEmpty()) throw LedgerException("No recovery key was made for these copies.")
+        val hit = fitting(s, token, a, there, slots.asSequence().mapNotNull { RecoveryKey.open(code, it) }) ?: throw LedgerException("This recovery key does not open your copies.")
+        open(s, token, a, there, hit, phoneKey = false)
+    } }
+
+    /** A key for paper. It replaces the one made before. */
+    suspend fun newRecoveryKey(): String = one.withLock { withContext(Dispatchers.IO) {
+        val a = saved(); if (a.data.isEmpty()) throw LedgerException("Enter your backup password first.")
+        RecoveryKey.create().also { note(service(a.service), token(a), a, RecoveryKey.seal(it, AccountKeys.keyId(a.data), a.data), must = true) }
     } }
 
     /**
@@ -156,25 +268,75 @@ class AccountRepository(
      */
     suspend fun ownKey(): Boolean = one.withLock { withContext(Dispatchers.IO) {
         val a = saved()
-        if (service(a.service).copies(token(a), a.user).isNotEmpty()) throw LedgerException("Your account has copies already. Enter the password they were saved with.")
+        if (service(a.service).copies(token(a), a.user).isNotEmpty()) throw LedgerException(WAITING)
         val key = AccountKeys.verifier()
         if (!keeper.keep(a.user, key)) return@withContext false
-        save((load() ?: a).copy(data = key))
-        settings.update { it.copy(accountReady = true, accountProblem = false, accountKeyHere = true, accountLoading = false) }
+        take(a, key, phoneKey = true, loading = false)
         true
     } }
 
-    /** The password is lost for good. The old copies go, and this phone starts new ones. */
-    suspend fun startOver(password: String) {
-        one.withLock { withContext(Dispatchers.IO) {
-            val a = saved()
-            if (password.length < SHORTEST) throw LedgerException("Choose a password with at least 8 characters.")
-            val token = token(a); val s = service(a.service)
-            while (true) { val l = s.copies(token, a.user); if (l.isEmpty()) break; s.delete(token, a.user, l.map { it.name }) }
-            s.deletePhotos(token, a.user, s.photos(token, a.user).keys)
-        } }
-        setPassword(password)
+    /** Goes on without the copies of the account. Nothing up there is touched. [remind] leaves a note in Settings. */
+    suspend fun later(remind: Boolean) { settings.update { it.copy(accountLater = remind) } }
+
+    /**
+     * The key is lost for good. The old copies are put aside, and this phone starts new ones: with a new [password], or without one
+     * with a key that Google services keep. What is on this phone stays and becomes the first new copy.
+     */
+    suspend fun startFresh(password: String) = one.withLock { withContext(Dispatchers.IO) {
+        val a = saved()
+        if (password.isNotEmpty() && password.length < SHORTEST) throw LedgerException("Choose a password with at least 8 characters.")
+        val s = service(a.service); val token = token(a)
+        val there = s.copies(token, a.user)
+        val key = if (password.isEmpty()) AccountKeys.verifier() else AccountKeys.of(a.email, password, iterations).data
+        // The very same password again: the copies can be opened after all.
+        if (there.any { it.keyId == AccountKeys.keyId(key) }) { open(s, token, a, there, there.first { it.keyId == AccountKeys.keyId(key) } to key, phoneKey = false); return@withContext }
+        if (!keeper.keep(a.user, key) && password.isEmpty()) throw LedgerException("Google services on this phone cannot keep a key. Choose a new password instead.")
+        setAside(s, token, a.user, there)
+        // Photos are locked with the same key. They go with the copies, or the new ones could not take their names.
+        val photos = s.photos(token, a.user).keys
+        if (photos.isNotEmpty()) {
+            photos.forEach { s.copy(token, a.user, "photos/$it", "$OLD_PHOTOS/$it") }
+            s.deletePhotos(token, a.user, photos)
+        }
+        met.clear()
+        take(a, key, phoneKey = password.isEmpty(), loading = false)
+    } }
+
+    /** Copies first and deletes then, so a cut connection loses nothing. The newest few are enough. */
+    private fun setAside(s: AccountService, token: String, user: String, list: List<AccountCopy>) {
+        if (list.isEmpty()) return
+        list.sortedByDescending { it.at }.distinctBy { it.keyId to it.phone }.take(ASIDE).forEach { s.copy(token, user, it.name, "$OLD/${it.name}") }
+        list.chunked(100).forEach { l -> s.delete(token, user, l.map { it.name }) }
+        aside(s, token, user).drop(ASIDE).let { l -> s.delete(token, user, l.map { "$OLD/${it.name}" }) }
+        // More than one page of them.
+        var more = s.copies(token, user).filter { x -> list.any { it.keyId == x.keyId } }
+        while (more.isNotEmpty()) { s.delete(token, user, more.map { it.name }); more = s.copies(token, user).filter { x -> list.any { it.keyId == x.keyId } } }
     }
+
+    private fun aside(s: AccountService, token: String, user: String): List<AccountCopy> = s.files(token, user, OLD).mapNotNull { (n, size) -> AccountService.read(n, size) }.sortedByDescending { it.at }
+
+    /** The old copies that were put aside, the newest first. */
+    suspend fun setAside(): List<AccountCopy> = one.withLock { withContext(Dispatchers.IO) { val a = saved(); aside(service(a.service), token(a), a.user) } }
+
+    /** The old password or recovery key turned up after all. What the old copy holds is added to this phone. */
+    suspend fun openOld(secret: String): Welcome = one.withLock { withContext(Dispatchers.IO) {
+        val a = saved(); val s = service(a.service); val token = token(a)
+        val old = aside(s, token, a.user); val newest = old.firstOrNull() ?: throw LedgerException("No copies yet.")
+        val slots = old.map { it.keyId }.distinct().mapNotNull { slot(s, token, a.user, it) }
+        val keys = slots.filter { it.recovery.isNotEmpty() }.asSequence().mapNotNull { RecoveryKey.open(secret, it) } + keysFor(a, secret, slots.firstOrNull { it.keyId == newest.keyId })
+        val (copy, key) = fitting(s, token, a, old, keys, "$OLD/") ?: throw LedgerException(reason(s, token, a, newest, slots.firstOrNull { it.keyId == newest.keyId }, "$OLD/"))
+        now.value = CloudState.Restoring(0, 0)
+        try {
+            val merged = backup.merge(ByteArrayInputStream(s.download(token, a.user, "$OLD/${copy.name}")), key)
+            val here = backup.photos().toSet(); val box = photoBox(key)
+            for (name in s.files(token, a.user, OLD_PHOTOS).keys) if (name !in here) runCatching { backup.putPhoto(name, box.decrypt(s.download(token, a.user, "$OLD_PHOTOS/$name"), name.toByteArray())) }.onFailure { if (it is CancellationException) throw it }
+            Welcome(merged.restored, merged.added, merged.before)
+        } finally { now.value = CloudState.Idle }
+    } }
+
+    suspend fun deleteOld() = one.withLock { withContext(Dispatchers.IO) { val a = saved(); removeOld(service(a.service), token(a), a.user) } }
+    private fun removeOld(s: AccountService, token: String, user: String) = listOf(OLD_PHOTOS, OLD).forEach { folder -> empty(s, token, user, folder) }
+    private fun empty(s: AccountService, token: String, user: String, folder: String) = s.files(token, user, folder).keys.filter { '.' in it }.chunked(200).forEach { l -> s.delete(token, user, l.map { "$folder/$it" }) }
 
     suspend fun copies(): List<AccountCopy> = one.withLock { withContext(Dispatchers.IO) { val a = saved(); service(a.service).copies(token(a), a.user) } }
 
@@ -207,7 +369,8 @@ class AccountRepository(
                     val file = s.download(token, a.user, newest.name)
                     val bundle = backup.unseal(file, a.data)
                     val theirs = backup.open(bundle)
-                    val base = LedgerSync.ancestor(mine, theirs.chain)?.let(met::read)
+                    // A phone that lost its ledger has not deleted anything. It takes everything over again.
+                    val base = if (blank(backup.open(backup.bundle(emptyList())))) null else LedgerSync.ancestor(mine, theirs.chain)?.let(met::read)
                     if (base != null) backup.sync(backup.open(base), theirs)
                     // Never met before. An empty ledger never takes the place of a full one, and what was written here is added.
                     else { backup.merge(ByteArrayInputStream(file), a.data); fetchPhotos(s, token, a) }
@@ -221,7 +384,17 @@ class AccountRepository(
                     if (base != null) fetchPhotos(s, token, a)
                 } else {
                     if (!send && !force) break
-                    val state = backup.mark(backup.open(backup.bundle(emptyList())))
+                    val here = backup.open(backup.bundle(emptyList()))
+                    // An empty ledger never takes the place of a full one, whoever asks for the copy.
+                    if (newest != null && blank(here)) {
+                        val file = s.download(token, a.user, newest.name); val bundle = backup.unseal(file, a.data); val full = backup.open(bundle)
+                        if (!blank(full)) {
+                            backup.merge(ByteArrayInputStream(file), a.data); fetchPhotos(s, token, a); changed = true
+                            met.add(newest.name, bundle, backup.mark(backup.open(backup.bundle(emptyList())))); settings.update { it.copy(lastAccountBackupAt = newest.at, accountProblem = false) }
+                            break
+                        }
+                    }
+                    val state = backup.mark(here)
                     if (newest != null && state == met.state() && !force) break
                 }
                 now.value = CloudState.Saving
@@ -230,6 +403,7 @@ class AccountRepository(
                 val name = AccountService.name(at, keyId, phone)
                 val bundle = backup.bundle(chain)
                 s.upload(token, a.user, name, backup.seal(bundle, a.data))
+                note(s, token, a)
                 met.add(name, bundle, backup.mark(backup.open(bundle)))
                 settings.update { it.copy(lastAccountBackupAt = at, accountProblem = false) }
                 val now = s.copies(token, a.user)
@@ -242,6 +416,9 @@ class AccountRepository(
         } finally { now.value = CloudState.Idle }
         changed
     } }
+
+    /** Not even an account: no ledger that somebody uses looks like that. */
+    private fun blank(x: BackupManager.Contents) = x.rows["accounts"].isNullOrEmpty() && x.rows["transactions"].isNullOrEmpty()
 
     /** A copy that came up beside ours, and is not the newest by name, would be overlooked. */
     private suspend fun blend(s: AccountService, token: String, a: Saved, other: AccountCopy): Boolean {
@@ -292,7 +469,9 @@ class AccountRepository(
         if (a.data.isEmpty()) return@withContext null
         val token = token(a); val s = service(a.service)
         val newest = s.copies(token, a.user).firstOrNull() ?: run { settings.update { it.copy(accountLoading = false) }; return@withContext null }
-        if (newest.keyId != AccountKeys.keyId(a.data)) { settings.update { it.copy(accountProblem = true) }; throw LedgerException(CHANGED) }
+        // Logged in, but the copies were locked with something else, such as the backup password chosen after a login with Google.
+        // Asking to log in again would lead back here for ever, so that password is asked for.
+        if (newest.keyId != AccountKeys.keyId(a.data)) { save(a.copy(data = "")); settings.update { it.copy(accountReady = false, accountLoading = false, accountKeyHere = false) }; throw LedgerException(WAITING) }
         now.value = CloudState.Restoring(0, 0)
         try {
             val here = settings.now()
@@ -321,7 +500,7 @@ class AccountRepository(
     /** The copies are saved again under the new password before the old ones go, so there is never a moment without one. */
     suspend fun changePassword(old: String, new: String) = one.withLock { withContext(Dispatchers.IO) {
         val a = saved()
-        if (!settings.now().accountKeyHere && AccountKeys.of(a.email, old, iterations).data != a.data) throw LedgerException("The old password is wrong.")
+        if (!settings.now().accountKeyHere && keysFor(a, old, null).none { it == a.data }) throw LedgerException("The old password is wrong.")
         if (new.length < SHORTEST) throw LedgerException("Choose a password with at least 8 characters.")
         val keys = AccountKeys.of(a.email, new, iterations)
         val token = token(a)
@@ -340,6 +519,9 @@ class AccountRepository(
         settings.update { it.copy(lastAccountBackupAt = at, accountKeyHere = false) }
         s.delete(token, a.user, before.map { it.name })
         s.deletePhotos(token, a.user, s.photos(token, a.user).keys)
+        // Whatever was noted about the old key, its recovery key included, opens nothing any more.
+        s.delete(token, a.user, before.map { it.keyId }.distinct().filter { it != keys.id }.map { "$SLOTS/$it.json" })
+        note(s, token, saved())
         sendPhotos(s, token, saved())
     } }
 
@@ -356,6 +538,7 @@ class AccountRepository(
         val s = service(a.service)
         while (true) { val l = s.copies(token, a.user); if (l.isEmpty()) break; s.delete(token, a.user, l.map { it.name }) }
         s.deletePhotos(token, a.user, s.photos(token, a.user).keys)
+        removeOld(s, token, a.user); empty(s, token, a.user, SLOTS)
         s.deleteAccount(token)
         keeper.forget(a.user)
         forget()
@@ -365,7 +548,7 @@ class AccountRepository(
         file.delete()
         waiting.delete()
         met.clear()
-        settings.update { it.copy(accountEmail = "", accountReady = false, accountSeparate = false, accountProblem = false, accountKeyHere = false, accountLoading = false, lastAccountBackupAt = 0) }
+        settings.update { it.copy(accountEmail = "", accountReady = false, accountSeparate = false, accountProblem = false, accountKeyHere = false, accountLoading = false, accountLater = false, lastAccountBackupAt = 0) }
     }
 
     private fun saved(): Saved = load() ?: throw LedgerException("Log in again to go on.")
@@ -392,6 +575,18 @@ class AccountRepository(
 
     companion object {
         private const val CHAIN = 60
+        private const val SLOTS = "keys"
+        /** Copies nobody could open, kept in case the password turns up. */
+        private const val OLD = "old"
+        private const val OLD_PHOTOS = "old/photos"
+        private const val ASIDE = 4
+        /** How often a password was stretched before. A PIN still is. */
+        private val OLD_ITERATIONS = listOf(app.mizan.budget.security.PasswordHash.PIN_ITERATIONS)
+        const val WAITING = "Your account has copies already. Enter the password they were saved with."
+        const val WRONG = "This is not the password your copies were saved with."
+        const val PHONE_KEY = "These copies were never locked with a password. Google services on the phone that made them kept the key, and this phone does not have it."
+        const val TOO_NEW = "These copies were made by a newer version of Mizan. Update the app, then try again."
+        const val DAMAGED = "The newest copy in your account is damaged, so no password can open it."
         const val SHORTEST = 8
         const val CHANGED = "The password of this account was changed on another phone. Log in again."
         private const val KEEP = 3

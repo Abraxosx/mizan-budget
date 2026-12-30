@@ -247,8 +247,148 @@ class AccountTest {
         assertTrue(b.settings.now().accountReady); assertTrue(b.account.welcomeBack()!!.rows > 0); assertEquals(listOf(900L), b.amounts())
         // Without Google services nothing pretends to be saved.
         val c = Phone("g3"); c.start(); c.google(); assertFalse(c.settings.now().accountReady)
-        c.account.startOver("battery staple"); c.spend(c.wallet("Cash"), 1); c.account.meet(); assertEquals(1, c.account.copies().size)
+        c.account.startFresh("battery staple"); c.spend(c.wallet("Cash"), 1); c.account.meet(); assertEquals(1, c.account.copies().size)
         listOf(a, b, c).forEach { it.db.close() }
+    }
+
+    // ---- nobody is locked out, see entry 189 of ITERATION_LOG.md
+
+    /** Logs a phone in without a password, the way Google and a phone number do. */
+    private suspend fun Phone.code(number: String) { account.sendCode(number); account.checkCode(number, fake.codeFor(number)) }
+    private val number = "+9647701234567"
+
+    /** "Skip for now": the copies stay byte for byte, and nothing goes up from this phone, now or later. */
+    @Test
+    fun goingOnWithoutThePasswordTouchesNoCopy() = runBlocking {
+        assumeTrue(!real)
+        val a = Phone("s1"); a.start(); a.code(number); a.account.setPassword("correct horse"); a.spend(a.wallet("Cash"), 700); a.account.meet()
+        val before = fake.contents()
+        val b = Phone("s2"); b.start(); b.code(number); b.spend(b.wallet("Cash"), 5)
+        val x = b.account.locked()!!
+        assertEquals(1, x.count); assertEquals(app.mizan.budget.account.KeySlotType.PASSWORD, x.slot!!.type); assertTrue(x.slot!!.createdAt > 0); assertEquals(1_000, x.slot!!.iterations)
+        b.account.later(true); assertTrue(b.settings.now().let { it.accountLater && !it.accountReady && it.accountEmail.isNotEmpty() })
+        assertFailsWith<LedgerException> { b.account.meet(force = true) }; assertFalse(b.account.backUpQuietly()); b.account.lookQuietly()
+        assertEquals(before, fake.contents()); assertEquals(listOf(5L), b.amounts())
+        // The password can still be entered later, and both ledgers become one.
+        b.account.setPassword("correct horse"); assertFalse(b.settings.now().accountLater)
+        b.account.welcomeBack(); assertEquals(listOf(5L, 700L), b.amounts())
+        a.db.close(); b.db.close()
+    }
+
+    /** The old copy is kept aside, what is on this phone goes up under a new key, and the old password still opens the old copy. */
+    @Test
+    fun startingFreshPutsTheOldCopiesAside() = runBlocking {
+        account.signUp(email, "correct horse"); wallet("Old wallet"); account.backUp()
+        val old = account.copies().single()
+        // The same account with a key nobody has: as after a login with Google under another backup password.
+        val key = File(context.noBackupFilesDir, "account.key").readText()
+        newPhone(); settings.update { it.copy(accountEmail = email, accountSeparate = true) }
+        File(context.noBackupFilesDir, "account.key").writeText(JSONObject(key).put("data", "").toString())
+        wallet("New wallet")
+        assertEquals(1, account.locked()!!.count)
+        refused("Google services on this phone cannot keep a key. Choose a new password instead.") { account.startFresh("") }
+        assertEquals(old.name, account.copies().single().name)
+        account.startFresh("battery staple")
+        assertEquals(emptyList(), account.copies()); assertEquals(old.name, account.setAside().single().name)
+        assertTrue(settings.now().accountReady); assertFalse(settings.now().accountLoading)
+        assertEquals(listOf("New wallet"), wallets())
+        account.backUp(); assertEquals(AccountKeys.of(email, "battery staple", 1_000).id, account.copies().single().keyId)
+        assertFailsWith<LedgerException> { account.openOld("wrong horse") }
+        assertEquals(1, account.openOld("correct horse").added)
+        assertEquals(listOf("New wallet", "Old wallet"), wallets().sorted())
+        account.deleteOld(); assertEquals(emptyList(), account.setAside())
+        account.deleteAccount()
+    }
+
+    /** Copies of older versions: a password stretched less often, a login without an address, and one locked with the password itself. */
+    @Test
+    fun copiesOfOlderVersionsStillOpen() = runBlocking {
+        assumeTrue(!real)
+        val a = Phone("l0"); a.start(); a.wallet("Cash").let { a.spend(it, 70) }
+        val pack = BackupManager(context, a.db, ReceiptVault(context, NoSeal), a.settings, NoSeal, VaultKeys(context, NoSeal))
+        val ways = listOf(
+            AccountKeys.of(number, "correct horse", app.mizan.budget.security.PasswordHash.PIN_ITERATIONS).data,
+            AccountKeys.of("", "correct horse", 1_000).data,
+            "correct horse",
+        )
+        ways.forEachIndexed { i, key ->
+            val who = number.dropLast(1) + i
+            val b = Phone("l$i-new"); b.start(); b.code(who)
+            // A name whose key part says nothing, as from a version that named its copies in another way.
+            fake.put(who, AccountService.name(1_760_000_000_000, if (i == 2) "000000000000" else AccountKeys.keyId(key), "01234567"), pack.seal(pack.bundle(emptyList()), key))
+            assertEquals(null, b.account.locked()!!.slot)
+            assertEquals("This is not the password your copies were saved with.", assertFailsWith<LedgerException> { b.account.setPassword("wrong horse") }.key)
+            b.account.setPassword("correct horse"); assertTrue(b.account.welcomeBack()!!.rows > 0)
+            assertEquals(listOf(70L), b.amounts(), "way $i"); b.spend(b.wallet("Bank"), 1); b.account.meet(); assertEquals(AccountKeys.keyId(key), b.account.copies().first().keyId)
+            b.db.close()
+        }
+        a.db.close()
+    }
+
+    @Test
+    fun aFailureSaysWhy() = runBlocking {
+        assumeTrue(!real)
+        val kept = HashMap<String, String>()
+        val keeper = object : KeyKeeper {
+            override suspend fun keep(user: String, key: String): Boolean { kept[user] = key; return true }
+            override suspend fun find(user: String) = kept[user]
+            override suspend fun forget(user: String) { kept -= user }
+        }
+        val a = Phone("w1", keeper = keeper); a.start(); a.code(number); assertTrue(a.account.ownKey()); a.wallet("Cash"); a.account.meet()
+        val b = Phone("w2"); b.start(); b.code(number)
+        assertEquals(app.mizan.budget.account.KeySlotType.BLOCK_STORE, b.account.locked()!!.slot!!.type)
+        refused(AccountRepository.PHONE_KEY) { b.account.setPassword("correct horse") }
+        assertFalse(b.account.recover())
+        // Google services answered too late at the login. Asked again, they have the key.
+        var late = true
+        val c = Phone("w3", keeper = object : KeyKeeper by keeper { override suspend fun find(user: String) = if (late) null else kept[user] }); c.start(); c.code(number)
+        assertFalse(c.settings.now().accountReady); late = false
+        assertTrue(c.account.recover()); assertTrue(c.settings.now().let { it.accountReady && it.accountKeyHere }); assertTrue(c.account.welcomeBack()!!.rows > 0)
+        fake.put(number, AccountService.name(4_000_000_000_000, "0123456789ab", "01234567"), "MIZANBAK".toByteArray() + byteArrayOf(0, 0, 0, 9, 0, 1, 0, 0) + ByteArray(40))
+        refused(AccountRepository.TOO_NEW) { b.account.setPassword("correct horse") }
+        fake.put(number, AccountService.name(4_000_000_000_001, "0123456789ab", "01234567"), ByteArray(40))
+        refused(AccountRepository.DAMAGED) { b.account.setPassword("correct horse") }
+        listOf(a, b, c).forEach { it.db.close() }
+    }
+
+    @Test
+    fun aRecoveryKeyOpensTheCopies() = runBlocking {
+        account.signUp(email, "correct horse"); wallet("Cash"); account.backUp()
+        val code = account.newRecoveryKey(); val key = File(context.noBackupFilesDir, "account.key").readText()
+        suspend fun locked() { newPhone(); settings.update { it.copy(accountEmail = email) }; File(context.noBackupFilesDir, "account.key").writeText(JSONObject(key).put("data", "").toString()) }
+        locked()
+        refused("A recovery key has 32 letters and digits. Check what you entered.") { account.recoverWith("ABCD") }
+        refused("This recovery key does not open your copies.") { account.recoverWith(app.mizan.budget.account.RecoveryKey.create()) }
+        account.recoverWith(code.lowercase().replace("-", " ").replace('0', 'o')); assertTrue(account.welcomeBack()!!.rows > 0); assertEquals(listOf("Cash"), wallets())
+        // It ends with the password.
+        account.changePassword("correct horse", "battery staple")
+        locked(); refused("No recovery key was made for these copies.") { account.recoverWith(code) }
+        account.deleteAccount()
+    }
+
+    /** Logged in with email, while the copies were locked with a backup password chosen after Google. It used to ask for the login for ever. */
+    @Test
+    fun aLoginThatDoesNotFitTheCopiesAsksForTheirPassword() = runBlocking {
+        account.signUp(email, "correct horse"); account.backUp()
+        val user = JSONObject(File(context.noBackupFilesDir, "account.key").readText())
+        AccountService(address, http).upload(user.getString("access"), user.getString("user"), AccountService.name(Clock.now() + 9_000, "0123456789ab", "01234567"), ByteArray(60) { 1 })
+        newPhone(); account.logIn(email, "correct horse")
+        refused(AccountRepository.WAITING) { account.welcomeBack() }
+        assertTrue(settings.now().let { !it.accountReady && !it.accountProblem && it.accountEmail == email })
+        // The password opens the older copy. The one that nothing opens is put aside.
+        account.setPassword("correct horse"); assertTrue(account.welcomeBack()!!.rows > 0); assertEquals(1, account.setAside().size)
+        account.deleteAccount()
+    }
+
+    /** A ledger that vanished from the phone is not a ledger somebody emptied. */
+    @Test
+    fun anEmptiedPhoneTakesTheCopyInsteadOfReplacingIt() = runBlocking {
+        account.signUp(email, "correct horse"); wallet("Cash"); account.backUp()
+        val copies = account.copies().map { it.name }
+        db.clearAllTables()
+        account.backUp()
+        assertEquals(listOf("Cash"), wallets()); assertEquals(copies, account.copies().map { it.name })
+        account.deleteAccount()
     }
 
     @Test
@@ -479,6 +619,8 @@ class FakeAccountServer : AccountHttp {
     }
 
     fun codeFor(phone: String): String = waiting.getValue(phone)
+    fun contents(): Map<String, Int> = files.mapValues { it.value.contentHashCode() }
+    fun put(who: String, name: String, bytes: ByteArray) { files[users.first { it.email == who }.id + "/" + name] = bytes }
 
     private fun fail(code: Int, text: String): Nothing = throw SecureHttp.HttpException(code, """{"error_code":"$text"}""")
     private fun session(u: User): ByteArray {
@@ -511,7 +653,8 @@ class FakeAccountServer : AccountHttp {
             path == "/rest/v1/rpc/people_letters" -> JSONArray(letters.filter { it.second == user!!.id }.map { JSONObject().put("id", it.first).put("body", it.third) }).toString().toByteArray()
             path == "/rest/v1/rpc/people_read" -> { val n = o().getLong("p_until"); letters.removeAll { it.second == user!!.id && it.first <= n }; ByteArray(0) }
             path == "/rest/v1/rpc/delete_account" -> { users.remove(user); ByteArray(0) }
-            path == folder + "list/backups" -> { val p = o().getString("prefix") + "/"; JSONArray(files.filterKeys { it.startsWith(p) && mine(it) }.map { (k, v) -> JSONObject().put("name", k.removePrefix(p)).put("metadata", JSONObject().put("size", v.size)) }).toString().toByteArray() }
+            path == folder + "list/backups" -> { val p = o().getString("prefix") + "/"; JSONArray(files.filterKeys { it.startsWith(p) && mine(it) && '/' !in it.removePrefix(p) }.map { (k, v) -> JSONObject().put("name", k.removePrefix(p)).put("metadata", JSONObject().put("size", v.size)) }).toString().toByteArray() }
+            path == folder + "copy" -> { val b = o(); val (from, to) = b.getString("sourceKey") to b.getString("destinationKey"); if (!mine(from) || !mine(to)) fail(400, "unauthorized"); if (to in files) fail(409, "Duplicate"); files[to] = files[from] ?: fail(404, "not_found"); "{}".toByteArray() }
             method == "DELETE" -> { val a = o().getJSONArray("prefixes"); for (i in 0 until a.length()) if (mine(a.getString(i))) files.remove(a.getString(i)); "[]".toByteArray() }
             path.startsWith(folder + "authenticated/backups/") -> path.substringAfter("backups/").let { if (mine(it)) files[it] else null } ?: fail(400, "not_found")
             path.startsWith(folder + "backups/") -> { val p = path.substringAfter("backups/"); if (!mine(p)) fail(400, "unauthorized"); files[p] = body!!; "{}".toByteArray() }
