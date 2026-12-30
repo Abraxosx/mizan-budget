@@ -99,6 +99,11 @@ fun BottomSheet(onDismiss: () -> Unit, hold: () -> Boolean = { false }, content:
             window?.run {
                 setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
                 setDimAmount(0f); setWindowAnimations(0)
+                // A window of its own starts with black bars. What is behind them shows here as well.
+                addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                WindowCompat.setDecorFitsSystemWindows(this, false)
+                @Suppress("DEPRECATION") run { statusBarColor = 0; navigationBarColor = 0 }
+                if (Build.VERSION.SDK_INT >= 29) { isNavigationBarContrastEnforced = false; isStatusBarContrastEnforced = false }
                 @Suppress("DEPRECATION")
                 setSoftInputMode(if (Build.VERSION.SDK_INT >= 30) WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
                 WindowCompat.getInsetsController(this, decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
