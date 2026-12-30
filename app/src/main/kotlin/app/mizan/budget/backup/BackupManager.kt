@@ -340,6 +340,7 @@ class BackupManager(
             }
             if (!sawSchema) throw BackupException(BackupCrypto.NOT_A_BACKUP)
             after(mine)
+            app.mizan.budget.data.AccountsAndFood.tidy(raw)
             db.rest(false)
         }
         locks?.let(keys::add)

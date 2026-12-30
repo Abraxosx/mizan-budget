@@ -57,15 +57,31 @@ import app.mizan.core.domain.DailyLine
 import app.mizan.core.domain.uncategorized
 import app.mizan.core.math.MoneyMath
 
+/** "~18,500 IQD a day until your salary on 25 Jan", or plainly that nothing is left. Home, the widgets and the watch all say the same. */
+@Composable
+internal fun dailyAllowanceWords(s: FinanceState, left: Long = s.context.safe.total): String = allowanceText(s, fmt, left)
+
+internal fun allowanceText(s: FinanceState, f: app.mizan.budget.ui.Formatter, left: Long = s.context.safe.total): String {
+    val safe = s.context.safe
+    val day = f.date(safe.nextSalary)
+    return when {
+        left == 0L && safe.input.atHand == 0L && safe.input.spent == 0L -> f.t("Add your salary to begin")
+        left < 0 -> f.t("Over the limit by %1 until your salary on %2", f.money(-left), day)
+        left == 0L -> f.t("Nothing left until your salary on %1", day)
+        safe.nextSalary == s.today -> f.t("~%1 for today, your salary is due today", f.money(left))
+        else -> f.t("~%1/day until salary on %2", f.money(left / safe.daysRemaining), day)
+    }
+}
+
 /** "Nothing due today" or "Rent due in 2 days": one line, and never more than one. */
 @Composable
 internal fun dailyWords(s: FinanceState): String {
     val f = fmt; val safe = s.context.safe; val p = s.context.period
     val whole = MoneyMath.add(safe.input.spent, maxOf(0L, safe.total))
-    val x = DailyLine.of(s.dueSoon, safe.total, safe.input.income, MoneyMath.ratioBps(safe.input.spent, whole) ?: 0, p.dayIndex(s.today) * 10_000L / p.days, s.today)
+    val x = DailyLine.of(s.dueSoon, safe.total, maxOf(safe.input.income, safe.input.atHand), MoneyMath.ratioBps(safe.input.spent, whole) ?: 0, p.dayIndex(s.today) * 10_000L / p.days, s.today)
     return when (x.kind) {
         DailyLine.Kind.NO_INCOME -> t("Nothing due today")
-        DailyLine.Kind.OVER -> if (safe.input.income == 0L) t("Add your salary to see what is safe to spend.") else t("Lower a limit or a savings goal to get back on track.")
+        DailyLine.Kind.OVER -> if (safe.input.atHand <= 0L && safe.input.income == 0L) t("Add your salary to see what is safe to spend.") else t("Lower a limit or a savings goal to get back on track.")
         DailyLine.Kind.DUE_TODAY -> t("%1 is due today", f.t(x.name))
         DailyLine.Kind.SEVERAL_TODAY -> t("%1 bills are due today", f.digits("${x.days}"))
         DailyLine.Kind.DUE_SOON -> if (x.days == 1) t("%1 is due tomorrow", f.t(x.name)) else t("%1 is due in %2 days", f.t(x.name), f.digits("${x.days}"))
@@ -78,7 +94,7 @@ internal fun dailyWords(s: FinanceState): String {
 @Composable
 internal fun FormulaHint(s: FinanceState, onDone: () -> Unit) {
     val f = fmt; val x = s.context.safe.input
-    val parts = listOfNotNull(f.money(x.income), x.upcomingBills.takeIf { it > 0 }?.let { "− " + f.money(it) + " " + t("bills") }, x.goalContributions.takeIf { it > 0 }?.let { "− " + f.money(it) + " " + t("savings") }, x.sinkingFunds.takeIf { it > 0 }?.let { "− " + f.money(it) + " " + t("set aside") }, x.spent.takeIf { it > 0 }?.let { "− " + f.money(it) + " " + t("spent") })
+    val parts = listOfNotNull(f.money(x.atHand), x.upcomingBills.takeIf { it > 0 }?.let { "− " + f.money(it) + " " + t("bills") }, (x.savingsToGo + x.promised).takeIf { it > 0 }?.let { "− " + f.money(it) + " " + t("savings") }, x.fundsToGo.takeIf { it > 0 }?.let { "− " + f.money(it) + " " + t("for coming bills") })
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(MaterialTheme.shapes.medium).background(LocalContentColor.current.copy(alpha = 0.14f)).border(1.dp, LocalContentColor.current.copy(alpha = 0.35f), MaterialTheme.shapes.medium).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp).testTag("formula_hint")) {
         Text(t("How this is calculated"), style = MaterialTheme.typography.labelLarge)
         Text(parts.joinToString(" ") + " = " + f.money(s.context.safe.total), style = MaterialTheme.typography.bodyMedium)

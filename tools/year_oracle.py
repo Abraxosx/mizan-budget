@@ -452,11 +452,18 @@ class Year:
         spent_today = sum(v for e, _, v, inc in ok if not inc and not e["pending"] and e["date"] == self.today)
         goals = sum(self.goal_share(g, n) for n, g in self.goals.items() if g["kind"] != "SINKING_FUND")
         funds = sum(self.goal_share(g, n) for n, g in self.goals.items() if g["kind"] == "SINKING_FUND")
-        total = income - bills - goals - funds - spent
+        # Waiting payments from before this period still have to be paid.
+        late = [p for p in self.counted(a - DAY * 400, a - DAY, respect_stats=False, pending=True)
+                if p[0]["pending"] and "safe" in self.accounts[p[0]["account"]]["flags"] and (not p[1] or "safe" in self.categories[p[1]]["flags"])]
+        bills += sum(v for _, _, v, inc in late if not inc)
+        # What is really there: the balances of the everyday accounts, however the money came in.
+        there = sum(self.in_dinars(n, self.balance(n)[0]) for n, x in self.accounts.items()
+                    if x["type"] in ("CASH", "BANK", "CARD", "EWALLET") and "safe" in x["flags"] and not x["archived"])
+        total = there - bills - goals - funds
+        # The money has to last until the next salary, which starts the next period.
         left = (b - self.today).days + 1
-        return dict(income=income, bills=bills, goals=goals, funds=funds, spent=spent, today=spent_today, total=total, days=left,
-                    # The allowance is for the whole of today, so what was spent today is added back first.
-                    allowance=max(0, (total + spent_today) // left))
+        return dict(there=there, income=income, bills=bills, goals=goals, funds=funds, spent=spent, today=spent_today, total=total, days=left,
+                    allowance=max(0, total // left))
 
     def essentials(self):
         """Average essential spending over the last three full calendar months."""

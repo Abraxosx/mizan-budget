@@ -157,10 +157,10 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
                         FirstPage.ACCOUNTS -> Page(page, t("Where is your money now?"), t("Add your wallet, bank and cards with what is in them. You can skip this and add them later."), ::next) {
                             AccountRows(wallets, currency) { wallets = it }
                         }
-                        FirstPage.MODE -> Page(page, t("Choose your savings plan"), t("It says how much of your income is for what. You find it again under Budgets and Savings, and can change it any time."), ::next) {
+                        FirstPage.MODE -> Page(page, t("Choose your savings plan"), t("It says how much of your income is for what. You find it again under Limits and Savings, and can change it any time."), ::next) {
                             PlanChoice(MoneyPlan.read(planned), sampleSalary(currency), currency) { planned = it.write() }
                         }
-                        FirstPage.CATEGORIES -> Page(page, t("Pick your categories"), t("All of them are ticked. Untick what you do not need, or add your own. You can change this any time under Budgets."), { add(); next(it) }) {
+                        FirstPage.CATEGORIES -> Page(page, t("Pick your categories"), t("All of them are ticked. Untick what you do not need, or add your own. You can change this any time under Categories."), { add(); next(it) }) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(StarterTemplate.ZERO_BASED to "All categories", StarterTemplate.FREELANCER to "All, and a dollar account", StarterTemplate.MINIMAL to "Only a few", StarterTemplate.BLANK to "None").forEach { (x, name) ->
                                     Chip(t(name), template == x, modifier = Modifier.testTag("start_${x.name.lowercase()}")) { template = x; skipped = emptyList() }
@@ -342,7 +342,7 @@ private fun BudgetsExample(currency: String) {
         HeroText(t("Example"))
     }
     SectionCard {
-        listOf(Triple("Groceries", 6_200L, BudgetLevel.OK), Triple("Dining", 8_800L, BudgetLevel.WARNING), Triple("Fuel", 3_500L, BudgetLevel.OK)).forEachIndexed { i, (name, used, level) ->
+        listOf(Triple("Groceries", 6_200L, BudgetLevel.OK), Triple("Food", 8_800L, BudgetLevel.WARNING), Triple("Fuel", 3_500L, BudgetLevel.OK)).forEachIndexed { i, (name, used, level) ->
             if (i > 0) VSpace(12.dp)
             Row(Modifier.fillMaxWidth()) {
                 Text(f.t(name), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)

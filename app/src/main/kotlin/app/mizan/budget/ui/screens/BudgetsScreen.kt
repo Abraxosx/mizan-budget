@@ -95,18 +95,13 @@ import app.mizan.core.math.RolloverMode
 import app.mizan.core.math.ZeroBased
 
 /**
- * Every category with its monthly limit on one page: what may be spent, what was spent, and the number itself to change.
- * It is the Budgets tab, and with [onBack] the page behind the Categories button of Home.
+ * The one place for limits: what may be spent in each category, what was spent, and the number itself to change.
+ * What the categories are called and which are seen is on the Categories page.
  */
 @Composable
 fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, padding: PaddingValues, onBack: (() -> Unit)? = null, go: (String) -> Unit) {
     val f = fmt
     var editing by remember { mutableStateOf<Budget?>(null) }
-    var category by remember { mutableStateOf<Category?>(null) }
-    var library by rememberSaveable { mutableStateOf(false) }
-    var choosing by rememberSaveable { mutableStateOf(false) }
-    if (library) { androidx.activity.compose.BackHandler { library = false }; CategoryLibraryScreen(s) { library = false }; return }
-    var kind by rememberSaveable { mutableStateOf(CategoryKind.EXPENSE) }
     var at by rememberSaveable { mutableStateOf<Long?>(null) }
     // A period is kept by one of its days, so it survives a change of the payday.
     val period = at?.let { s.context.cycle.periodContaining(CalendarDate(it)) }?.takeIf { it.end < s.today } ?: s.context.period
@@ -117,25 +112,25 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
     val views = remember(s, period) { s.budgetsIn(period) }
     var divided by rememberSaveable { mutableStateOf(false) }
     val fresh = Budget(name = "", categoryIds = emptyList(), limit = 0, startDate = s.context.period.start)
-    val freshCategory = Category(name = "", kind = kind, color = AccountColors[s.categories.size % AccountColors.size], sortOrder = s.categories.size)
 
-    val mains = remember(s.categories, kind) { s.categories.filter { it.kind == kind && it.parentId == null }.sortedBy { it.archived } }
+    // A hidden category stays in sight here only while it still has a limit.
+    val limited = remember(views) { views.flatMap { it.budget.categoryIds }.toSet() }
+    val mains = remember(s.categories, limited) { s.categories.filter { it.kind == CategoryKind.EXPENSE && it.parentId == null && (!it.archived || it.id in limited) }.sortedBy { it.archived } }
     // Limits first, in the order they had when the page was opened, so that a row does not jump away while it is being changed.
-    val front = remember(kind, period) { views.mapNotNull { v -> v.budget.categoryIds.singleOrNull()?.let { id -> s.category(id)?.let { it.parentId ?: it.id } } }.toSet() }
+    val front = remember(period) { views.mapNotNull { v -> v.budget.categoryIds.singleOrNull()?.let { id -> s.category(id)?.let { it.parentId ?: it.id } } }.toSet() }
     val ordered = remember(mains, front) { mains.filter { it.id in front } + mains.filter { it.id !in front } }
     val single = remember(views) { views.filter { it.budget.categoryIds.size == 1 }.associateBy { it.budget.categoryIds[0] } }
     val shared = views.filter { it.budget.categoryIds.size != 1 }
     val inside = remember(s.categories) { s.categories.filter { it.parentId != null && !it.archived }.groupBy { it.parentId } }
-    val used = remember(s.analytics, period, kind) {
-        val income = kind == CategoryKind.INCOME
+    val used = remember(s.analytics, period) {
         val out = HashMap<Long?, Long>()
-        s.analytics.byCategory(period, income = income).forEach { out[it.categoryId] = it.total }
-        if (!income) s.analytics.bySubcategory(period).forEach { (main, l) -> l.forEach { if (it.categoryId != main) out[it.categoryId] = it.total } }
+        s.analytics.byCategory(period).forEach { out[it.categoryId] = it.total }
+        s.analytics.bySubcategory(period).forEach { (main, l) -> l.forEach { if (it.categoryId != main) out[it.categoryId] = it.total } }
         out as Map<Long?, Long>
     }
     var opened by rememberSaveable { mutableStateOf(single.keys.mapNotNull { s.category(it)?.parentId }.distinct()) }
 
-    Screen(if (onBack == null) t("Budgets") else t("Categories and limits"), onBack, help = HelpPage.BUDGETS, actions = { if (!s.settings.simpleMode) IconButton({ go("insights") }, Modifier.testTag("open_insights")) { Icon(Icons.Rounded.Insights, t("Insights")) }; IconButton({ go("reports") }, Modifier.testTag("budget_reports")) { Icon(Icons.Rounded.TableChart, t("Reports")) } }) { inner ->
+    Screen(t("Limits"), onBack, help = HelpPage.BUDGETS, actions = { if (!s.settings.simpleMode) IconButton({ go("insights") }, Modifier.testTag("open_insights")) { Icon(Icons.Rounded.Insights, t("Insights")) }; IconButton({ go("reports") }, Modifier.testTag("budget_reports")) { Icon(Icons.Rounded.TableChart, t("Reports")) } }) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             // The second way of planning only shows up for those who use it.
             if (!s.settings.simpleMode && (divided || s.buckets.isNotEmpty())) item(key = "mode", contentType = "mode") {
@@ -143,9 +138,12 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
             }
             if (divided && !s.settings.simpleMode) { bucketItems(s, vm, f, go); return@ScreenList }
             item(key = "actions", contentType = "actions") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button({ go("divide") }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("open_divide")) { Icon(Icons.Rounded.CallSplit, null, Modifier.size(20.dp)); HSpace(8.dp); Text(t("Divide money"), maxLines = 1) }
-                    FilledTonalButton({ category = freshCategory }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("add_category")) { Icon(Icons.Rounded.Add, null, Modifier.size(20.dp)); HSpace(8.dp); Text(t("Add category"), maxLines = 1) }
+                SectionCard(onClick = { go("divide") }, modifier = Modifier.testTag("open_divide")) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        app.mizan.budget.ui.IconTile(Icons.Rounded.CallSplit, 0xFF0F7F7A, size = 40.dp)
+                        Column(Modifier.weight(1f)) { Text(t("Auto-fill your limits from your income"), style = MaterialTheme.typography.titleSmall); Hint(t("Optional: Divide money shares it out, and you change what you like.")) }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             if (views.isEmpty()) {
@@ -172,25 +170,17 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
             if (running && s.settings.plan != null) item(key = "plan", contentType = "plan") { YourPlanCard(s, plan, go) }
             // Both are there only now and then. An item without a card would still leave its gap.
             if (running && (leftOver || owing)) item(key = "left") { Column(verticalArrangement = Arrangement.spacedBy(app.mizan.budget.ui.LocalDensityMode.current.gap)) { LeftOverCard(s, plan); CardPaymentCard(s) { id, owed -> go("pay/$id?amount=$owed") } } }
-            item(key = "kind", contentType = "kind") { ChoiceChips(CategoryKind.entries.toList(), kind, { f.t(if (it == CategoryKind.EXPENSE) "Expense" else "Income") }) { kind = it } }
             ordered.forEach { c ->
                 item(key = "c${c.id}", contentType = "category") {
                     val open = c.id in opened
                     CategoryCard(
                         c, s, single, inside[c.id].orEmpty(), used, running, open, Modifier.animateItem(),
-                        onOpen = { opened = if (open) opened - c.id else opened + c.id }, onEdit = { category = it },
-                        onAdd = { category = freshCategory.copy(parentId = c.id, icon = c.icon, color = c.color, bucket = c.bucket) },
+                        onOpen = { opened = if (open) opened - c.id else opened + c.id },
                         onLimit = { id, a, b -> plan.setLimit(id, a, b) }, onEntries = { go("transactions?category=${c.id}&from=${period.start}&to=${period.end}") }, onSave = { go("savings") },
                     )
                 }
             }
-            item(key = "library") {
-                SectionCard {
-                    NavRow(t("Ready categories"), Icons.Rounded.LibraryAdd, t("%1 categories with %2 subcategories. Tick what you want in your list.", f.digits("${ReadyCategories.count}"), f.digits("${ReadyCategories.parts}"))) { library = true }
-                    Box(Modifier.testTag("choose_seen")) { NavRow(t("Choose what you see"), Icons.Rounded.Visibility, t("Show or hide whole categories, your own ones too")) { choosing = true } }
-                    AddAllReady(s)
-                }
-            }
+            item(key = "to_categories") { LinkButton({ go("categories") }, Modifier.testTag("to_categories")) { Text(t("Rename, hide, sort or add categories")) } }
             item(key = "shared") {
                 SectionCard {
                     CardTitle(t("Limits for several categories together"))
@@ -216,9 +206,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
             }
         }
     }
-    if (choosing) HideCategories(s, CategoryKind.entries.toSet()) { choosing = false }
     editing?.let { b -> BudgetForm(b, s, plan) { editing = null } }
-    category?.let { c -> androidx.compose.runtime.key(c.id, c.parentId) { CategoryForm(c, s, plan) { category = null } } }
 }
 
 @Composable
@@ -265,7 +253,7 @@ internal fun LeftText(st: BudgetStatus, saving: Boolean = false) {
 @Composable
 private fun CategoryCard(
     c: Category, s: FinanceState, limits: Map<Long, BudgetPlanner.BudgetView>, inside: List<Category>, used: Map<Long?, Long>, running: Boolean, open: Boolean, modifier: Modifier,
-    onOpen: () -> Unit, onEdit: (Category) -> Unit, onAdd: () -> Unit, onLimit: (Long, Long, Long?) -> Unit, onEntries: () -> Unit, onSave: () -> Unit,
+    onOpen: () -> Unit, onLimit: (Long, Long, Long?) -> Unit, onEntries: () -> Unit, onSave: () -> Unit,
 ) {
     val f = fmt
     val view = limits[c.id]
@@ -274,7 +262,7 @@ private fun CategoryCard(
     var typing by remember { mutableStateOf(false) }
     SectionCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Edit category")) { onEdit(c) }.testTag("category_${c.name}").heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = if (open) t("Close") else t("Open"), onClick = onOpen).testTag("limit_row_${c.name}").heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 CategoryDot(c.icon, c.color, id = c.id)
                 HSpace(10.dp)
                 Column {
@@ -307,7 +295,7 @@ private fun CategoryCard(
             VSpace(4.dp)
             inside.forEach { x ->
                 Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Edit category")) { onEdit(x) }.testTag("category_${x.name}").heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).testTag("limit_row_${x.name}").heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         CategoryDot(x.icon, x.color, size = 28.dp, id = x.id)
                         HSpace(10.dp)
                         Column {
@@ -321,7 +309,6 @@ private fun CategoryCard(
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip(t("Add subcategory"), icon = Icons.Rounded.Add) { onAdd() }
                 Chip(t("See entries"), icon = Icons.Rounded.ReceiptLong) { onEntries() }
                 if (saving) Chip(t("Savings"), icon = Icons.Rounded.Savings) { onSave() }
             }

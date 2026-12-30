@@ -8,8 +8,57 @@ import app.mizan.core.math.Recurrence
 import kotlin.math.abs
 
 /** What a subscription has beyond its payment. During a trial the first payment is due on the day the trial ends. */
-data class SubscriptionInfo(val recurringId: Long, val preset: String = "", val trialEnds: CalendarDate? = null, val pausedOn: CalendarDate? = null, val remindDays: Int = 2, /** The last day somebody said they still use it. */ val lastUsed: CalendarDate? = null) {
+data class SubscriptionInfo(
+    val recurringId: Long, val preset: String = "", val trialEnds: CalendarDate? = null, val pausedOn: CalendarDate? = null,
+    /** The earliest reminder, in days before the payment. */
+    val remindDays: Int = 3,
+    /** The last day somebody said they still use it. */
+    val lastUsed: CalendarDate? = null,
+    /** The last day it is paid for. After it the subscription waits to be renewed instead of being paid again. */
+    val endsOn: CalendarDate? = null,
+    /** Days before the payment or the end on which to remind. 0 is the same morning. */
+    val reminders: Set<Int> = RenewalReminders.usual(remindDays),
+) {
     fun inTrial(today: CalendarDate): Boolean = trialEnds != null && trialEnds >= today
+    fun ended(today: CalendarDate): Boolean = endsOn != null && endsOn < today
+    /** The day the reminders look at: the payment, or the end when that comes first. */
+    fun turning(next: CalendarDate): CalendarDate = endsOn?.takeIf { it <= next } ?: next
+}
+
+/** When to remind of a subscription, several times if somebody wants that. */
+object RenewalReminders {
+    val CHOICES: List<Int> = listOf(14, 7, 3, 1, 0)
+    fun usual(days: Int): Set<Int> = if (days <= 0) emptySet() else setOf(days, 0)
+    /** "-" is a choice too: no reminder. An empty text comes from before there were several. */
+    fun encode(days: Set<Int>): String = if (days.isEmpty()) "-" else days.sortedDescending().joinToString(",")
+    fun decode(text: String, days: Int): Set<Int> = when (text) { "" -> usual(days); "-" -> emptySet(); else -> text.split(',').mapNotNull { it.toIntOrNull()?.takeIf { d -> d in 0..60 } }.toSet() }
+    /**
+     * The reminder that is due on [today], in days before [day]. A phone that was off is reminded late rather than never,
+     * so the latest one that has passed counts.
+     */
+    fun due(days: Set<Int>, day: CalendarDate, today: CalendarDate): Int? = today.daysUntil(day).takeIf { it >= 0 }?.let { left -> days.filter { it >= left }.minOrNull() }
+}
+
+/** Starting and ending a subscription. */
+object Renewals {
+    /** With an end day it is not paid beyond that day. One that is paid for up to its end has no payment left, so it rests until it is renewed. */
+    fun settle(r: RecurringItem, info: SubscriptionInfo): RecurringItem {
+        val last = info.endsOn?.plusDays(-1)
+        val x = r.copy(recurrence = r.recurrence.copy(until = last))
+        return if (last != null && x.nextDate > last) x.copy(active = false) else x
+    }
+
+    /** Paused by hand is not the same as over: only what is over asks to be renewed. */
+    fun over(r: RecurringItem, info: SubscriptionInfo?, today: CalendarDate): Boolean = !r.active && info?.pausedOn == null && info?.endsOn != null && info.endsOn <= today
+
+    /** Paid again on [today]. What is still paid for is not lost: the new time begins when the old one ends. */
+    fun renew(r: RecurringItem, info: SubscriptionInfo, today: CalendarDate): Pair<RecurringItem, SubscriptionInfo> {
+        val from = info.endsOn?.takeIf { it > today } ?: today
+        val beat = r.recurrence.copy(anchor = from, until = null)
+        val next = beat.occurrence(1)
+        val fresh = info.copy(pausedOn = null, trialEnds = null, endsOn = info.endsOn?.let { next }, lastUsed = today)
+        return settle(r.copy(active = true, recurrence = beat, nextDate = next), fresh) to fresh
+    }
 }
 
 /** What a bill cost from [date] on. */
@@ -136,7 +185,19 @@ data class PaydayStep(val key: String, val name: String, val amount: Long, val a
 /** [amount] is what the last salary was, [limits] the budgets that are a percentage of it with what they become. */
 data class PaydayPlan(val amount: Long, val accountId: Long?, val categoryId: Long?, val payee: String, val steps: List<PaydayStep>, val limits: List<Pair<String, Long>>)
 
+/** A day that was typed as a number. */
+object SalaryDates {
+    /** The next day after [today] with that number. The 31st of a short month is its last day. */
+    fun next(text: String, today: CalendarDate): CalendarDate? {
+        val n = text.map { c -> if (c in '٠'..'٩') '0' + (c - '٠') else if (c in '۰'..'۹') '0' + (c - '۰') else c }.joinToString("").trim().toIntOrNull()?.takeIf { it in 1..31 } ?: return null
+        return today.withDayClamped(n).takeIf { it > today } ?: today.withDayClamped(1).plusMonths(1).withDayClamped(n)
+    }
+}
+
 object Payday {
+    /** The day the last salary was written down. */
+    fun lastSalary(entries: List<Transaction>, categories: List<Category>, today: CalendarDate): CalendarDate? = salaries(entries, categories).filter { it.date <= today }.maxOfOrNull { it.date }
+
     private fun salaries(entries: List<Transaction>, categories: List<Category>): List<Transaction> {
         val names = categories.associateBy { it.id }
         return entries.filter { it.type == TxType.INCOME && !it.excludeFromStats && names[it.categoryId]?.let { c -> c.name.equals("Salary", true) || names[c.parentId]?.name.equals("Salary", true) || c.icon == "work" } == true }

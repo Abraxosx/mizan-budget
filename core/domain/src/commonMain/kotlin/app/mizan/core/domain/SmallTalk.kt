@@ -43,7 +43,7 @@ class SmallTalk(text: String) {
             Topic.DICE to listOf("roll a dice", "roll a die", "roll the dice", "throw a dice", "ارم النرد", "ارم زارا"),
             Topic.SWEAR to listOf("swear", "curse", "cuss", "swear at me", "curse at me", "use bad words", "bad words", "اشتم", "اشتمني", "سبني"),
             Topic.ROAST to listOf("roast", "roast me", "insult me", "make fun of me", "be mean", "be brutal", "brutally honest", "انتقدني", "اسخر مني"),
-            Topic.FLIRT to listOf("flirt", "flirt with me", "pick up line", "pickup line", "pick-up line", "hit on me", "غازلني", "غازل"),
+            Topic.FLIRT to listOf("flirt", "flirt with me", "pick up line", "pickup line", "pick-up line", "hit on me", "you're cute", "you are cute", "youre cute", "hey handsome", "hey beautiful", "hey gorgeous", "hey babe", "date me", "go on a date", "miss me", "do you like me", "are you single", "wink", "غازلني", "أنت حلو", "انت حلو", "يا حلو", "يا جميل", "غازل"),
             Topic.JOKE to listOf("joke", "jokes", "make me laugh", "something funny", "be funny", "نكتة", "نكته", "اضحكني", "أضحكني"),
             Topic.FACT to listOf("fun fact", "fun facts", "a fact", "random fact", "did you know", "something interesting", "معلومة", "معلومه", "حقيقة ممتعة"),
             Topic.RIDDLE to listOf("riddle", "riddles", "لغز", "حزورة", "فزورة"),

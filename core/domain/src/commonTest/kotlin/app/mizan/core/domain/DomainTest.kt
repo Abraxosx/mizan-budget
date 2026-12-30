@@ -173,7 +173,7 @@ class PlannerTest {
         assertEquals(210_000L, s.input.spent)
         assertEquals(400_000L, s.total)
         assertEquals(12, s.daysRemaining)
-        assertEquals(410_000L / 12, s.dailyAllowance)
+        assertEquals(400_000L / 12, s.dailyAllowance)
     }
 }
 
@@ -181,24 +181,51 @@ class PuttingMoneyAsideTest {
     private val box = Account(7, "Savings", AccountType.SAVINGS, "IQD")
     private val trip = Goal(1, "Trip", GoalKind.SAVINGS, 500_000, 0, 100_000)
     private val year = analytics(tx("2026-12-01", 1_000_000, 4), tx("2026-12-10", -200_000, 1))
-    private fun safe(goals: List<Goal> = emptyList(), plan: Long = 0, moved: Long = 0, a: Analytics = year) =
-        SafeToSpendPlanner.compute(a, listOf(cash, box), emptyList(), goals, december, today, savingsPlan = plan, moved = moved).let { it.input.goalContributions to it.total }
+    private fun safe(goals: List<Goal> = emptyList(), plan: Long = 0, moved: Long = 0, atHand: Long = 800_000 - moved, aside: Map<Long, Long> = emptyMap(), funded: Long = 0) =
+        SafeToSpendPlanner.compute(year, listOf(cash, box), emptyList(), goals, december, today, savingsPlan = plan, moved = moved, atHand = atHand, aside = aside, funded = funded).let { it.input.savingsToGo to it.total }
 
     @Test fun savingLowersWhatIsSafeToSpendOnlyOnce() {
         assertEquals(0L to 800_000L, safe())
-        assertEquals(150_000L to 650_000L, safe(moved = 150_000))
+        assertEquals(0L to 650_000L, safe(moved = 150_000))
         // The plan is reserved from the start, so fulfilling it changes nothing and going beyond it does.
         assertEquals(100_000L to 700_000L, safe(listOf(trip)))
-        assertEquals(100_000L to 700_000L, safe(listOf(trip), moved = 60_000))
-        assertEquals(250_000L to 550_000L, safe(listOf(trip), moved = 250_000))
-        assertEquals(300_000L to 500_000L, safe(listOf(trip), plan = 300_000, moved = 100_000))
-        assertEquals(0L to 800_000L, safe(moved = -50_000))
+        assertEquals(40_000L to 700_000L, safe(listOf(trip), moved = 60_000))
+        assertEquals(0L to 550_000L, safe(listOf(trip), moved = 250_000))
+        assertEquals(200_000L to 500_000L, safe(listOf(trip), plan = 300_000, moved = 100_000))
+        // Money given to a goal without moving it is still in the account, so it is taken off there.
+        assertEquals(40_000L to 700_000L, safe(listOf(trip.copy(saved = 60_000)), moved = 60_000, atHand = 800_000, aside = mapOf(1L to 60_000L)))
+        val fund = Goal(5, "Car service", GoalKind.SINKING_FUND, 500_000, 30_000, 100_000)
+        assertEquals(700_000L, safe(listOf(fund)).second); assertEquals(700_000L, safe(listOf(fund), aside = mapOf(5L to 30_000L), funded = 30_000).second)
     }
 
-    @Test fun oldMoneyPutAsideDoesNotMakeTheMonthOverspent() {
-        assertEquals(800_000L to 0L, safe(moved = 5_000_000))
-        val poor = analytics(tx("2026-12-10", -200_000, 1))
-        assertEquals(0L to -200_000L, safe(moved = 90_000, a = poor))
+    /** The balance decides, whichever way the money came in: the same figure for a starting balance, an entry and money from last month. */
+    @Test fun moneyIsMoneyHoweverItCameIn() {
+        val typed = cash.copy(openingBalance = 500_000, openedOn = d("2026-12-05"))
+        fun figures(a: Analytics, atHand: Long) = SafeToSpendPlanner.compute(a, listOf(cash), emptyList(), emptyList(), december, today, atHand = atHand).let { listOf(it.total, it.dailyAllowance, it.input.income, a.income(december), a.lines.sumOf { l -> l.income }, a.incomePerDay(december)[d("2026-12-05")] ?: 0L, a.sankey(december).total) }
+        val opened = Analytics(listOf(typed), categories, emptyList()); val written = analytics(tx("2026-12-05", 500_000, 4))
+        assertEquals(figures(written, 500_000), figures(opened, 500_000)); assertEquals(500_000L, figures(opened, 500_000)[0]); assertEquals(500_000L, opened.income(december))
+        assertEquals("Starting balance", opened.byCategory(december, income = true).single().name)
+        // Next month it is no longer income, and the money is still there to spend.
+        val january = cycle.next(december)
+        assertEquals(0L, opened.income(january)); assertEquals(500_000L, SafeToSpendPlanner.compute(opened, listOf(typed), emptyList(), emptyList(), january, january.start, atHand = 500_000).total)
+        // It is not a salary, so no average is built on it, and no day looks like the first of a ledger.
+        assertEquals(0L, opened.averageIncome(today)); assertNull(opened.earliest)
+        // Savings, what is owed, and accounts left out of the statistics add no income.
+        for (x in listOf(typed.copy(savings = true), typed.copy(openingBalance = -5), typed.copy(includeInStats = false), typed.copy(type = AccountType.LOAN), typed.copy(openedOn = null))) assertEquals(0L, Analytics(listOf(x), categories, emptyList()).income(december), "$x")
+        // Another currency is converted, and entries around it stay in order.
+        assertEquals(1_000_000L, Analytics(listOf(typed), categories, listOf(tx("2026-12-10", -1, 1), tx("2026-12-01", -2, 1))) { _, v -> v * 2 }.income(december))
+    }
+
+    @Test fun billsAreCountedUntilTheSalaryAndNotFurther() {
+        fun rent(day: String) = RecurringItem(1, "Rent", TxType.EXPENSE, 100, 1, categoryId = 1, recurrence = Recurrence(Frequency.MONTHLY, 1, d(day)), nextDate = d(day))
+        fun bills(day: String, salary: String) = SafeToSpendPlanner.compute(year, listOf(cash), listOf(rent(day)), emptyList(), december, today, atHand = 1_000, nextSalary = d(salary)).input.upcomingBills
+        assertEquals(100L, bills("2026-12-24", "2026-12-25")); assertEquals(0L, bills("2026-12-25", "2026-12-25")); assertEquals(100L, bills("2026-12-25", "2026-12-26"))
+        // On the payday itself what is due that day is paid from this money.
+        assertEquals(100L, bills(today.toString(), today.toString()))
+        // An income that is scheduled is shown, and never spent before it is there.
+        val salary = RecurringItem(2, "Salary", TxType.INCOME, 9_000, 1, categoryId = 4, recurrence = Recurrence(Frequency.MONTHLY, 1, d("2026-12-25")), nextDate = d("2026-12-25"))
+        val x = SafeToSpendPlanner.compute(Analytics(listOf(cash), categories, emptyList()), listOf(cash), listOf(salary), emptyList(), december, today, atHand = 1_000)
+        assertEquals(9_000L, x.input.income); assertEquals(1_000L, x.total)
     }
 
     @Test fun onlyTransfersAndLooseGoalsAreMoved() {
@@ -465,8 +492,8 @@ class CopilotTest {
 
     @Test fun affordability() {
         val yes = copilot.answer("can i buy this", context(*sample), amount = 100_000)
-        assertEquals(listOf(Arg.Money(700_000), Arg.Money(600_000)), yes.messages[0].args)
-        val no = copilot.answer("can i buy this", context(*sample), amount = 900_000)
+        assertEquals(listOf(Arg.Money(1_000_000), Arg.Money(900_000)), yes.messages[0].args)
+        val no = copilot.answer("can i buy this", context(*sample), amount = 1_200_000)
         assertEquals(Arg.Money(200_000), no.messages[0].args[0])
     }
 

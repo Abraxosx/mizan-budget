@@ -36,7 +36,7 @@ class ExplorerTest {
     private val context = FinanceContext(
         today, period, BudgetCycle.Monthly(1), "IQD", analytics, transactions, listOf(AccountBalance(cash, 2_000_000, 2_000_000, 2_000_000)),
         listOf(BudgetPlanner.view(Budget(1, "Dining", listOf(10), 150_000, RolloverMode.NONE, period.start), analytics, BudgetCycle.Monthly(1), period, today)), listOf(Goal(4, "Vacation", GoalKind.SAVINGS, 900_000, saved = 50_000)), emptyList(), emptyList(),
-        SafeToSpendPlanner.compute(analytics, listOf(cash), emptyList(), emptyList(), period, today, 0, 0) { _, a -> a }, categories,
+        SafeToSpendPlanner.compute(analytics, listOf(cash), emptyList(), emptyList(), period, today), categories,
     )
     private fun member(id: String, name: String) = FamilyMember(id, name, FamilyRole.ADULT, "", "")
     private fun shared(id: String, who: String, date: String, amount: Long, category: String) = FamilyEntry(id, who, FamilyKind.EXPENSE, amount, CalendarDate.parse(date), category, paidBy = who)

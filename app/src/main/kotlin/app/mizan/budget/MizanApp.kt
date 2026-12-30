@@ -152,7 +152,7 @@ val appModule: Module = module {
     viewModel { TransactionsViewModel(get(), get(), get(), get(), get()) }
     viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { CopilotViewModel(get(), get(), get(), get(), get(), get(), get(), app.mizan.budget.ai.Speaker(androidContext()), get()) }
-    viewModel { app.mizan.budget.ui.screens.ExtrasViewModel(get<MizanDatabase>().links(), get(), get(), get(), get(), get(), get()) }
+    viewModel { app.mizan.budget.ui.screens.ExtrasViewModel(get<MizanDatabase>().links(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { WealthViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { ShoppingViewModel(get(), get(), get(), get()) }
     viewModel { BucketsViewModel(get(), get()) }
@@ -201,7 +201,9 @@ class MizanApp : Application() {
         if (settings.now().homeLayout < 3) settings.update { val (order, hidden) = HomeCard.withShortcuts(it.homeCards, it.hiddenCards); it.copy(homeLayout = 3, homeCards = order, hiddenCards = hidden) }
         if (settings.now().homeLayout < 4) settings.update { if (HomeCard.isDefault16(it.homeCards, it.hiddenCards)) it.copy(homeLayout = 4, homeCards = HomeCard.entries.toList(), hiddenCards = HomeCard.HIDDEN, compactCards = HomeCard.COMPACT) else it.copy(homeLayout = 4) }
         // Accounts first, the entries right under what remains, Insights and Reports one tap away. An own arrangement stays.
-        if (settings.now().homeLayout < 5) settings.update { if (HomeCard.isDefault23(it.homeCards, it.hiddenCards)) it.copy(homeLayout = 5, homeCards = HomeCard.entries.toList()) else it.copy(homeLayout = 5) }
+        if (settings.now().homeLayout < 5) settings.update { if (HomeCard.isDefault23(it.homeCards, it.hiddenCards)) it.copy(homeLayout = 6, homeCards = HomeCard.entries.toList(), hiddenCards = HomeCard.HIDDEN) else it.copy(homeLayout = 5) }
+        // The four quick buttons are something to add now. Whoever arranged Home keeps them.
+        if (settings.now().homeLayout < 6) settings.update { if (HomeCard.isDefault24(it.homeCards, it.hiddenCards)) it.copy(homeLayout = 6, hiddenCards = HomeCard.HIDDEN) else it.copy(homeLayout = 6) }
         if (!s.liveChosen) {
             val local = s.baseCurrency == s.streetCurrency
             val own = !s.streetOn && fx.quotes().first().any { it.manual && it.base == "USD" && it.quote == s.streetCurrency }
@@ -255,12 +257,13 @@ class MizanApp : Application() {
             val gate = koin.get<StartupGate>()
             gate.open()
             if (!gate.isReady()) return@launch
+            runCatching { koin.get<app.mizan.budget.data.RoomLedgerRepository>().tidy() }
             koin.get<app.mizan.budget.data.Journal>().start(this)
             launch { copyAfterChanges(koin.get(), koin.get()) }
             launch { livePrices(koin.get(), koin.get()) }
             launch { koin.get<RoomShoppingRepository>().items().debounce(1_000).collect { ShoppingWidget.refresh(this@MizanApp) } }
             koin.get<FinanceStore>().state.filterNotNull()
-                .distinctUntilChangedBy { listOf(it.context.safe.total, it.context.safe.leftToday, it.settings, it.context.budgets, it.buckets, it.context.recurring, it.allShortcuts, it.transactions.size) }
+                .distinctUntilChangedBy { listOf(it.context.safe, it.settings, it.context.budgets, it.buckets, it.context.recurring, it.allShortcuts, it.transactions.size) }
                 .debounce(1_000)
                 .collect { s -> MoneyWidgets.refresh(this@MizanApp); watch(s) }
         }

@@ -66,7 +66,7 @@ class RecapTest {
     private var ids = 0L
     private fun entry(ago: Int, amount: Long, payee: String = "Cafe", income: Boolean = false) = today.plusDays(-ago).let { d -> Transaction(++ids, if (income) TxType.INCOME else TxType.EXPENSE, 1, if (income) amount else -amount, "IQD", d, d.epochDay * 86_400_000, if (income) 20 else 10, payee) }
     private fun context(l: List<Transaction>): FinanceContext = Analytics(listOf(cash), categories, l).let { a ->
-        FinanceContext(today, period, app.mizan.core.math.BudgetCycle.Monthly(1), "IQD", a, l, listOf(AccountBalance(cash, 0, 0, 0)), emptyList(), emptyList(), emptyList(), emptyList(), SafeToSpendPlanner.compute(a, listOf(cash), emptyList(), emptyList(), period, today, 0, 0) { _, x -> x }, categories)
+        FinanceContext(today, period, app.mizan.core.math.BudgetCycle.Monthly(1), "IQD", a, l, listOf(AccountBalance(cash, 0, 0, 0)), emptyList(), emptyList(), emptyList(), emptyList(), SafeToSpendPlanner.compute(a, listOf(cash), emptyList(), emptyList(), period, today), categories)
     }
 
     @Test fun theWeekInThreeSentences() {

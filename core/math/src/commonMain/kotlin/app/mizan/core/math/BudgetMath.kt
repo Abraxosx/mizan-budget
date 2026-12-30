@@ -71,34 +71,75 @@ object BudgetMath {
     }
 }
 
+/**
+ * [atHand] is the money that is really there now: the balances of the everyday accounts, however it came in. Everything
+ * else that lowers the figure is a promise that still has to be kept before the next salary. [income], [goalContributions],
+ * [sinkingFunds] and [spent] describe the whole period and are there to be shown and compared.
+ */
 data class SafeToSpendInput(
-    val income: Long,
+    val atHand: Long,
+    /** Bills and waiting payments before the next salary. */
     val upcomingBills: Long,
-    val goalContributions: Long,
-    val sinkingFunds: Long,
-    val spent: Long,
-    val spentToday: Long,
+    /** What is still to be put into savings in this period. */
+    val savingsToGo: Long = 0,
+    /** What is still to be set aside for coming bills in this period. */
+    val fundsToGo: Long = 0,
+    /** Money that lies in these accounts but was promised to goals. */
+    val promised: Long = 0,
+    val income: Long = 0,
+    val goalContributions: Long = 0,
+    val sinkingFunds: Long = 0,
+    val spent: Long = 0,
+    val spentToday: Long = 0,
 )
 
 data class SafeToSpend(
     val input: SafeToSpendInput,
     val total: Long,
+    /** Days the money has to last, counting today. Never less than one. */
     val daysRemaining: Int,
-    /** Allowance for the whole of today, before today's spending. */
+    /** What each day until the salary may cost. Nothing when the total is used up. */
     val dailyAllowance: Long,
-    val leftToday: Long,
+    /** The day the next salary is expected. */
+    val nextSalary: CalendarDate,
 )
 
 object SafeToSpendMath {
-    fun compute(i: SafeToSpendInput, period: Period, today: CalendarDate): SafeToSpend {
-        val reserved = MoneyMath.sum(listOf(i.upcomingBills, i.goalContributions, i.sinkingFunds, i.spent))
-        val total = MoneyMath.sub(i.income, reserved)
-        val days = period.daysRemaining(today)
-        val morning = MoneyMath.add(total, i.spentToday)
-        // Floor division: rounding up would promise money that is not there.
-        val daily = if (days == 0 || morning <= 0) 0L else morning / days
-        return SafeToSpend(i, total, days, daily, MoneyMath.sub(daily, i.spentToday))
+    /** `safe to spend / max(1, days until the next salary)`. Rounded down: rounding up would promise money that is not there. */
+    fun compute(i: SafeToSpendInput, nextSalary: CalendarDate, today: CalendarDate): SafeToSpend {
+        val total = MoneyMath.sub(i.atHand, MoneyMath.sum(listOf(i.upcomingBills, i.savingsToGo, i.fundsToGo, i.promised)))
+        val days = maxOf(1, today.daysUntil(nextSalary))
+        return SafeToSpend(i, total, days, if (total <= 0) 0L else total / days, nextSalary)
     }
+}
+
+/** When the next salary comes. Pure, so the first of a month, a leap day and a moved payday are all testable. */
+object SalaryDay {
+    /**
+     * [moved] is the day somebody gave when the salary was late or early, [last] the day the last one was written down.
+     * On the payday itself the money has to last one more day, until the salary is in; from then on it lasts to the next one.
+     */
+    fun next(cycle: BudgetCycle, moved: CalendarDate?, last: CalendarDate?, today: CalendarDate): CalendarDate {
+        val p = cycle.periodContaining(today)
+        if (moved != null && moved >= today && !arrived(p, moved, last)) return moved
+        return if (p.start == today && !arrived(p, p.start, last)) today else p.end.plusDays(1)
+    }
+
+    /** Whether the salary expected on [day] is in. It may come early, by up to half a period. */
+    fun arrived(p: Period, day: CalendarDate, last: CalendarDate?): Boolean = last != null && last > day.plusDays(-maxOf(1, p.days / 2))
+
+    /**
+     * Whether to ask "Is your salary in?" when the app opens. [asked] is the day it was last answered or put off.
+     * The question waits a few days for somebody who does not open the app on the payday.
+     */
+    fun ask(cycle: BudgetCycle, moved: CalendarDate?, last: CalendarDate?, asked: CalendarDate?, today: CalendarDate): Boolean {
+        val p = cycle.periodContaining(today)
+        // A day that was given replaces the one of the calendar for this salary.
+        val day = moved?.takeIf { it > p.start.plusDays(-maxOf(1, p.days / 2)) } ?: p.start
+        return day.daysUntil(today) in 0..WAIT && !arrived(p, day, last) && (asked == null || asked < day)
+    }
+
+    private const val WAIT = 5
 }
 
 object LedgerMath {

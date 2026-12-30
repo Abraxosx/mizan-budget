@@ -233,7 +233,7 @@ class HousekeepingWorker(context: Context, params: WorkerParameters) : Coroutine
         val recap = if (s.digest == Digest.WEEKLY && !s.hideBalances && state.analytics.earliest != null) WeekRecap.of(state.analytics, state.today).lines(amounts = !s.locked).map(f::plainMessage) else emptyList()
         val lines = recap + listOfNotNull(
             if (bills > 0) f.t("Bills in the next 7 days: %1", f.digits("$bills")) else null,
-            if (over > 0) f.t("Budgets over their limit: %1", f.digits("$over")) else f.t("All budgets are within their limits."),
+            if (over > 0) f.t("Categories over their limit: %1", f.digits("$over")) else f.t("Every category is within its limit."),
             if (waiting > 0) f.t("Alerts to review: %1", f.digits("$waiting")) else null,
             if (found > 0) f.t("Things worth a look: %1", f.digits("$found")) else null,
         )

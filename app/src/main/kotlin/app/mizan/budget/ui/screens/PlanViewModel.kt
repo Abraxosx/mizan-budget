@@ -258,7 +258,23 @@ class PlanViewModel(
     fun deleteDebt(d: Debt) = work { planning.deleteDebt(d.id); Messages.show("Deleted", undo = { planning.saveDebt(d) }) }
     fun saveRecurring(r: RecurringItem, done: () -> Unit) = work(done) { planning.saveRecurring(r); planning.postDueItems(Clock.today(), Clock.now()) }
     fun deleteRecurring(r: RecurringItem) = work { planning.deleteRecurring(r.id); Messages.show("Deleted", undo = { planning.saveRecurring(r) }) }
-    fun saveSubscription(r: RecurringItem, info: SubscriptionInfo, done: () -> Unit) = work(done) { planning.saveSubscription(r, info); planning.postDueItems(Clock.today(), Clock.now()) }
+    /** [paidOn] writes the payment of an invoice down as well, tied to the subscription. [saved] gets its id. */
+    fun saveSubscription(r: RecurringItem, info: SubscriptionInfo, paidOn: CalendarDate? = null, saved: (Long) -> Unit = {}, done: () -> Unit) = work(done) {
+        val id = planning.saveSubscription(app.mizan.core.domain.Renewals.settle(r, info), info)
+        if (paidOn != null) paid(r.copy(id = id), paidOn)
+        saved(id)
+        planning.postDueItems(Clock.today(), Clock.now())
+    }
+    private suspend fun paid(r: RecurringItem, on: CalendarDate): Long = ledger.save(
+        app.mizan.core.domain.EntryDraft(type = TxType.EXPENSE, accountId = r.accountId, amount = r.amount, date = on, utcMillis = Clock.now() - on.daysUntil(Clock.today()) * 86_400_000L, categoryId = r.categoryId, payee = r.name, note = r.note, source = app.mizan.core.domain.TxSource.RECURRING, recurringId = r.id),
+    )
+    /** One tap: the payment is written down today and the next time begins. One undo takes both back. */
+    fun renew(r: RecurringItem, info: SubscriptionInfo, pay: Boolean = true) = work {
+        val (next, fresh) = app.mizan.core.domain.Renewals.renew(r, info, Clock.today())
+        val entry = if (pay) paid(r, Clock.today()) else null
+        planning.saveSubscription(next, fresh)
+        Messages.show("%1 is active again", r.name, undo = { entry?.let { ledger.trashTransactions(setOf(it)) }; planning.saveSubscription(r, info) })
+    }
     fun deleteSubscription(r: RecurringItem, info: SubscriptionInfo) = work { planning.deleteRecurring(r.id); Messages.show("Deleted", undo = { planning.saveSubscription(r, info) }) }
     /** Confirmed by hand: this one is worth its money for another quarter. */
     fun used(r: RecurringItem, s: FinanceState) = work { val old = s.subscriptions[r.id] ?: SubscriptionInfo(r.id); planning.saveSubscription(r, old.copy(lastUsed = s.today)); Messages.show("Good to know", undo = { planning.saveSubscription(r, old) }) }
@@ -267,7 +283,7 @@ class PlanViewModel(
     fun payday(amount: Long, accountId: Long, categoryId: Long?, payee: String, steps: List<PaydayStep>, savingsName: String, done: () -> Unit) = work(done) {
         val today = Clock.today(); val now = Clock.now()
         val d = payday.run(app.mizan.core.domain.EntryDraft(type = TxType.INCOME, accountId = accountId, amount = amount, date = today, utcMillis = now, categoryId = categoryId, payee = payee), steps, savingsName, store.current(), today, now)
-        settings.update { it.copy(lastPayday = today.epochDay) }
+        settings.update { it.copy(lastPayday = today.epochDay, nextSalaryPromptDate = 0) }
         Messages.show("Payday is done", undo = { payday.undo(d) })
     }
     fun saveShortcut(x: QuickShortcut, done: () -> Unit = {}) = work(done) { planning.saveShortcut(x) }

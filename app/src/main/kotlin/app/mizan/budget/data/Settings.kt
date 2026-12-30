@@ -32,7 +32,7 @@ enum class HomeCard {
         /** What a new person sees. A few calm cards; notices show up only when there is something to say. */
         /** The only ones while it has to be simple. */
         val SIMPLE = setOf(SAFE, ACTIONS, PILLS, LOOKS, START, DUE, CHECKIN, ALERTS, SPEED, ACCOUNTS, BUDGETS, RECENT)
-        val SHOWN = setOf(SAFE, ACTIONS, PILLS, LOOKS, START, DUE, CHECKIN, CONSCIENCE, ALERTS, CASH, SPEED, ACCOUNTS, BUDGETS, RECENT)
+        val SHOWN = setOf(SAFE, PILLS, LOOKS, START, DUE, CHECKIN, CONSCIENCE, ALERTS, CASH, SPEED, ACCOUNTS, BUDGETS, RECENT)
         /** Everything else waits in the catalog. */
         val HIDDEN: Set<HomeCard> = entries.toSet() - SHOWN
         val COMPACT = emptySet<HomeCard>()
@@ -41,6 +41,9 @@ enum class HomeCard {
         private val fourth = listOf(SAFE, ACTIONS, PILLS, START, DUE, CHECKIN, CONSCIENCE, ALERTS, CASH, SPEED, ACCOUNTS, BUDGETS, RECENT)
         /** Whoever never moved, added or took away a card of the default. */
         fun isDefault23(order: List<HomeCard>, hidden: Set<HomeCard>): Boolean = order.filter { it in fourth } == fourth && order.filter { it !in hidden && it != LOOKS } == fourth
+
+        /** The default of version 2.4 still had the four quick buttons. */
+        fun isDefault24(order: List<HomeCard>, hidden: Set<HomeCard>): Boolean = order == entries.toList() && hidden == HIDDEN - ACTIONS
 
         /** The order before Home could be edited, and what was hidden then. Whoever never changed it gets the new default. */
         private val before = listOf(SAFE, SHORTCUTS, ALERTS, CASH, TEMPLATES, ACCOUNTS, RATE, BUDGETS, PACE, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT)
@@ -201,6 +204,10 @@ data class AppSettings(
     val findByEmail: Boolean = false,
     /** Routes of the tools in the first row, with commas. Empty shows the usual ones. */
     val pinnedTools: String = "",
+    /** The payday the question "Is your salary in?" was last answered for. */
+    val salaryAskedOn: Long = 0,
+    /** The day the salary was said to arrive instead, as days since 1970. 0 follows the calendar. */
+    val nextSalaryPromptDate: Long = 0,
     /** The four places of the bottom bar, as routes. Empty is the default */
     val bottomTabs: String = "",
     /** The person decided about ready categories that are missing */
@@ -358,6 +365,8 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             p[K_HANDLE] = s.handle
             p[K_FIND] = s.findByEmail
             p[K_PINNED] = s.pinnedTools
+            p[K_SALARY_ASKED] = s.salaryAskedOn
+            p[K_NEXT_SALARY] = s.nextSalaryPromptDate
             p[K_BOTTOM_TABS] = s.bottomTabs
             p[K_READY_ASKED] = s.readyAsked
             p[K_LAST_MIRROR] = s.lastMirrorAt
@@ -559,6 +568,8 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             handle = p[K_HANDLE] ?: d.handle,
             findByEmail = p[K_FIND] ?: d.findByEmail,
             pinnedTools = p[K_PINNED] ?: d.pinnedTools,
+            salaryAskedOn = p[K_SALARY_ASKED] ?: d.salaryAskedOn,
+            nextSalaryPromptDate = p[K_NEXT_SALARY] ?: d.nextSalaryPromptDate,
             bottomTabs = p[K_BOTTOM_TABS] ?: d.bottomTabs,
             readyAsked = p[K_READY_ASKED] ?: d.readyAsked,
             lastMirrorAt = p[K_LAST_MIRROR] ?: d.lastMirrorAt,
@@ -697,6 +708,8 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val K_HANDLE = string("handle")
         val K_FIND = boolean("find_email")
         val K_PINNED = string("pinned_tools")
+        val K_SALARY_ASKED = long("salary_asked")
+        val K_NEXT_SALARY = long("next_salary")
         val K_BOTTOM_TABS = string("bottom_tabs")
         val K_READY_ASKED = boolean("ready_asked")
         val K_LAST_MIRROR = long("last_mirror")
@@ -801,7 +814,7 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val FAILURE_BOOT = int("failure_boot")
         val LOCAL_ONLY = setOf(
             "onboarded", "demo", "account_later", "account_reset", "drive_mirror", "last_mirror", "gold_gram", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
-            "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "crash_asked", "sms", "last_digest",
+            "last_backup", "last_drive", "seen", "tour_seen", "llm", "llm_url", "crash", "crash_asked", "sms", "last_digest",
             "failures", "failure_boot", "last_failure", "pending_base", "last_report", "last_reminder", "notified_planned", "voice_notice",
             "last_fx", "phone_id", "account_email", "account_ready", "account_separate", "account_key_here", "account_loading", "account_problem", "account_backup", "account_server", "last_account", "last_street", "last_assets", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",
         )

@@ -2,6 +2,7 @@ package app.mizan.core.math
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -206,19 +207,50 @@ class BudgetMathTest {
         assertEquals(BudgetLevel.OK, BudgetMath.status(0, 0, 0, dec, d("2026-12-15")).level)
     }
 
-    @Test fun safeToSpendRecalculatesDaily() {
-        val input = SafeToSpendInput(1_000_000, 200_000, 100_000, 50_000, 340_000, 10_000)
-        val r = SafeToSpendMath.compute(input, dec, d("2026-12-22"))
-        assertEquals(310_000L, r.total)
-        assertEquals(10, r.daysRemaining)
-        assertEquals(32_000L, r.dailyAllowance)
-        assertEquals(22_000L, r.leftToday)
+    private fun safe(atHand: Long, salary: String, today: String, bills: Long = 0) = SafeToSpendMath.compute(SafeToSpendInput(atHand, bills), d(salary), d(today))
+
+    @Test fun safeToSpendStartsWithTheMoneyThatIsThere() {
+        val r = SafeToSpendMath.compute(SafeToSpendInput(1_000_000, 200_000, 100_000, 50_000, 40_000, income = 9, spent = 7), d("2027-01-01"), d("2026-12-22"))
+        assertEquals(610_000L, r.total); assertEquals(10, r.daysRemaining); assertEquals(61_000L, r.dailyAllowance)
+    }
+
+    @Test fun theDailyFigureLastsUntilTheSalary() {
+        for ((salary, today, days) in listOf(
+            Triple("2027-01-01", "2026-12-30", 2), Triple("2026-12-15", "2026-12-01", 14), Triple("2026-12-25", "2026-11-25", 30), Triple("2026-12-26", "2026-12-25", 1),
+            Triple("2026-12-25", "2026-12-25", 1), Triple("2028-03-01", "2028-02-28", 2), Triple("2027-03-01", "2027-02-28", 1), Triple("2028-02-29", "2028-02-01", 28),
+        )) safe(900_001, salary, today).let { assertEquals(days, it.daysRemaining, "$today to $salary"); assertEquals(900_001L / days, it.dailyAllowance) }
     }
 
     @Test fun safeToSpendNeverPromisesMoneyWhenNegative() {
-        val r = SafeToSpendMath.compute(SafeToSpendInput(100, 200, 0, 0, 0, 0), dec, d("2026-12-22"))
-        assertEquals(-100L, r.total)
-        assertEquals(0L, r.dailyAllowance)
+        safe(100, "2027-01-01", "2026-12-22", bills = 200).let { assertEquals(-100L, it.total); assertEquals(0L, it.dailyAllowance) }
+        safe(200, "2027-01-01", "2026-12-22", bills = 200).let { assertEquals(0L, it.total); assertEquals(0L, it.dailyAllowance) }
+    }
+
+    private fun next(day: Int, today: String, moved: String? = null, last: String? = null) = SalaryDay.next(BudgetCycle.Monthly(day), moved?.let(::d), last?.let(::d), d(today)).toString()
+
+    @Test fun theNextSalaryFollowsTheCalendar() {
+        assertEquals("2027-01-01", next(1, "2026-12-30")); assertEquals("2027-01-15", next(15, "2026-12-15", last = "2026-12-15")); assertEquals("2026-12-25", next(25, "2026-12-24"))
+        // On the payday the money lasts one more day, until the salary is in. It may have come early.
+        assertEquals("2026-12-25", next(25, "2026-12-25", last = "2026-11-25")); assertEquals("2027-01-25", next(25, "2026-12-25", last = "2026-12-25")); assertEquals("2027-01-25", next(25, "2026-12-25", last = "2026-12-22"))
+        assertEquals("2028-02-29", next(31, "2028-02-10")); assertEquals("2027-02-28", next(31, "2027-02-10")); assertEquals("2027-01-31", next(31, "2026-12-31", last = "2026-12-31"))
+    }
+
+    @Test fun aMovedPaydayCountsAtOnceAndOnlyOnce() {
+        assertEquals("2026-12-26", next(25, "2026-12-25", moved = "2026-12-26", last = "2026-11-25"))
+        assertEquals("2026-12-26", next(25, "2026-12-26", moved = "2026-12-26", last = "2026-11-25"))
+        assertEquals("2027-01-25", next(25, "2026-12-26", moved = "2026-12-26", last = "2026-12-26"))
+        assertEquals("2027-01-25", next(25, "2026-12-27", moved = "2026-12-26", last = "2026-11-25"))
+        // Moved ahead of time.
+        assertEquals("2027-01-28", next(25, "2027-01-20", moved = "2027-01-28", last = "2026-12-25"))
+    }
+
+    @Test fun theQuestionWaitsForTheDayThatWasGiven() {
+        fun ask(today: String, moved: String? = null, last: String? = "2026-11-25", asked: String? = null) = SalaryDay.ask(BudgetCycle.Monthly(25), moved?.let(::d), last?.let(::d), asked?.let(::d), d(today))
+        assertFalse(ask("2026-12-24")); assertTrue(ask("2026-12-25")); assertTrue(ask("2026-12-27")); assertFalse(ask("2026-12-31"))
+        assertFalse(ask("2026-12-25", last = "2026-12-25")); assertTrue(ask("2026-12-25", last = null))
+        assertFalse(ask("2026-12-25", moved = "2026-12-28", asked = "2026-12-25")); assertFalse(ask("2026-12-27", moved = "2026-12-28", asked = "2026-12-25")); assertTrue(ask("2026-12-28", moved = "2026-12-28", asked = "2026-12-25"))
+        assertFalse(ask("2026-12-28", moved = "2026-12-28", asked = "2026-12-28")); assertFalse(ask("2026-12-26", asked = "2026-12-25"))
+        assertTrue(ask("2027-01-25", moved = "2026-12-28", last = "2026-12-28", asked = "2026-12-28"))
     }
 
     @Test fun reconciliation() {

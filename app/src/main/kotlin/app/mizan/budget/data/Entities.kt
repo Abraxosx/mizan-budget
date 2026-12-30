@@ -49,6 +49,8 @@ data class AccountEntity(
     val pinned: Boolean,
     val cardTail: String?,
     @ColumnInfo(defaultValue = "0") val savings: Boolean = false,
+    /** Since when the starting balance counts. Filled in for every account by [AccountsAndFood]. */
+    val openedOn: CalendarDate? = null,
     val deletedAt: Long? = null,
 )
 
@@ -195,7 +197,7 @@ data class ReceiptTextEntity(
     tableName = "subscriptions",
     foreignKeys = [ForeignKey(entity = RecurringEntity::class, parentColumns = ["id"], childColumns = ["recurringId"], onDelete = ForeignKey.CASCADE)],
 )
-data class SubscriptionEntity(@PrimaryKey val recurringId: Long, val preset: String, val trialEnds: CalendarDate?, val pausedOn: CalendarDate?, val remindDays: Int, val lastUsed: CalendarDate? = null)
+data class SubscriptionEntity(@PrimaryKey val recurringId: Long, val preset: String, val trialEnds: CalendarDate?, val pausedOn: CalendarDate?, val remindDays: Int, val lastUsed: CalendarDate? = null, val endsOn: CalendarDate? = null, @ColumnInfo(defaultValue = "") val reminders: String = "")
 
 /** What a bill cost and since when. The first row is the price it began with. */
 @Entity(

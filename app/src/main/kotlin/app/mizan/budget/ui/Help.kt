@@ -54,18 +54,30 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /** What the buttons in the help can start. Outside of the app itself, such as in a test of one page, they do nothing. */
-class HelpActions(val go: (String) -> Unit = {}, val expense: () -> Unit = {}, val salary: () -> Unit = {}, val savings: () -> Unit = {}, val tour: () -> Unit = {})
+class HelpActions(val go: (String) -> Unit = {}, val expense: () -> Unit = {}, val salary: () -> Unit = {}, val savings: () -> Unit = {}, val tour: () -> Unit = {}, val fullTour: () -> Unit = {})
 
 val LocalHelp = staticCompositionLocalOf { HelpActions() }
 
+/** The pages that stand on the bottom bar. Each of them has the assistant in its upper corner. */
+val LocalTabs = androidx.compose.runtime.compositionLocalOf { emptySet<String>() }
+
+/** Mizan is one tap away from every main page. */
+@Composable
+fun AskMizanButton() {
+    val route = (androidx.lifecycle.compose.LocalLifecycleOwner.current as? androidx.navigation.NavBackStackEntry)?.destination?.route?.substringBefore('?') ?: return
+    if (route == "copilot" || route !in LocalTabs.current) return
+    val help = LocalHelp.current
+    androidx.compose.material3.FilledTonalIconButton({ help.go("copilot") }, Modifier.testTag("ask_mizan")) { Icon(Icons.Rounded.AutoAwesome, t("Ask Mizan"), Modifier.size(22.dp)) }
+}
+
 /** One question somebody has on a page, with its answer in steps and a way to do it right now. */
 enum class HelpTopic(val title: String, val steps: List<String>, val start: (HelpActions) -> Unit) {
-    SALARY("How do I add my salary?", listOf("Tap Salary on Home.", "Type the amount and tap Save.", "Mizan then offers to divide it over your categories."), { it.salary() }),
-    EXPENSE("How do I add an expense?", listOf("Tap Expense on Home, or the + button in the bottom bar.", "Type the amount and choose a category.", "Tap Save."), { it.expense() }),
-    LIMIT("How do I set a monthly limit for a category?", listOf("Tap Categories on Home.", "Tap Set limit next to the category.", "Type the amount, or tap % of income and type a percentage. Then tap the check mark."), { it.go("categories") }),
+    SALARY("How do I add my salary?", listOf("Hold the + button and tap Salary.", "Type the amount and tap Save.", "Mizan then offers to divide it over your categories."), { it.salary() }),
+    EXPENSE("How do I add an expense?", listOf("Tap the + button in the bottom bar.", "Type the amount and choose a category.", "Tap Save."), { it.expense() }),
+    LIMIT("How do I set a monthly limit for a category?", listOf("Open Tools, Limits.", "Tap Set limit next to the category.", "Type the amount, or tap % of income and type a percentage. Then tap the check mark."), { it.go("budgets") }),
     SAVINGS("How do I put money in savings?", listOf("Tap Savings on Home.", "Type the amount, or tap a percentage of your income.", "Choose a savings account or a goal and tap Save. Nothing of it counts as spent."), { it.savings() }),
-    CATEGORY("How do I make a new category?", listOf("Tap Categories on Home, then Add category.", "Type a name and, if you like, a monthly limit.", "Tap Save."), { it.go("categories") }),
-    DIVIDE("How do I divide my income?", listOf("Tap Divide money.", "Give each category an amount, or let 50/30/20 do it.", "Tap Save limits."), { it.go("divide") }),
+    CATEGORY("How do I make a new category?", listOf("Open Tools, Categories, then tap Add category.", "Type a name and choose an icon and a color.", "Tap Save."), { it.go("categories") }),
+    DIVIDE("How do I divide my income?", listOf("Open Limits and tap Auto-fill your limits from your income.", "Give each category an amount, or let 50/30/20 do it.", "Tap Save limits."), { it.go("divide") }),
     FIND("How do I find an old entry?", listOf("Tap the search icon and type a shop or a note.", "Or swipe the month at the top to see earlier ones.", "The filter shows only one category, account or person."), { it.go("transactions") }),
     CORRECT("How do I correct or delete an entry?", listOf("Tap the entry, then tap Edit.", "To delete it, swipe it to the side.", "Tap Undo if it was a mistake."), { it.go("transactions") }),
     WHERE("Where does my money go?", listOf("Overview shows your largest categories.", "Tap one to see its entries.", "Trends shows how the months compare."), { it.go("insights") }),
@@ -94,7 +106,7 @@ enum class HelpTopic(val title: String, val steps: List<String>, val start: (Hel
 
 enum class HelpPage(val title: String, val about: String, val topics: List<HelpTopic>) {
     HOME("Home", "Home shows what you can still spend this month and what is coming. The four buttons are what you need every day.", listOf(HelpTopic.SALARY, HelpTopic.LIMIT, HelpTopic.SAVINGS)),
-    BUDGETS("Categories and limits", "Here is every category with what you want to spend there each month, and what is left of it. Tap a number to change it.", listOf(HelpTopic.LIMIT, HelpTopic.CATEGORY, HelpTopic.DIVIDE)),
+    BUDGETS("Limits and categories", "Limits say what each category may cost a month and how much is left. Categories are where you name, sort and hide them.", listOf(HelpTopic.LIMIT, HelpTopic.CATEGORY, HelpTopic.DIVIDE)),
     TRANSACTIONS("Entries", "Everything you spent, earned and moved, newest first.", listOf(HelpTopic.EXPENSE, HelpTopic.FIND, HelpTopic.CORRECT)),
     INSIGHTS("Insights", "Charts of your own numbers: where the money goes, how it changes, and what comes next.", listOf(HelpTopic.WHERE, HelpTopic.CHART, HelpTopic.REPORT)),
     FAMILY("Family budget", "A shared budget for one household. The others see only what you share.", listOf(HelpTopic.FAMILY, HelpTopic.SHARE, HelpTopic.TRY)),
@@ -183,7 +195,10 @@ private fun HelpSheet(page: HelpPage, onDismiss: () -> Unit) {
                 }
             }
             FilledTonalButton({ leave { help.go("copilot") } }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("help_ask")) { Icon(Icons.Rounded.AutoAwesome, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(t("Ask the assistant")) }
-            TextButton({ leave { help.tour() } }, Modifier.fillMaxWidth().testTag("help_tour")) { Text(t("Show the short tour")) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.OutlinedButton({ leave { help.fullTour() } }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("help_full_tour")) { Text(t("Full tour"), maxLines = 1) }
+                TextButton({ leave { help.tour() } }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("help_tour")) { Text(t("Short tour"), maxLines = 1) }
+            }
         }
     }
 }
@@ -196,37 +211,3 @@ private fun NumberedStep(n: Int, text: String) {
     }
 }
 
-private class TourCard(val title: String, val text: String, val icon: ImageVector, val color: Long)
-
-private val tourCards = listOf(
-    TourCard("Add your salary", "Tap Salary on Home and type the amount. Mizan then knows what you have for the month.", Icons.Rounded.Payments, 0xFF2F8F5B),
-    TourCard("Set your limits", "Tap Categories and give each one a monthly limit. Or tap Divide money and do them all at once.", Icons.Rounded.Tune, 0xFF0F766E),
-    TourCard("Watch your savings grow", "Tap Savings whenever you put something aside. You see each month, and where it leads in 1 and 5 years.", Icons.Rounded.Savings, 0xFF7A6BC4),
-)
-
-/** Three cards for somebody new. They can be skipped at once and opened again from every help page. */
-@Composable
-fun ShortTour(onDone: () -> Unit) {
-    val pager = rememberPagerState { tourCards.size }
-    val scope = rememberCoroutineScope()
-    BottomSheet(onDone) {
-        Column(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }.navigationBarsPadding().padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            HorizontalPager(pager, Modifier.fillMaxWidth().testTag("tour")) { i ->
-                val card = tourCards[i]
-                Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 12.dp).heightIn(min = 230.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-                    IconTile(card.icon, card.color, size = 84.dp)
-                    Text(t(card.title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                    Text(t(card.text), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                repeat(tourCards.size) { i -> Box(Modifier.size(if (i == pager.currentPage) 10.dp else 8.dp).clip(CircleShape).background(if (i == pager.currentPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(onDone, Modifier.testTag("tour_skip")) { Text(t("Skip")) }
-                val last = pager.currentPage == tourCards.lastIndex
-                Button({ if (last) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("tour_next")) { Text(if (last) t("Start") else t("Next")) }
-            }
-        }
-    }
-}

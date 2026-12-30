@@ -103,7 +103,7 @@ private fun amountOf(h: Holding, f: Formatter): String = when (h.kind) {
 
 /** Everything with a price, wherever it is kept. */
 @Composable
-fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, onBack: () -> Unit) {
+fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, onBack: () -> Unit, gold: Boolean = false) {
     val f = fmt
     val busy by vm.busy.collectAsStateWithLifecycle()
     val views = remember(s.assets) { s.assets.values.flatMap { it.views }.sortedByDescending { it.base } }
@@ -116,13 +116,15 @@ fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, onBack: () -> Unit) 
     }) { inner ->
         ScreenList(inner) {
             if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            // Somebody who asked for the price of gold sees it first.
+            if (gold) item(key = "metals") { androidx.compose.foundation.layout.Box(Modifier.testTag("gold_first")) { MetalCard(s, org.koin.androidx.compose.koinViewModel()) } }
             if (views.isEmpty()) {
                 item(key = "none") { EmptyState(Icons.Rounded.TrendingUp, t("Nothing here yet"), t("Add coins, gold, shares, a home or a car. Prices of coins, gold and shares update by themselves, for free.")) }
-                item(key = "metals") { MetalCard(s, org.koin.androidx.compose.koinViewModel()) }
+                if (!gold) item(key = "metals") { MetalCard(s, org.koin.androidx.compose.koinViewModel()) }
                 item(key = "link") { SectionCard { app.mizan.budget.ui.NavRow(t("Link a wallet or an exchange"), Icons.Rounded.Link, t("Mizan reads the balance and never moves money")) { linking = true } } }
                 return@ScreenList
             }
-            item(key = "metals") { MetalCard(s, org.koin.androidx.compose.koinViewModel()) }
+            if (!gold) item(key = "metals") { MetalCard(s, org.koin.androidx.compose.koinViewModel()) }
             item(key = "total") {
                 val total = views.sumOf { it.base }
                 val today = views.sumOf { v -> v.holding.changeBps?.let { c -> MoneyMath.mulDiv(v.base, c, MoneyMath.BPS + c) } ?: 0L }

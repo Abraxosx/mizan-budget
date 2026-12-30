@@ -135,7 +135,7 @@ val homeWidgets: List<HomeWidget> = listOf(
     HomeWidget(HomeCard.PLAN, "Your plan", "What your savings plan wants, and how this period goes", Icons.Rounded.PieChart, 0xFF0F766E, PLAN, sizes = false),
     HomeWidget(HomeCard.CHECKIN, "Weekly look", "Once a week: what is still open, all in one place", Icons.Rounded.CalendarMonth, 0xFF2F8F5B, NOW, sizes = false),
     HomeWidget(HomeCard.CHART, "Your chart", "A chart you asked for, always up to date", Icons.Rounded.PieChart, 0xFF7A6BC4, BACK, sizes = false),
-    HomeWidget(HomeCard.BUDGETS, "Budgets", "The three limits that need a look", Icons.Rounded.PieChart, 0xFF0F766E, PLAN),
+    HomeWidget(HomeCard.BUDGETS, "Limits", "The three limits that need a look", Icons.Rounded.PieChart, 0xFF0F766E, PLAN),
     HomeWidget(HomeCard.UPCOMING, "Coming bills", "What is due in the next 7 or 30 days", Icons.Rounded.EventRepeat, 0xFF2B6CB0, PLAN),
     HomeWidget(HomeCard.SUBSCRIPTIONS, "Subscriptions", "What they cost each month and each year, and what renews next", Icons.Rounded.Subscriptions, 0xFFB5483A, PLAN),
     HomeWidget(HomeCard.INSTALLMENTS, "Installments and circles", "What is left to pay and the next payment", Icons.Rounded.CreditScore, 0xFFB5483A, PLAN),
@@ -373,7 +373,7 @@ internal fun tipFor(s: FinanceState, f: app.mizan.budget.ui.Formatter): Pair<Str
     s.context.budgets.firstOrNull { it.status.level == BudgetLevel.OVER }?.let { return f.t("%1 is over its limit by %2. Move the limit, or take it easy there until the month ends.", f.t(it.budget.name), f.money(-it.status.remaining)) to "categories" }
     ScheduleBuilder.upcoming(s.context.recurring, Period(s.today, s.today.plusDays(2)), s.context.toBase).firstOrNull { it.amount < 0 }?.let { return f.t("%1 is due soon: %2.", it.label, f.money(-it.amount)) to "recurring" }
     s.limitOf(s.savingsCategory?.id)?.limit?.let { plan -> val left = plan - s.moved(s.context.period); if (left > 0) return f.t("%1 more, and this month's savings are complete.", f.money(left)) to "savings" }
-    if (s.context.budgets.isEmpty()) return f.t("Give one category a monthly limit. One is enough to begin.") to "categories"
+    if (s.context.budgets.isEmpty()) return f.t("Give one category a monthly limit. One is enough to begin.") to "budgets"
     return general[Math.floorMod(s.today.epochDay, general.size.toLong()).toInt()].let { (text, route) -> f.t(text) to route }
 }
 

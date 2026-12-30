@@ -278,28 +278,39 @@ fun StackedBars(columns: ImmutableList<BarColumn>, modifier: Modifier = Modifier
 @Immutable
 data class RingSlice(val key: Long?, val label: String, val amount: Long, val color: Color)
 
-/** Ring with tappable slices and free space in the middle. */
+/** What a tap on a ring means when slices are looked at before they are opened. */
+object RingPick {
+    /** Which slice lies at [dx], [dy] from the middle of a ring that is [size] wide. Null in the hole and beside the ring. */
+    fun at(dx: Float, dy: Float, size: Float, amounts: List<Long>): Int? {
+        val total = amounts.sum().takeIf { it > 0 } ?: return null
+        if (hypot(dx, dy) < size * 0.28f || hypot(dx, dy) > size * 0.54f) return null
+        var angle = Math.toDegrees(atan2(dy, dx).toDouble()).toFloat() + 90f
+        if (angle < 0) angle += 360f
+        for ((i, a) in amounts.withIndex()) { val sweep = 360f * ratio(a, total); if (angle <= sweep) return i; angle -= sweep }
+        return null
+    }
+
+    /** The first tap picks a slice, the second one on the same slice opens it, another slice takes its place, and beside the ring nothing stays picked. */
+    fun tap(picked: Int?, at: Int?): Pair<Int?, Boolean> = if (at == null) null to false else at to (at == picked)
+}
+
+/** Ring with tappable slices and free space in the middle. [picked] stands out and the others step back. */
 @Composable
-fun RingChart(slices: ImmutableList<RingSlice>, modifier: Modifier = Modifier, size: Dp = 190.dp, onTap: (RingSlice) -> Unit = {}, center: @Composable () -> Unit) {
+fun RingChart(slices: ImmutableList<RingSlice>, modifier: Modifier = Modifier, size: Dp = 190.dp, onTap: (RingSlice) -> Unit = {}, picked: Int? = null, onBeside: () -> Unit = {}, center: @Composable () -> Unit) {
     val shown = reveal(slices)
     val total = slices.sumOf { it.amount }
     val track = moneyColors.track
     val f = fmt
     val spoken = slices.joinToString { "${it.label} ${f.percent(app.mizan.core.math.MoneyMath.ratioBps(it.amount, total) ?: 0)}" }
+    // The gesture lives as long as the slices do, so it has to see the newest answer.
+    val tapped = androidx.compose.runtime.rememberUpdatedState(onTap); val beside = androidx.compose.runtime.rememberUpdatedState(onBeside)
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(
             Modifier.size(size).semantics { contentDescription = spoken }.pointerInput(slices) {
                 detectTapGestures { at ->
                     val dx = at.x - this.size.width / 2f
                     val dy = at.y - this.size.height / 2f
-                    if (hypot(dx, dy) < this.size.width * 0.28f) return@detectTapGestures
-                    var angle = Math.toDegrees(atan2(dy, dx).toDouble()).toFloat() + 90f
-                    if (angle < 0) angle += 360f
-                    for (s in slices) {
-                        val sweep = 360f * ratio(s.amount, total)
-                        if (angle <= sweep) { onTap(s); return@detectTapGestures }
-                        angle -= sweep
-                    }
+                    RingPick.at(dx, dy, this.size.width.toFloat(), slices.map { it.amount }).let { if (it == null) beside.value() else tapped.value(slices[it]) }
                 }
             },
         ) {
@@ -308,10 +319,11 @@ fun RingChart(slices: ImmutableList<RingSlice>, modifier: Modifier = Modifier, s
             val area = Size(this.size.width - stroke, this.size.height - stroke)
             drawArc(track, 0f, 360f, false, Offset(inset, inset), area, style = Stroke(stroke))
             var start = -90f
-            slices.forEach { s ->
+            slices.forEachIndexed { i, s ->
                 val sweep = 360f * ratio(s.amount, total) * shown.value
                 val gap = if (slices.size > 1 && sweep > 4f) 1.6f else 0f
-                if (sweep > 0) drawArc(s.color, start + gap / 2, sweep - gap, false, Offset(inset, inset), area, style = Stroke(stroke))
+                val own = if (i == picked) stroke else if (picked != null) stroke * 0.72f else stroke
+                if (sweep > 0) drawArc(if (picked == null || i == picked) s.color else s.color.copy(alpha = 0.32f), start + gap / 2, sweep - gap, false, Offset(inset, inset), area, style = Stroke(own))
                 start += sweep
             }
         }

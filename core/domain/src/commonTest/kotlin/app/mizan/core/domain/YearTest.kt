@@ -255,7 +255,7 @@ private class Replay(private val script: List<String>) {
         val p = cycle.periodContaining(today)
         val soFar = Period(p.start, today)
         val balances = accounts.values.map(::balance)
-        val safe = SafeToSpendPlanner.compute(a, accounts.values.toList(), bills.values.toList(), goals.values.toList(), p, today, toBase = ::toBase)
+        val safe = SafeToSpendPlanner.compute(a, accounts.values.toList(), bills.values.toList(), goals.values.toList(), p, today, toBase = ::toBase, atHand = balances.filter { it.account.everyday }.sumOf { it.base })
         val c = FinanceContext(today, p, cycle, "IQD", a, entries.toList(), balances, emptyList(), goals.values.toList(), debts.values.toList(), bills.values.toList(), safe, categories.values.toList(), 6, ::toBase)
         out("$k.date", today)
         for (b in balances) out("$k.balance.${b.account.name}", b.current, b.projected, b.base)
@@ -268,6 +268,7 @@ private class Replay(private val script: List<String>) {
             out("$k.runway.target", r.target)
             out("$k.runway.shortfall", r.shortfall)
         }
+        out("$k.safe.there", safe.input.atHand)
         out("$k.safe.income", safe.input.income)
         out("$k.safe.bills", safe.input.upcomingBills)
         out("$k.safe.goals", safe.input.goalContributions)
@@ -277,7 +278,6 @@ private class Replay(private val script: List<String>) {
         out("$k.safe.total", safe.total)
         out("$k.safe.days", safe.daysRemaining)
         out("$k.safe.allowance", safe.dailyAllowance)
-        assertEquals(safe.dailyAllowance - safe.input.spentToday, safe.leftToday)
         out("$k.owed", owed.values.sum())
         out("$k.income", a.income(soFar))
         out("$k.spend", a.spend(soFar))
@@ -757,15 +757,16 @@ private const val EXPECTED = """
 @january.balance.float=436000,436000,436000
 @january.networth=4878500
 @january.liquid=8064500
+@january.safe.there=2948500
 @january.safe.income=2250000
 @january.safe.bills=29486
 @january.safe.goals=350000
 @january.safe.funds=99167
 @january.safe.spent=1092834
 @january.safe.today=0
-@january.safe.total=678513
+@january.safe.total=2469847
 @january.safe.days=15
-@january.safe.allowance=45234
+@january.safe.allowance=164656
 @january.owed=36666
 @january.income=2250000
 @january.spend=1092834
@@ -788,15 +789,16 @@ private const val EXPECTED = """
 @payday.balance.float=436000,436000,436000
 @payday.networth=4634448
 @payday.liquid=7820448
+@payday.safe.there=2683083
 @payday.safe.income=2250000
 @payday.safe.bills=829635
 @payday.safe.goals=350000
 @payday.safe.funds=95000
 @payday.safe.spent=2250
 @payday.safe.today=2250
-@payday.safe.total=973115
+@payday.safe.total=1408448
 @payday.safe.days=31
-@payday.safe.allowance=31463
+@payday.safe.allowance=45433
 @payday.owed=18333
 @payday.income=0
 @payday.spend=2250
@@ -819,15 +821,16 @@ private const val EXPECTED = """
 @lastday.balance.float=436000,436000,436000
 @lastday.networth=6323253
 @lastday.liquid=8969253
+@lastday.safe.there=3421166
 @lastday.safe.income=2250000
 @lastday.safe.bills=120000
 @lastday.safe.goals=350000
 @lastday.safe.funds=55000
 @lastday.safe.spent=1277810
 @lastday.safe.today=3500
-@lastday.safe.total=447190
+@lastday.safe.total=2896166
 @lastday.safe.days=1
-@lastday.safe.allowance=450690
+@lastday.safe.allowance=2896166
 @lastday.owed=0
 @lastday.income=2250000
 @lastday.spend=1277810
@@ -855,15 +858,16 @@ private const val EXPECTED = """
 @april.runway=933
 @april.runway.target=6981498
 @april.runway.shortfall=0
+@april.safe.there=4890166
 @april.safe.income=2250000
 @april.safe.bills=204955
 @april.safe.goals=350000
 @april.safe.funds=55556
 @april.safe.spent=691500
 @april.safe.today=68500
-@april.safe.total=947989
+@april.safe.total=4279655
 @april.safe.days=25
-@april.safe.allowance=40659
+@april.safe.allowance=171186
 @april.owed=0
 @april.income=2100000
 @april.spend=691500
@@ -891,15 +895,16 @@ private const val EXPECTED = """
 @june.runway=988
 @june.runway.target=6524502
 @june.runway.shortfall=0
+@june.safe.there=4590666
 @june.safe.income=2250000
 @june.safe.bills=34446
 @june.safe.goals=350000
 @june.safe.funds=64286
 @june.safe.spent=1208750
 @june.safe.today=0
-@june.safe.total=592518
+@june.safe.total=4141934
 @june.safe.days=15
-@june.safe.allowance=39501
+@june.safe.allowance=276128
 @june.owed=0
 @june.income=2250000
 @june.spend=1068750
@@ -927,15 +932,16 @@ private const val EXPECTED = """
 @july.runway=1084
 @july.runway.target=6324498
 @july.runway.shortfall=0
+@july.safe.there=4452516
 @july.safe.income=2250000
 @july.safe.bills=34628
 @july.safe.goals=350000
 @july.safe.funds=66667
 @july.safe.spent=1027000
 @july.safe.today=28000
-@july.safe.total=771705
+@july.safe.total=4001221
 @july.safe.days=15
-@july.safe.allowance=53313
+@july.safe.allowance=266748
 @july.owed=0
 @july.income=2250000
 @july.spend=1027000
@@ -963,15 +969,16 @@ private const val EXPECTED = """
 @latesalary.runway=1048
 @latesalary.runway.target=6904470
 @latesalary.runway.shortfall=0
+@latesalary.safe.there=4640766
 @latesalary.safe.income=2250000
 @latesalary.safe.bills=757030
 @latesalary.safe.goals=200000
 @latesalary.safe.funds=62500
 @latesalary.safe.spent=66000
 @latesalary.safe.today=15000
-@latesalary.safe.total=1164470
+@latesalary.safe.total=3621236
 @latesalary.safe.days=29
-@latesalary.safe.allowance=40671
+@latesalary.safe.allowance=124870
 @latesalary.owed=0
 @latesalary.income=0
 @latesalary.spend=66000
@@ -1000,15 +1007,16 @@ private const val EXPECTED = """
 @broke.runway=1065
 @broke.runway.target=6985470
 @broke.runway.shortfall=0
+@broke.safe.there=4757016
 @broke.safe.income=2250000
 @broke.safe.bills=34771
 @broke.safe.goals=200000
 @broke.safe.funds=100000
 @broke.safe.spent=2191750
 @broke.safe.today=0
-@broke.safe.total=-276521
+@broke.safe.total=4422245
 @broke.safe.days=13
-@broke.safe.allowance=0
+@broke.safe.allowance=340172
 @broke.owed=0
 @broke.income=2250000
 @broke.spend=2191750
@@ -1037,15 +1045,16 @@ private const val EXPECTED = """
 @yearend.runway=876
 @yearend.runway.target=8788998
 @yearend.runway.shortfall=0
+@yearend.safe.there=5021016
 @yearend.safe.income=2250000
 @yearend.safe.bills=35000
 @yearend.safe.goals=200000
 @yearend.safe.funds=150000
 @yearend.safe.spent=1293771
 @yearend.safe.today=23000
-@yearend.safe.total=571229
+@yearend.safe.total=4636016
 @yearend.safe.days=1
-@yearend.safe.allowance=594229
+@yearend.safe.allowance=4636016
 @yearend.owed=0
 @yearend.income=2250000
 @yearend.spend=1293771

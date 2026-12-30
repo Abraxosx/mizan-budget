@@ -4,15 +4,15 @@ Format: `## id | Title`, then optional `tags:` and `open: route | Label` lines, 
 
 ## start | First steps
 tags: begin, setup, new, onboarding, get started, how does this work, how to use, tutorial, guide, beginner
-Tap Salary on Home and type what you earn. Mizan then offers to divide it over your categories. From then on tap + whenever you spend something. Add your real accounts under Accounts, each with its opening balance. The question mark at the top of every page explains that page.
+Write down the money you have: add your accounts, each with what is in it now. It counts at once in Safe to spend, on Home, in Insights and in the widgets. Then tap + whenever you spend something, and add your salary when it comes. The question mark at the top of every page explains that page, and the stars at the top open this assistant.
 
 ## safe-to-spend | How Safe to spend works
 tags: safe to spend, formula, allowance, daily, hero, why is safe to spend, what is safe to spend, how is it calculated
-Safe to spend = income this period − upcoming bills − savings − money set aside for bills − what you already spent. For savings, the larger figure counts: what you planned or what you already moved. Income counts money received and income that is scheduled before the period ends. The daily allowance adds back what you spent today, then divides by the days left, counting today. Tap the info button on the card to see today's figures in the formula.
+Safe to spend = the money in your everyday accounts right now − bills due before your next salary − savings you still plan to put aside − money you still set aside for coming bills − money already promised to goals. It makes no difference whether the money came as a starting balance, as an entry, or is left over from last month. A salary that has not arrived is not counted. The daily figure is Safe to spend divided by the days until your next salary, counting today. If the salary comes on another day this month, tell Mizan the new day and the daily figure changes at once. Tap the big figure to see the formula with your own numbers.
 
 ## budgets | Monthly limits and the today marker
 tags: budget, limit, bar, pace, marker, overspent, add budget, set a budget, set budget, delete budget, change budget, edit budget, budget limit, monthly limit, set limit, category limit, set a monthly limit
-Tap Categories on Home, or open the Budgets tab. Tap Set limit next to a category, type the amount and tap the check mark. To change a limit, tap its number. A category can also have limits for its parts, such as Fuel, and one limit can cover several categories. The thin line on the bar marks today: if the color is past the line, you are spending faster than an even pace. Green is fine, amber means 75% or more is used, red means the limit is passed.
+Open Tools, Limits. Tap Set limit next to a category, type the amount and tap the check mark. To change a limit, tap its number. A category can also have limits for its parts, such as Fuel, and one limit can cover several categories. Auto-fill your limits from your income does all of them at once. The thin line on the bar marks today: if the color is past the line, you are spending faster than an even pace. Green is fine, amber means 75% or more is used, red means the limit is passed. Names, icons and order are on the Categories page.
 
 ## rollover | Carry money to the next period
 tags: rollover, carry, unused, overspent, envelope
@@ -172,7 +172,7 @@ Open Tools, Accounts, Add account. Choose the kind first, such as cash, card, sa
 ## categories | Add or change categories
 tags: category, categories, subcategory, needs or wants, rename, icon, uncategorized
 open: categories | Categories
-Tap Categories on Home, then Add category. Name, monthly limit, kind of spending, icon and color are all on one sheet. To make a subcategory, choose the category it lies inside. The arrow on a category shows its parts. All ready categories are in your list from the start. Ready categories, further down, shows them with a tick: untick what you do not want, then tap Save at the bottom. Going back asks before anything is lost. Add all ready categories brings back everything that is missing or hidden. Choose what you see hides or shows whole categories, your own ones too. Tap a category to rename, archive or delete it. Archive hides it but keeps old entries and charts as they are.
+Open Tools, Categories. Tap Add category and give it a name, an icon, a color and the kind of spending. To make a subcategory, open the arrow of a category and tap Add subcategory. Drag a category by its handle to change the order. Hide takes one out of sight and keeps its entries; it waits at the end of the page, and Show brings it back. Ready categories lists all of ours with a tick: untick what you do not want, then tap Save. Add all ready categories brings back whatever is missing. What a category may cost is set on the Limits page.
 
 ## bills | Bills and regular income
 tags: bill, add bill, recurring, rent, salary, repeat, due date, regular income, pay bill
@@ -227,12 +227,12 @@ Tap the eye at the top of Home. Every amount turns into dots until you tap it ag
 ## home-cards | Change the Home page
 tags: home screen, arrange cards, reorder, move card, remove card, customize, customise, dashboard, edit home, widgets, add widget, resize, compact, reset home, layout
 open: customize | Edit Home
-Home starts with your accounts, what you can still spend, four buttons, Insights and Reports, your month in four figures and your last entries, followed by your 1-tap shortcuts and the three budgets that need a look. The month at the top opens an earlier one. Tap the pencil to change the rest. Choose Comfortable or Compact. There you add widgets such as your shopping list, savings, net worth, goals, debts, the family budget or your shortcuts, and take away what you do not need. Hold a row and drag it to its place, or tap it for buttons that move it up and down, make it compact or put it under More on Home, which opens with a tap. Reset to default brings the first layout back, and Undo takes that back. On Home itself you can also hold a card and drag it.
+Home starts with your accounts, what you can still spend, Insights and Reports, your month in four figures and your last entries. The month at the top opens an earlier one. Tap the pencil to change the rest. There you add widgets such as Quick buttons, your shopping list, savings, net worth, goals, debts or the family budget, and take away what you do not need. Hold a row and drag it to its place, or tap it for buttons that move it up and down, make it compact or put it under More on Home. Reset to default brings the first layout back, and Undo takes that back. On Home itself you can also hold a card and drag it.
 
 ## bottom-bar | Choose what is on the bottom bar
 tags: bottom bar, toolbar, tab bar, tabs, navigation bar, customize bar, change tabs, put a tool on the bar, reset bar
 open: bottombar | Customize bottom bar
-Hold any tab of the bottom bar, or open Customize bottom bar under Appearance or Edit Home. Tap one of the four places, then any page or tool: Reports, Insights, Subscriptions, Shopping lists, Ask Mizan, Scan a receipt and all the others. The + stays in the middle with two places on each side. A page that is on the bar already changes places with the other. Reset to default brings back Home, Entries, Budgets and Tools. Your bar comes along when you log in on another phone.
+Hold any tab of the bottom bar, or open Customize bottom bar under Appearance or Edit Home. Tap one of the four places, then any page or tool: Limits, Reports, Subscriptions, Shopping lists, Ask Mizan, Scan a receipt and all the others. The + stays in the middle with two places on each side. A page that is on the bar already changes places with the other. Reset to default brings back Home, Entries, Insights and Tools. Your bar comes along when you log in on another phone.
 
 ## forgot-pin | I forgot my PIN
 tags: forgot pin, forgotten pin, pin, change pin, locked out, unlock, reset pin, fingerprint
@@ -323,7 +323,7 @@ In Quick Add, tap More and mark an entry as Business or freelance, or as Tax-ded
 ## insights | Charts and statistics
 tags: chart, charts, graph, graphs, statistics, report, heatmap, insights, trend, no spend days, streak
 open: insights | Insights
-Insights has four parts: Overview, Cash flow, Habits and Trends. Choose a range at the top, such as a week, month or year. The table at the top right opens Reports, with every category and month. If you mark entries as business, a switch there shows personal or business money alone. You see where the money went, your busiest days, top merchants, needs and wants, and net worth. Tap a part of a chart to see its entries. If a chart is empty, that range has no entries. The small figures next to the titles compare with the period before. Transfers between your own accounts are left out. No-spend days are counted here and on Home.
+Insights is on the bottom bar and has four parts: Overview, Cash flow, Habits and Trends. Choose a range at the top, such as a week, month or year. Tap a slice of the categories ring once to see its name and amount. Tap it again to open its entries. A tap beside the ring lets go of it. The table at the top opens Reports, with every category and month. If you mark entries as business, a switch there shows personal or business money alone. If a chart is empty, that range has no entries. The small figures next to the titles compare with the period before. Transfers between your own accounts are left out.
 
 ## main-currency | Change the main currency
 tags: change currency, main currency, base currency, default currency
@@ -352,8 +352,8 @@ Create a list and type what you need, such as "2 kg tomatoes, bread". Things you
 
 ## buckets | Buckets: real money for each category
 tags: bucket, buckets, envelope, divide, allocate, allocation, subcategory, move money, cover, reallocate, left in category, deduct, deducted, assign money
-open: budgets | Budgets
-Limits only warn you. Buckets hold money: every expense comes out of exactly one, the subcategory's own or the one of the category above it. Open Budgets, scroll down to Buckets and tap Fill the buckets. When you add an expense you see what each bucket still holds. If one is too small, save anyway or cover the difference from another one. "Move money" shifts an amount for this period only. The plan itself repeats until you change it.
+open: budgets | Limits
+Limits only warn you. Buckets hold money: every expense comes out of exactly one, the subcategory's own or the one of the category above it. Open Limits, scroll down to Buckets and tap Fill the buckets. When you add an expense you see what each bucket still holds. If one is too small, save anyway or cover the difference from another one. "Move money" shifts an amount for this period only. The plan itself repeats until you change it.
 
 ## savings-tracker | Savings total and projections
 tags: savings, saved, projection, forecast savings, one year, five years, will i save, how much will i save, savings total, savings history, what if, compound, interest, profit rate
@@ -412,7 +412,7 @@ It shows the year's income, spending and what you kept, the largest category, th
 ## tools | Where is everything
 tags: menu, tools, all tools, where is, find a feature, shortcuts, hub
 open: tools | Tools
-Tools is the last tab at the bottom. It shows every part of Mizan, the ones used most first, with a search on top that also finds settings. How the app looks, locks and saves is under Settings, the gear at the top of Tools. Budgets has its own shortcuts to bills, goals, savings and debts, and Insights is divided into Overview, Cash flow, Habits and Trends.
+Tools is the last tab at the bottom. It shows every part of Mizan, the ones used most first, with a search on top that also finds settings. Hold a tool to pin it to the top or to hide it. Choose tools, at the end of the page, shows all of them with a switch each. How the app looks, locks and saves is under Settings, the gear at the top of Tools.
 
 ## account | Account and login
 tags: account, login, log in, sign in, sign up, register, google, phone number, code, telegram, sms, email, password, lost password, forgot password, backup password, recovery key, recovery code, zero knowledge, email recovery, backup health, lost phone, stolen phone, reset password, start fresh, locked out, other phone, new phone, sync, log out, delete account
@@ -482,12 +482,12 @@ Ask for a raise with three concrete results of your work and a figure, not with 
 ## salary | Add your salary
 tags: salary, wage, pay, payday, income, add my salary, got paid, received money, log salary
 open: home | Home
-Tap Salary on Home. The category is chosen already, so type the amount and tap Save. Mizan then asks whether you want to divide the money over your categories. If your salary comes on a fixed day, add it under Bills and income as a regular income: then it appears by itself and Safe to spend counts it beforehand.
+Hold the + and tap Salary, or tap Income on Home. The category is chosen already, so type the amount and tap Save. Mizan then asks whether you want to divide the money over your categories. If your salary comes on a fixed day, add it under Bills and income as a regular income: then it appears by itself and Safe to spend counts it beforehand.
 
 ## divide | Divide your income
 tags: divide, divide money, distribute, split my salary, share out, plan income, left to assign, allocate, assign
 open: divide | Divide money
-Tap Divide money in Budgets, or choose it right after you saved your salary. The total and what is left to assign stay at the top. Type an amount for each category, or let a button do it: 50/30/20, last month's limits, or what you usually spend. Save limits stores all of them at once, and Undo brings the old ones back. The limits stay the same every month until you change them.
+Divide money is a helper inside Limits, and you never have to use it. Open Limits and tap Auto-fill your limits from your income. The total and what is left to assign stay at the top. Type an amount for each category, or let a button do it: 50/30/20, last month's limits, or what you usually spend. Save limits stores all of them at once, and Undo brings the old ones back.
 
 ## save-money | Put money in savings
 tags: put money in savings, move to savings, save money, add to savings, set aside, put aside, savings account, savings goal
@@ -497,7 +497,7 @@ Tap Savings on Home, or tap + and choose Savings. Type the amount and choose a s
 ## help-button | The question mark at the top
 tags: help button, question mark, tour, walkthrough, show the tour again, tutorial again, explain this page
 open: home | Home
-Every main page has a question mark at the top. It says what the page is for and answers three common questions, each with a button that starts it. From there you can also ask the assistant, or see the three cards from the beginning again with Show the short tour.
+Every main page has a question mark at the top. It says what the page is for and answers three common questions, each with a button that starts it. From there you can also ask the assistant, see the five cards of the short tour again, or take the full tour through every page of Mizan.
 
 ## reports | Reports: any span, down to one entry
 tags: report, reports, spending report, matrix, month by month, last 30 days, last 90 days, six months, custom range, subcategory share, export report, compare months
@@ -540,12 +540,12 @@ Once a week, on Friday morning unless you choose another day and hour, Mizan sum
 ## subscriptions | Subscriptions
 tags: subscription, subscriptions, netflix, spotify, streaming, free trial, trial, renewal, renew, cancel subscription, pause subscription, price increase, yearly cost
 open: subscriptions | Subscriptions
-Open Tools, Subscriptions and tap what you pay for: Netflix, Spotify, iCloud, a gym and many more are ready, so you only add the price and the day. Each one shows what it costs in a year, and a calendar marks the days on which something renews. Switch on Free trial, and you are told two days and one day before it starts to cost money. When a price goes up, the old and the new one are shown. Pause stops the payments and keeps everything else; Resume goes on with the next date. Mizan keeps track, but only the company itself can cancel a subscription.
+Open Tools, Subscriptions and tap what you pay for: Netflix, Spotify, iCloud, a gym and many more are ready. Or attach a photo or PDF of the invoice, and Mizan reads the name, price and dates from it on your phone. Each payment is taken out of your account by itself on its day, as an entry tied to the subscription. Switch on It has an end date if it stops or has to be renewed. Choose as many reminders as you like: 14, 7, 3 or 1 days before, the same morning, or a number of your own. When it has ended, tap Reactivate: one tap writes the payment down and begins the next period. Pause stops the payments and keeps everything else. Mizan keeps track, but only the company itself can cancel a subscription.
 
 ## payday | Payday in one go
 tags: payday, pay day, salary day, pay bills at once, salary arrived, pay everything
 open: payday | Payday
-About a month after your last salary, a card on Home asks whether the new one is there. It opens one sheet: the salary, every bill and installment that is due before the next payday, and the part you save. Take off the tick from what you do not want, and tap Do all of it. Limits that are a percentage follow the new income by themselves. One Undo takes all of it back. You can also open it under Bills and income, Payday.
+On your payday Mizan asks when you open it: Is your salary in today, or when will it arrive? Arrived today opens one sheet with the salary, every bill that is due before the next payday, and the part you save. Different date lets you pick a day or type its number, such as 26. Mizan then waits and asks again on that day, and the daily figure on Home lasts until then. Take off the tick from what you do not want, and tap Do all of it. One Undo takes all of it back. You can also open it under Bills and income, Payday. Your payday itself is set under Settings, Language and formats, Budget period.
 
 ## share-live | Everybody taps on their own phone
 tags: share live, invite friends, claim my items, qr code, join outing, invitation, username, shared outing, shared group
@@ -579,7 +579,7 @@ Open Tools, Undo history. Every change of the last 180 days is there: what you t
 
 ## savings-plan | What do the savings plans mean?
 tags: savings plan, 50/30/20, pay yourself first, zero based, plan, change plan, custom plan
-open: budgets | Budgets
+open: budgets | Limits
 50/30/20 gives half of the income to needs, 30% to wants and 20% to savings. Pay yourself first saves its part on payday, and the rest is free. Zero-based gives every dinar a job until nothing is left. With Custom you set the parts yourself. Your plan is a card under Budgets and Savings that compares the plan with this period. Tap Change plan there. Divide money and Payday start with its parts.
 
 ## zakat | Zakat
@@ -614,8 +614,8 @@ Open Tools, Expense claim. Choose the month, untick what does not belong, and ta
 
 ## card-payment | Why is money set aside for my card?
 tags: credit card, card payment, owe bank, pay card, envelope, card debt
-open: budgets | Budgets
-What you pay with a credit card is spent, but the bank still has to get it. Budgets shows that amount under Credit card payment, and from which categories it came, so that you do not spend it a second time. Pay card opens a transfer with the amount filled in.
+open: budgets | Limits
+What you pay with a credit card is spent, but the bank still has to get it. Limits shows that amount under Credit card payment, and from which categories it came, so that you do not spend it a second time. Pay card opens a transfer with the amount filled in.
 
 ## allowance | Pocket money and chores
 tags: allowance, pocket money, chores, kids, child, reward, match savings
@@ -626,3 +626,115 @@ In the family budget, set an allowance for a child under Members. On the card of
 tags: watch, wear os, smartwatch, tile, galaxy watch, pixel watch
 open: settings | Settings
 There is a small app for watches with Wear OS, such as Galaxy Watch and Pixel Watch. Install its file on the watch and switch on Show Mizan on my watch in Settings. The tile shows what is left, three shortcuts and a microphone: say taxi 3000, and the entry is saved on your phone. Huawei watches do not run Wear OS, so it does not work there.
+
+## limits-or-categories | What is the difference between limits, budgets and categories?
+tags: difference between budgets and categories, budgets and categories, limits and categories, budget or category, what is a budget, what is a limit, divide money or limits, budgets vs categories
+open: budgets | Limits
+A category says what the money was for: Food, Rent, Fuel. A limit says how much that category may cost in a month. Budget and limit mean the same thing here. So you spend in a category, and the limit warns you before it is too much. Categories is the page where you name, sort and hide them. Limits is the page where you set the amounts. Divide money is a helper inside Limits that fills in all amounts from your income. A bucket goes one step further: it holds real money for a category, and when it is empty, it is empty.
+
+## tour | The short and the full tour
+tags: tour, full tour, short tour, walkthrough, show me around, guide me, introduction, tutorial
+open: home | Home
+Tap the question mark at the top of Home. Short tour shows the five things you need to begin. Full tour goes through every page of Mizan, one card for each, with a button that opens it. Close it whenever you like: it goes on where you left it.
+
+## hide-tools | Hide tools you do not need
+tags: hide tool, hide tools, show tools, hidden tools, remove tool, clean up tools, too many tools, customize tools, restore tool
+open: tools | Tools
+Hold a tool on the Tools page and tap Hide. To choose for all of them at once, tap Choose tools at the end of the page: a switch for each, and Show all brings every one back. The search still finds a hidden tool. Your choice comes along when you update, log out or move to another phone.
+
+## salary-late | My salary comes on another day
+tags: salary late, salary delayed, change salary date, payday moved, salary not in yet, next salary, salary day changed
+open: payday | Payday
+When Mizan asks whether your salary is in, tap Different date and pick the day, or type its number. It asks again on that day and not before. The daily figure on Home is worked out up to the new day at once. To change your payday for good, open Settings, Language and formats, Budget period.
+
+## starting-balance | Where does the starting balance count?
+tags: starting balance, opening balance, cash shows zero, cash not counted, balance does not match, money i already have, why is my cash zero, accounts total
+open: accounts | Accounts
+What you type as What is in it now, when you add an account, is money you have. It counts in the account, in the total of all accounts, in Safe to spend, in the widgets, and as Starting balance under income in the month you added the account. Savings accounts count as savings instead. An account can be left out of Safe to spend or of the statistics under More options in its form. An account in another currency is converted with your rate, or with a built-in one that is only about right until you go online.
+
+## calculator | The calculator
+tags: calculator, calculate, sum, tip, percent
+open: calculator | Calculator
+Open Tools, Calculator. It adds, divides and works with percentages, such as 45000+10%. Below the result you see what part of your income it is and what would be left to spend. One tap turns the result into an entry.
+
+## tags | Tags
+tags: tag, tags, label, hashtag, mark entries
+open: tags | Tags
+A tag is a word of your own on an entry, such as Eid, wedding or work trip. An entry has one category but can have many tags, so a tag gathers what lies in different categories. Add them under More options of an entry, and tap a tag to see everything that has it.
+
+## integrity-check | Check the ledger
+tags: check ledger, repair, verify, integrity, balances wrong
+open: integrity | Check the ledger
+Settings, Check the ledger adds up every account again and compares it with what is shown. If something does not match, it says what, and offers to repair it. Nothing changes without your tap.
+
+## cash-flow | Cash flow
+tags: cash flow, what is cash flow, money in and out, positive cash flow, negative cash flow
+open: insights | Insights
+Cash flow is the money that comes in minus the money that goes out in a stretch of time. Positive means you end up with more than you began with. You can be rich on paper and still have bad cash flow, when your money is tied up in a house or in goods. In Mizan, Insights, Cash flow shows each month and the ones ahead.
+
+## accrual | Cash basis and accrual basis
+tags: accrual, accrual accounting, cash accounting, cash basis, accrual vs cash, difference between accrual and cash, accrual basis
+Cash basis writes a payment down on the day the money moves. Accrual basis writes it down on the day it is earned or owed, even if nobody has paid yet. A shop that sells on credit in December and is paid in February earned it in December on accrual basis, and in February on cash basis. Mizan keeps your accounts on cash basis, because that is what your wallet feels. Pending entries, invoices, installments and debts show the accrual side.
+
+## assets-liabilities | Assets, liabilities and equity
+tags: asset, assets, liability, liabilities, equity, difference between assets and liabilities, what is an asset, what is a liability, balance sheet
+open: accounts | Accounts
+An asset is something you own that is worth money: cash, gold, a car, money somebody owes you. A liability is something you owe: a loan, a card balance, rent that is due. Assets minus liabilities is your equity, which for a person is called net worth. A list of all three on one day is a balance sheet.
+
+## income-statement | Income statement and balance sheet
+tags: income statement, profit and loss, p&l, balance sheet vs income statement, financial statements, accounting basics, accounting
+open: reports | Reports
+A balance sheet is a photo: what you own and owe on one day. An income statement is a film: what came in and went out over a month or a year, and what was left. The cash flow statement shows where the cash itself went. In Mizan, Accounts is your balance sheet and Reports is your income statement.
+
+## double-entry | Debit, credit and double entry
+tags: debit, credit, double entry, bookkeeping, debit vs credit, ledger, journal entry
+In double-entry bookkeeping every movement is written twice: once where the value goes to (debit) and once where it comes from (credit). Buying a chair with cash is a debit to furniture and a credit to cash. Both sides are always equal, which is how mistakes are found. A transfer between two accounts in Mizan works in the same way.
+
+## depreciation | Depreciation
+tags: depreciation, depreciate, amortization, car value, loses value, salvage value, straight line, amortisation
+open: assets | Investments
+Depreciation is how a thing loses worth as it gets older. The simple way is the straight line: price minus what it is worth at the end, divided by the years you use it. A car of 20 million that is worth 8 million after 6 years loses 2 million a year. That is a real cost of the car, even though no bill ever comes. Amortization is the same idea for things you cannot touch, and also the name for paying a loan down step by step. For a home or a car, change its worth under Investments.
+
+## runway-explained | Runway
+tags: runway, financial runway, how long will my money last, burn rate, months of runway
+open: insights | Insights
+Runway is how many months you could live from the money you have if no income came. It is your liquid money divided by what you need each month. Burn rate is that monthly need. Three months is a start, six is comfortable, and more is wise when your income goes up and down. Insights, Trends shows yours.
+
+## tax-basics | Tax basics
+tags: tax, taxes, income tax, gross and net, gross vs net, vat, sales tax, deductible, tax deductible, tax bracket, marginal tax
+open: business | Business and tax
+Gross is what you earn before deductions, net is what reaches your account: plan with net. Income tax is often taken in steps, so a higher step only touches the part of the income above it, never all of it. VAT or sales tax is already inside most shop prices. A deductible expense lowers the income that is taxed, not the tax itself. Mark such entries as tax deductible, and Business and tax adds them up for you. Rules differ by country and change, so ask the tax office or an accountant before you decide.
+
+## debt-strategies | Which debt first?
+tags: debt payoff, payoff strategy, pay off debt, which debt first, snowball vs avalanche, consolidate debt, get out of debt
+open: debts | Debts
+Pay the minimum on all of them, then put everything extra on one. Avalanche takes the one with the highest interest and costs the least. Snowball takes the smallest and gives you a quick win, which helps many people to go on. In Tools, Debts you see both with your own figures, with the day you are free and what the interest costs. A card balance at 30% a year nearly always comes before saving more.
+
+## liquidity | Liquidity
+tags: liquidity, liquid, liquid money, illiquid, liquid assets
+Liquid means it can be spent soon without losing worth. Cash is fully liquid, a bank account nearly so, gold within a day, a house not for months. Keep your emergency fund liquid, and put only what you will not need soon into things that are not.
+
+## break-even | Break-even, revenue and profit
+tags: break even, break-even point, revenue, profit, revenue vs profit, gross profit, net profit, margin, markup, contribution margin
+Revenue is everything a business sells. Profit is what is left after all costs. Margin is the profit as a part of the price, markup is the profit as a part of the cost: bought for 100 and sold for 150 is a markup of 50% and a margin of 33%. Break-even is the point where sales just cover the costs: fixed costs divided by what each sale leaves over.
+
+## apr-apy | APR and APY
+tags: apr, apy, apr vs apy, effective rate, nominal rate, annual percentage rate, interest rate meaning
+APR is the interest of a year without interest on interest. APY includes it. A card at 2% a month has an APR of 24% and really costs 26.8% a year. Compare loans by APR with all fees included, and savings by APY.
+
+## roi | Return on investment
+tags: roi, return on investment, return, yield, profit percentage, cagr
+ROI is what you gained divided by what you put in. Bought gold for 1,000,000 and sold it for 1,150,000: 15%. Always look at the time as well, since 15% in one year and 15% in five are very different things, and take inflation off to see what you really won.
+
+## opportunity-cost | Opportunity cost and sunk cost
+tags: opportunity cost, sunk cost, sunk cost fallacy, trade off
+Opportunity cost is what you give up by choosing something: the money for a new phone could have been two months of your emergency fund. Sunk cost is money that is gone either way. It should not decide anything: a gym you never visit does not get better because you paid for it.
+
+## variance | Budget and actual
+tags: variance, budget variance, actual vs budget, budget versus actual
+open: budgets | Limits
+The difference between what you planned and what really happened is the variance. One bad month says little. The same category over its limit three months in a row says that the limit is wrong or the habit is. Limits shows both figures for each month, and the arrows at the top go back in time.
+
+## islamic-finance | Riba, murabaha and Islamic finance
+tags: riba, murabaha, islamic finance, halal, haram interest, sukuk, islamic bank, ربا
+Riba is interest on a loan, which Islam forbids. Islamic banks work with trade and shared risk instead. In a murabaha the bank buys the thing and sells it to you at a higher price that is agreed on and paid in parts. In a musharaka both own it together. Sukuk are shares in something real that pays rent. You can write a murabaha down in Mizan as an installment plan. For a ruling, ask a scholar you trust.

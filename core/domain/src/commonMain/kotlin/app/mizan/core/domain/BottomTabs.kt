@@ -6,7 +6,7 @@ package app.mizan.core.domain
  */
 object BottomTabs {
     const val SIZE = 4
-    val DEFAULT = listOf("home", "transactions", "budgets", "tools")
+    val DEFAULT = listOf("home", "transactions", "insights", "tools")
 
     /** Always four different places that exist. [known] are the routes that can stand there. */
     fun read(saved: String, known: Set<String>): List<String> = valid(saved.split(',').map { it.trim() }, known)
@@ -42,7 +42,7 @@ object BottomTabs {
     /** What is taken away is replaced by the first of the default that is missing. */
     fun remove(tabs: List<String>, routes: List<String>): List<String> {
         val out = tabs.toMutableList()
-        tabs.forEachIndexed { i, x -> if (x in routes) (DEFAULT + "insights" + "reports" + "accounts" + "savings").firstOrNull { it !in out && it !in routes }?.let { out[i] = it } }
+        tabs.forEachIndexed { i, x -> if (x in routes) (DEFAULT + "budgets" + "reports" + "accounts" + "savings").firstOrNull { it !in out && it !in routes }?.let { out[i] = it } }
         return out
     }
 }

@@ -127,7 +127,7 @@ class DemoHousehold(
             recurrence.nextOnOrAfter(today.plusDays(1))?.let { next -> planning.saveRecurring(RecurringItem(name = text(name), type = TxType.EXPENSE, amount = amount * unit, accountId = account, categoryId = c(category), recurrence = recurrence, nextDate = next, subscription = subscription)) }
         }
         bill("Rent", 650, bank, "Rent", 1); bill("Internet", 45, bank, "Internet", 4); bill("Electricity", 75, bank, "Electricity", 6); bill("Video streaming", 12, card, "Video streaming", 8, true); bill("Gym", 35, card, "Gym", 2, true)
-        listOf("Groceries" to 520L, "Dining" to 260L, "Vehicle" to 200L, "Shopping" to 150L).forEach { (name, limit) -> c(name)?.let { planning.saveBudget(Budget(name = name, categoryIds = listOf(it), limit = limit * unit, startDate = first)) } }
+        listOf("Groceries" to 520L, "Food" to 260L, "Vehicle" to 200L, "Shopping" to 150L).forEach { (name, limit) -> c(name)?.let { planning.saveBudget(Budget(name = name, categoryIds = listOf(it), limit = limit * unit, startDate = first)) } }
         val goal = planning.saveGoal(Goal(name = text("Vacation"), kind = GoalKind.SAVINGS, target = 1_800 * unit, monthly = 150 * unit, due = today.plusMonths(8), color = 0xFF3B8EA5.toInt()))
         for (i in 0..3) planning.contribute(goal, 160 * unit, first.plusMonths(i).plusDays(3))
         planning.saveShortcut(QuickShortcut(name = text("Coffee"), type = TxType.EXPENSE, amount = 4 * unit, accountId = cash, categoryId = c("Coffee")))

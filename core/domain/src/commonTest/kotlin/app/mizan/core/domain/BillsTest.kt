@@ -6,6 +6,7 @@ import app.mizan.core.math.Period
 import app.mizan.core.math.Recurrence
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -66,5 +67,40 @@ class BillsTest {
         val q = Payday.plan(accounts, cats, listOf(open), listOf(bill(1, "Rent", 400_000, "2027-02-01")), emptyList(), emptyList(), emptyList(), 2, Period(day("2026-12-25"), day("2027-01-24")), today, salaryNow = 1_500_000)
         assertEquals(listOf("p70" to 400_000L), q.steps.map { it.key to it.amount })
         assertEquals(0, Payday.plan(accounts, cats, emptyList(), emptyList(), emptyList(), emptyList(), budgets, 2, Period(day("2026-12-25"), day("2027-01-24")), today).amount)
+    }
+
+    private val netflix = RecurringItem(5, "Netflix", TxType.EXPENSE, 13_000, 1, recurrence = Recurrence(Frequency.MONTHLY, 1, day("2026-12-05")), nextDate = day("2027-01-05"), autoPost = true, subscription = true)
+
+    @Test fun severalRemindersEachOnTheirDay() {
+        val all = setOf(7, 3, 1, 0); val end = day("2027-01-10")
+        fun due(today: String, l: Set<Int> = all) = RenewalReminders.due(l, end, day(today))
+        assertNull(due("2027-01-02")); assertEquals(7, due("2027-01-03")); assertEquals(7, due("2027-01-06")); assertEquals(3, due("2027-01-07")); assertEquals(1, due("2027-01-09")); assertEquals(0, due("2027-01-10")); assertNull(due("2027-01-11"))
+        assertNull(due("2027-01-10", emptySet()))
+        assertEquals(all, RenewalReminders.decode(RenewalReminders.encode(all), 2)); assertEquals("7,3,1,0", RenewalReminders.encode(all))
+        assertEquals(emptySet(), RenewalReminders.decode("-", 2)); assertEquals(setOf(2, 0), RenewalReminders.decode("", 2)); assertEquals(emptySet(), RenewalReminders.decode("", 0))
+    }
+
+    @Test fun aSubscriptionEndsAndIsRenewed() {
+        val today = day("2027-01-10")
+        // Paid up to the 10th: no payment is left, so it rests, and on that day it asks.
+        val info = SubscriptionInfo(5, endsOn = today)
+        val resting = Renewals.settle(netflix.copy(nextDate = day("2027-02-05")), info)
+        assertFalse(resting.active); assertFalse(Renewals.over(resting, info, day("2027-01-09"))); assertTrue(Renewals.over(resting, info, today)); assertFalse(Renewals.over(resting, info.copy(pausedOn = today), today))
+        val (r, i) = Renewals.renew(resting, info, today)
+        assertEquals(day("2027-02-10"), r.nextDate); assertEquals(day("2027-02-10"), i.endsOn); assertFalse(r.active)
+        // Renewed early, the days that are paid for are kept.
+        assertEquals(day("2027-02-10"), Renewals.renew(resting, info, day("2027-01-03")).second.endsOn)
+        // Without an end it simply goes on every month.
+        val (on, open) = Renewals.renew(netflix.copy(active = false), SubscriptionInfo(5, pausedOn = day("2026-12-20")), today)
+        assertTrue(on.active); assertEquals(day("2027-02-10"), on.nextDate); assertNull(open.endsOn); assertNull(open.pausedOn); assertNull(on.recurrence.until)
+        // An end later than the next payment leaves the payments before it.
+        val limited = Renewals.settle(netflix, SubscriptionInfo(5, endsOn = day("2027-03-01")))
+        assertTrue(limited.active); assertEquals(listOf(day("2027-01-05"), day("2027-02-05")), limited.recurrence.occurrencesIn(Period(day("2027-01-01"), day("2027-12-31"))))
+        assertEquals(day("2027-01-05"), SubscriptionInfo(5, endsOn = day("2027-03-01")).turning(day("2027-01-05"))); assertEquals(day("2027-01-01"), SubscriptionInfo(5, endsOn = day("2027-01-01")).turning(day("2027-01-05")))
+    }
+
+    @Test fun aDayTypedAsANumber() {
+        fun next(x: String, today: String) = SalaryDates.next(x, day(today))?.toString()
+        assertEquals("2026-12-26", next("26", "2026-12-25")); assertEquals("2027-01-25", next("25", "2026-12-25")); assertEquals("2027-01-26", next("٢٦", "2026-12-28")); assertEquals("2027-02-28", next("31", "2027-01-31")); assertNull(next("0", "2026-12-25")); assertNull(next("x", "2026-12-25"))
     }
 }

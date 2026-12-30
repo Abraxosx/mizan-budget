@@ -91,6 +91,8 @@ data class CopilotAnswer(
     /** Entries the answer is about, the newest first, and where all of them can be seen. */
     val entries: List<Transaction> = emptyList(),
     val look: Look? = null,
+    /** A page that opens by itself while this is said. */
+    val go: String? = null,
 )
 
 /** Everything the assistant may look at, already computed. */
@@ -204,13 +206,13 @@ class Copilot(knowledge: KnowledgeBase) {
         listOf("car", "vehicle", "سيارة", "السيارة", "سيارتي") to listOf("Vehicle", "Fuel"),
         listOf("house", "home", "البيت", "السكن") to listOf("Housing", "Rent"),
         listOf("بنزين", "الوقود") to listOf("Fuel"),
-        listOf("الطعام", "الأكل", "اكل") to listOf("Groceries", "Dining"),
-        listOf("food", "eating", "eat") to listOf("Groceries", "Dining"),
+        listOf("الطعام", "الأكل", "اكل") to listOf("Groceries", "Food", "Dining"),
+        listOf("food", "eating", "eat") to listOf("Groceries", "Food", "Dining"),
         listOf("taxi", "uber", "careem", "bus") to listOf("Transport"),
         listOf("petrol", "gas", "gasoline") to listOf("Fuel"),
         listOf("doctor", "medicine", "pharmacy", "hospital") to listOf("Health"),
         listOf("clothes", "shoes") to listOf("Shopping"),
-        listOf("restaurant", "restaurants", "lunch", "dinner") to listOf("Dining"),
+        listOf("restaurant", "restaurants", "lunch", "dinner") to listOf("Food", "Dining"),
     )
 
     /** Jokes, facts and the like, in the language of the app. */
@@ -602,12 +604,12 @@ class Copilot(knowledge: KnowledgeBase) {
         val s = c.safe
         return CopilotAnswer(
             listOf(
-                Msg("Safe to spend: %1 until %2.", Arg.Money(s.total), Arg.Day(c.period.end)),
-                Msg("Today's allowance is %1 and %2 is left.", Arg.Money(s.dailyAllowance), Arg.Money(s.leftToday)),
+                Msg("Safe to spend: %1 until your salary on %2.", Arg.Money(s.total), Arg.Day(s.nextSalary)),
+                if (s.total <= 0) Msg("Nothing is left for the days until then, so every purchase now goes over the limit.") else Msg("That is about %1 a day for %2 days, counting today.", Arg.Money(s.dailyAllowance), Arg.Count(s.daysRemaining.toLong())),
             ),
             listOf(
-                Breakdown("Income", s.input.income), Breakdown("Upcoming bills", -s.input.upcomingBills), Breakdown("Goals", -s.input.goalContributions),
-                Breakdown("Saving for bills", -s.input.sinkingFunds), Breakdown("Spent", -s.input.spent),
+                Breakdown("Money you have now", s.input.atHand), Breakdown("Bills before payday", -s.input.upcomingBills), Breakdown("Still to save", -s.input.savingsToGo),
+                Breakdown("Still to set aside for bills", -s.input.fundsToGo), Breakdown("Kept for goals", -s.input.promised),
             ).filter { it.amount != 0L },
         )
     }

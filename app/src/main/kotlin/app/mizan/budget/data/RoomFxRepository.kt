@@ -30,8 +30,8 @@ class RoomFxRepository(db: MizanDatabase, private val today: () -> CalendarDate)
         // A manual rate in either direction beats a downloaded one.
         val best = listOfNotNull(direct?.let { it to false }, reverse?.let { it to true }).sortedByDescending { it.first.manual }.firstOrNull()
         if (best != null) return if (best.second) Fx.inverse(best.first.rateNanos) else best.first.rateNanos
-        val pivotFrom = if (from == PIVOT) Fx.SCALE else stored(PIVOT, from, day)?.rateNanos ?: return null
-        val pivotTo = if (to == PIVOT) Fx.SCALE else stored(PIVOT, to, day)?.rateNanos ?: return null
+        val pivotFrom = if (from == PIVOT) Fx.SCALE else stored(PIVOT, from, day)?.rateNanos ?: BuiltInRates.of(from) ?: return null
+        val pivotTo = if (to == PIVOT) Fx.SCALE else stored(PIVOT, to, day)?.rateNanos ?: BuiltInRates.of(to) ?: return null
         return Fx.cross(pivotFrom, pivotTo)
     }
 

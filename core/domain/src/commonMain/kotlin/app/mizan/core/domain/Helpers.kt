@@ -145,6 +145,6 @@ fun List<Transaction>.uncategorized(): List<Transaction> = filter { it.categoryI
 
 /** The tools that stay in sight for somebody who wants it simple. */
 object SimpleMode {
-    val TOOLS = setOf("accounts", "savings", "lists", "recurring", "scan", "calculator", "categories", "backup", "copilot", "settings", "ious", "export")
+    val TOOLS = setOf("accounts", "savings", "lists", "recurring", "scan", "calculator", "budgets", "categories", "backup", "copilot", "settings", "ious", "export")
     fun shows(route: String, simple: Boolean): Boolean = !simple || route in TOOLS
 }

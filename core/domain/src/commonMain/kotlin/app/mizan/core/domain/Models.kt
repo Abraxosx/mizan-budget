@@ -28,7 +28,12 @@ data class Account(
     val cardTail: String? = null,
     /** Money put aside. New savings accounts start with this on. */
     val savings: Boolean = type == AccountType.SAVINGS,
-)
+    /** The day the account was added. Its starting balance counts as money that came in on that day. */
+    val openedOn: CalendarDate? = null,
+) {
+    /** Everyday money: what can be paid with, and is neither put away nor left out. */
+    val everyday: Boolean get() = type.liquid && !savings && !archived && includeInSafeToSpend
+}
 
 /** [current] counts cleared entries, [projected] also counts pending ones. [base] is current in the main currency. */
 data class AccountBalance(val account: Account, val current: Long, val projected: Long, val base: Long)

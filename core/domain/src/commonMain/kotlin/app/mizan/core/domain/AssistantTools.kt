@@ -311,7 +311,7 @@ internal class AssistantTools(private val h: ToolHost) {
         val figure = h.figures(q).firstOrNull { it.amount > 0 }
         Regex("""^\s*(?:(?:a|an|new|my)\s+)*(?:loyalty|gift|club|member(?:ship)?|shop|points?)\s*card\b\s*(?:called|named|for|:)?\s*(.+?)\s*(?:number|code|no\.?|#)?\s*([\p{L}\d]*\d[\d -]{3,}\d)\s*$""").find(q)?.let { m -> add(CardIdea(clean(raw.substring(m.groups[1]!!.range)), m.groupValues[2].filter { it.isLetterOrDigit() }), "card"); return true }
         Regex("""\b(?:to|on|in)\s+(?:my |the )?(?:wait(?:ing)?[- ]?(?:first)?[- ]?list|wish ?list|cooling[- ]off list)\b|إلى قائمة الانتظار""").find(q)?.let { m ->
-            val f = figure ?: run { h.problem(Msg("Say a name and an amount, such as: add a shortcut Noori Food 7,000 for Dining.")); return true }
+            val f = figure ?: run { h.problem(Msg("Say a name and an amount, such as: add a shortcut Noori Food 7,000 for Food.")); return true }
             val name = clean(raw.substring(0, m.range.first).removeRange(minOf(f.start, m.range.first), minOf(f.end, m.range.first)))
             if (name.isNotEmpty()) { add(PlannedPurchase(name = name, amount = f.amount, createdAt = 0, decideAt = 0), "wait$name"); return true }
         }

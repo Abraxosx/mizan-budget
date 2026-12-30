@@ -65,17 +65,28 @@ class Analytics(
     accounts: List<Account>,
     categories: List<Category>,
     transactions: List<Transaction>,
+    toBase: (Long, Long) -> Long = { _, amount -> amount },
 ) {
     private val accountById = accounts.associateBy { it.id }
-    private val categoryById = categories.associateBy { it.id }
-    private val topLevelOf = categories.associate { it.id to (it.parentId ?: it.id) }
+    /** The money that was there when an everyday account was added, as income of that day. Without it the account would be full and every figure empty. */
+    private val openings: List<Line> = accounts.mapNotNull { a ->
+        val day = a.openedOn ?: return@mapNotNull null
+        if (a.openingBalance <= 0 || !a.type.liquid || a.savings) return@mapNotNull null
+        toBase(a.id, a.openingBalance).takeIf { it > 0 }?.let { Line(-a.id, day, 0L, a.id, OPENING, STARTING, it, pending = false, isIncome = true) }
+    }
+    private val categoryById = categories.associateBy { it.id } + if (openings.isEmpty()) emptyMap() else mapOf(OPENING to Category(OPENING, null, STARTING, CategoryKind.INCOME, icon = "wallet"))
+    private val topLevelOf = categories.associate { it.id to (it.parentId ?: it.id) } + (OPENING to OPENING)
 
     /** Real income and spending, also from accounts and categories that are left out of the statistics. */
-    private val everything: List<Line> = ArrayList<Line>(transactions.size).also { out -> transactions.forEach { addLines(it, out) } }
+    private val everything: List<Line> = ArrayList<Line>(transactions.size).also { out ->
+        transactions.forEach { addLines(it, out) }
+        // Each one goes to its day, so a list that is sorted stays sorted.
+        for (o in openings) out.add(out.indexOfFirst { it.date <= o.date }.let { if (it < 0) out.size else it }, o)
+    }
 
     /** Everything that counts in the statistics; transfers, adjustments and money paid for others are gone. */
     val lines: List<Line> = everything.filter { inStats(it) }
-    val earliest: CalendarDate? = lines.minOfOrNull { it.date }
+    val earliest: CalendarDate? = lines.minOfOrNull { if (it.categoryId == OPENING) CalendarDate(Long.MAX_VALUE) else it.date }?.takeIf { it.epochDay != Long.MAX_VALUE }
 
     /** True for a ledger read from the database. A period is then one block of [lines] and nothing else is visited. */
     private val newestFirst = (1 until lines.size).all { lines[it - 1].date >= lines[it].date }
@@ -106,6 +117,15 @@ class Analytics(
     fun forSafeToSpend(p: Period): List<Line> = everything.filter {
         it.date in p && accountById[it.accountId]?.includeInSafeToSpend != false && category(it.categoryId)?.includeInSafeToSpend != false
     }
+
+    /** Waiting payments of everyday accounts up to [end], also the ones that should have left long ago. */
+    fun waiting(end: CalendarDate): List<Line> = everything.filter { it.pending && it.date <= end && accountById[it.accountId]?.includeInSafeToSpend != false && category(it.categoryId)?.includeInSafeToSpend != false }
+
+    /** What the entries alone leave in the everyday accounts at the end of [day]. */
+    fun left(day: CalendarDate): Long = MoneyMath.sum(everything.filter { !it.pending && it.date <= day && accountById[it.accountId]?.includeInSafeToSpend != false && category(it.categoryId)?.includeInSafeToSpend != false }.map { it.amount })
+
+    /** What starting balances added in [p]. */
+    fun opened(p: Period): Long = MoneyMath.sum(openings.filter { it.date in p }.map { it.amount })
 
     private fun allIn(p: Period): List<Line> = if (newestFirst) lines.newestFirstIn(p) { it.date } else lines.filter { it.date in p }
     fun linesIn(p: Period, includePending: Boolean = false): List<Line> = allIn(p).let { l -> if (includePending) l else l.filter { !it.pending } }
@@ -237,7 +257,7 @@ class Analytics(
     /** Average monthly spending on needs over the last [months] full months that have data. */
     fun averageEssential(today: CalendarDate, months: Int = 3): Long = averageOverMonths(today, months) { p -> byBucket(p)[Bucket.NEEDS] ?: 0L }
     fun averageSpend(today: CalendarDate, months: Int = 3): Long = averageOverMonths(today, months, ::spend)
-    fun averageIncome(today: CalendarDate, months: Int = 3): Long = averageOverMonths(today, months, ::income)
+    fun averageIncome(today: CalendarDate, months: Int = 3): Long = averageOverMonths(today, months) { income(it) - opened(it) }
 
     private fun averageOverMonths(today: CalendarDate, months: Int, value: (Period) -> Long): Long {
         val first = earliest ?: return 0L
@@ -262,6 +282,9 @@ class Analytics(
 
     companion object {
         const val UNCATEGORIZED = "Uncategorized"
+        /** Where starting balances are counted. No category of the ledger has this id. */
+        const val OPENING = -1L
+        const val STARTING = "Starting balance"
         const val OTHER = "Other"
         const val SAVED = "Saved"
         const val FROM_SAVINGS = "From savings"
@@ -318,11 +341,12 @@ object BudgetPlanner {
 
 object SafeToSpendPlanner {
     /**
-     * Income counts what arrived plus what is still scheduled this period. Bills are unposted
-     * recurring items and pending entries. Goals and sinking funds are reserved up front.
+     * Safe to spend starts with the money that is there: [atHand], the balances of the everyday accounts. It makes no difference
+     * whether it was typed as a starting balance, written down as income, or is left over from last month. What still has to be
+     * paid before [nextSalary] and what is still to be put aside is taken off. A salary that has not arrived is not counted.
      *
-     * [savingsPlan] is what should be saved in this period and [moved] what already was. The larger of plan and fact is
-     * reserved, so putting money aside lowers the figure only once. Savings made out of older money never push it below zero.
+     * [savingsPlan] is what should be saved in this period, [moved] what already was and [funded] what already went into funds for
+     * coming bills. [aside] is money in these accounts that belongs to a goal, by goal. Without [atHand] the entries decide.
      */
     fun compute(
         analytics: Analytics,
@@ -334,46 +358,58 @@ object SafeToSpendPlanner {
         savingsPlan: Long = 0,
         moved: Long = 0,
         toBase: (Long, Long) -> Long = { _, amount -> amount },
+        atHand: Long? = null,
+        nextSalary: CalendarDate = period.end.plusDays(1),
+        funded: Long = 0,
+        aside: Map<Long, Long> = emptyMap(),
     ): SafeToSpend {
         val blocked = accounts.filter { !it.includeInSafeToSpend }.map { it.id }.toSet()
         val inPeriod = analytics.forSafeToSpend(period)
-        val upcoming = recurring.filter { it.active && it.accountId !in blocked && it.type != TxType.TRANSFER && analytics.category(it.categoryId)?.includeInSafeToSpend != false }.flatMap { r ->
+        val counted = recurring.filter { it.active && it.accountId !in blocked && it.type != TxType.TRANSFER && analytics.category(it.categoryId)?.includeInSafeToSpend != false }
+        fun ahead(r: RecurringItem, end: CalendarDate): List<Pair<RecurringItem, Long>> {
             val from = maxOf(r.nextDate, period.start)
-            if (from > period.end) emptyList()
-            else r.recurrence.occurrencesIn(Period(from, period.end)).map { r to toBase(r.accountId, r.amount) }
+            return if (from > end) emptyList() else r.recurrence.occurrencesIn(Period(from, end)).map { r to toBase(r.accountId, r.amount) }
         }
+        // On the payday itself, what is due that day is still paid from this money.
+        val last = maxOf(today, nextSalary.plusDays(-1))
+        val upcoming = counted.filter { it.type == TxType.EXPENSE }.flatMap { ahead(it, last) }
         val spentLines = inPeriod.filter { !it.pending }
-        // In the period a bill is due, its fund pays for it: only what the fund does not cover is taken from income.
+        // In the period a bill is due, its fund pays for it: only what the fund does not cover is taken from the rest.
         val (dueFunds, savingFunds) = goals.filter { it.kind == GoalKind.SINKING_FUND }.partition { it.due != null && it.due in period }
         var upcomingCovered = 0L
         var spentCovered = 0L
+        var released = 0L
         for (f in dueFunds) {
-            val ahead = upcoming.filter { it.first.type == TxType.EXPENSE && it.first.name.equals(f.name, true) }.sumOf { it.second }
+            val bill = upcoming.filter { it.first.name.equals(f.name, true) }.sumOf { it.second }
             val paid = spentLines.filter { it.payee.equals(f.name, true) }.sumOf { it.spend }
-            val fromAhead = minOf(f.saved, ahead)
+            val fromAhead = minOf(f.saved, bill)
             upcomingCovered += fromAhead
-            spentCovered += minOf(f.saved - fromAhead, maxOf(0L, paid))
+            val used = minOf(f.saved - fromAhead, maxOf(0L, paid))
+            spentCovered += used
+            released += minOf(used, aside[f.id] ?: 0L)
         }
-        val bills = upcoming.filter { it.first.type == TxType.EXPENSE }.sumOf { it.second } + inPeriod.filter { it.pending }.sumOf { it.spend } - upcomingCovered
-        val income = upcoming.filter { it.first.type == TxType.INCOME }.sumOf { it.second } + inPeriod.sumOf { it.income }
+        val bills = upcoming.sumOf { it.second } + analytics.waiting(last).sumOf { it.spend } - upcomingCovered
         // A due fund without a matching bill still needs the rest of its target.
         val sinking = savingFunds.sumOf { monthlyFor(it, today) } + dueFunds.filter { f -> upcoming.none { it.first.name.equals(f.name, true) } && spentLines.none { it.payee.equals(f.name, true) } }.sumOf { monthlyFor(it, today) }
         val savings = goals.filter { it.kind != GoalKind.SINKING_FUND }.sumOf { monthlyFor(it, today) }
-        val spent = spentLines.sumOf { it.spend } - spentCovered
-        val reservedFunds = perPeriod(sinking, period)
+        val funds = perPeriod(sinking, period)
         val planned = maxOf(perPeriod(savings, period), savingsPlan)
-        val put = if (moved <= planned) planned else maxOf(planned, minOf(moved, income - bills - reservedFunds - spent))
         return SafeToSpendMath.compute(
             SafeToSpendInput(
-                income = income,
+                atHand = atHand ?: MoneyMath.add(analytics.left(today), spentCovered),
                 upcomingBills = bills,
-                // Goals are planned per month; shorter or longer cycles reserve their share.
-                goalContributions = put,
-                sinkingFunds = reservedFunds,
-                spent = spent,
+                // What was put aside has left these accounts already, so only the rest of the plan is taken off.
+                savingsToGo = maxOf(0L, planned - maxOf(0L, moved)),
+                fundsToGo = maxOf(0L, funds - maxOf(0L, funded)),
+                promised = maxOf(0L, MoneyMath.sum(aside.values) - released),
+                // What came in and what is still scheduled: limits that are a part of the income need both.
+                income = counted.filter { it.type == TxType.INCOME }.flatMap { ahead(it, period.end) }.sumOf { it.second } + inPeriod.sumOf { it.income },
+                goalContributions = maxOf(planned, moved),
+                sinkingFunds = funds,
+                spent = spentLines.sumOf { it.spend } - spentCovered,
                 spentToday = spentLines.filter { it.date == today }.sumOf { it.spend },
             ),
-            period, today,
+            nextSalary, today,
         )
     }
 

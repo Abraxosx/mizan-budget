@@ -94,7 +94,7 @@ class WealthTest {
         val cycle = BudgetCycle.Monthly(1)
         val a = Analytics(listOf(cash), emptyList(), old)
         val period = cycle.periodContaining(today)
-        val c = FinanceContext(today, period, cycle, "IQD", a, old, listOf(AccountBalance(cash, 500_000, 500_000, 500_000)), emptyList(), emptyList(), emptyList(), emptyList(), SafeToSpendPlanner.compute(a, listOf(cash), emptyList(), emptyList(), period, today) { _, x -> x }, emptyList())
+        val c = FinanceContext(today, period, cycle, "IQD", a, old, listOf(AccountBalance(cash, 500_000, 500_000, 500_000)), emptyList(), emptyList(), emptyList(), emptyList(), SafeToSpendPlanner.compute(a, listOf(cash), emptyList(), emptyList(), period, today), emptyList())
         val o = OutlookPlanner.plan(c, 90)
         assertEquals(1_000_000, o.assumedIncome)
         assertEquals(24_000, o.daily)

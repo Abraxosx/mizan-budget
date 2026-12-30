@@ -397,8 +397,8 @@ fun AttachmentsScreen(s: FinanceState, vm: ExtrasViewModel, onBack: () -> Unit, 
                     of.forEach { x ->
                         FileRow(x, vm, when (x.kind) {
                             FileOf.ENTRY.name -> s.transactions.firstOrNull { it.id == x.refId }?.let { e -> e.payee.ifBlank { null } ?: f.date(e.date) }
-                            else -> t(if (x.kind == FileOf.INSTALLMENT.name) "Installment plan" else "Invoice")
-                        }) { if (x.kind == FileOf.ENTRY.name) go("tx/${x.refId}") else go(if (x.kind == FileOf.INVOICE.name) "business" else "commitments") }
+                            else -> if (x.kind == FileOf.SUBSCRIPTION.name) s.context.recurring.firstOrNull { it.id == x.refId }?.name else t(if (x.kind == FileOf.INSTALLMENT.name) "Installment plan" else "Invoice")
+                        }) { if (x.kind == FileOf.ENTRY.name) go("tx/${x.refId}") else go(when (x.kind) { FileOf.INVOICE.name -> "business"; FileOf.SUBSCRIPTION.name -> "subscriptions"; else -> "commitments" }) }
                     }
                 }
             }

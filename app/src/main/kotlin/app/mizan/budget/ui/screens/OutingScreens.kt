@@ -504,7 +504,7 @@ private fun BookForm(x: Outing, s: FinanceState, vm: TogetherViewModel, onDismis
     val f = fmt
     val wallets = s.activeAccounts.filter { it.currency == x.currency && it.type.liquid }
     var account by rememberSaveable { mutableStateOf(wallets.firstOrNull()?.id) }
-    var category by rememberSaveable { mutableStateOf(s.activeCategories.firstOrNull { it.name == "Dining" }?.id) }
+    var category by rememberSaveable { mutableStateOf(s.activeCategories.firstOrNull { it.name == "Food" }?.id) }
     var share by rememberSaveable { mutableStateOf(false) }
     val put = x.puts[0]
     FormSheet(t("Add my share to my entries"), onDismiss, t("Save"), account != null, { vm.book(x, account!!, category, share); onDismiss() }) {

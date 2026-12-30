@@ -63,7 +63,7 @@ private const val SAVINGS = 0L
 /** How an ordinary household spends, for somebody without a history. Only the relation between the figures matters. */
 private val typical = mapOf(
     "Housing" to 30L, "Rent" to 30L, "Groceries" to 30L, "Utilities" to 12L, "Transport" to 10L, "Transportation" to 10L, "Vehicle" to 10L, "Household" to 5L, "Health" to 5L, "Children" to 5L, "Education" to 5L,
-    "Dining" to 10L, "Shopping" to 10L, "Entertainment" to 5L, "Personal care" to 4L, "Subscriptions" to 3L, "Gifts" to 3L,
+    "Food" to 10L, "Shopping" to 10L, "Entertainment" to 5L, "Personal care" to 4L, "Subscriptions" to 3L, "Gifts" to 3L,
 )
 
 /** One income over all categories on one page. What is saved here are the monthly limits, all of them at once. */
@@ -75,7 +75,8 @@ fun DivideScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val parents = remember(categories) { categories.associate { it.id to it.parentId } }
     val saved = remember(s.context.budgets) { categories.mapNotNull { c -> s.limitOf(c.id)?.let { c.id to it.limit } }.toMap() + (SAVINGS to (s.limitOf(aside?.id)?.limit ?: 0L)) }
     val usual = remember(s.analytics) { s.analytics.categoryAverages(s.today).mapValues { it.value.second }.filter { (id, v) -> v > 0 && id in parents } }
-    val income = s.context.safe.input.income
+    // Without an income in this period, the money that is there can be divided too.
+    val income = s.context.safe.input.income.takeIf { it > 0 } ?: maxOf(0L, s.context.safe.input.atHand)
     var total by rememberSaveable(income) { mutableStateOf(income) }
     var amounts by rememberSaveable { mutableStateOf(HashMap(saved)) }
     // The same page in percentages: every figure is then a share of the total, and stays one when the income changes.
@@ -136,7 +137,7 @@ fun DivideScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
             ScreenList(PaddingValues(top = 10.dp), Modifier.weight(1f), bottom = 12.dp) {
                 item(key = "fill") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (total == 0L) Hint(t("Type your income first, or add your salary on Home."))
+                        if (total == 0L) Hint(t("Type your income first, or add your salary first."))
                         Segments(listOf(false, true), percent, { if (it) t("Percentages") else t("Amounts") }, { if (it) "divide_percent" else "divide_amounts" }) { on ->
                             if (on != percent) { if (on) shares = HashMap(amounts.mapNotNull { (id, v) -> partOf(v)?.let { id to it } }.toMap()); percent = on; filled++ }
                         }

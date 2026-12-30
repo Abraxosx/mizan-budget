@@ -243,7 +243,7 @@ fun RecordsScreen(s: FinanceState, period: Period, income: Boolean, categoryId: 
     var word by rememberSaveable { mutableStateOf("") }
     var order by rememberSaveable { mutableStateOf(RecordOrder.NEWEST) }
     var exporting by rememberSaveable { mutableStateOf(false) }
-    val entries by produceState<List<Transaction>?>(null, s, period, income, categoryId, all, exact) { value = withContext(Dispatchers.Default) { SpendingReport.build(s.analytics, period, income, s.today).records(s.transactions, categoryId, all, exact) } }
+    val entries by produceState<List<Transaction>?>(null, s, period, income, categoryId, all, exact) { value = withContext(Dispatchers.Default) { SpendingReport.build(s.analytics, period, income, s.today).records(s.transactions + s.starting, categoryId, all, exact) } }
     // Only the part of a split purchase that belongs here.
     val amounts = remember(s, period, income, categoryId, all, exact) { s.analytics.linesIn(period).filter { it.isIncome == income && (all || it.categoryId == categoryId || !exact && categoryId != null && s.analytics.topLevel(it.categoryId) == categoryId) }.groupBy { it.transactionId }.mapValues { (_, l) -> l.sumOf { if (income) it.income else it.spend } } }
     val shown = remember(entries, word, order) {
@@ -266,13 +266,13 @@ fun RecordsScreen(s: FinanceState, period: Period, income: Boolean, categoryId: 
             item(key = "order") { ChoiceChips(RecordOrder.entries.toList(), order, { f.t(it.title) }) { order = it } }
             if (entries != null && shown.isEmpty()) item(key = "none") { EmptyState(Icons.Rounded.Search, t("Nothing found"), t("Try another word.")) }
             items(shown, { it.id }) { x ->
-                SectionCard(onClick = { go("tx/${x.id}") }) {
+                SectionCard(onClick = { go(if (x.id < 0) "accounts" else "tx/${x.id}") }) {
                     val c = s.category(x.categoryId)
                     val tags = x.tagIds.mapNotNull { id -> s.tags.firstOrNull { it.id == id }?.name }
-                    ListRow(x.payee.ifBlank { c?.let { s.fullName(it, f) } ?: t("Uncategorized") }, Modifier.testTag("record_${x.id}"), subtitle = listOfNotNull(f.date(x.date), s.account(x.accountId)?.name, c?.takeIf { it.id != categoryId }?.let { f.t(it.name) }).joinToString(" · "), leading = { CategoryDot(c?.icon, c?.color ?: 0, id = c?.id) }, trailing = {
+                    ListRow(if (x.id < 0) t("Starting balance") else x.payee.ifBlank { c?.let { s.fullName(it, f) } ?: t("Uncategorized") }, Modifier.testTag("record_${x.id}"), subtitle = listOfNotNull(f.date(x.date), s.account(x.accountId)?.name, c?.takeIf { it.id != categoryId }?.let { f.t(it.name) }).joinToString(" · "), leading = { CategoryDot(c?.icon, c?.color ?: 0, id = c?.id) }, trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(f.money(amounts[x.id] ?: 0), style = MaterialTheme.typography.titleSmall)
-                            IconButton({ onEdit(x.id) }, Modifier.testTag("edit_${x.id}")) { Icon(Icons.Rounded.Edit, t("Edit"), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            if (x.id > 0) IconButton({ onEdit(x.id) }, Modifier.testTag("edit_${x.id}")) { Icon(Icons.Rounded.Edit, t("Edit"), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     })
                     if (x.note.isNotBlank()) Hint(x.note)

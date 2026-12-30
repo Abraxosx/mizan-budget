@@ -34,7 +34,7 @@ object WatchLink {
             val r = PutDataMapRequest.create("/mizan/safe").apply {
                 if (on) {
                     val l = Shortcuts.shown(s.allShortcuts.filter { it.pinned }, emptyList(), 3)
-                    dataMap.putString("title", f.t("Safe to spend")); dataMap.putString("amount", f.money(s.context.safe.total)); dataMap.putString("hint", f.t("%1 a day", f.money(s.context.safe.dailyAllowance)))
+                    dataMap.putString("title", f.t("Safe to spend")); dataMap.putString("amount", f.money(s.context.safe.total)); dataMap.putString("hint", app.mizan.budget.ui.screens.allowanceText(s, f))
                     dataMap.putStringArrayList("keys", ArrayList(l.map { Shortcuts.key(it) })); dataMap.putStringArrayList("names", ArrayList(l.map { it.name }))
                 }
             }.asPutDataRequest().setUrgent()

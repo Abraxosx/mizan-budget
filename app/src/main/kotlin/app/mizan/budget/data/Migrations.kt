@@ -191,3 +191,35 @@ object VaultMigration : Migration(9, 10) {
         "INSERT INTO `recurring_prices` (`recurringId`, `date`, `amount`) SELECT `id`, `anchor`, `amount` FROM `recurring` WHERE `type` = 'EXPENSE'",
     )
 }
+
+/**
+ * Version 13: every account knows since when its starting balance counts, subscriptions have an end and several reminders,
+ * and "Snacks and sweets" moves from Groceries to Food. Only the parent of that one category changes, so every entry, limit and
+ * shortcut that uses it stays as it is.
+ */
+object AccountsAndFood : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `accounts` ADD COLUMN `openedOn` TEXT")
+        db.execSQL("ALTER TABLE `subscriptions` ADD COLUMN `endsOn` TEXT")
+        db.execSQL("ALTER TABLE `subscriptions` ADD COLUMN `reminders` TEXT NOT NULL DEFAULT ''")
+        tidy(db)
+    }
+
+    /** Also needed for a copy that was made by an older version: its accounts arrive without the day. */
+    fun tidy(db: SupportSQLiteDatabase) {
+        if (db.query("SELECT 1 FROM accounts WHERE openedOn IS NULL LIMIT 1").use { !it.moveToFirst() }) return
+        STATEMENTS.forEach(db::execSQL)
+    }
+
+    private const val TOP = "parentId IS NULL AND kind = 'EXPENSE' AND deletedAt IS NULL"
+    private const val FOOD = "SELECT id FROM categories WHERE name = 'Food' AND $TOP"
+    private const val SNACKS = "SELECT id FROM categories WHERE name = 'Snacks and sweets' AND deletedAt IS NULL AND parentId IN (SELECT id FROM categories WHERE name = 'Groceries' AND $TOP)"
+    private val STATEMENTS = listOf(
+        "UPDATE accounts SET openedOn = MIN(date('now', 'localtime'), IFNULL((SELECT MIN(t.date) FROM transactions t WHERE t.accountId = accounts.id AND t.deletedAt IS NULL), '9999-12-31')) WHERE openedOn IS NULL",
+        // The group for eating out becomes Food, unless somebody has a Food of their own.
+        "UPDATE budgets SET name = 'Food' WHERE name = 'Dining' AND NOT EXISTS ($FOOD)",
+        "UPDATE categories SET name = 'Food' WHERE name = 'Dining' AND $TOP AND NOT EXISTS ($FOOD)",
+        "INSERT INTO categories (parentId, name, kind, bucket, icon, color, includeInStats, includeInSafeToSpend, archived, sortOrder, pinned) SELECT NULL, 'Food', 'EXPENSE', 'WANTS', 'restaurant', -3905476, 1, 1, 0, IFNULL((SELECT MAX(sortOrder) + 1 FROM categories WHERE parentId IS NULL), 0), 0 WHERE EXISTS ($SNACKS) AND NOT EXISTS ($FOOD)",
+        "UPDATE categories SET color = (SELECT color FROM categories WHERE id = ($FOOD LIMIT 1)), sortOrder = 90, parentId = ($FOOD LIMIT 1) WHERE id IN ($SNACKS)",
+    )
+}

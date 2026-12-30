@@ -127,11 +127,6 @@ fun CategoryForm(c: Category, s: FinanceState, plan: PlanViewModel, onDismiss: (
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { l.forEach { x -> Chip(f.t(x.name), name == f.t(x.name), CategoryIcons.of(x.icon), Modifier.testTag("ready_${x.name}")) { name = f.t(x.name); icon = x.icon; color = x.color; bucket = x.bucket } } }
         }
         if (c.id == 0L && parent == null) ChoiceChips(CategoryKind.entries.toList(), kind, { f.t(if (it == CategoryKind.EXPENSE) "Expense" else "Income") }) { kind = it }
-        if (spending) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            LimitBox(limit, share, s, t(limitName(s)) + " · " + t("optional"), "category_limit") { a, b -> limit = a; share = b }
-            limit?.takeIf { share == null }?.let { SmallNotes.thousands(it, s.settings.baseCurrency) }?.let { Hint(t("Did you mean %1?", f.money(it, reveal = true))) }
-            Hint(if (c.id != 0L && c.id == s.savingsCategory?.id) t("How much you want to put in savings each month.") else t("Set how much you want to spend here each month. Leave it empty for no limit."))
-        }
         if (spending) {
             Text(t("What kind of spending is it?"), style = MaterialTheme.typography.titleSmall)
             ChoiceChips(Bucket.entries.toList(), bucket, { f.t(groupName(it)) }) { bucket = it }
@@ -160,6 +155,7 @@ fun CategoryForm(c: Category, s: FinanceState, plan: PlanViewModel, onDismiss: (
         LinkButton({ more = !more }) { Icon(if (more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null); Text(if (more) t("Fewer options") else t("More options")) }
         AnimatedVisibility(more) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // The limit itself is set on the Limits page. How it carries over belongs to the category.
                 if (spending && (limit ?: 0) > 0) {
                     Text(t("At the end of the period"), style = MaterialTheme.typography.titleSmall)
                     ChoiceChips(RolloverMode.entries.toList(), rollover, { f.t(rolloverName(it)) }) { rollover = it }

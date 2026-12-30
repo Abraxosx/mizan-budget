@@ -22,14 +22,15 @@ import app.mizan.core.domain.Rule
 import app.mizan.core.domain.ShoppingItem
 import app.mizan.core.domain.ShoppingList
 import app.mizan.core.domain.SubscriptionInfo
+import app.mizan.core.domain.RenewalReminders
 import app.mizan.core.domain.Tag
 import app.mizan.core.domain.Transaction
 import app.mizan.core.domain.TxSplit
 import app.mizan.core.math.Allocation
 import app.mizan.core.math.Recurrence
 
-fun AccountEntity.toDomain() = Account(id, name, type, currency, openingBalance, color, archived, includeInNetWorth, includeInSafeToSpend, includeInStats, sortOrder, pinned, cardTail, savings)
-fun Account.toEntity() = AccountEntity(id, name, type, currency, openingBalance, color, archived, includeInNetWorth, includeInSafeToSpend, includeInStats, sortOrder, pinned, cardTail, savings)
+fun AccountEntity.toDomain() = Account(id, name, type, currency, openingBalance, color, archived, includeInNetWorth, includeInSafeToSpend, includeInStats, sortOrder, pinned, cardTail, savings, openedOn)
+fun Account.toEntity() = AccountEntity(id, name, type, currency, openingBalance, color, archived, includeInNetWorth, includeInSafeToSpend, includeInStats, sortOrder, pinned, cardTail, savings, openedOn = openedOn)
 
 fun CategoryEntity.toDomain() = Category(id, parentId, name, kind, bucket, icon, color, includeInStats, includeInSafeToSpend, archived, sortOrder, pinned)
 fun Category.toEntity() = CategoryEntity(id, parentId, name, kind, bucket, icon, color, includeInStats, includeInSafeToSpend, archived, sortOrder, pinned)
@@ -77,8 +78,8 @@ fun PlannedPurchase.toEntity() = PlannedPurchaseEntity(id, name, amount, created
 
 fun ReceiptEntity.toDomain() = Receipt(id, transactionId, fileName, createdAt, warrantyUntil, page, outingId, textId)
 fun Receipt.toEntity() = ReceiptEntity(id, transactionId, fileName, createdAt, warrantyUntil, page, outingId, textId)
-fun SubscriptionEntity.toDomain() = SubscriptionInfo(recurringId, preset, trialEnds, pausedOn, remindDays, lastUsed)
-fun SubscriptionInfo.toEntity() = SubscriptionEntity(recurringId, preset, trialEnds, pausedOn, remindDays, lastUsed)
+fun SubscriptionEntity.toDomain() = SubscriptionInfo(recurringId, preset, trialEnds, pausedOn, remindDays, lastUsed, endsOn, RenewalReminders.decode(reminders, remindDays))
+fun SubscriptionInfo.toEntity() = SubscriptionEntity(recurringId, preset, trialEnds, pausedOn, reminders.maxOrNull() ?: 0, lastUsed, endsOn, RenewalReminders.encode(reminders))
 
 fun ShoppingListEntity.toDomain() = ShoppingList(id, name, categoryId, sort, familyId, archived, createdAt)
 fun ShoppingItemEntity.toDomain() = ShoppingItem(id, listId ?: 0, name, quantity, unit, price, categoryId, urgent, note, checked, favorite, boughtOn, sharedId)

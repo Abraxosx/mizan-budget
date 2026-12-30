@@ -78,7 +78,7 @@ internal object Lexicon {
         "Hotels" to listOf("hotel", "فندق"),
         "Bank fees" to listOf("bank fee", "bank fees", "عمولة مصرف", "عمولة البنك"),
         "Groceries" to listOf("grocery", "groceries", "supermarket", "market", "بقالة", "سوبرماركت", "سوپەرمارکێت", "کەلوپەلی ماڵ", "خضار"),
-        "Dining" to listOf("dinner", "lunch", "breakfast", "restaurant", "pizza", "burger", "food", "عشاء", "غداء", "فطور", "مطعم", "نانی ئێوارە", "نانی نیوەڕۆ", "چێشتخانە", "ڕێستۆران", "نان"),
+        "Food" to listOf("dinner", "lunch", "breakfast", "restaurant", "pizza", "burger", "food", "عشاء", "غداء", "فطور", "مطعم", "نانی ئێوارە", "نانی نیوەڕۆ", "چێشتخانە", "ڕێستۆران", "نان"),
         "Coffee" to listOf("coffee", "cafe", "café", "tea", "قهوة", "مقهى", "شاي", "قاوە", "کافێ", "چا"),
         "Fuel" to listOf("fuel", "petrol", "gas", "gas station", "gasoline", "benzine", "بنزين", "وقود", "محطة", "بەنزین", "سووتەمەنی"),
         "Transport" to listOf("bus", "transport", "باص", "مواصلات", "پاس"),

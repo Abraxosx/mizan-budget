@@ -145,6 +145,8 @@ import java.util.Locale
 import kotlin.random.Random
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -176,6 +178,18 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
     private var subject: Any? = null
     private val first = Random.nextInt(1_000)
 
+    private val travel = kotlinx.coroutines.channels.Channel<Pair<String, String>>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    /** A page to open right now, with what is said about it. */
+    val trips: Flow<Pair<String, String>> = travel.receiveAsFlow()
+
+    /** The price of this hour goes into the sentence itself. No model ever writes a figure. */
+    private suspend fun priced(a: CopilotAnswer, s: FinanceState): CopilotAnswer {
+        if (a.go?.startsWith("assets?focus=gold") != true || s.settings.goldGram <= 0) return a
+        val rate = if (s.settings.baseCurrency == "USD") 1_000_000_000L else fx.rate("USD", s.settings.baseCurrency) ?: return a
+        fun gram(k: Int) = app.mizan.core.math.Metals.price(s.settings.goldGram, rate, s.base.decimals, k)
+        return a.copy(messages = listOf(Msg("A gram of gold is about %1 for 24 karat and %2 for 21 karat.", app.mizan.core.domain.Arg.Money(gram(24)), app.mizan.core.domain.Arg.Money(gram(21)))))
+    }
+
     fun ask(question: String, f: Formatter) {
         if (question.isBlank()) return
         // "Apply" and "undo" are answers to the card on the screen, whether they are spoken or typed.
@@ -195,7 +209,7 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
             fun set(change: (ChatTurn) -> ChatTurn) = state.update { l -> l.map { if (it.id == id) change(it) else it } }
             val model = s.settings.llmEnabled && llm.installed
             val records = desk.records(s, arrangement(s))
-            app.mizan.core.domain.AppTasks.read(question, s.context, pages, copilot.shownName)?.let { a -> set { it.copy(answer = a) }; return@work }
+            app.mizan.core.domain.AppTasks.read(question, s.context, pages, copilot.shownName)?.let { x -> val a = priced(x, s); set { it.copy(answer = a) }; a.go?.let { travel.trySend(it to a.messages.joinToString(" ", transform = f::message)) }; return@work }
             command(question, s, records, model)?.let { (a, plan, now) ->
                 set { it.copy(answer = a) }
                 // Plain orders are carried out at once, with Undo beside them. If that fails, the card stays and says why.
@@ -385,7 +399,8 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
         fun money(v: Long) = f.money(v, reveal = true)
         val c = s.context
         add("Money at hand: ${money(c.liquid)}")
-        add("Safe to spend until ${c.period.end}: ${money(c.safe.total)}")
+        add("Money at hand now: ${money(c.safe.input.atHand)}")
+        add("Safe to spend until the salary on ${c.safe.nextSalary}: ${money(c.safe.total)}, about ${money(c.safe.dailyAllowance)} a day for ${c.safe.daysRemaining} days")
         add("Spent since ${c.period.start}: ${money(s.analytics.spend(c.period))}, received: ${money(s.analytics.income(c.period))}")
         s.analytics.byCategory(c.period).take(5).takeIf { it.isNotEmpty() }?.let { l -> add("Most spent on: ${l.joinToString { f.t(it.name) + " " + money(it.total) }}") }
         c.goals.take(3).forEach { add("Goal ${it.name}: ${money(it.saved)} of ${money(it.target)}") }
@@ -426,6 +441,8 @@ fun CopilotScreen(s: FinanceState, vm: CopilotViewModel, plan: PlanViewModel, st
     val list = rememberLazyListState()
     LaunchedEffect(turns.size, turns.lastOrNull()?.answer, turns.lastOrNull()?.reworded) { if (turns.isNotEmpty()) list.animateScrollToItem(turns.size) }
     fun send(q: String) { vm.ask(q, f); text = "" }
+    // The answer goes along to the page, and the way back leads to the conversation.
+    LaunchedEffect(vm) { vm.trips.collect { (route, words) -> go(route); Messages.show("%1", words) } }
     val talk by vm.voiceTalk.collectAsStateWithLifecycle()
     val mic = rememberMicrophone(vm, s.settings.voiceNoticeSeen)
     var begun by rememberSaveable { mutableStateOf(false) }
@@ -441,7 +458,7 @@ fun CopilotScreen(s: FinanceState, vm: CopilotViewModel, plan: PlanViewModel, st
             }
             if (talk.on) VoicePanel(talk, s.settings, vm, { vm.interrupt(f) }) { mic(false) }
             else Row(Modifier.fillMaxWidth().sideScroll().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("How much can I spend today?", "Add all categories", "Add expense 7,000 for lunch", "Put Reports on the bottom bar", "Chart of my spending by weekday", "Pie chart of my spending by shop", "Compare this month with last month", "Projection of my savings for 5 years", "Burn-down pace of this month", "Show my notes", "Raise my Dining limit to 15%", "Show my cash flow", "Report of all categories", "Tell me a joke", "Forecast 90 days", "Show my spending month by month", "Check my finances", "What if I save 100,000 a month?", "Create a 50/30/20 budget", "Compare with last month", "How is my portfolio?", "How do I import a CSV file?").forEach { q -> f.t(q).let { x -> Chip(x) { send(x) } } }
+                listOf("How much can I spend today?", "Add all categories", "Add expense 7,000 for lunch", "Put Reports on the bottom bar", "Chart of my spending by weekday", "Pie chart of my spending by shop", "Compare this month with last month", "Projection of my savings for 5 years", "Burn-down pace of this month", "Show my notes", "Raise my Food limit to 15%", "Show my cash flow", "Report of all categories", "Tell me a joke", "Forecast 90 days", "Show my spending month by month", "Check my finances", "What if I save 100,000 a month?", "Create a 50/30/20 budget", "Compare with last month", "How is my portfolio?", "How do I import a CSV file?").forEach { q -> f.t(q).let { x -> Chip(x) { send(x) } } }
             }
             Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(text, { text = it }, Modifier.weight(1f).testTag("copilot_input"), placeholder = { Text(t("Ask anything, or have a chart drawn")) }, shape = MaterialTheme.shapes.extraLarge, maxLines = 3, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send(text) }))
@@ -702,7 +719,7 @@ fun WhatIfScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
                 SectionCard {
                     Text(if (cost == 0L) t("Safe to spend now") else if (after >= 0) t("It fits. Left to spend:") else t("Over Safe to spend by"), style = MaterialTheme.typography.titleMedium)
                     BigMoney(if (after < 0) -after else after, color = if (after < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
-                    if (after >= 0 && s.context.safe.daysRemaining > 0) Hint(t("%1 a day until %2", f.money(after / s.context.safe.daysRemaining), f.date(s.context.period.end)))
+                    if (after >= 0 && s.context.safe.daysRemaining > 0) Hint(t("%1 a day until %2", f.money(after / s.context.safe.daysRemaining), f.date(s.context.safe.nextSalary)))
                 }
             }
             item {
@@ -745,7 +762,7 @@ fun BlueprintsScreen(s: FinanceState, app: AppViewModel, copilot: Copilot, plan:
                 SectionCard {
                     CardTitle(t("Divide all of your income")); Hint(t("Give every part of your income a category, until nothing is left to assign.")); VSpace(8.dp)
                     Text(t("Left to assign"), style = MaterialTheme.typography.labelLarge); BigMoney(free, style = MaterialTheme.typography.headlineMedium, color = if (free == 0L) moneyColors.income else if (free < 0) moneyColors.expense else moneyColors.warning)
-                    ListRow(t("Income this period"), trailing = { Text(f.money(c.safe.input.income)) }); ListRow(t("Budgets"), trailing = { Text(f.money(limits.sum())) }); ListRow(t("Goals and saving for bills"), trailing = { Text(f.money(c.safe.input.goalContributions + c.safe.input.sinkingFunds)) })
+                    ListRow(t("Income this period"), trailing = { Text(f.money(c.safe.input.income)) }); ListRow(t("Limits"), trailing = { Text(f.money(limits.sum())) }); ListRow(t("Goals and saving for bills"), trailing = { Text(f.money(c.safe.input.goalContributions + c.safe.input.sinkingFunds)) })
                     Button({ go("divide") }) { Text(t("Divide money")) }
                 }
             }

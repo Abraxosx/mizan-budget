@@ -38,6 +38,23 @@ object Spoken {
 
 /** Requests that lead to a page or prepare something there: a shared bill from the last receipt, the documents, the subscriptions. */
 object AppTasks {
+    private val price = Regex("\\b(?:price|prices|cost|costs|how much (?:is|are|does)|rate|today|now|worth)\\b|سعر|اسعار|أسعار|بكم|كم|اليوم|الان|الآن")
+    // "Should I buy gold?" and "my gold" are other questions.
+    private val advice = Regex("\\b(?:should|buy|sell|invest|my|i have|afford|spend|spent|save|limit|color|colour|theme)\\b|اشتري|أشتري|ابيع|أبيع|استثمر|عندي|ذهبي")
+    private val live: List<Triple<Regex, String, Msg>> = listOf(
+        Triple(Regex("\\b(?:gold|silver|karat|carat|mithqal|mesqal)\\b|الذهب|ذهب|الفضة|فضة|مثقال|عيار"), "assets?focus=gold", Msg("Here are today's prices of gold and silver, by karat and by mithqal.")),
+        Triple(Regex("\\b(?:dollar|dollars|usd|exchange rate|exchange rates)\\b|الدولار|دولار|سعر الصرف"), "rates", Msg("Here is what the dollar costs today.")),
+        Triple(Regex("\\b(?:bitcoin|btc|ethereum|eth|crypto)\\b|بتكوين|بيتكوين"), "assets", Msg("Your coins and their prices are on this page.")),
+    )
+
+    /** "How much is gold today?" has a page of its own with the figures of this hour, so it opens. */
+    fun live(question: String): CopilotAnswer? {
+        val q = KnowledgeBase.fold(question.lowercase())
+        if (!price.containsMatchIn(question.lowercase()) && !price.containsMatchIn(q) || advice.containsMatchIn(question.lowercase())) return null
+        val (_, route, text) = live.firstOrNull { it.first.containsMatchIn(question.lowercase()) } ?: return null
+        return CopilotAnswer(listOf(text), proposals = listOf(ActionProposal.Open(Msg("Open it again"), route)), go = route)
+    }
+
     private val people = Regex("(\\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[- ]*(?:person|people|persons|friends|of us|guests|اشخاص|أشخاص|شخص|نفر|کەس)")
     private val words = listOf("two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
     private val outing = Regex("\\b(?:outing|split (?:the|my|a|this) (?:bill|receipt|dinner|lunch)|shared bill|bill with friends)\\b|طلعة|قس[مّ]+ (?:ال)?فاتورة|فاتورة مشتركة|دابەشکردنی پسوولە")
@@ -50,7 +67,7 @@ object AppTasks {
         listOf("receipts", "receipt vault", "warranties", "وصولات") to ("receipts" to "Receipts and warranties"),
         listOf("outings", "my outings", "طلعات") to ("outings" to "My outings"), listOf("group costs", "groups", "مجموعات") to ("groups" to "Group costs"),
         listOf("subscriptions", "اشتراكات") to ("subscriptions" to "Subscriptions"), listOf("installments", "circles", "اقساط", "أقساط") to ("commitments" to "Installments and circles"),
-        listOf("payday", "يوم الراتب") to ("payday" to "Payday"),
+        listOf("payday", "يوم الراتب") to ("payday" to "Payday"), listOf("divide money", "divide my money", "divide my income", "money divider", "تقسيم المال", "قسم المال") to ("divide" to "Divide money"),
     )
 
     /** The pages a sentence is about. */
@@ -68,12 +85,13 @@ object AppTasks {
                 proposals = listOf(ActionProposal.Open(Msg("Start the shared bill"), route)),
             )
         }
+        live(q)?.let { return it }
         open.find(q)?.let { m ->
             val what = q.substring(m.range.last + 1).trim()
-            pages.firstOrNull { (names, _) -> what in names || names.any { it.length > 4 && what.startsWith(it) } }?.let { (_, to) -> return CopilotAnswer(listOf(Msg("Here it is.")), proposals = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term(to.second)), to.first))) }
+            pages.firstOrNull { (names, _) -> what in names || names.any { it.length > 4 && what.startsWith(it) } }?.let { (_, to) -> return CopilotAnswer(listOf(Msg("Here it is.")), proposals = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term(to.second)), to.first)), go = to.first) }
             // Only a page and nothing else: "show my spending by shop" is a question.
             Catalog.find(what, places, Catalog.places, shown).singleOrNull()?.takeIf { x -> (listOf(x.name, shown(x.name)) + Catalog.places[x.id].orEmpty()).any { KnowledgeBase.fold(it.lowercase()).removePrefix("ال") == KnowledgeBase.fold(what).removePrefix("ال").removeSuffix(" page").removeSuffix(" screen") } }
-                ?.let { x -> return CopilotAnswer(listOf(Msg("Here it is.")), proposals = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term(x.name)), x.id))) }
+                ?.let { x -> return CopilotAnswer(listOf(Msg("Here it is.")), proposals = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term(x.name)), x.id)), go = x.id) }
         }
         if (Regex("subscription|اشتراك").containsMatchIn(q) && Regex("cost|much|total|year|month|pay|كم|شكد|سنة|شهر").containsMatchIn(q)) {
             val l = c.recurring.filter { it.id > 0 && it.active && it.subscription && it.type == TxType.EXPENSE }.ifEmpty { return null }

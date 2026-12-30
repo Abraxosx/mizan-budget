@@ -31,6 +31,7 @@ import app.mizan.core.domain.PriceHike
 import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.SafeToSpendPlanner
+import app.mizan.core.math.SalaryDay
 import app.mizan.core.domain.SavingsAnalytics
 import app.mizan.core.domain.SavingsCircle
 import app.mizan.core.domain.Shortcuts
@@ -136,6 +137,41 @@ data class FinanceState(
 
     private fun extraOf(id: Long, day: CalendarDate): Long = assetDays[id]?.lastOrNull { it.first <= day }?.second ?: 0L
 
+    /** An amount in another currency, with the rates of the accounts. Null when there is no such account or rate. */
+    fun convert(amount: Long, from: String, to: String): Long? {
+        if (from == to) return amount
+        fun rate(c: String): Long? = if (c == settings.baseCurrency) Fx.SCALE else quotes.firstOrNull { it.base == c && it.quote == settings.baseCurrency }?.rateNanos
+            ?: quotes.firstOrNull { it.base == settings.baseCurrency && it.quote == c }?.let { Fx.inverse(it.rateNanos) }
+            ?: quotes.firstOrNull { it.base == RoomFxRepository.PIVOT && it.quote == c }?.let { x -> (if (settings.baseCurrency == RoomFxRepository.PIVOT) Fx.SCALE else quotes.firstOrNull { it.base == RoomFxRepository.PIVOT && it.quote == settings.baseCurrency }?.rateNanos)?.let { Fx.cross(x.rateNanos, it) } }
+        val base = rate(from)?.let { Fx.convert(amount, Currencies.of(from), Currencies.of(settings.baseCurrency), it) } ?: return null
+        return if (to == settings.baseCurrency) base else rate(to)?.let { Fx.convert(base, Currencies.of(settings.baseCurrency), Currencies.of(to), Fx.inverse(it)) }
+    }
+
+    val lastSalary: CalendarDate? by lazy { salaryDay(transactions, categories, settings, today) }
+    /** Whether to ask today if the salary is in. Somebody who set the app up today is left alone. */
+    val asksForSalary: Boolean by lazy {
+        fun day(x: Long) = x.takeIf { it > 0 }?.let(::CalendarDate)
+        !settings.demo && accounts.any { (it.openedOn ?: today) < today } && SalaryDay.ask(settings.cycle, day(settings.nextSalaryPromptDate), lastSalary, day(settings.salaryAskedOn), today)
+    }
+
+    /** Starting balances as they stand in the income of a period. They are no entries, so their id is that of the account with a minus. */
+    val starting: List<Transaction> by lazy {
+        analytics.lines.filter { it.categoryId == Analytics.OPENING }.mapNotNull { l ->
+            account(l.accountId)?.let { a -> Transaction(id = l.transactionId, type = app.mizan.core.domain.TxType.INCOME, accountId = a.id, amount = a.openingBalance, currency = a.currency, baseAmount = l.amount, date = l.date, utcMillis = 0, payee = l.payee, categoryId = Analytics.OPENING) }
+        }
+    }
+
+    /** The everyday money at the end of [p]. For the running period it is what is there now, the same figure Safe to spend starts from. */
+    fun leftAt(p: Period): Long {
+        val now = context.safe.input.atHand
+        if (p.end >= today) return now
+        val ids = accounts.filter { it.everyday }.associateBy { it.id }
+        var out = now
+        for (t in transactions) if (t.date > p.end && t.status == TxStatus.CLEARED && t.accountId in ids) out = MoneyMath.sub(out, context.toBase(t.accountId, t.amount))
+        for (a in ids.values) if (a.openedOn?.let { it > p.end } == true) out = MoneyMath.sub(out, context.toBase(a.id, a.openingBalance))
+        return out
+    }
+
     /** The balance of an account at the end of each of the last [days] days, worked backwards from today. */
     fun balanceDays(id: Long, days: Int): List<Long> {
         val now = balances.firstOrNull { it.account.id == id } ?: return emptyList()
@@ -181,7 +217,7 @@ data class FinanceState(
     fun account(id: Long?): Account? = accounts.firstOrNull { it.id == id }
     /** The bucket an expense in this category is taken from. */
     fun bucketOf(categoryId: Long?): BucketBalance? = BucketMath.source(categoryId, parents, buckets.keys)?.let(buckets::get)
-    fun category(id: Long?): Category? = id?.let(byId::get)
+    fun category(id: Long?): Category? = if (id == Analytics.OPENING) analytics.category(id) else id?.let(byId::get)
 }
 
 private fun Map<CalendarDate, Long>.inside(p: Period): Long = MoneyMath.sum(filterKeys { it in p }.values)
@@ -190,6 +226,13 @@ private data class Ledger(val accounts: List<Account>, val balances: List<Accoun
 private data class Plans(val goals: List<Goal>, val debts: List<Debt>, val recurring: List<RecurringItem>, val ious: List<Iou>, val shortcuts: List<QuickShortcut>)
 private data class Promised(val installments: List<Installment>, val circles: List<SavingsCircle>, val outings: List<Outing>, val subscriptions: Map<Long, SubscriptionInfo>, val prices: Map<Long, List<BillPrice>>)
 private data class Divided(val allocations: List<Allocation>, val contributions: List<GoalContribution>, val holdings: List<Holding>, val days: List<AssetDayEntity>)
+
+/** An account that arrived without its day, from an older version on another phone, counts since its first entry. */
+private fun dated(l: Ledger): Ledger = if (l.accounts.none { it.openedOn == null }) l else l.copy(accounts = l.accounts.map { a -> if (a.openedOn != null) a else a.copy(openedOn = l.transactions.filter { it.accountId == a.id }.minOfOrNull { it.date }?.let { minOf(it, Clock.today()) } ?: Clock.today()) })
+
+/** The last salary: an entry of that category, or the payday sheet, whatever category was used there. */
+private fun salaryDay(l: List<Transaction>, categories: List<Category>, s: AppSettings, today: CalendarDate): CalendarDate? =
+    maxOf(Payday.lastSalary(l, categories, today)?.epochDay ?: 0L, s.lastPayday).takeIf { it > 0 }?.let(::CalendarDate)
 
 class FinanceStore(
     private val ledger: LedgerRepository,
@@ -210,7 +253,7 @@ class FinanceStore(
         }
     }.distinctUntilChanged()
 
-    private val ledgerFlow = combine(ledger.accounts(), ledger.balances(), ledger.categories(), ledger.tags(), ledger.transactions(), ::Ledger)
+    private val ledgerFlow = combine(ledger.accounts(), ledger.balances(), ledger.categories(), ledger.tags(), ledger.transactions(), ::Ledger).map(::dated)
     private val plans = combine(planning.goals(), planning.debts(), planning.recurring(), planning.ious(), planning.shortcuts(), ::Plans)
     private val promised = combine(together.installments, together.circles, together.outings, bills.subscriptionInfo(), bills.billPrices(), ::Promised)
     private val money = combine(divided.allocations(), divided.goalContributions(), wealth.holdings(), wealth.days(), ::Divided)
@@ -237,10 +280,16 @@ class FinanceStore(
                     val currency = byAccount[accountId]?.currency ?: s.baseCurrency
                     rates[currency]?.let { Fx.convert(amount, Currencies.of(currency), Currencies.of(s.baseCurrency), it) } ?: 0L
                 }
-                val analytics = Analytics(l.accounts, l.categories, l.transactions)
+                val analytics = Analytics(l.accounts, l.categories, l.transactions, toBase)
                 val movedDays = SavingsAnalytics.movedPerDay(l.accounts, l.transactions, p.goals, m.contributions)
                 val saving = SavingsAnalytics.category(l.categories)?.id
                 // The expected income does not depend on the limits, so it is known before them. Only percentages need it.
+                val lastSalary = salaryDay(l.transactions, l.categories, s, day)
+                val nextSalary = SalaryDay.next(s.cycle, CalendarDate(s.nextSalaryPromptDate).takeIf { s.nextSalaryPromptDate > 0 }, lastSalary, day)
+                // One figure for the money that is there. Home, the widgets, the watch and the assistant all start from it.
+                val atHand = l.balances.filter { it.account.everyday }.sumOf { it.base }
+                val funds = p.goals.filter { it.kind == app.mizan.core.domain.GoalKind.SINKING_FUND }.map { it.id }.toSet()
+                val funded = m.contributions.filter { it.goalId in funds && it.date in period }.sumOf { it.amount }
                 val income = if (budgets.none { it.shareBps != null }) 0L else BudgetPlanner.incomeFor(SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, toBase = toBase).input.income, analytics, day)
                 val views = budgets.map { b -> BudgetPlanner.view(b, analytics, s.cycle, period, day, adjustments[b.id].orEmpty(), if (saving != null && saving in b.categoryIds) movedDays::inside else null, income) }.sortedByDescending { BudgetMath.urgency(it.status) }
                 // Entries under the savings category are spending already, so only the rest of the plan is still to be put aside.
@@ -251,15 +300,14 @@ class FinanceStore(
                 val buckets = if (periods.isEmpty()) emptyMap() else BucketMath.balances(m.allocations, periods, l.categories.associate { it.id to it.parentId }) { q ->
                     analytics.linesIn(q).filter { !it.isIncome }.groupBy { it.categoryId }.mapValues { (_, x) -> x.sumOf { it.spend } }
                 }
-                val atHand = l.balances.filter { it.account.type.liquid && it.account.includeInSafeToSpend && !it.account.archived && !it.account.savings }.sumOf { it.base }
                 // A debt that follows an account is as large as that account says today.
                 val debts = p.debts.map { d -> l.balances.firstOrNull { it.account.id == d.accountId }?.let { b -> val owed = maxOf(0L, -b.base); d.copy(balance = owed, original = maxOf(d.original, owed, if (b.base == b.current) -b.account.openingBalance else 0L)) } ?: d }
                 FinanceState(
                     s, day, l.accounts, l.balances, l.categories, l.tags, l.transactions,
                     FinanceContext(
                         day, period, s.cycle, s.baseCurrency, analytics, l.transactions, l.balances, views, p.goals, debts, p.recurring,
-                        SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, savingsPlan, movedDays.inside(period), toBase),
-                        l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filterValues { it == null }.keys.toList(), p.ious.filter { it.settledOn == null }, assets, Clock.offset(),
+                        SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, savingsPlan, movedDays.inside(period) - funded, toBase, atHand, nextSalary, funded, SavingsAnalytics.promised(l.accounts, p.goals, m.contributions)),
+                        l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filter { (code, rate) -> rate == null || code != s.baseCurrency && quotes.none { it.base == code || it.quote == code } }.keys.toList(), p.ious.filter { it.settledOn == null }, assets, Clock.offset(),
                     ),
                     buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } }, adjustments, movedDays, p.shortcuts, installments, circles, outings, subscriptions, prices,
                 )

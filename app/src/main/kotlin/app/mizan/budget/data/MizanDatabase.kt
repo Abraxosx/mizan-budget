@@ -39,14 +39,14 @@ abstract class MizanDatabase : RoomDatabase() {
     abstract fun documents(): app.mizan.budget.vault.IdDao
 
     companion object {
-        const val VERSION = 12
+        const val VERSION = 13
         const val FILE = "mizan.db"
 
         /**
          * One entry per schema step. MigrationTest fails the build when [VERSION] goes up without a
          * matching migration, and there is deliberately no destructive fallback.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(ModulesMigration, WealthMigration, SavingsMigration, DebtMigration, ShortcutsMigration, TogetherMigration, ShareMigration, PagesMigration, VaultMigration, LooksMigration, LinksMigration)
+        val MIGRATIONS: Array<Migration> = arrayOf(ModulesMigration, WealthMigration, SavingsMigration, DebtMigration, ShortcutsMigration, TogetherMigration, ShareMigration, PagesMigration, VaultMigration, LooksMigration, LinksMigration, AccountsAndFood)
 
         /** Parents first, so a restore never trips a foreign key. */
         val TABLES = listOf(

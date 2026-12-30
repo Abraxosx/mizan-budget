@@ -471,7 +471,7 @@ fun Screen(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.(
                     }
                 },
                 navigationIcon = { if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, t("Back")) } },
-                actions = { if (help != null) HelpButton(help); actions() }, scrollBehavior = scroll,
+                actions = { if (help != null) HelpButton(help); actions(); AskMizanButton() }, scrollBehavior = scroll,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = topBarColor(), scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer),
             )
         },

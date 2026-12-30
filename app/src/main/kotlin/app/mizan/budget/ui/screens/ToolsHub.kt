@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.CreditScore
@@ -57,6 +59,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.QueryStats
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AttachFile
@@ -114,6 +117,7 @@ import app.mizan.budget.ui.Screen
 import app.mizan.budget.ui.ScreenList
 import app.mizan.budget.ui.SectionCard
 import app.mizan.budget.ui.SectionLabel
+import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.moneyColors
@@ -139,7 +143,7 @@ private const val QUIET = 0xFF64748B
 private val hints = mapOf(
     "lists" to "What to buy, with prices", "savings" to "What you put aside", "family" to "A budget for the whole house", "divide" to "Give your income a plan",
     "accounts" to "Wallets, banks and cards", "subscriptions" to "What renews, and when", "recurring" to "What comes every month", "commitments" to "Paid in parts, or in turns",
-    "debts" to "What you owe, and until when", "goals" to "Save for something", "categories" to "A limit for each category", "whatif" to "See what a purchase changes",
+    "debts" to "What you owe, and until when", "goals" to "Save for something", "categories" to "Names, icons and order", "budgets" to "What each category may cost", "whatif" to "See what a purchase changes",
     "calculator" to "Sums, tips and shares", "outlook" to "Your money in the next months", "monthcost" to "What living costs you", "blueprints" to "Budgets to copy",
     "planned" to "Sleep on it, then decide", "shortcuts" to "Save it with one tap", "cash" to "Match your wallet to Mizan", "reports" to "Every category and month",
     "insights" to "Charts of your spending", "year" to "Your year on one page", "scan" to "A photo becomes an entry", "receipts" to "Find any receipt again", "assets" to "Gold, coins and shares",
@@ -156,7 +160,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
         Place("Shopping lists", "lists", Icons.Rounded.ShoppingBasket, TEAL, "bazaar market groceries بازار"),
         Place("Savings", "savings", Icons.Rounded.Savings, EMERALD, "projection future ادخار"),
         Place("Family budget", "family", Icons.Rounded.Groups, TEAL, "household kids عائلة"),
-        Place("Divide money", "divide", Icons.Rounded.CallSplit, TEAL, "assign income limits zero-based 50/30/20 تقسيم"),
+        Place("Limits", "budgets", Icons.Rounded.PieChart, TEAL, "budget budgets envelope monthly limit divide money assign income zero-based 50/30/20 buckets ميزانية حدود تقسيم"),
         Place("Accounts", "accounts", Icons.Rounded.AccountBalance, EMERALD, "wallet bank card balance net worth محفظة رصيد"),
         Place("Subscriptions", "subscriptions", Icons.Rounded.Subscriptions, SLATE, "netflix spotify youtube renewal trial اشتراك اشتراكات"),
         Place("Bills and income", "recurring", Icons.Rounded.EventRepeat, SLATE, "rent salary generator electricity water planned recurring فاتورة راتب إيجار مولدة"),
@@ -165,7 +169,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
         Place("Goals and saving for bills", "goals", Icons.Rounded.Flag, EMERALD, "target sinking fund هدف"),
     ),
     "Plan and decide" to listOf(
-        Place("Categories and limits", "categories", Icons.Rounded.Category, VIOLET, "budget envelope monthly limit subcategory ميزانية فئات"),
+        Place("Categories", "categories", Icons.Rounded.Category, VIOLET, "subcategory rename icon color hide order فئات فئة"),
         Place("Can I buy it?", "whatif", Icons.Rounded.ShoppingCartCheckout, VIOLET, "what if afford simulator calculator"),
         Place("Calculator", "calculator", Icons.Rounded.Calculate, VIOLET, "sum tip percent split percentage حاسبة نسبة"),
         Place("Outlook", "outlook", Icons.Rounded.QueryStats, VIOLET, "forecast balance cash flow projection future توقعات"),
@@ -246,8 +250,9 @@ fun ToolsHubScreen(settings: AppSettings, app: AppViewModel, padding: PaddingVal
     val hidden = remember(settings.hiddenTools) { settings.hiddenTools.split(',').filter { it.isNotEmpty() }.toSet() }
     // What was opened last stands beside what was pinned.
     fun go(route: String) { if (toolGroups.any { g -> g.second.any { it.route == route } }) app.update { s -> s.copy(recentTools = (listOf(route) + s.recentTools.split(',').filter { it.isNotEmpty() && it != route }).take(6).joinToString(",")) }; open(route) }
-    val pins = pinnedPlaces(settings)
-    val recent = settings.recentTools.split(',').filter { r -> r.isNotEmpty() && pins.none { it.route == r } }.let { l -> places(*l.toTypedArray()) }.take(PINS)
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val pins = pinnedPlaces(settings).filter { it.route !in hidden }
+    val recent = settings.recentTools.split(',').filter { r -> r.isNotEmpty() && r !in hidden && pins.none { it.route == r } }.let { l -> places(*l.toTypedArray()) }.take(PINS)
     Screen(t("Tools"), null, help = HelpPage.TOOLS, actions = { IconButton({ go("settings") }, Modifier.testTag("open_settings")) { Icon(Icons.Rounded.Settings, t("Settings")) } }) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             item(key = "search") {
@@ -269,7 +274,14 @@ fun ToolsHubScreen(settings: AppSettings, app: AppViewModel, padding: PaddingVal
                     if (places.any { it.route !in hidden })
                     item(key = title, contentType = "group") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { SectionLabel(t(title)); PlaceTiles(places.filter { it.route !in hidden }, ::go) { menu = it } } }
                 }
-                if (hidden.isNotEmpty()) item(key = "hidden") { LinkButton({ app.update { it.copy(hiddenTools = "") } }, Modifier.testTag("show_hidden")) { Text(t("Show %1 hidden tools", f.digits("${hidden.size}"))) } }
+                item(key = "choose") {
+                    SectionCard(onClick = { choosing = true }, modifier = Modifier.testTag("choose_tools")) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            IconTile(Icons.Rounded.Checklist, QUIET, size = 40.dp)
+                            Column(Modifier.weight(1f)) { Text(t("Choose tools"), style = MaterialTheme.typography.titleSmall); Hint(if (hidden.isEmpty()) t("Hide what you do not need") else t("Hidden tools: %1", f.digits("${hidden.size}"))) }
+                        }
+                    }
+                }
                 if (settings.simpleMode) item(key = "simple") { LinkButton({ app.update { it.copy(simpleMode = false) } }, Modifier.testTag("leave_simple")) { Text(t("Simple mode is on. Show everything")) } }
                 return@ScreenList
             }
@@ -280,6 +292,7 @@ fun ToolsHubScreen(settings: AppSettings, app: AppViewModel, padding: PaddingVal
         }
     }
     if (pinning) PinSheet(settings, app) { pinning = false }
+    if (choosing) ToolChooser(settings, app) { choosing = false }
     menu?.let { p ->
         FormSheet(t(p.name), { menu = null }) {
             Hint(t(p.hint))
@@ -293,6 +306,26 @@ fun ToolsHubScreen(settings: AppSettings, app: AppViewModel, padding: PaddingVal
                 app.update { it.copy(hiddenTools = (hidden + p.route).joinToString(",")) }; menu = null
                 Messages.show("Hidden", undo = { app.update { it.copy(hiddenTools = before) } })
             }
+        }
+    }
+}
+
+/** Every tool with a switch. A change counts at once, is part of the encrypted copy, and is there again on the next phone. */
+@Composable
+private fun ToolChooser(settings: AppSettings, app: AppViewModel, onDismiss: () -> Unit) {
+    val f = fmt
+    val hidden = settings.hiddenTools.split(',').filter { it.isNotEmpty() }.toSet()
+    fun save(l: Set<String>) = app.update { it.copy(hiddenTools = l.sorted().joinToString(",")) }
+    FormSheet(t("Choose tools"), onDismiss, t("Done"), onSave = onDismiss) {
+        Hint(t("A hidden tool keeps everything in it. The search still finds it, and you can bring it back here."))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(t("Hidden tools: %1", f.digits("${hidden.size}")), Modifier.weight(1f).testTag("hidden_count"), style = MaterialTheme.typography.titleSmall)
+            LinkButton({ save(emptySet()) }, Modifier.testTag("show_all_tools"), enabled = hidden.isNotEmpty()) { Text(t("Show all")) }
+        }
+        toolGroups.forEach { (title, all) ->
+            Text(t(title), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            // Without the settings there would be no way to anything else.
+            all.filter { it.route != "settings" }.forEach { p -> Box(Modifier.testTag("tool_on_${p.route}")) { SwitchRow(t(p.name), p.route !in hidden, t(p.hint)) { on -> save(if (on) hidden - p.route else hidden + p.route) } } }
         }
     }
 }
@@ -330,7 +363,7 @@ private fun PlaceTiles(places: List<Place>, go: (String) -> Unit, onHold: (Place
 fun placeHint(route: String?): String? = route?.substringBefore('?')?.let { r -> hints[r] }?.takeIf { it.isNotEmpty() && route != "settings" }
 
 private const val PINS = 4
-private val firstPins = listOf("insights", "divide", "savings", "subscriptions")
+private val firstPins = listOf("budgets", "categories", "savings", "subscriptions")
 
 /** The four at the top, in the order in which they were chosen. */
 fun pinnedPlaces(settings: AppSettings): List<Place> {
@@ -406,7 +439,7 @@ private class Step(val title: String, val hint: String, val route: String, val d
 
 private fun startSteps(s: FinanceState): List<Step> = listOf(
     Step("Add your salary", "So Mizan knows what you have for the month", "salary", s.context.recurring.isNotEmpty() || s.transactions.any { it.type == TxType.INCOME }),
-    Step("Set your monthly limits", "One category is enough to begin", "categories", s.context.budgets.isNotEmpty() || s.buckets.isNotEmpty()),
+    Step("Set your monthly limits", "One category is enough to begin", "budgets", s.context.budgets.isNotEmpty() || s.buckets.isNotEmpty()),
     Step("Add your first expense", "Tap + and type what you spent", "add", s.transactions.any { it.type == TxType.EXPENSE }),
     Step("Put something in savings", "Even a small amount counts", "savings", s.movedDays.isNotEmpty() || s.accounts.any { it.savings }),
     Step("Make a backup", "So nothing is lost with the phone", "backup", s.settings.lastBackupAt > 0 || s.settings.lastDriveBackupAt > 0 || s.settings.lastAccountBackupAt > 0),

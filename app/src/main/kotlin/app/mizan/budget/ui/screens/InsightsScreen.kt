@@ -106,7 +106,7 @@ import org.koin.compose.koinInject
 /** Every figure for the chosen range, computed off the main thread in one go. */
 private class Report(s: FinanceState, val period: Period, kind: RangeKind, val scope: TxScope?) {
     /** Personal or business alone is worked out from its own entries, not by subtracting. */
-    private val a = if (scope == null) s.analytics else Analytics(s.accounts, s.categories, s.transactions.filter { it.scope == scope })
+    private val a = if (scope == null) s.analytics else Analytics(s.accounts.map { it.copy(openedOn = null) }, s.categories, s.transactions.filter { it.scope == scope })
     val previous: Period = TimeRanges.previous(kind, period, s.context.cycle)
     val income = a.income(period)
     val spend = a.spend(period)
@@ -168,7 +168,7 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, onBack: (() -> Unit)
     val report by produceState<Report?>(null, s, period, kind, scope) { value = withContext(Dispatchers.Default) { Report(s, period, kind, scope) } }
     fun entries(extra: String = "") = go("transactions?from=${period.start}&to=${period.end}$extra" + (scope?.let { "&scope=${it.name}" } ?: ""))
 
-    Screen(t("Insights"), onBack, help = HelpPage.INSIGHTS, actions = { IconButton({ go("reports") }, Modifier.testTag("open_reports")) { Icon(Icons.Rounded.TableChart, t("Reports")) }; IconButton({ go("copilot") }) { Icon(Icons.Rounded.AutoAwesome, t("Ask")) } }) { inner ->
+    Screen(t("Insights"), onBack, help = HelpPage.INSIGHTS, actions = { IconButton({ go("reports") }, Modifier.testTag("open_reports")) { Icon(Icons.Rounded.TableChart, t("Reports")) } }) { inner ->
         ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = padding.calculateBottomPadding())) {
             item(key = "view", contentType = "view") { Segments(InsightView.entries.toList(), view, { f.t(when (it) { InsightView.OVERVIEW -> "Overview"; InsightView.FLOW -> "Cash flow"; InsightView.HABITS -> "Habits"; InsightView.TRENDS -> "Trends" }) }, { "view_" + it.name.lowercase() }) { view = it } }
             if (view != InsightView.FLOW) item(key = "range", contentType = "range") {
@@ -274,7 +274,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.flowView(s: FinanceSt
         SectionCard {
             CardTitle(t("Cash flow"))
             if (past.isEmpty()) { Hint(t("Nothing recorded for this period yet.")); return@SectionCard }
-            val net = StatsMath.mean(done.map { it.net })
+            val net = StatsMath.mean(done.map { it.net - s.analytics.opened(it.month) })
             Text(if (net >= 0) t("On average %1 a month is left over.", f.money(net)) else t("On average you spend %1 a month more than you receive.", f.money(-net)), style = MaterialTheme.typography.bodyMedium)
             VSpace(12.dp)
             app.mizan.budget.ui.FlowChart(flowColumns(past.takeLast(8), f)) { i -> past.takeLast(8)[i].month.let { p -> go("transactions?from=${p.start}&to=${p.end}") } }
@@ -358,7 +358,19 @@ private fun CategoriesRing(r: Report, f: Formatter, onAll: () -> Unit, open: (Lo
     SectionCard {
         CardTitle(t("Categories"), action = t("See all"), onAction = onAll)
         Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            RingChart(slices, onTap = { open(it.key) }) { Hint(t("Spent")); BigMoney(r.spend, style = MaterialTheme.typography.titleLarge) }
+            // One tap says what a slice is, the next one on it shows its entries.
+            var picked by remember(slices) { mutableStateOf<Int?>(null) }
+            fun tap(at: Int?) { val (now, opens) = app.mizan.budget.ui.RingPick.tap(picked, at); picked = now; if (opens) open(slices[at!!].key) }
+            RingChart(slices, Modifier.testTag("category_ring"), onTap = { tap(slices.indexOf(it)) }, picked = picked, onBeside = { tap(null) }) {
+                val x = picked?.let(slices::getOrNull)
+                if (x == null) { Hint(t("Spent")); BigMoney(r.spend, style = MaterialTheme.typography.titleLarge) }
+                else Column(Modifier.clip(MaterialTheme.shapes.medium).clickable(onClickLabel = t("See entries")) { open(x.key) }.testTag("ring_picked").padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(x.label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 2)
+                    BigMoney(x.amount, style = MaterialTheme.typography.titleLarge)
+                    Hint(MoneyMath.ratioBps(x.amount, r.spend)?.let { f.percent(it) }.orEmpty())
+                }
+            }
+            Hint(if (picked == null) t("Tap a slice to see what it is") else t("Tap it again to see its entries"), Modifier.padding(top = 8.dp))
         }
         VSpace(8.dp)
         rows.take(8).forEachIndexed { i, c ->

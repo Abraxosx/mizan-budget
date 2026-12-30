@@ -20,6 +20,7 @@ import app.mizan.budget.platform.AssetUpdater
 import app.mizan.budget.platform.Diagnostics
 import app.mizan.core.domain.ErrorKind
 import app.mizan.budget.platform.FreshRates
+import app.mizan.budget.scan.ScanPage
 import app.mizan.budget.ui.Formatter
 import app.mizan.budget.ui.Messages
 import app.mizan.core.data.FxRepository
@@ -39,12 +40,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** What a file can belong to. */
-enum class FileOf { ENTRY, INSTALLMENT, INVOICE, DOCUMENT }
+enum class FileOf { ENTRY, INSTALLMENT, INVOICE, DOCUMENT, SUBSCRIPTION }
 
 /** The history of changes, files, metal prices and the words the scanner misreads. */
 class ExtrasViewModel(
     private val links: LinksDao, private val journal: Journal, private val vault: ReceiptVault, private val assets: AssetUpdater,
-    private val planning: RoomPlanningRepository, private val settings: SettingsStore, private val fx: FxRepository,
+    private val planning: RoomPlanningRepository, private val settings: SettingsStore, private val fx: FxRepository, private val scanner: app.mizan.budget.scan.ReceiptScannerManager,
 ) : ViewModel() {
     private fun <T> Flow<T>.keep(first: T): StateFlow<T> = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), first)
     val steps: StateFlow<List<UndoStepEntity>?> = (links.steps() as Flow<List<UndoStepEntity>?>).keep(null)
@@ -82,6 +83,26 @@ class ExtrasViewModel(
             Triple(name, r.getType(uri) ?: "application/octet-stream", bytes)
         }
         keep(of, ref, name, mime, bytes)
+    }
+
+    private val invoice = MutableStateFlow(false)
+    val readingInvoice: StateFlow<Boolean> = invoice
+
+    /** The invoice of a subscription, read on this phone. The pages stay in the cache until the subscription is saved. */
+    fun readInvoice(pages: List<ScanPage>, currency: String, found: (app.mizan.core.parsing.ServiceInvoice) -> Unit) = work {
+        invoice.value = true
+        try {
+            val x = app.mizan.core.parsing.InvoiceParser.parse(scanner.lines(pages), currency, Clock.today(), app.mizan.core.domain.BillPresets.subscriptions.map { it.name })
+            withContext(Dispatchers.Main) { found(x) }
+        } catch (e: java.io.IOException) { throw LedgerException("That picture could not be opened.") } finally { invoice.value = false }
+    }
+    fun bringInvoice(uri: Uri, done: (List<ScanPage>) -> Unit) = work { val l = scanner.bring(uri); if (l.isEmpty()) throw LedgerException("That file could not be opened."); withContext(Dispatchers.Main) { done(l) } }
+
+    /** Seals the pages of an invoice and hangs them on the subscription. */
+    fun keepInvoice(pages: List<ScanPage>, ref: Long) = work {
+        val now = Clock.now()
+        scanner.keep(pages).forEachIndexed { i, file -> links.attach(AttachmentEntity(kind = FileOf.SUBSCRIPTION.name, refId = ref, name = "Invoice ${Clock.today()}${if (pages.size > 1) " ${i + 1}" else ""}.jpg", mime = "image/jpeg", file = file, bytes = withContext(Dispatchers.IO) { vault.read(file).size.toLong() }, createdAt = now)) }
+        scanner.forget(pages)
     }
 
     fun attachVoice(of: FileOf, ref: Long, name: String, file: File) = work { val b = withContext(Dispatchers.IO) { file.readBytes().also { file.delete() } }; if (b.isNotEmpty()) keep(of, ref, name, "audio/mp4", b) }

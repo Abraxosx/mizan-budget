@@ -123,7 +123,6 @@ import app.mizan.budget.ui.upTo
 import app.mizan.budget.ui.withShownOrder
 import app.mizan.core.domain.Conscience
 import app.mizan.core.domain.Copilot
-import app.mizan.core.domain.Payday
 import app.mizan.core.domain.ReadyCategories
 import app.mizan.core.domain.ScheduleBuilder
 import app.mizan.core.math.BudgetLevel
@@ -196,15 +195,13 @@ fun HomeScreen(s: FinanceState, app: AppViewModel, plan: PlanViewModel, quick: Q
             if (offer) item(key = "ready", contentType = "notice") { MissingCategories(s) }
             if (s.missingRates.isNotEmpty()) item(key = "rates", contentType = "notice") {
                 SectionCard(onClick = { go("rates") }, color = MaterialTheme.colorScheme.errorContainer) {
-                    Text(t("Add a rate for %1 so its balance counts in your totals.", s.missingRates.joinToString()), color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text(t("%1 is counted with a rate that is only about right. Set the rate to be exact.", s.missingRates.joinToString()), color = MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
-            if (Payday.due(s.transactions, s.categories, s.settings.lastPayday, s.context.period, s.today)) item(key = "payday", contentType = "notice") {
+            // The question itself comes when the app opens. This stays for whoever closed it.
+            if (s.asksForSalary) item(key = "payday", contentType = "notice") {
                 SectionCard(Modifier.testTag("payday_notice"), onClick = { go("payday") }, color = MaterialTheme.colorScheme.primaryContainer) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text(t("Payday"), style = MaterialTheme.typography.titleSmall); Text(t("Is your salary there? One tap pays what is due and puts savings aside."), style = MaterialTheme.typography.bodyMedium) }
-                        IconButton({ app.update { it.copy(lastPayday = s.today.epochDay) } }, Modifier.testTag("payday_later")) { Icon(Icons.Rounded.Close, t("Not now")) }
-                    }
+                    Text(t("Payday"), style = MaterialTheme.typography.titleSmall); Text(t("Is your salary there? One tap pays what is due and puts savings aside."), style = MaterialTheme.typography.bodyMedium)
                 }
             }
             order.forEach { card ->
@@ -321,7 +318,7 @@ private fun SafeCard(s: FinanceState, period: Period, compact: Boolean, onFormul
     val safe = s.context.safe
     val running = period == s.context.period
     var math by rememberSaveable { mutableStateOf(false) }
-    val all = if (running) safe.total else s.analytics.income(period) - s.analytics.spend(period) - s.moved(period)
+    val all = if (running) safe.total else s.leftAt(period)
     // A swipe looks at one kind of money only: what of the safe amount is there in cash, or in the bank.
     val cash = remember(s) { s.balances.filter { !it.account.archived && !it.account.savings && it.account.type == app.mizan.core.domain.AccountType.CASH }.sumOf { it.base } }
     val bank = remember(s) { s.balances.filter { !it.account.archived && !it.account.savings && it.account.type.liquid && it.account.type != app.mizan.core.domain.AccountType.CASH }.sumOf { it.base } }
@@ -333,14 +330,14 @@ private fun SafeCard(s: FinanceState, period: Period, compact: Boolean, onFormul
     HeroCard(if (scopes.size > 1) Modifier.swipePeriods({ turn(-1) }) { turn(1) }.testTag("safe_card") else Modifier, alarm = all < 0) {
         HeroText(if (!running) t("What remained") else when (scope) { "CASH" -> t("Safe to spend in cash"); "BANK" -> t("Safe to spend from the bank"); else -> if (s.settings.simpleMode) t("Left to spend") else t("Safe to spend") }, style = MaterialTheme.typography.titleSmall)
         // The first income is the moment to show once where the figure comes from.
-        if (running && !s.settings.formulaSeen && safe.input.income > 0) FormulaHint(s) { onFormula() }
+        if (running && !s.settings.formulaSeen && safe.input.atHand > 0) FormulaHint(s) { onFormula() }
         VSpace(2.dp)
         BigMoney(
             left, Modifier.fillMaxWidth().let { if (running) it.clickable(onClickLabel = t("Show the math")) { math = true } else it }.testTag("safe_total"),
             style = if (compact) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge, color = LocalContentColor.current,
         )
         HeroText(
-            when { !running -> t("%1 spent", f.money(s.analytics.spend(period))); safe.input.income == 0L && safe.input.spent == 0L && left == 0L -> t("Add your salary to begin"); left == 0L -> t("Nothing left until %1", f.date(period.end)); left < 0 && safe.input.income == 0L -> t("Spent before any income was added"); left < 0 -> t("Over budget until %1", f.date(period.end)); else -> t("About %1 left a day", f.money(safe.dailyAllowance)) },
+            if (!running) t("%1 spent", f.money(s.analytics.spend(period))) else dailyAllowanceWords(s, left),
             Modifier.testTag("safe_daily"),
         )
         if (running) HeroText(dailyWords(s), Modifier.padding(top = 2.dp).testTag("daily_line"))
@@ -371,10 +368,10 @@ private fun SafeCard(s: FinanceState, period: Period, compact: Boolean, onFormul
     if (math) MathDialog(
         t("Safe to spend"),
         listOf(
-            MathLine(t("Income this period"), f.money(safe.input.income)), MathLine(t("Upcoming bills"), f.money(-safe.input.upcomingBills)), MathLine(t("Savings"), f.money(-safe.input.goalContributions)),
-            MathLine(t("Set aside for bills"), f.money(-safe.input.sinkingFunds)), MathLine(t("Already spent"), f.money(-safe.input.spent)), MathLine(t("Safe to spend"), f.money(safe.total), strong = true),
-        ),
-        t("Divided by the %1 days left, counting today, this gives %2 a day.", f.digits("${safe.daysRemaining}"), f.money(safe.dailyAllowance)),
+            MathLine(t("Money you have now"), f.money(safe.input.atHand)), MathLine(t("Bills before payday"), f.money(-safe.input.upcomingBills)), MathLine(t("Still to save"), f.money(-safe.input.savingsToGo)),
+            MathLine(t("Still to set aside for bills"), f.money(-safe.input.fundsToGo)), MathLine(t("Kept for goals"), f.money(-safe.input.promised)), MathLine(t("Safe to spend"), f.money(safe.total), strong = true),
+        ).filterIndexed { i, x -> i == 0 || x.strong || x.amount != f.money(0) },
+        t("Divided by the %1 days until your salary on %2, counting today, this gives %3 a day.", f.digits("${safe.daysRemaining}"), f.date(safe.nextSalary), f.money(safe.dailyAllowance)),
     ) { math = false }
 }
 
@@ -427,11 +424,12 @@ private fun MonthCard(s: FinanceState, p: Period, quick: QuickAddViewModel, comp
     }
     fun change(i: Int) = before?.let { MoneyMath.deltaBps(now[i], it[i]) }
     val (income, spent, saved) = now
-    val left = income - spent - saved
+    // What is really there, not only what is left of this month's income: money from before counts too.
+    val left = remember(s, p) { s.leftAt(p) }
     fun part(v: Long) = if (income > 0) MoneyMath.ratioBps(v, income) else null
     val c = moneyColors
     val cells: List<@Composable RowScope.() -> Unit> = listOf(
-        { Figure(t("Income"), Icons.Rounded.SouthWest, c.income, income, null, change(0), true, compact, "pill_income") { if (income == 0L) quick.openSalary() else go("transactions?type=INCOME&$range") } },
+        { Figure(t("Income"), Icons.Rounded.SouthWest, c.income, income, null, change(0), true, compact, "pill_income") { if (income == 0L) quick.openSalary() else if (s.analytics.opened(p) == income) go("accounts") else go("transactions?type=INCOME&$range") } },
         { Figure(t("Expenses"), Icons.Rounded.NorthEast, c.expense, spent, part(spent), change(1), false, compact, "pill_expenses") { if (spent == 0L) quick.openNew() else go("transactions?type=EXPENSE&$range") } },
         { Figure(t("Savings"), Icons.Rounded.Savings, c.savings, saved, part(saved), change(2), true, compact, "pill_savings") { if (saved == 0L) quick.openSavings() else go("savings") } },
         { Figure(t("Remaining"), Icons.Rounded.AccountBalanceWallet, c.left, left, null, null, true, compact, "pill_remaining") { go("transactions?$range") } },
@@ -559,14 +557,14 @@ private fun EndChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label
 /** The three limits that need a look: pinned categories first, then whatever is closest to its end. */
 @Composable
 private fun WatchCard(s: FinanceState, period: Period, compact: Boolean, go: (String) -> Unit) {
-    if (s.context.budgets.isEmpty()) return PromptCard(t("Budgets"), t("No monthly limit set yet. Tap to give a category one."), t("Set limit")) { go("categories") }
+    if (s.context.budgets.isEmpty()) return PromptCard(t("Limits"), t("No monthly limit set yet. Tap to give a category one."), t("Set limit")) { go("categories") }
     val f = fmt
     val views = remember(s, period) {
         val saving = listOfNotNull(s.savingsCategory?.id)
         s.budgetsIn(period).filter { it.budget.categoryIds != saving }.sortedWith(compareByDescending<app.mizan.core.domain.BudgetPlanner.BudgetView> { v -> v.budget.categoryIds.any { s.category(it)?.pinned == true } }.thenByDescending { it.status.usedBps }).take(3)
     }
     SectionCard {
-        CardTitle(t("Budgets"), action = t("See all"), onAction = { go("budgets") })
+        CardTitle(t("Limits"), action = t("See all"), onAction = { go("budgets") })
         views.forEach { v ->
             VSpace(if (compact) 6.dp else 12.dp)
             Row(verticalAlignment = Alignment.CenterVertically) { Text(f.t(v.budget.name), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis); LeftText(v.status) }

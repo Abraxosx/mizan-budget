@@ -39,7 +39,7 @@ class CommandsTest {
         today, period, BudgetCycle.Monthly(1), "IQD", analytics, transactions, listOf(cash, bank, box).map { AccountBalance(it, 500_000, 500_000, 500_000) },
         listOf(limit(1, 12, "Transport", 200_000), limit(2, 14, "Entertainment", 150_000), limit(3, 18, "Savings", 300_000), limit(4, 10, "Dining", 100_000)),
         listOf(trip), listOf(Debt(6, "Car loan", 4_000_000, 0, 200_000)), listOf(rent),
-        SafeToSpendPlanner.compute(analytics, listOf(cash, bank, box), listOf(rent), listOf(trip), period, today, 0, 0) { _, a -> a }, categories,
+        SafeToSpendPlanner.compute(analytics, listOf(cash, bank, box), listOf(rent), listOf(trip), period, today), categories,
     )
     private val lunch = QuickShortcut(7, "Noori Food", TxType.EXPENSE, 7_000, 1, 10, "Noori Food", currency = "IQD")
     private val tea = QuickShortcut(8, "Tea house", TxType.EXPENSE, 1_000, 1, 11, "Tea house", currency = "IQD")
@@ -201,7 +201,7 @@ class CommandsTest {
 
     // ---- the tools for the app itself
 
-    private val places = listOf("home" to "Home", "transactions" to "Entries", "budgets" to "Budgets", "tools" to "Tools", "insights" to "Insights", "reports" to "Reports", "subscriptions" to "Subscriptions", "vault" to "IDs Vault", "scan" to "Scan a receipt", "copilot" to "Ask Mizan", "cards" to "Loyalty & gift cards", "accounts" to "Accounts").map { Named(it.first, it.second) }
+    private val places = listOf("home" to "Home", "transactions" to "Entries", "budgets" to "Limits", "tools" to "Tools", "insights" to "Insights", "reports" to "Reports", "subscriptions" to "Subscriptions", "vault" to "IDs Vault", "scan" to "Scan a receipt", "copilot" to "Ask Mizan", "cards" to "Loyalty & gift cards", "accounts" to "Accounts").map { Named(it.first, it.second) }
     private val cards = listOf("ACCOUNTS" to "Accounts", "SAFE" to "Safe to spend", "ACTIONS" to "Quick buttons", "LOOKS" to "Insights and reports", "PILLS" to "This month in four figures", "RECENT" to "Recent entries", "START" to "Get started", "BUDGETS" to "Budgets", "SUBSCRIPTIONS" to "Subscriptions", "GOALS" to "Goals").map { Named(it.first, it.second) }
     private val homeNow = HomeState(listOf("SAFE", "ACTIONS", "PILLS", "START", "ACCOUNTS", "RECENT", "BUDGETS", "SUBSCRIPTIONS", "GOALS", "LOOKS"), setOf("SUBSCRIPTIONS", "GOALS"))
     private val state = AppState(places, BottomTabs.DEFAULT, cards, homeNow, HomeState(cards.map { it.id }, setOf("SUBSCRIPTIONS", "GOALS")), listOf("emerald_obsidian" to "Emerald Obsidian", "pure_oled_midnight" to "Pure AMOLED", "aurora_borealis" to "Aurora Borealis", "slate_carbon" to "Slate Carbon").map { Named(it.first, it.second) }, "emerald_obsidian")
@@ -255,7 +255,7 @@ class CommandsTest {
     @Test fun updateBottomToolbar() {
         assertEquals(listOf("home", "reports", "insights", "tools"), done<Change.Bar>("Put Reports and Insights on my bottom toolbar").after)
         assertEquals(listOf("home", "transactions", "reports", "tools"), done<Change.Bar>("put Reports on the bottom toolbar").after); assertEquals(listOf("home", "transactions", "vault", "tools"), done<Change.Bar>("add IDs vault to the bottom bar").after)
-        assertEquals(listOf("home", "transactions", "insights", "tools"), done<Change.Bar>("replace Budgets with Insights on the bottom bar").after); assertEquals(listOf("copilot", "transactions", "budgets", "tools"), done<Change.Bar>("put Ask Mizan first on the bottom bar").after)
+        assertEquals(listOf("home", "transactions", "budgets", "tools"), done<Change.Bar>("replace Insights with Limits on the bottom bar").after); assertEquals(listOf("copilot", "transactions", "insights", "tools"), done<Change.Bar>("put Ask Mizan first on the bottom bar").after)
         assertEquals(4, done<Change.Bar>("remove Budgets from the bottom bar").after.toSet().size); assertEquals("The bottom bar is like that already.", tool("reset the bottom bar")!!.problems.single().key)
         assertEquals(listOf("Third place"), Changes.diff(run("put Reports on the bottom toolbar").single(), context, places.associate { it.id to it.name }).map { it.field })
         assertEquals(1, tool("put unicorns on the bottom bar")!!.problems.size)

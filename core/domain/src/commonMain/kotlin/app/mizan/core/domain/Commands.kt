@@ -569,7 +569,7 @@ class Commands(private val book: Copilot) {
             return true
         }
 
-        /** "Change the category of my coffee shortcut to Dining", "change the name of ... to ...". */
+        /** "Change the category of my coffee shortcut to Food", "change the name of ... to ...". */
         private fun field(x: Any, left: String, right: String, value: String): Boolean {
             val category = category(value.lowercase().ifEmpty { right })
             val account = account(right)
@@ -612,7 +612,7 @@ class Commands(private val book: Copilot) {
                 return own.split(' ').filter { w -> w.isNotBlank() && w.lowercase().trim(',', ':') !in FILLER && FREQUENCIES.none { (f, _) -> w.lowercase() in f } }.joinToString(" ").trim(' ', ',', ':').take(60)
             }
             val place = Regex("""\s(?:for|in|under|as|في|تحت)\s+(.+)$""").find(plain(body))?.groupValues?.get(1)
-            fun need(): Boolean { problems += Msg("Say a name and an amount, such as: add a shortcut Noori Food 7,000 for Dining."); return true }
+            fun need(): Boolean { problems += Msg("Say a name and an amount, such as: add a shortcut Noori Food 7,000 for Food."); return true }
             when (noun) {
                 Noun.LIMIT -> {
                     val category = category(plain(body), CategoryKind.EXPENSE) ?: return true.also { problems += Msg("I found no category with that name.") }

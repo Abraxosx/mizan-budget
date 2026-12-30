@@ -96,7 +96,7 @@ class SafeToSpendWidget : GlanceAppWidget(), KoinComponent {
             // With an app lock on, the home screen must not show what the lock protects.
             val hidden = s.locked || s.hideBalances
             Themed(context, s) { Content(
-                f, if (hidden) "••••" else f.money(state.context.safe.total), if (hidden) "" else f.t("Left today: %1", f.money(state.context.safe.leftToday)),
+                f, if (hidden) "••••" else f.money(state.context.safe.total), if (hidden) "" else app.mizan.budget.ui.screens.allowanceText(state, f),
                 !hidden && state.context.safe.total < 0, shortcuts.map { it to ShortcutsWidget.tapAction(context, it, oneTap.ready(it, state)) },
             ) }
         }
@@ -208,7 +208,7 @@ class BudgetsWidget : GlanceAppWidget(), KoinComponent {
             val s = store.state.collectAsState().value ?: first
             val f = Formatter(strings, s.settings)
             val views = s.context.budgets.take(4)
-            Themed(context, s.settings) { MoneyWidget(f.t("Budgets"), "budgets", if (s.settings.locked) f.t("Hidden while the app lock is on") else if (views.isEmpty()) f.t("No budgets yet") else null) {
+            Themed(context, s.settings) { MoneyWidget(f.t("Limits"), "budgets", if (s.settings.locked) f.t("Hidden while the app lock is on") else if (views.isEmpty()) f.t("No budgets yet") else null) {
                 views.forEach { v ->
                     val st = v.status
                     val color = when (st.level) { BudgetLevel.OVER -> tone.over; BudgetLevel.WARNING -> tone.warning; BudgetLevel.OK -> tone.good }

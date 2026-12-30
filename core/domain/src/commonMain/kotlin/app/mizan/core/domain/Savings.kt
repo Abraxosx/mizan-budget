@@ -38,6 +38,12 @@ object SavingsAnalytics {
         return out
     }
 
+    /** Money that lies in an everyday account but was given to a goal without moving it, by goal. */
+    fun promised(accounts: Collection<Account>, goals: List<Goal>, contributions: List<GoalContribution>): Map<Long, Long> {
+        val given = contributions.groupBy { it.goalId }
+        return countedGoals(goals, accounts).mapNotNull { g -> minOf(g.saved, MoneyMath.sum(given[g.id].orEmpty().map { it.amount })).takeIf { it > 0 }?.let { g.id to it } }.toMap()
+    }
+
     /** The category whose monthly limit is the amount to save each month. */
     fun category(categories: List<Category>): Category? = categories.filter { !it.archived && it.parentId == null && it.kind == CategoryKind.EXPENSE && it.bucket == Bucket.SAVINGS }
         .let { l -> l.firstOrNull { it.name == "Savings" } ?: l.firstOrNull { it.icon == "savings" } }

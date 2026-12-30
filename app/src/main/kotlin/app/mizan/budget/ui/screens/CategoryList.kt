@@ -119,6 +119,10 @@ class CategoryViewModel(private val ledger: RoomLedgerRepository, private val se
         if (changes.isNotEmpty() || before != null) Messages.show("Categories changed", undo = { changes.forEach { (id, visible) -> ledger.setCategoryArchived(id, visible) }; before?.let { ledger.undoReady(it) } })
     }
 
+    fun order(ids: List<Long>) = work { ledger.orderCategories(ids) }
+    /** Its entries, limits and place stay. */
+    fun hide(c: Category, on: Boolean) = work { ledger.setCategoryArchived(c.id, on); Messages.show(if (on) "Hidden" else "Shown again", undo = { ledger.setCategoryArchived(c.id, !on) }) }
+
     /** Exactly the ready categories that are ticked, saved at once. */
     fun ready(categories: List<Category>, left: List<String>, done: () -> Unit) = work(done) {
         val p = ReadyCategories.plan(categories, left)

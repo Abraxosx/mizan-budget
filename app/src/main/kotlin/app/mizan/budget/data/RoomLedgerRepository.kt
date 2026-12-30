@@ -124,13 +124,18 @@ class RoomLedgerRepository(
         // Existing entries keep their currency, so it cannot change underneath them.
         if (old != null && old.currency != a.currency && dao.entryCount(a.id) > 0) throw LedgerException("The currency cannot change once an account has entries. Add a new account for the other currency.")
         // A new account stands behind the others until somebody moves it.
-        val id = dao.upsertAccount((if (a.id == 0L) a.copy(sortOrder = (dao.lastAccountOrder() ?: -1) + 1) else a).toEntity())
+        val id = dao.upsertAccount((if (a.id == 0L) a.copy(sortOrder = (dao.lastAccountOrder() ?: -1) + 1) else a).let { if (it.openedOn == null) it.copy(openedOn = old?.openedOn ?: Clock.today()) else it }.toEntity())
         return if (a.id != 0L) a.id else id
     }
+
+    /** Accounts of an older copy get the day since when they count. */
+    suspend fun tidy() = db.withTransaction { AccountsAndFood.tidy(db.openHelper.writableDatabase) }
 
     suspend fun saveAccounts(l: List<Account>) = db.withTransaction { l.forEach { saveAccount(it) } }
 
     suspend fun orderAccounts(ids: List<Long>) = db.withTransaction { ids.forEachIndexed { i, id -> dao.orderAccount(id, i) } }
+
+    suspend fun orderCategories(ids: List<Long>) = db.withTransaction { ids.forEachIndexed { i, id -> dao.orderCategory(id, i) } }
 
     override suspend fun setAccountArchived(id: Long, archived: Boolean) = dao.archiveAccount(id, archived)
 
