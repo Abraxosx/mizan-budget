@@ -63,7 +63,7 @@ internal fun dailyAllowanceWords(s: FinanceState, left: Long = s.context.safe.to
 
 internal fun allowanceText(s: FinanceState, f: app.mizan.budget.ui.Formatter, left: Long = s.context.safe.total): String {
     val safe = s.context.safe
-    val day = f.date(safe.nextSalary)
+    val day = f.dayMonth(safe.nextSalary)
     return when {
         left == 0L && safe.input.atHand == 0L && safe.input.spent == 0L -> f.t("Add your salary to begin")
         left < 0 -> f.t("Over the limit by %1 until your salary on %2", f.money(-left), day)

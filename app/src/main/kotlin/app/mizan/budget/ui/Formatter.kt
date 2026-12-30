@@ -175,6 +175,8 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
     fun time(utcMillis: Long, offsetMillis: Long): String = ((utcMillis + offsetMillis).mod(86_400_000L) / 60_000).let { m -> digits(LRI + (m / 60).toString().padStart(2, '0') + ":" + (m % 60).toString().padStart(2, '0') + PDI) }
 
     /** For the narrow labels under bars. Arabic month names cannot be cut to three letters, so the number stands for them. */
+    /** "25 Jan", for a day that is near. */
+    fun dayMonth(d: CalendarDate): String = if (strings.language == "en") "${digits("${d.day}")} ${monthShort(d.month)}" else "${digits("${d.day}")} ${monthName(d.month)}"
     fun monthShort(month: Int): String = if (strings.language == "en") MONTHS[month - 1].take(3) else digits("$month")
     fun monthName(month: Int): String = t(MONTHS[month - 1])
     fun month(d: CalendarDate): String = "${monthName(d.month)} ${digits(d.year.toString())}"

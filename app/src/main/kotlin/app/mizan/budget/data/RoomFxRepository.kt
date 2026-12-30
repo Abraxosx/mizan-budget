@@ -30,9 +30,16 @@ class RoomFxRepository(db: MizanDatabase, private val today: () -> CalendarDate)
         // A manual rate in either direction beats a downloaded one.
         val best = listOfNotNull(direct?.let { it to false }, reverse?.let { it to true }).sortedByDescending { it.first.manual }.firstOrNull()
         if (best != null) return if (best.second) Fx.inverse(best.first.rateNanos) else best.first.rateNanos
-        val pivotFrom = if (from == PIVOT) Fx.SCALE else stored(PIVOT, from, day)?.rateNanos ?: BuiltInRates.of(from) ?: return null
-        val pivotTo = if (to == PIVOT) Fx.SCALE else stored(PIVOT, to, day)?.rateNanos ?: BuiltInRates.of(to) ?: return null
+        val pivotFrom = if (from == PIVOT) Fx.SCALE else stored(PIVOT, from, day)?.rateNanos ?: return null
+        val pivotTo = if (to == PIVOT) Fx.SCALE else stored(PIVOT, to, day)?.rateNanos ?: return null
         return Fx.cross(pivotFrom, pivotTo)
+    }
+
+    override suspend fun rough(from: String, to: String): Long? {
+        rate(from, to)?.let { return it }
+        val day = today()
+        suspend fun dollar(c: String) = if (c == PIVOT) Fx.SCALE else stored(PIVOT, c, day)?.rateNanos ?: stored(c, PIVOT, day)?.rateNanos?.let(Fx::inverse) ?: BuiltInRates.of(c)
+        return Fx.cross(dollar(from) ?: return null, dollar(to) ?: return null)
     }
 
     private suspend fun stored(a: String, b: String, day: CalendarDate): FxRateEntity? = dao.latest(a, b, day) ?: dao.oldest(a, b)

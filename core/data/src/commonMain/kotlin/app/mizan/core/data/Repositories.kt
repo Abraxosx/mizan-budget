@@ -136,6 +136,8 @@ interface FxRepository {
     fun quotes(): Flow<List<FxQuote>>
     /** Units of [to] per unit of [from]. A manual rate always beats a downloaded one. */
     suspend fun rate(from: String, to: String, on: CalendarDate? = null): Long?
+    /** Good enough for a total when nothing better is known. Never written into an entry. */
+    suspend fun rough(from: String, to: String): Long? = rate(from, to)
     suspend fun setManual(from: String, to: String, rateNanos: Long, date: CalendarDate)
     suspend fun clearManual(from: String, to: String)
     /** Optional free download; false when offline or switched off. */

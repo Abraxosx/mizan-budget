@@ -208,6 +208,7 @@ class Copilot(knowledge: KnowledgeBase) {
         listOf("بنزين", "الوقود") to listOf("Fuel"),
         listOf("الطعام", "الأكل", "اكل") to listOf("Groceries", "Food", "Dining"),
         listOf("food", "eating", "eat") to listOf("Groceries", "Food", "Dining"),
+        listOf("dining", "dining out", "eating out", "مطاعم", "المطاعم") to listOf("Food", "Dining"),
         listOf("taxi", "uber", "careem", "bus") to listOf("Transport"),
         listOf("petrol", "gas", "gasoline") to listOf("Fuel"),
         listOf("doctor", "medicine", "pharmacy", "hospital") to listOf("Health"),
@@ -260,8 +261,19 @@ class Copilot(knowledge: KnowledgeBase) {
     internal fun payeesOf(c: FinanceContext) = c.analytics.lines.mapTo(LinkedHashSet()) { it.payee.trim().lowercase() }.filter { it.length >= 3 && it !in COMMON }
 
     /** [amount] is the figure found in the question, if any (for "can I buy a 300,000 phone"). */
+    /** "What is depreciation?" and "the difference between budgets and categories" ask for an explanation, not for figures. */
+    internal fun defined(question: String): Article? {
+        val q = KnowledgeBase.fold(question.lowercase().replace('’', '\'')).trim(' ', '?', '؟', '!', '.')
+        if (Regex("\\b(?:my|i|this|last|next)\\b").containsMatchIn(q)) return null
+        val tags = knowledge.articles.flatMap { a -> (a.tags + a.title).map { KnowledgeBase.fold(it.lowercase()).trim(' ', '?', '؟') to a } }
+        if (COMPARING.containsMatchIn(q)) return tags.filter { (t, _) -> ' ' in t && hits(q, t, true) }.maxByOrNull { it.first.length }?.second
+        val what = MEANING.find(q)?.let { q.substring(it.range.last + 1).removeSuffix(" mean").trim() }?.takeIf { it.isNotEmpty() } ?: return null
+        return tags.firstOrNull { it.first == what }?.second
+    }
+
     fun answer(question: String, c: FinanceContext, amount: Long? = null, before: String? = null, records: Records = Records()): CopilotAnswer {
         AppTasks.read(question, c)?.let { return it }
+        defined(question)?.let { return CopilotAnswer(emptyList(), articles = listOf(it)) }
         val payees = payeesOf(c)
         val q = corrected(resolve(question, before, c).lowercase(), c, payees)
         explorer.answer(q, c, records)?.let { return it }
@@ -872,6 +884,8 @@ class Copilot(knowledge: KnowledgeBase) {
     }
 
     internal companion object {
+        private val COMPARING = Regex("difference between|differ from|\\bvs\\b|\\bversus\\b|الفرق بين")
+        private val MEANING = Regex("^(?:what is|what's|whats|what are|what does|define|explain|meaning of|ما هو|ما هي|ما معني|اشرح|عرف)(?: an?| the)? ")
         private val MONTHS = listOf("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
         private val GREETINGS = setOf("hi", "hello", "hey", "thanks", "thank you", "help", "what can you do", "what can i ask")
         private val ENTRY = Regex("""^(?:i\s+)?(?:paid|bought|spent|add)\b.*\d""")

@@ -685,6 +685,12 @@ def data():
     shot("restore_password")
     tap("Restore")
     time.sleep(6)
+    # Somebody who is back after a new installation is welcomed with the short tour.
+    if wait_for("#tour_skip", 10) is None:
+        problems.append("the short tour does not greet somebody who is back")
+    else:
+        tap("#tour_skip")
+        time.sleep(1)
     shot("restored")
     if find("IQD 1,487,500") is None:
         problems.append("the restored total is not on Home")
@@ -992,6 +998,7 @@ def modules():
     tap("#form_save", scroll=8, wait=2)
     time.sleep(1)
     shot("buckets")
+    home()
     tap("#add")
     for k in ("2", "5", "000"):
         tap(f"#key_{k}")
@@ -1722,6 +1729,7 @@ def extras():
     open_tab("budgets")
     if find("#open_insights") is not None:
         problems.append("Insights is still there in the simple mode")
+    home()
     tap("#tab_tools")
     time.sleep(1)
     up()
@@ -1749,6 +1757,7 @@ def upgrade():
     expect("156,000", "the cost in a year is not shown")
     shot("up_subscription_form")
     # This one is confirmed by hand, so that it waits on payday.
+    hide_keyboard()
     tap("Take each payment out by itself", scroll=8)
     tap("#form_save")
     time.sleep(1.5)
@@ -1964,7 +1973,11 @@ def one_balance():
     tap("#add_account")
     time.sleep(1)
     type_in("#account_title", "Pocket")
-    type_in("#account_opening", "250000")
+    hide_keyboard()
+    tap("#account_opening", scroll=4)
+    shell("input text 250000")
+    time.sleep(1)
+    hide_keyboard()
     shot("one_account_form")
     tap("#form_save", scroll=6)
     time.sleep(2)
@@ -2224,7 +2237,7 @@ def control():
         problems.append("Reports is not on the bar")
     if find("#accounts_rail") is not None and order_of("accounts_rail", "safe_total")[:1] == ["accounts_rail"]:
         problems.append("Accounts did not move")
-    expect("1,355,500", "the entry of the assistant is not in the figures")
+    expect("1,363,000", "the entry of the assistant is not in the figures")
     # Every dark theme that used to be gray, on the sheets that showed it most.
     setting("Ask Mizan")
     ask("switch to the emerald obsidian theme")

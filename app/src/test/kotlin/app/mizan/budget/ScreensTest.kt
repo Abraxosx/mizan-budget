@@ -1843,8 +1843,8 @@ class ScreensTest {
     @Test
     fun aSubscriptionHasAnEndAndSeveralReminders() {
         show { s -> SubscriptionsScreen(s, plan, {}) {} }
-        waitFor(hasTestTag("sub_Phone plan"))
-        rule.onNodeWithTag("sub_Phone plan").performScrollTo().performClick()
+        waitFor(hasTestTag("subscriptions_month"))
+        roll("sub_Phone plan"); rule.onNodeWithTag("sub_Phone plan").performClick()
         waitFor(hasTestTag("sub_name"))
         rule.onNodeWithText("It has an end date").performScrollTo().performClick()
         waitFor(hasTestTag("sub_ends"))
@@ -1856,7 +1856,7 @@ class ScreensTest {
         assertEquals(setOf(7, 2, 1, 0), s.subscriptions.getValue(r.id).reminders); assertEquals(false, r.active)
         // Renewed with one tap: the payment is there and the next time begins.
         val before = balanceOf("Bank account")
-        rule.onNodeWithTag("pause_Phone plan").performScrollTo().performClick()
+        roll("pause_Phone plan"); rule.onNodeWithTag("pause_Phone plan").performClick()
         waitFor(hasTestTag("renew_pay")); rule.saveScreenshot("subscription_renew")
         rule.onNodeWithTag("renew_pay").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); balanceOf("Bank account") == before - 25_000L }

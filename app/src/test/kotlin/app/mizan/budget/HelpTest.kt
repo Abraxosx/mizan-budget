@@ -41,6 +41,19 @@ class HelpTest {
     }
 
     @Test
+    fun theAppAndMoneyInGeneralAreKnown() {
+        val b = book("en")
+        val questions = mapOf(
+            "what's the difference between budgets and categories" to "limits-or-categories", "accrual vs cash accounting" to "accrual", "what is depreciation" to "depreciation", "what are assets and liabilities" to "assets-liabilities",
+            "what is cash flow" to "cash-flow", "which debt should i pay off first" to "debt-strategies", "how do i hide a tool" to "hide-tools", "my salary is late" to "salary-late", "why does my cash show zero" to "starting-balance", "what is net worth" to "networth",
+            "how long would my money last" to "runway-explained", "what is vat" to "tax-basics", "zakat" to "zakat", "show me the full tour" to "tour", "what is murabaha" to "islamic-finance",
+        )
+        val wrong = questions.filter { (q, id) -> b.search(q).none { it.id == id } }.map { (q, id) -> "$q -> $id, got ${b.search(q).map { it.id }}" }
+        assertEquals(emptyList(), wrong)
+        assertEquals("limits-or-categories", book("ar").search("ما الفرق بين الميزانيات والفئات").first().id)
+    }
+
+    @Test
     fun everyLanguageCanTalk() {
         for ((code, _) in Strings.LANGUAGES) {
             val talk = app.mizan.core.domain.SmallTalk(testContext().assets.open("kb/chat_$code.md").use { it.readBytes().decodeToString() })

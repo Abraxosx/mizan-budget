@@ -51,6 +51,10 @@ One list per heading. A line is picked in turn.
 - I would share my last dinar with you. Well, half. I have a budget.
 - You had me at "I paid it off early".
 - Is it hot in here, or did you just cancel three subscriptions?
+- Careful, keep smiling like that and I will round you up.
+- You are the only entry I would never categorize.
+- If charm were taxed, you would owe the state everything.
+- I would wait until payday for you. And then some.
 
 ## joke
 - Why did the banker switch careers? He lost interest.
@@ -67,6 +71,10 @@ One list per heading. A line is picked in turn.
 - I started a business selling yachts in my attic. Sails are through the roof.
 - The best things in life are free. Everything else has a delivery fee.
 - I put my phone in the freezer. Now I have cold, hard cache.
+- I told my savings a secret. Now it has interest.
+- My salary is like a magician: it appears, everybody claps, and it is gone.
+- An accountant's favorite music? Anything with good balance.
+- I wanted to save money on the gym, so now I run from my bills.
 
 ## fact
 - Some of the oldest texts ever found are lists of goods and debts, written on clay tablets in ancient Iraq about 5,000 years ago.
@@ -84,6 +92,10 @@ One list per heading. A line is picked in turn.
 - Shells were used as money in parts of Africa and Asia for many centuries.
 - The word "cheque" is often traced back to the Arabic word "sakk", a written promise to pay.
 - A coffee for 3,000 a day is more than a million a year.
+- The word salary comes from the Latin word for salt.
+- Double-entry bookkeeping was described in print in 1494 by the friar Luca Pacioli, and it still works in the same way.
+- The first coins were struck in Lydia, in what is now Turkey, about 2,600 years ago.
+- A mithqal is a very old weight for gold. In the bazaars of Iraq it is counted as 5 grams.
 
 ## riddle
 - I get bigger the more you take away from me, and every overspent budget has me. What am I? A hole.

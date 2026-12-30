@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -324,6 +325,8 @@ object MizanNavigation {
         var full by rememberSaveable { mutableStateOf(false) }
         var fullAt by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
         var asked by rememberSaveable { mutableStateOf(0L) }
+        // Closed without an answer, it comes again the next time the app is opened.
+        androidx.lifecycle.compose.LifecycleEventEffect(Lifecycle.Event.ON_STOP) { asked = 0L }
         val help = remember(nav, quick) { HelpActions(::go, { quick.openNew() }, { quick.openSalary() }, { quick.openSavings() }, { touring = true }, { fullAt = maxOf(fullAt, 0); full = true }) }
         val tabs = remember(bar) { mainTabs.map { it.route }.toSet() + bar }
         CompositionLocalProvider(LocalHelp provides help, LocalTabs provides tabs) { Column(Modifier.fillMaxSize()) {
@@ -384,7 +387,7 @@ private fun AddButton(quick: QuickAddViewModel, size: Dp, go: (String) -> Unit) 
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Add, t("Add entry"), Modifier.size(28.dp)) }
         }
-        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+        androidx.compose.material3.DropdownMenu(open, { open = false }, Modifier.semantics { testTagsAsResourceId = true }) {
             @Composable fun choice(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tag: String, onClick: () -> Unit) =
                 androidx.compose.material3.DropdownMenuItem({ Text(t(name)) }, { open = false; onClick() }, Modifier.testTag(tag), leadingIcon = { Icon(icon, null) })
             choice("Talk to Mizan", Icons.Rounded.RecordVoiceOver, "menu_talk") { go("copilot?voice=1") }

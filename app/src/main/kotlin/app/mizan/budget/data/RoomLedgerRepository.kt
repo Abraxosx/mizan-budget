@@ -90,7 +90,7 @@ class RoomLedgerRepository(
             accounts.map { a ->
                 val r = byId[a.id]
                 val current = r?.currentBalance ?: a.openingBalance
-                val rate = if (a.currency == base) Fx.SCALE else fx.rate(a.currency, base)
+                val rate = if (a.currency == base) Fx.SCALE else fx.rough(a.currency, base)
                 val inBase = rate?.let { Fx.convert(current, Currencies.of(a.currency), Currencies.of(base), it) } ?: 0L
                 AccountBalance(a.toDomain(), current, r?.projectedBalance ?: a.openingBalance, inBase)
             }

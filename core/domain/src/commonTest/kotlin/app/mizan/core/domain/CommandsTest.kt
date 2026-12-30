@@ -252,6 +252,16 @@ class CommandsTest {
         assertIs<Change.Limit>(run("add a limit of 250,000 for groceries").single()); assertTrue((run("add a monthly bill Netflix 15,000").single() as Change.Row).after is RecurringItem)
     }
 
+    @Test fun aQuestionWithAPageOpensIt() {
+        val all = places + listOf("settings" to "Settings", "budgets" to "Limits", "categories" to "Categories").map { Named(it.first, it.second) }
+        fun go(q: String) = AppTasks.read(q, context, all)?.go
+        for (q in listOf("how much is gold today?", "Gold price", "what does silver cost now", "what is the price of 21 karat gold", "كم سعر الذهب اليوم؟", "بكم مثقال الذهب")) assertEquals("assets?focus=gold", go(q), q)
+        assertEquals("rates", go("how much is the dollar today")); assertEquals("rates", go("سعر الدولار اليوم")); assertEquals("assets", go("bitcoin price"))
+        assertEquals("subscriptions", go("show my subscriptions")); assertEquals("settings", go("open my settings")); assertEquals("budgets", go("show my limits")); assertEquals("divide", go("open divide money"))
+        // These are about the person's own money, advice or something to change. They stay in the conversation.
+        for (q in listOf("should i buy gold", "how much did i spend on gold", "how much is my gold worth", "what is an asset", "change the color to gold", "how much can i spend today")) assertNull(go(q), q)
+    }
+
     @Test fun updateBottomToolbar() {
         assertEquals(listOf("home", "reports", "insights", "tools"), done<Change.Bar>("Put Reports and Insights on my bottom toolbar").after)
         assertEquals(listOf("home", "transactions", "reports", "tools"), done<Change.Bar>("put Reports on the bottom toolbar").after); assertEquals(listOf("home", "transactions", "vault", "tools"), done<Change.Bar>("add IDs vault to the bottom bar").after)

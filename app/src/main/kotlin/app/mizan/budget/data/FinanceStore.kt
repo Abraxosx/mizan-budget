@@ -267,14 +267,14 @@ class FinanceStore(
                 // Bills that cost something else every time count with what they usually cost.
                 val p = own.copy(recurring = own.recurring.map { x -> if (x.averaging == app.mizan.core.domain.Averaging.FIXED) x else x.copy(amount = app.mizan.core.domain.BillGuess.amount(x, ledgerNow.transactions, day)) } + Commitments.scheduled(installments, circles, SavingsAnalytics.category(ledgerNow.categories)?.id, day))
                 val pairs = (ledgerNow.accounts.map { it.currency } + m.holdings.map { it.priceCurrency } + s.baseCurrency).distinct()
-                val cross = if (m.holdings.isEmpty()) emptyMap() else pairs.flatMap { a -> pairs.filter { it != a }.map { b -> (a to b) to fx.rate(a, b) } }.toMap()
+                val cross = if (m.holdings.isEmpty()) emptyMap() else pairs.flatMap { a -> pairs.filter { it != a }.map { b -> (a to b) to fx.rough(a, b) } }.toMap()
                 val assets = Wealth.value(m.holdings, ledgerNow.accounts, s.baseCurrency) { a, b -> cross[a to b] }
                 val l = if (assets.isEmpty()) ledgerNow else ledgerNow.copy(balances = ledgerNow.balances.map { b ->
                     val extra = assets[b.account.id]?.extra ?: return@map b
-                    val more = if (b.account.currency == s.baseCurrency) extra else fx.rate(b.account.currency, s.baseCurrency)?.let { Fx.convert(extra, Currencies.of(b.account.currency), Currencies.of(s.baseCurrency), it) } ?: 0L
+                    val more = if (b.account.currency == s.baseCurrency) extra else fx.rough(b.account.currency, s.baseCurrency)?.let { Fx.convert(extra, Currencies.of(b.account.currency), Currencies.of(s.baseCurrency), it) } ?: 0L
                     b.copy(current = b.current + extra, projected = b.projected + extra, base = b.base + more)
                 })
-                val rates = l.accounts.map { it.currency }.distinct().associateWith { fx.rate(it, s.baseCurrency) }
+                val rates = l.accounts.map { it.currency }.distinct().associateWith { fx.rough(it, s.baseCurrency) }
                 val byAccount = l.accounts.associateBy { it.id }
                 val toBase: (Long, Long) -> Long = { accountId, amount ->
                     val currency = byAccount[accountId]?.currency ?: s.baseCurrency
