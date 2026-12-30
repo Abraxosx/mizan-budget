@@ -2452,7 +2452,7 @@ def locked():
     print("copies:", now, "aside:", aside, "keys:", keys)
     if not now or old in now or aside != [old]:
         problems.append("the old copy was not put aside, or no new one came")
-    if not any(k[:-5] in now[0] for k in keys if now):
+    if not any(k.split('-')[0].split('.')[0] in now[0] for k in keys if now):
         problems.append("nothing says how the new copy is locked")
     tap("#tab_tools")
     up()
@@ -2464,6 +2464,48 @@ def locked():
     if wait_for("#old_copies", 10) is None:
         swipe_up()
     shot("locked_old_copies")
+    # What is left if this phone is gone: first the answer of the app, then the real thing.
+    up()
+    for _ in range(4):
+        if find("#health_test") is not None:
+            break
+        swipe_up()
+    shot("health")
+    tap("#health_test")
+    if wait_for("#drill_ok", 40) is None:
+        problems.append("the test of the recovery did not end")
+    expect("You could restore everything now", "a new phone could not restore")
+    shot("health_drill")
+    tap("#drill_ok")
+    time.sleep(1)
+    shell(f"pm clear {PKG}")
+    print(shell(f"am start -W -n {PKG}/.AppActivity"))
+    tap("#onboarding_account", scroll=2, wait=30)
+    time.sleep(1.5)
+    tap("#account_email", scroll=3)
+    shell(f"input text '{server.email}'")
+    time.sleep(1)
+    shell("input keyevent 111")
+    time.sleep(1)
+    tap("Password", scroll=2)
+    shell(f"input text '{server.password}'")
+    time.sleep(1)
+    shell("input keyevent 111")
+    time.sleep(1)
+    for _ in range(3):
+        if find("#account_go") is None:
+            shell("input swipe 540 1000 540 500 250")
+            time.sleep(0.7)
+    tap("#account_go")
+    for _ in range(40):  # nothing else is asked
+        if find("#tour_skip") is not None:
+            tap("#tour_skip")
+        if find("5,000", exact=False) is not None:
+            break
+        time.sleep(1)
+    shot("new_phone")
+    if find("5,000", exact=False) is None:
+        problems.append("the login on a new phone did not bring everything back")
 
 
 import base64

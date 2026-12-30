@@ -284,7 +284,7 @@ class AccountTest {
         // The same account with a key nobody has: as after a login with Google under another backup password.
         val key = File(context.noBackupFilesDir, "account.key").readText()
         newPhone(); settings.update { it.copy(accountEmail = email, accountSeparate = true) }
-        File(context.noBackupFilesDir, "account.key").writeText(JSONObject(key).put("data", "").toString())
+        File(context.noBackupFilesDir, "account.key").writeText(JSONObject(key).put("data", "").put("login", "").toString())
         wallet("New wallet")
         assertEquals(1, account.locked()!!.count)
         if (!real) refused("Google services on this phone cannot keep a key. Choose a new password instead.") { account.startFresh("") }
@@ -615,9 +615,9 @@ class AccountTest {
             assertTrue(responseCode in 300..399)
             assertEquals("accounts.google.com", Uri.parse(getHeaderField("Location")).host)
         }
-        refused("The Google login was not finished. Try again.") { account.finishGoogle(Uri.parse("mizan://login?code=${UUID.randomUUID()}")) }
+        refused("The login was not finished. Try again.") { account.finishGoogle(Uri.parse("mizan://login?code=${UUID.randomUUID()}")) }
         // Without a login that began here, a link from outside does nothing.
-        refused("The Google login was not finished. Try again.") { account.finishGoogle(Uri.parse("mizan://login?code=x")) }
+        refused("The login was not finished. Try again.") { account.finishGoogle(Uri.parse("mizan://login?code=x")) }
         assertEquals("", settings.now().accountEmail)
     }
 

@@ -995,6 +995,9 @@ class ScreensTest {
         sees(app.ui.value!!.formatter.money(m.bills))
     }
 
+    /** For pages that build only what is on the screen. */
+    private fun scrollFor(m: SemanticsMatcher) = rule.waitUntil(WAIT) { rule.waitForIdle(); runCatching { rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(m) }.isSuccess }
+
     private fun waitState(): FinanceState { runBlocking { kotlinx.coroutines.withTimeout(WAIT) { application.koin.get<FinanceStore>().state.first { it != null } } }; return runBlocking { application.koin.get<FinanceStore>().current() } }
 
     /** The page from the message of the owner: copies in the account, an empty box, and no way out. */
@@ -1023,7 +1026,7 @@ class ScreensTest {
         sees("Start fresh?")
         rule.onNodeWithText("Start fresh").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); home == 2 }
-        waitFor(hasTestTag("account_copy")); waitFor(hasTestTag("old_copies"))
+        waitFor(hasTestTag("account_copy")); scrollFor(hasTestTag("old_copies"))
         assertTrue(runBlocking { settings.now() }.let { it.accountReady && !it.accountLater })
         rule.saveScreenshot("account_fresh_light")
     }
@@ -1067,9 +1070,11 @@ class ScreensTest {
         waitFor(hasTestTag("account_copy"))
         sees("ali@example.com")
         rule.onNodeWithTag("account_copy").performClick()
-        waitFor(hasText("This phone", substring = true))
+        waitFor(hasTestTag("backup_health"))
         rule.waitForIdle()
         inBothThemes("account_mine")
+        scrollFor(hasText("This phone", substring = true))
+        scrollFor(hasText("Log out"))
         rule.onNodeWithText("Log out").performScrollTo().performClick()
         sees("Log out?")
         rule.onAllNodesWithText("Log out").onLast().performClick()
