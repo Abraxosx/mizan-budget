@@ -63,7 +63,6 @@ import app.mizan.core.math.Frequency
 import app.mizan.core.math.Recurrence
 import app.mizan.budget.data.RoomFxRepository
 import app.mizan.core.domain.SplitMath
-import app.mizan.core.domain.Payday
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -282,7 +281,7 @@ class UpgradeTest {
         app.koin.get<RoomTogetherRepository>().saveInstallment(Installment(name = "Phone", total = 1_200_000, count = 12, paid = 0, every = Recurrence(Frequency.MONTHLY, 1, today), accountId = a))
         val before = state(); val plan = before.payday()
         assertEquals(1_500_000, plan.amount); assertEquals(listOf("Rent", "Phone"), plan.steps.map { it.name })
-        assertTrue(Payday.due(before.transactions, before.categories, 0, before.context.period, today))
+        assertEquals(today.plusMonths(-1), before.lastSalary)
         val run = app.koin.get<PaydayRepository>()
         val steps = plan.steps + PaydayStep("savings", "Savings", 150_000, a, PaydayStep.Kind.SAVINGS)
         val d = run.run(EntryDraft(type = TxType.INCOME, accountId = a, amount = 1_500_000, date = today, utcMillis = Clock.now(), categoryId = salary), steps, "Savings", before, today, Clock.now())

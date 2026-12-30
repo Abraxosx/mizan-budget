@@ -256,7 +256,7 @@ class CommandsTest {
         assertEquals(listOf("home", "reports", "insights", "tools"), done<Change.Bar>("Put Reports and Insights on my bottom toolbar").after)
         assertEquals(listOf("home", "transactions", "reports", "tools"), done<Change.Bar>("put Reports on the bottom toolbar").after); assertEquals(listOf("home", "transactions", "vault", "tools"), done<Change.Bar>("add IDs vault to the bottom bar").after)
         assertEquals(listOf("home", "transactions", "budgets", "tools"), done<Change.Bar>("replace Insights with Limits on the bottom bar").after); assertEquals(listOf("copilot", "transactions", "insights", "tools"), done<Change.Bar>("put Ask Mizan first on the bottom bar").after)
-        assertEquals(4, done<Change.Bar>("remove Budgets from the bottom bar").after.toSet().size); assertEquals("The bottom bar is like that already.", tool("reset the bottom bar")!!.problems.single().key)
+        assertEquals(4, done<Change.Bar>("remove Insights from the bottom bar").after.toSet().size); assertEquals("The bottom bar is like that already.", tool("reset the bottom bar")!!.problems.single().key)
         assertEquals(listOf("Third place"), Changes.diff(run("put Reports on the bottom toolbar").single(), context, places.associate { it.id to it.name }).map { it.field })
         assertEquals(1, tool("put unicorns on the bottom bar")!!.problems.size)
     }

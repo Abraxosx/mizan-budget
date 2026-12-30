@@ -25,7 +25,7 @@ data class CardIdea(val name: String, val code: String)
 /** The names people use for the parts of the app. The names on the screen are known already. */
 internal object Catalog {
     val places = mapOf(
-        "home" to listOf("home page", "home screen", "الرئيسية"), "transactions" to listOf("transactions", "transaction list", "history", "العمليات"), "budgets" to listOf("budget", "limits", "الميزانيات"), "tools" to listOf("all tools", "الأدوات"),
+        "home" to listOf("home page", "home screen", "الرئيسية"), "transactions" to listOf("transactions", "transaction list", "history", "العمليات"), "budgets" to listOf("budget", "budgets", "limits", "monthly limits", "الميزانيات"), "tools" to listOf("all tools", "الأدوات"),
         "insights" to listOf("insight", "charts", "graphs", "analytics", "statistics", "التحليلات", "الرسوم"), "reports" to listOf("report", "التقارير"), "lists" to listOf("shopping list", "shopping", "bazaar", "التسوق", "البازار"), "savings" to listOf("saving", "الادخار"),
         "family" to listOf("family", "العائلة"), "divide" to listOf("divide", "money divider", "تقسيم المال"), "accounts" to listOf("account list", "wallets", "الحسابات"), "subscriptions" to listOf("subscription", "الاشتراكات"),
         "recurring" to listOf("bills", "recurring bills", "الفواتير"), "commitments" to listOf("installments", "installment", "circles", "savings circles", "gameya", "الأقساط", "الجمعيات"), "debts" to listOf("debt", "loans", "الديون"),

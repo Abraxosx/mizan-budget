@@ -480,7 +480,7 @@ private fun Graph(
         composable("tx/{id}") { e -> Shared(this) { TransactionScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, ledger, quick, back) } }
         composable("accounts") { AccountsScreen(s, plan, back, go) }
         composable("accountpage/{id}") { e -> AccountPage(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, plan, koinViewModel<WealthViewModel>(), back, go) }
-        composable("assets?focus={focus}") { e -> InvestmentsScreen(s, koinViewModel<WealthViewModel>(), back, e.arguments?.getString("focus") == "gold") }
+        composable("assets?focus={focus}") { e -> InvestmentsScreen(s, koinViewModel<WealthViewModel>(), e.arguments?.getString("focus") == "gold", back) }
         composable("monthcost") { MonthCostScreen(s, back, go) }
         composable("outlook") { OutlookScreen(s, back, go) }
         composable("records?from={from}&to={to}&income={income}&all={all}&exact={exact}&category={category}") { e ->

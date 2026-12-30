@@ -103,7 +103,7 @@ private fun amountOf(h: Holding, f: Formatter): String = when (h.kind) {
 
 /** Everything with a price, wherever it is kept. */
 @Composable
-fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, onBack: () -> Unit, gold: Boolean = false) {
+fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, gold: Boolean = false, onBack: () -> Unit) {
     val f = fmt
     val busy by vm.busy.collectAsStateWithLifecycle()
     val views = remember(s.assets) { s.assets.values.flatMap { it.views }.sortedByDescending { it.base } }

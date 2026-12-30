@@ -97,9 +97,9 @@ class AssistantEditTest {
             ids = ledger.categories().first().sortedBy { it.parentId == null }.associate { it.name to it.id }
             val now = Clock.now(); val today = Clock.today()
             fun entry(name: String, amount: Long, ago: Int, category: String, note: String = "") = EntryDraft(type = if (category == "Salary") TxType.INCOME else TxType.EXPENSE, accountId = cash, amount = amount, date = today.plusDays(-ago), utcMillis = now - ago * 86_400_000L, categoryId = ids.getValue(category), payee = name, note = note)
-            ledger.saveAll(listOf(entry("Company", 1_000_000, 10, "Salary"), entry("Corner Cafe", 3_500, 1, "Coffee"), entry("Noori Food", 7_000, 2, "Dining", "with friends"), entry("Company", 1_000_000, 40, "Salary"), entry("Market", 300_000, 41, "Groceries")))
+            ledger.saveAll(listOf(entry("Company", 1_000_000, 10, "Salary"), entry("Corner Cafe", 3_500, 1, "Coffee"), entry("Noori Food", 7_000, 2, "Food", "with friends"), entry("Company", 1_000_000, 40, "Salary"), entry("Market", 300_000, 41, "Groceries")))
             planning.setLimits(mapOf(ids.getValue("Transport") to 150_000L, ids.getValue("Entertainment") to 120_000L), today.plusDays(-20))
-            planning.saveShortcut(QuickShortcut(name = "Noori Food", type = TxType.EXPENSE, amount = 7_000, accountId = cash, categoryId = ids["Dining"], payee = "Noori Food"))
+            planning.saveShortcut(QuickShortcut(name = "Noori Food", type = TxType.EXPENSE, amount = 7_000, accountId = cash, categoryId = ids["Food"], payee = "Noori Food"))
             planning.saveRecurring(RecurringItem(name = "Rent", type = TxType.EXPENSE, amount = 400_000, accountId = cash, recurrence = Recurrence(Frequency.MONTHLY, 1, today.plusDays(9)), nextDate = today.plusDays(9)))
             planning.saveGoal(Goal(name = "Vacation", kind = GoalKind.SAVINGS, target = 900_000))
             val list = shopping.saveList(ShoppingList(name = "Bazaar"))
@@ -143,7 +143,7 @@ class AssistantEditTest {
         val first = does("Change my Noori Food shortcut to 8,000 IQD and add note 'lunch meal'")
         planning.shortcuts().first().single().let { assertEquals(8_000L to "lunch meal", it.amount to it.note) }
         val second = does("Edit yesterday's coffee expense note to 'with friends' and move it to Dining Out")
-        ledger.transactions().first().first { it.payee == "Corner Cafe" }.let { assertEquals("with friends" to ids["Dining"], it.note to it.categoryId) }
+        ledger.transactions().first().first { it.payee == "Corner Cafe" }.let { assertEquals("with friends" to ids["Food"], it.note to it.categoryId) }
         val third = does("Raise my Transportation limit to 18% and move 50,000 IQD from Entertainment to Savings")
         assertEquals(listOf(180_000L, 70_000L, 50_000L), listOf(limit("Transport"), limit("Entertainment"), limit("Savings")))
         val fourth = does("Update my recurring rent bill to 450,000, rename category Transport to \"Getting around\" and check off tomatoes on my Bazaar list")
@@ -159,7 +159,7 @@ class AssistantEditTest {
     fun moneyMovesAndRecordsComeAndGo() = runBlocking {
         val before = picture()
         val undo = listOf(
-            does("transfer 50,000 from Cash to Savings box"), does("save 30,000 to my vacation goal"), does("add a shortcut Falafel 2,500 for Dining"), does("create a category called Pets under Groceries"),
+            does("transfer 50,000 from Cash to Savings box"), does("save 30,000 to my vacation goal"), does("add a shortcut Falafel 2,500 for Food"), does("create a category called Pets under Groceries"),
             does("add milk and eggs to my bazaar list"), does("delete the last noori food expense"), does("switch to dark mode and hide my balances"), does("delete the vacation goal"), does("change the balance of my Cash account to 900,000"),
         )
         val s = until { x -> x.settings.theme == ThemeMode.DARK && x.balances.first { it.account.name == "Cash" }.current == 900_000L }
@@ -178,7 +178,7 @@ class AssistantEditTest {
         suspend fun run(q: String) { undo += does(q) }
         run("add all categories"); assertEquals(false, ledger.categories().first().first { it.id == pets }.archived); assertEquals(emptyList(), ReadyCategories.left(ledger.categories().first()))
         run("Add expense 7,000 IQD for Noori Food from Cash")
-        ledger.transactions().first().first { it.amount == -7_000L && it.date == Clock.today() }.let { assertEquals("Noori Food" to ids["Dining"], it.payee to it.categoryId) }
+        ledger.transactions().first().first { it.amount == -7_000L && it.date == Clock.today() }.let { assertEquals("Noori Food" to ids["Food"], it.payee to it.categoryId) }
         run("add 7,000 IQD expense"); assertEquals("", ledger.transactions().first().maxBy { it.id }.payee)
         run("add income 250,000 from Company"); ledger.transactions().first().maxBy { it.id }.let { assertEquals(TxType.INCOME to 250_000L, it.type to it.amount) }
         run("split 60,000 at Carrefour into 40,000 groceries and 20,000 dining"); ledger.transactions().first().maxBy { it.id }.let { t -> assertEquals(listOf(40_000L, 20_000L), t.splits.map { it.amount }); assertEquals("Carrefour", t.payee) }
@@ -227,7 +227,7 @@ class AssistantEditTest {
             assertEquals(AnswerChart.Kind.PACE, kind("Burn-down pace of this month"), language)
             assertEquals(listOf("with friends"), copilot.answer(f.t("Show my notes"), s.context, records = r).entries.map { it.note }, language)
             assertEquals("You have no family space yet.", copilot.answer(f.t("Family spending by member and month"), s.context, records = r).messages[0].key, language)
-            assertEquals(1, assertNotNull(read(f.t("Raise my Dining limit to 15%"), s), language).changes.size, language)
+            assertEquals(1, assertNotNull(read(f.t("Raise my Food limit to 15%"), s), language).changes.size, language)
             // The chips under an answer have to work when they are tapped.
             ledger.setCategoryArchived(ids.getValue("Pets"), true); val now = until { x -> x.category(ids["Pets"])?.archived == true }
             for (q in listOf("Add all categories", "Add expense 7,000 for lunch", "Put Reports on the bottom bar", "Move Accounts to the top of Home", "Switch to Pure AMOLED")) {
@@ -240,8 +240,8 @@ class AssistantEditTest {
     @Test
     fun aTapOnABarOpensItsEntries() = runBlocking {
         val s = until { it.transactions.isNotEmpty() }
-        val look = copilot.answer("bar chart of my spending by category", s.context).chart!!.points.first { it.label == "Dining" }.look!!
+        val look = copilot.answer("bar chart of my spending by category", s.context).chart!!.points.first { it.label == "Food" }.look!!
         val filter = MizanNavigation.filterFrom(MizanNavigation.routeFor(look))
-        assertEquals(ids["Dining"], filter.categoryId); assertEquals(TxType.EXPENSE, filter.type); assertEquals(s.context.period, filter.period)
+        assertEquals(ids["Food"], filter.categoryId); assertEquals(TxType.EXPENSE, filter.type); assertEquals(s.context.period, filter.period)
     }
 }

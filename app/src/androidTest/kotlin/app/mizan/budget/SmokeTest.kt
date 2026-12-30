@@ -47,12 +47,12 @@ class SmokeTest {
 
         // A salary from Home, then a part of it into savings. The first savings account opens by itself.
         press(By.res("tab_home"))
-        press(By.res("act_income"))
+        hold("menu_salary")
         for (key in listOf("5", "0", "0", "000")) press(By.res("key_$key"))
         press(By.res("quick_save"))
         press(By.res("offer_later"))
         assertTrue(device.wait(Until.gone(By.res("offer_later")), WAIT), "The offer to divide stayed open")
-        press(By.res("act_savings"))
+        hold("menu_savings")
         for (key in listOf("7", "0", "000")) press(By.res("key_$key"))
         press(By.res("quick_save"))
         assertTrue(device.wait(Until.gone(By.res("quick_save")), WAIT), "The savings form stayed open")
@@ -61,18 +61,18 @@ class SmokeTest {
         assertNotNull(find(By.res("pill_savings").hasDescendant(By.textContains("70,000"))))
         assertNotNull(find(By.res("pill_remaining").hasDescendant(By.textContains("418,000"))))
         // Each page is known by something that only it shows.
-        for ((tab, sign) in listOf("budgets" to "open_divide", "tools" to "tools_search", "home" to "act_expense")) {
+        for ((tab, sign) in listOf("insights" to "view_overview", "tools" to "tools_search", "home" to "home_insights")) {
             // A message sliding in or out can swallow a tap, as it can for a person, who then taps again.
             val opened = (1..3).any { press(By.res("tab_$tab")); device.wait(Until.hasObject(By.res(sign)), WAIT / 3) }
             assertTrue(opened, "$tab did not open. ${onScreen()}")
         }
         device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 1f)
         assertNotNull(device.findObject(By.res("tab_home")))
-        // Insights is a page of its own, opened from the top of Budgets, and leads back there.
-        press(By.res("tab_budgets")); press(By.res("open_insights"))
-        assertNotNull(find(By.res("view_overview")))
+        // The assistant is one tap away from here, and leads back.
+        press(By.res("ask_mizan"))
+        assertNotNull(find(By.res("copilot_input")))
         device.pressBack()
-        assertNotNull(find(By.res("tab_budgets")))
+        assertNotNull(find(By.res("tab_insights")))
     }
 
     private fun onScreen(): String {
@@ -84,6 +84,13 @@ class SmokeTest {
     private fun press(what: BySelector) {
         repeat(4) { try { return find(what).click() } catch (_: StaleObjectException) { } }
         find(what).click()
+    }
+
+    /** The other things to add wait behind a long press on the +. */
+    private fun hold(choice: String) {
+        val opened = (1..3).any { runCatching { find(By.res("add")).click(900) }; device.wait(Until.hasObject(By.res(choice)), WAIT / 4) }
+        assertTrue(opened, "$choice is not offered. ${onScreen()}")
+        press(By.res(choice))
     }
 
     private fun find(what: BySelector): UiObject2 = assertNotNull(device.wait(Until.findObject(what), WAIT), "Not on screen: $what. ${onScreen()}")

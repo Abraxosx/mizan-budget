@@ -24,7 +24,7 @@ class BottomTabsTest {
         assertEquals(listOf("home", "reports", "insights", "tools"), ok(BottomTabs.add(BottomTabs.DEFAULT, listOf("reports", "insights"))))
         assertEquals(listOf("home", "transactions", "reports", "tools"), ok(BottomTabs.add(BottomTabs.DEFAULT, listOf("reports"))))
         assertEquals(BottomTabs.DEFAULT, BottomTabs.add(BottomTabs.DEFAULT, listOf("insights")))
-        assertEquals(listOf("reports", "insights", "vault", "cards"), ok(BottomTabs.add(BottomTabs.DEFAULT, listOf("reports", "insights", "vault", "cards"))))
+        assertEquals(listOf("reports", "vault", "insights", "cards"), ok(BottomTabs.add(BottomTabs.DEFAULT, listOf("reports", "insights", "vault", "cards"))))
         assertEquals(listOf("home", "reports", "transactions", "tools"), ok(BottomTabs.remove(listOf("home", "reports", "insights", "tools"), listOf("insights"))))
         assertEquals("", BottomTabs.write(BottomTabs.DEFAULT))
     }

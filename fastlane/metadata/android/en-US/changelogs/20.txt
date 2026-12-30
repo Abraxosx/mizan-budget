@@ -1,0 +1,8 @@
+Your money is now the same figure everywhere.
+- Starting balances count in Safe to spend, Home, Insights, Reports and widgets.
+- See what you can spend each day until your next salary.
+- On payday Mizan asks if it is in, or when it comes.
+- Limits and Categories are two clear pages. Insights is on the bar.
+- Subscriptions: end dates, many reminders, invoices, one-tap renewal.
+- Ask Mizan opens pages by itself.
+- Short and full tour, hide tools.

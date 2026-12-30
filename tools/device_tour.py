@@ -120,17 +120,17 @@ def tap(want, scroll=0, exact=True, wait=12):
 
 
 def open_tab(tab):
-    """Insights is a page of its own, opened from the top of Budgets."""
-    if tab == "insights":
-        tap("#tab_budgets")
+    """Limits are a tool; the other three stand on the bar."""
+    if tab == "budgets":
+        tap("#tab_tools")
         time.sleep(0.8)
-        tap("#open_insights")
+        tap("#tool_budgets", scroll=6)
     else:
         tap(f"#tab_{tab}")
     time.sleep(1)
 
 
-def check_bar(tabs=("home", "transactions", "budgets", "tools")):
+def check_bar(tabs=("home", "transactions", "insights", "tools")):
     """The + stands in the exact middle, and the four tabs are equally wide and equally far from both sides."""
     width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])
     b = {t: box(find(f"#tab_{t}")) for t in tabs}
@@ -307,9 +307,17 @@ def type_in(tag, text):
     time.sleep(0.8)
 
 
+def plus(choice):
+    """Holding the + offers what else can be added."""
+    x1, y1, x2, y2 = box(find("#add"))
+    shell(f"input swipe {(x1 + x2) // 2} {(y1 + y2) // 2} {(x1 + x2) // 2} {(y1 + y2) // 2} 900")
+    time.sleep(1)
+    tap(f"#menu_{choice}")
+
+
 def core():
     """What a person does in the first five minutes: salary, dividing it, savings, a category with its limit, and help."""
-    tap("#act_income")
+    plus("salary")
     time.sleep(1)
     expect("Salary", "the salary category is not chosen")
     for k in ("1", "5", "00", "000"):
@@ -329,7 +337,7 @@ def core():
     home()
     expect("1,500,000", "the salary is not on Home")
 
-    tap("#act_savings")
+    plus("savings")
     time.sleep(1)
     for k in ("4", "00", "000"):
         tap(f"#key_{k}")
@@ -341,13 +349,16 @@ def core():
     expect("1,100,000", "what remains is wrong after saving")
     shot("core_home")
 
-    tap("#act_categories")
+    if find("#act_expense") is not None:
+        problems.append("the quick buttons are still on Home by default")
+    tap("#tab_tools")
+    time.sleep(1)
+    tap("#tool_categories", scroll=8)
     time.sleep(1.5)
     shot("core_categories")
     tap("#add_category")
     time.sleep(1)
     type_in("#category_name", "Transportation")
-    type_in("#category_limit", "90000")
     shot("core_category_form")
     tap("#form_save", scroll=1)
     time.sleep(1.5)
@@ -406,7 +417,7 @@ def edit_home():
     shot("home_restarted")
     if find("#pill_income") is not None:
         problems.append("a removed widget came back after a restart")
-    a, b = find("Safe to spend"), find("#act_expense")
+    a, b = find("Safe to spend"), find("#home_insights")
     if a is None or b is None or box(a)[1] < box(b)[1]:
         problems.append("the order of Home was lost after a restart")
     for _ in range(8):
@@ -424,7 +435,7 @@ def edit_home():
     home()
     time.sleep(1)
     up()
-    order = ["accounts_rail", "safe_total", "act_expense", "home_insights", "pill_income"]
+    order = ["accounts_rail", "safe_total", "home_insights", "pill_income"]
     if order_of(*order) != order:
         problems.append("Home is not back to the default")
     shot("home_reset")
@@ -434,7 +445,7 @@ def screens():
     shot("home_empty")
     core()
 
-    for amount, category in (("85000", "Groceries"), ("12500", "Dining > Coffee"), ("40000", "Vehicle > Fuel")):
+    for amount, category in (("85000", "Groceries"), ("12500", "Food > Coffee"), ("40000", "Vehicle > Fuel")):
         add(amount, category)
     shot("home")
     if find("Hide") is not None:
@@ -450,7 +461,7 @@ def screens():
         shell(f"input draganddrop 300 {y} 300 {y + 800} 1500")
         time.sleep(1.5)
         shot("home_dragged")
-        a, b = find("Safe to spend"), find("#act_expense")
+        a, b = find("Safe to spend"), find("#home_insights")
         if a is not None and b is not None and box(a)[1] < box(b)[1]:
             problems.append("the card did not move")
     edit_home()
@@ -594,7 +605,7 @@ def look():
     shell(f"am start -n {PKG}/.AppActivity")
     time.sleep(2)
     shot("home_large_text")
-    tap("#tab_budgets", wait=8)
+    open_tab("budgets")
     shot("budgets_large_text")
     tap("#open_divide")
     time.sleep(1.5)
@@ -621,7 +632,7 @@ def look():
 def data():
     """Backup, export, restore on a wiped app, and the PIN lock."""
     add("1500000", "Salary", income=True)
-    add("12500", "Dining > Coffee")
+    add("12500", "Food > Coffee")
     # Save an encrypted backup, start again as on a new phone, restore it, and look for the old figures.
     setting("Backup and restore")
     fill("Backup password, at least 8 characters", "tour-pass-1")
@@ -972,7 +983,7 @@ def modules():
         problems.append("the shared sentence did not reach the list")
     home()
 
-    tap("#tab_budgets")
+    open_tab("budgets")
     tap("#mode_buckets", scroll=22)
     tap("#divide")
     time.sleep(1)
@@ -1138,7 +1149,7 @@ def smart():
     approve(["8,000", "lunch meal"], "assistant_shortcut")
     ask('Edit the last Noori Food expense note to "with friends" and move it to Groceries')
     approve(["with friends", "Groceries"], "assistant_entry")
-    ask("Raise my Dining limit to 18%")
+    ask("Raise my Food limit to 18%")
     approve(["180,000"], "assistant_limit")
     shot("assistant_done")
     # The newest card is the lowest one.
@@ -1184,7 +1195,7 @@ def smart():
     print(log[-3000:])
     if '"crash"' not in log or "shortcut_logged" not in log or "assistant_applied" not in log or "widget_logged" not in log:
         problems.append("the log does not hold what happened")
-    for private in ("Noori", "lunch", "friends", "late bus", "7000", "8000", "8,000", "944,000", "944000", "Dining", "Groceries"):
+    for private in ("Noori", "lunch", "friends", "late bus", "7000", "8000", "8,000", "944,000", "944000", "Food", "Groceries"):
         if private in re.sub(r'"at": *\d+', "", log):  # a time can hold any digits
             problems.append(f"the log holds {private}")
     if shell(f"ls /data/data/{PKG}/files | grep pending").strip():
@@ -1419,7 +1430,7 @@ def together():
     shot("savings_goal")
     home()
     up()
-    tap("#act_savings")
+    plus("savings")
     time.sleep(1.5)
     tap("#save_share_10")
     time.sleep(1)
@@ -1445,7 +1456,7 @@ def random_taps():
     """Thousands of taps, swipes and keys without any plan, starting from every page in turn. The seed is printed, so a crash can be repeated."""
     add("1500000", "Salary", income=True)
     add("25000", "Groceries")
-    add("8000", "Dining")
+    add("8000", "Food")
     pages = ["home", "customize", "tools", "budgets", "insights", "accounts", "recurring", "settings", "lists", "family", "planned", "cash", "backup", "export", "review", "account"]
     first = int(time.time()) % 100_000
     events = rounds = 0
@@ -1708,8 +1719,7 @@ def extras():
     home()
     up()
     shot("new_simple_home")
-    tap("#tab_budgets")
-    time.sleep(1)
+    open_tab("budgets")
     if find("#open_insights") is not None:
         problems.append("Insights is still there in the simple mode")
     tap("#tab_tools")
@@ -1721,8 +1731,7 @@ def extras():
     tap("Simple mode")
     time.sleep(1)
     home()
-    tap("#tab_budgets")
-    time.sleep(1)
+    open_tab("budgets")
     if find("#open_insights") is None:
         problems.append("Insights did not come back")
 
@@ -1739,6 +1748,8 @@ def upgrade():
     fill("#sub_amount", "13000", in_sheet=True)
     expect("156,000", "the cost in a year is not shown")
     shot("up_subscription_form")
+    # This one is confirmed by hand, so that it waits on payday.
+    tap("Take each payment out by itself", scroll=8)
     tap("#form_save")
     time.sleep(1.5)
     expect("This costs you", "the subscription was not saved")
@@ -1747,6 +1758,9 @@ def upgrade():
     time.sleep(1.5)
     expect("Paused", "the pause did nothing")
     tap("#pause_Netflix", scroll=1)
+    time.sleep(1)
+    shot("up_renew")
+    tap("#renew_free")
     time.sleep(1.5)
     home()
     up()
@@ -1928,6 +1942,124 @@ def frames(name):
     print("frames", name, " ".join(l.strip() for l in out.splitlines() if re.search(r"Total frames|Janky frames:|50th|90th|95th", l)), flush=True)
 
 
+def figure(tag):
+    """The amount that stands on or inside [tag], whatever its currency sign is."""
+    n = find(tag)
+    if n is None:
+        return None
+    texts = [plain(x.get("text", "") or x.get("content-desc", "")) for x in ([n] + list(n.iter()))]
+    for t in texts:
+        m = re.search(r"\d[\d,]*", t)
+        if m:
+            return int(m.group(0).replace(",", ""))
+    return None
+
+
+def one_balance():
+    """What was fixed first in 2.5: money typed as the balance of an account is there in every place."""
+    home()
+    up()
+    before = figure("#safe_total")
+    setting("Accounts")
+    tap("#add_account")
+    time.sleep(1)
+    type_in("#account_title", "Pocket")
+    type_in("#account_opening", "250000")
+    shot("one_account_form")
+    tap("#form_save", scroll=6)
+    time.sleep(2)
+    shot("one_accounts")
+    expect("250,000", "the new account does not show its balance")
+    home()
+    up()
+    shot("one_home")
+    after = figure("#safe_total")
+    if before is None or after != before + 250000:
+        problems.append(f"Safe to spend does not follow the starting balance: {before} and then {after}")
+    if find("until salary on", exact=False) is None and find("salary is due today", exact=False) is None:
+        problems.append("the daily figure does not say until when it lasts")
+    tap("#tab_insights")
+    time.sleep(2)
+    shot("one_insights")
+    # The ring: one tap says what a slice is, the next one opens its entries.
+    for _ in range(6):
+        ring = find("#category_ring")
+        if ring is not None and box(ring)[3] < 1900:
+            break
+        swipe_up()
+    if ring is None:
+        problems.append("the ring of the categories is missing")
+    else:
+        x1, y1, x2, y2 = box(ring)
+        spot = f"{(x1 + x2) // 2 + 40} {y1 + 32}"
+        shell(f"input tap {spot}")
+        time.sleep(1)
+        shot("one_ring_picked")
+        if find("#ring_picked") is None:
+            problems.append("a tap on a slice does not say what it is")
+        shell(f"input tap {spot}")
+        time.sleep(1.5)
+        shot("one_ring_opened")
+        if find("#category_ring") is not None:
+            problems.append("the second tap on a slice opened nothing")
+        back()
+    for tab in ("home", "transactions", "insights", "tools"):
+        if find(f"#tab_{tab}") is not None:
+            tap(f"#tab_{tab}")
+            time.sleep(1)
+            if find("#ask_mizan") is None:
+                problems.append(f"Ask Mizan is not at the top of {tab}")
+    # Hidden tools stay hidden, also after a restart.
+    up()
+    x1, y1, x2, y2 = box(find("#tool_lists"))
+    shell(f"input swipe {(x1 + x2) // 2} {(y1 + y2) // 2} {(x1 + x2) // 2} {(y1 + y2) // 2} 900")
+    time.sleep(1)
+    tap("Hide")
+    time.sleep(1.5)
+    shell(f"am force-stop {PKG}")
+    shell(f"am start -W -n {PKG}/.AppActivity")
+    time.sleep(3)
+    tap("#tab_tools", wait=6)
+    time.sleep(1)
+    up()
+    shot("one_tools_hidden")
+    if find("#tool_lists") is not None:
+        problems.append("a hidden tool came back after a restart")
+    tap("#choose_tools", scroll=25)
+    time.sleep(1)
+    shot("one_choose_tools")
+    tap("#show_all_tools")
+    time.sleep(1)
+    tap("#form_save", scroll=30)
+    # Asked for the price of gold, the assistant opens the page with it.
+    setting("Ask Mizan")
+    ask("how much is gold today")
+    time.sleep(2)
+    shot("one_gold")
+    if find("#gold_first") is None:
+        problems.append("the assistant did not open the price of gold")
+    back()
+    ask("what is the difference between budgets and categories")
+    shot("one_difference")
+    expect("A category says what the money was for", "the assistant does not know budgets from categories")
+    ask("show my subscriptions")
+    time.sleep(1.5)
+    if find("#copilot_input") is not None:
+        problems.append("the assistant did not open the subscriptions")
+    home()
+    # Both tours, from the question mark of Home.
+    up()
+    tap("#help")
+    time.sleep(1)
+    tap("#help_full_tour", scroll=4)
+    time.sleep(1)
+    shot("one_full_tour")
+    tap("#tour_next")
+    time.sleep(1)
+    tap("#tour_skip")
+    time.sleep(1)
+
+
 def control():
     """What was added in 2.4: the first look, the new Home, the bar of one's own, ready categories, and an assistant that does it all."""
     import cv2
@@ -1938,7 +2070,7 @@ def control():
     if picture[picture.shape[0] // 2, 4].max() > 0:
         problems.append("the first look is not pure black")
     add("1500000", "Salary", income=True)
-    for amount, category in (("85000", "Groceries"), ("12500", "Dining > Coffee"), ("40000", "Vehicle > Fuel")):
+    for amount, category in (("85000", "Groceries"), ("12500", "Food > Coffee"), ("40000", "Vehicle > Fuel")):
         add(amount, category)
     home()
     up()
@@ -1948,7 +2080,7 @@ def control():
         time.sleep(1)
     up()
     shot("ctl_home")
-    order = ["accounts_rail", "safe_total", "act_expense", "home_insights", "pill_income", "pill_remaining"]
+    order = ["accounts_rail", "safe_total", "home_insights", "pill_income", "pill_remaining"]
     if order_of(*order) != order:
         problems.append(f"Home is in another order: {order_of(*order)}")
     a, b = box(find("#home_insights")), box(find("#home_reports"))
@@ -1971,7 +2103,7 @@ def control():
     back()
     tap("#safe_total")
     time.sleep(1)
-    expect("Already spent", "the calculation did not open")
+    expect("Money you have now", "the calculation did not open")
     shot("ctl_safe_sheet")
     back()
 
@@ -1999,7 +2131,9 @@ def control():
 
     # Ready categories: untick, go back, be asked, save.
     home()
-    tap("#act_categories")
+    tap("#tab_tools")
+    time.sleep(1)
+    tap("#tool_categories", scroll=8)
     time.sleep(1.5)
     for _ in range(25):
         if find("Ready categories") is not None:
@@ -2009,7 +2143,7 @@ def control():
     time.sleep(1.5)
     expect("Save 30 categories", "not all ready categories are ticked from the start")
     shot("ctl_ready")
-    tap("#take_Dining", scroll=2)
+    tap("#take_Food", scroll=2)
     time.sleep(0.6)
     expect("Save 29 categories", "the button does not count")
     back()
@@ -2046,23 +2180,23 @@ def control():
 
     # The bar: held, changed, reset.
     home()
-    x1, y1, x2, y2 = box(find("#tab_budgets"))
+    x1, y1, x2, y2 = box(find("#tab_insights"))
     shell(f"input swipe {(x1 + x2) // 2} {(y1 + y2) // 2} {(x1 + x2) // 2} {(y1 + y2) // 2} 900")
     time.sleep(1.5)
     shot("ctl_bar_edit")
     if find("#slot_2") is None:
         problems.append("holding the bar did not open its page")
     tap("#slot_2")
-    tap("#bar_insights", scroll=8)
+    tap("#bar_budgets", scroll=8)
     time.sleep(1)
     back()
     home()
     time.sleep(1)
-    check_bar(("home", "transactions", "insights", "tools"))
-    tap("#tab_insights")
+    check_bar(("home", "transactions", "budgets", "tools"))
+    tap("#tab_budgets")
     time.sleep(1.5)
-    shot("ctl_bar_insights")
-    if find("#tab_insights") is None:
+    shot("ctl_bar_limits")
+    if find("#tab_budgets") is None:
         problems.append("the bar is gone on a tool that stands on it")
 
     # The assistant, in the words of the owner.
@@ -2767,6 +2901,10 @@ else:
     prepare()
 if "scan" in PARTS:
     scan()
+if "balance" in PARTS:
+    add("1500000", "Salary", income=True)
+    add("85000", "Groceries")
+    one_balance()
 if "control" in PARTS:
     control()
 if "looks" in PARTS:

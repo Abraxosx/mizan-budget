@@ -94,6 +94,30 @@ class MigrationTest {
         }
     }
 
+    /** Sweets move to Food with everything that hangs on them, whatever somebody made of their list. */
+    @Test
+    fun snacksMoveToFoodAndBalancesGetTheirDay() {
+        fun upgraded(name: String, rows: List<String>, check: (androidx.sqlite.db.SupportSQLiteDatabase) -> Unit) {
+            val helper = androidx.room.testing.MigrationTestHelper(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(), MizanDatabase::class.java)
+            helper.createDatabase(name, 12).use { old -> rows.forEach(old::execSQL) }
+            helper.runMigrationsAndValidate(name, 13, true, *MizanDatabase.MIGRATIONS).use(check)
+        }
+        fun category(id: Int, parent: Int?, name: String) = "INSERT INTO categories (id, parentId, name, kind, bucket, icon, color, includeInStats, includeInSafeToSpend, archived, sortOrder, pinned) VALUES ($id, $parent, '$name', 'EXPENSE', 'WANTS', 'cake', 7, 1, 1, 0, $id, 0)"
+        fun androidx.sqlite.db.SupportSQLiteDatabase.read(sql: String) = query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+        val account = "INSERT INTO accounts (id, name, type, currency, openingBalance, color, archived, includeInNetWorth, includeInSafeToSpend, includeInStats, sortOrder, pinned, savings) VALUES "
+        val entry = "INSERT INTO transactions (id, type, accountId, amount, currency, date, utcMillis, categoryId, payee, note, status, baseAmount, baseCurrency, fxRateNanos, scope, taxDeductible, excludeFromStats, source, createdAt, updatedAt) VALUES (1, 'EXPENSE', 1, -500, 'IQD', '2026-11-03', 1, 2, 'Sweets', '', 'CLEARED', -500, 'IQD', 1000000000, 'PERSONAL', 0, 0, 'MANUAL', 1, 1)"
+        upgraded("sweets", listOf(account + "(1, 'Cash', 'CASH', 'IQD', 100, 0, 0, 1, 1, 1, 0, 0, 0), (2, 'Bank', 'BANK', 'IQD', 5, 0, 0, 1, 1, 1, 1, 0, 0)", category(1, null, "Groceries"), category(2, 1, "Snacks and sweets"), category(3, null, "Dining"), entry)) { db ->
+            assertEquals(listOf("Food"), db.read("SELECT p.name FROM transactions t JOIN categories c ON c.id = t.categoryId JOIN categories p ON p.id = c.parentId"))
+            assertEquals(listOf("Groceries", "Food"), db.read("SELECT name FROM categories WHERE parentId IS NULL ORDER BY id"))
+            assertEquals(listOf("2026-11-03"), db.read("SELECT openedOn FROM accounts WHERE id = 1")); assertEquals(listOf(app.mizan.budget.data.Clock.today().toString()), db.read("SELECT openedOn FROM accounts WHERE id = 2"))
+        }
+        // Without a group for food one is made. A Food of one's own is used as it is, and Dining stays.
+        upgraded("alone", listOf(account + "(1, 'Cash', 'CASH', 'IQD', 100, 0, 0, 1, 1, 1, 0, 0, 0)", category(1, null, "Groceries"), category(2, 1, "Snacks and sweets"))) { db -> assertEquals(listOf("Food"), db.read("SELECT p.name FROM categories c JOIN categories p ON p.id = c.parentId WHERE c.id = 2")) }
+        upgraded("own", listOf(account + "(1, 'Cash', 'CASH', 'IQD', 100, 0, 0, 1, 1, 1, 0, 0, 0)", category(1, null, "Groceries"), category(2, 1, "Snacks and sweets"), category(3, null, "Dining"), category(4, null, "Food"))) { db ->
+            assertEquals(listOf("4"), db.read("SELECT parentId FROM categories WHERE id = 2")); assertEquals(listOf("Dining"), db.read("SELECT name FROM categories WHERE id = 3"))
+        }
+    }
+
     @Test
     fun theTableListMatchesTheDatabase() {
         val internal = setOf("android_metadata", "room_master_table", "sqlite_sequence")

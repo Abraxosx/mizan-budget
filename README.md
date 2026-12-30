@@ -4,13 +4,14 @@ An offline-first personal budgeting app for Android 8 and newer. Free, with no a
 
 ## Finding your way
 
-Four tabs around the +, of which each can be any page or tool; Home, Entries, Budgets and Tools to begin with. Tools opens every feature and searches the settings too. Home is calm by default; 36 widgets can be added, moved, shrunk, folded away or removed under Edit Home. How the layout was decided is in [UX_AUDIT.md](UX_AUDIT.md), and what went wrong on the way in [ITERATION_LOG.md](ITERATION_LOG.md).
+Four tabs around the +, of which each can be any page or tool; Home, Entries, Insights and Tools to begin with. Tools opens every feature and searches the settings too. Home is calm by default; 36 widgets can be added, moved, shrunk, folded away or removed under Edit Home. How the layout was decided is in [UX_AUDIT.md](UX_AUDIT.md), and what went wrong on the way in [ITERATION_LOG.md](ITERATION_LOG.md).
 
 ## What it does
 
 - **Ledger:** accounts in any currency, transfers, splits, shared bills, pending entries, receipts, tags, trash, audit log and an integrity check.
 - **Categories:** 30 ready ones with over 200 subcategories, such as fuel, leasing, parking and insurance under Car. Pick what fits, rename it, or add your own.
-- **Budgets:** limits as an amount or as a percentage of the income, periods that follow your payday, rollover, sinking funds, goals, debts (snowball and avalanche), bills, and comparisons with 50/30/20, zero-based and pay-yourself-first.
+- **Safe to spend** starts from the money that is really in the accounts, less what is due before the next salary, and says how much that is a day until then.
+- **Limits:** as an amount or as a percentage of the income, periods that follow your payday, rollover, sinking funds, goals, debts (snowball and avalanche), bills, and comparisons with 50/30/20, zero-based and pay-yourself-first.
 - **Shopping lists:** for the bazaar or the supermarket, with prices checked against the money that is left, and one tap to turn them into an expense.
 - **Buckets:** divide money across categories and subcategories. Every expense shows which bucket it comes out of, and a short one can be covered from another.
 - **Investments:** coins, gold (gram or mithqal, by karat), silver and shares with free live prices, homes and cars, gains, and read-only links to ten kinds of wallets and three exchanges.
