@@ -65,6 +65,19 @@ def fill(label, text, in_sheet=False):
         time.sleep(0.8)
 
 
+def count(amount):
+    """Types what was counted. A slow machine loses digits, and then it is typed again."""
+    for _ in range(4):
+        fill("#counted_1" if find("#counted_1") is not None else "Counted", str(amount))
+        if find(f"{amount:,}", exact=False) is not None:
+            return
+        tap("#counted_1" if find("#counted_1") is not None else "Counted")
+        shell("input keyevent 123")
+        for _ in range(9):
+            shell("input keyevent 67")
+    problems.append(f"the machine did not type {amount}")
+
+
 def find(want, exact=True):
     """[want] is `#tag`, or visible text or a spoken label."""
     for n in nodes():
@@ -773,7 +786,7 @@ def everyday():
     expect("60,000", "the generator bill was not saved")
 
     setting("Cash check")
-    fill("Counted", "1400000")
+    count(1400000)
     hide_keyboard()
     shot("cash_check")
     expect("less than expected", "the gap is not shown")
@@ -2019,14 +2032,14 @@ def control():
     # The cash check against the balance of the wallet: 1,500,000 - 137,500 = 1,362,500.
     setting("Cash check")
     expect("1,362,500", "the expected balance is not that of the account")
-    fill("Counted", "1370000")
+    count(1370000)
     hide_keyboard()
     expect("7,500 more than expected", "the difference is wrong")
     shot("ctl_cash_more")
     tap("#cash_done", scroll=1)
     time.sleep(1.5)
     setting("Cash check")
-    fill("Counted", "1370000")
+    count(1370000)
     hide_keyboard()
     expect("Matches expected balance", "the correction did not reach the balance")
     shot("ctl_cash_matches")

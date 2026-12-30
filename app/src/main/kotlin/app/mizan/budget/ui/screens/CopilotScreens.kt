@@ -229,7 +229,9 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
                 return@work
             }
             before = full
-            set { it.copy(answer = answer, asked = full) }
+            // A page of the help was the closest thing to an order. Then the ways to say it stand below.
+            val ordered = answer.articles.isNotEmpty() && answer.next.isEmpty() && WISH.find(Numerals.clean(question).trim())?.range?.first == 0
+            set { it.copy(answer = if (ordered) answer.copy(next = tries) else answer, asked = full) }
             if (!model || answer.open || answer.made || answer.entries.isNotEmpty()) return@work
             // The computed answer is already on screen; the model may replace its wording, never its figures.
             val facts = (answer.messages.map(f::plainMessage) + answer.breakdown.map { "${f.t(it.label)}: ${f.money(it.amount, reveal = true)}" } + answer.articles.take(1).map { it.title + ". " + it.body }).joinToString("\n")
