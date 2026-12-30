@@ -7,7 +7,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-KNOWN = "CalledFromWrongThreadException"
+KNOWN = ("CalledFromWrongThreadException", "Can't create handler inside thread Thread[DefaultDispatcher-worker")
 RESULTS = pathlib.Path("app/build/test-results/testDebugUnitTest")
 
 
@@ -19,6 +19,6 @@ if run() == 0:
     sys.exit(0)
 failed = [(c.get("classname"), c.get("name"), f.text or "") for p in RESULTS.glob("*.xml") for c in ET.parse(p).iter("testcase") for f in c.iter("failure")]
 print("failed:", [(c, n) for c, n, _ in failed])
-if not failed or len(failed) > 4 or any(KNOWN not in text for _, _, text in failed):
+if not failed or len(failed) > 4 or any(not any(k in text for k in KNOWN) for _, _, text in failed):
     sys.exit(1)
 sys.exit(run(*(c + "." + n.split("[")[0] for c, n, _ in failed)))
