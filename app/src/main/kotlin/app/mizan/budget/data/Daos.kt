@@ -64,6 +64,7 @@ interface LedgerDao {
     fun categories(): Flow<List<CategoryEntity>>
 
     @Upsert suspend fun upsertCategory(c: CategoryEntity): Long
+    @Query("UPDATE categories SET archived = :archived WHERE id = :id") suspend fun archiveOne(id: Long, archived: Boolean)
     @Query("UPDATE categories SET archived = :archived WHERE id = :id OR parentId = :id") suspend fun archiveCategory(id: Long, archived: Boolean)
     @Query("SELECT * FROM categories WHERE deletedAt IS NULL") suspend fun categoriesNow(): List<CategoryEntity>
     @Query("UPDATE categories SET deletedAt = :at WHERE id = :id OR parentId = :id") suspend fun setCategoryDeleted(id: Long, at: Long?)
@@ -283,6 +284,7 @@ interface PlanningDao {
     @Upsert suspend fun upsertInvoice(i: InvoiceEntity): Long
     @Query("DELETE FROM invoices WHERE id = :id") suspend fun deleteInvoice(id: Long)
 
+    @Query("DELETE FROM planned_purchases WHERE id = :id") suspend fun deletePlanned(id: Long)
     @Query("SELECT * FROM planned_purchases ORDER BY status = 'WAITING' DESC, decideAt") fun planned(): Flow<List<PlannedPurchaseEntity>>
     @Upsert suspend fun upsertPlanned(p: PlannedPurchaseEntity): Long
 

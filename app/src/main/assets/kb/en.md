@@ -139,7 +139,7 @@ The assistant answers from your own entries with exact arithmetic and draws char
 ## assistant-edits | Let the assistant change something
 tags: assistant change, assistant edit, tell the assistant, ask to change, rename with assistant, undo assistant, before and after, audit
 open: copilot | Ask Mizan
-Say what should be different, for example: change my Noori Food shortcut to 8,000 and add note "lunch meal"; move yesterday's coffee to Dining; raise my Transport limit to 18%; move 50,000 from Entertainment to Savings; rename category Fun to "Free time"; pause my rent bill; check off tomatoes; delete the last taxi. Several wishes fit into one sentence. A card shows before and after, and nothing happens until you tap Apply. Then everything happens together, or nothing if something is in the way. Undo takes it all back. If several entries fit, the card asks which one. Every change is listed under Tools, Changes by the assistant, for 180 days. Locks and passwords are never changed this way.
+Say what you want, for example: add all categories; add expense 7,000 for Noori Food from Cash; put Reports on the bottom bar; move Accounts to the top of Home; switch to Pure AMOLED; add category Pets under Needs with limit 200,000; divide my income 50/30/20; add an installment iPhone 1,200,000 in 12 months; Ahmed owes me 20,000; change my Noori Food shortcut to 8,000 and add note "lunch meal"; move yesterday's coffee to Dining; raise my Transport limit to 18%; move 50,000 from Entertainment to Savings; rename category Fun to "Free time"; pause my rent bill; check off tomatoes; delete the last taxi. Several wishes fit into one sentence. What you ask for in plain words is done at once, and Undo on the card takes all of it back. Deleting and changes to many things are shown first, with before and after, and wait for Apply. Everything happens together, or nothing if something is in the way. If several entries fit, the card asks which one. Every change is listed under Tools, Changes by the assistant, for 180 days. Locks and passwords are never changed this way.
 
 ## trash | Bring something back
 tags: trash, deleted, restore, recover
@@ -172,7 +172,7 @@ Open Tools, Accounts, Add account. Choose the kind first, such as cash, card, sa
 ## categories | Add or change categories
 tags: category, categories, subcategory, needs or wants, rename, icon, uncategorized
 open: categories | Categories
-Tap Categories on Home, then Add category. Name, monthly limit, kind of spending, icon and color are all on one sheet. To make a subcategory, choose the category it lies inside. The arrow on a category shows its parts. Ready categories, further down, holds many options, such as Fuel, Leasing, Parking and Car insurance under Vehicle. Tap a category to rename, archive or delete it. Archive hides it but keeps old entries and charts as they are.
+Tap Categories on Home, then Add category. Name, monthly limit, kind of spending, icon and color are all on one sheet. To make a subcategory, choose the category it lies inside. The arrow on a category shows its parts. All ready categories are in your list from the start. Ready categories, further down, shows them with a tick: untick what you do not want, then tap Save at the bottom. Going back asks before anything is lost. Add all ready categories brings back everything that is missing or hidden. Choose what you see hides or shows whole categories, your own ones too. Tap a category to rename, archive or delete it. Archive hides it but keeps old entries and charts as they are.
 
 ## bills | Bills and regular income
 tags: bill, add bill, recurring, rent, salary, repeat, due date, regular income, pay bill
@@ -197,7 +197,7 @@ Tap Tools, the last tab at the bottom, and then the gear at the top. Or type wha
 ## look | Themes, colors and fonts
 tags: theme, themes, dark mode, night mode, light, black, oled, amoled, color, colour, accent, gradient, font, corners, icon, app icon, compact, appearance, animation, vibration, text size, bigger text
 open: look | Appearance
-Open Tools, then Appearance. Tap All themes and choose one of 31. System follows the phone, Timed puts a theme on between two hours. The same page changes the cards, corners, gradients, font, bottom bar, icons, movement, vibration and the icon of the app. Text size follows your phone's own display settings.
+Open Tools, then Appearance. Pure AMOLED, with black pixels switched off, is the first look. Tap All themes and choose one of 31. System follows the phone, Timed puts a theme on between two hours. The same page changes the cards, corners, gradients, font, bottom bar, icons, movement, vibration and the icon of the app. Text size follows your phone's own display settings.
 
 ## own-theme | Make a theme of your own
 tags: custom theme, create theme, own theme, color picker, hex, share theme, theme code, import theme, contrast
@@ -227,7 +227,12 @@ Tap the eye at the top of Home. Every amount turns into dots until you tap it ag
 ## home-cards | Change the Home page
 tags: home screen, arrange cards, reorder, move card, remove card, customize, customise, dashboard, edit home, widgets, add widget, resize, compact, reset home, layout
 open: customize | Edit Home
-Home starts with what you can still spend, four buttons, your month in four figures, your 1-tap shortcuts, your accounts, the three budgets that need a look, and your last entries. The month at the top opens an earlier one. Tap the pencil to change the rest. Choose Comfortable or Compact. There you add widgets such as your shopping list, savings, net worth, goals, debts, the family budget or your shortcuts, and take away what you do not need. Hold a row and drag it to its place, or tap it for buttons that move it up and down, make it compact or put it under More on Home, which opens with a tap. Reset to default brings the first layout back, and Undo takes that back. On Home itself you can also hold a card and drag it.
+Home starts with your accounts, what you can still spend, four buttons, Insights and Reports, your month in four figures and your last entries, followed by your 1-tap shortcuts and the three budgets that need a look. The month at the top opens an earlier one. Tap the pencil to change the rest. Choose Comfortable or Compact. There you add widgets such as your shopping list, savings, net worth, goals, debts, the family budget or your shortcuts, and take away what you do not need. Hold a row and drag it to its place, or tap it for buttons that move it up and down, make it compact or put it under More on Home, which opens with a tap. Reset to default brings the first layout back, and Undo takes that back. On Home itself you can also hold a card and drag it.
+
+## bottom-bar | Choose what is on the bottom bar
+tags: bottom bar, toolbar, tab bar, tabs, navigation bar, customize bar, change tabs, put a tool on the bar, reset bar
+open: bottombar | Customize bottom bar
+Hold any tab of the bottom bar, or open Customize bottom bar under Appearance or Edit Home. Tap one of the four places, then any page or tool: Reports, Insights, Subscriptions, Shopping lists, Ask Mizan, Scan a receipt and all the others. The + stays in the middle with two places on each side. A page that is on the bar already changes places with the other. Reset to default brings back Home, Entries, Budgets and Tools. Your bar comes along when you log in on another phone.
 
 ## forgot-pin | I forgot my PIN
 tags: forgot pin, forgotten pin, pin, change pin, locked out, unlock, reset pin, fingerprint
@@ -378,7 +383,7 @@ open: family | Family budget
 ## cash-check | Weekly cash check
 tags: cash check, count cash, wallet, missing cash, cash gap, count money, weekly check
 open: cash | Cash check
-Count your wallet and type what is there. Mizan shows the gap and corrects the balance. Missing money can count as spending that was not written down, or as a plain correction. For a reminder once a week, turn on Weekly cash check in Settings, Bank alerts, Reminders.
+Count your wallet and type what is there. Mizan shows what it expects, which is the balance of that cash account and nothing else, and how much more or less you have. Saving corrects the balance. If it expects less than nothing, the starting amount or some income was never written down. Missing money can count as spending that was not written down, or as a plain correction. For a reminder once a week, turn on Weekly cash check in Settings, Bank alerts, Reminders.
 
 ## dollar | The market price of 100 dollars
 tags: dollar price, dollar rate, 100 dollars, market rate, official rate, today's rate, street price, live rate, telegram, channel, city

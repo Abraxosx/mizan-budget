@@ -1,5 +1,14 @@
 package app.mizan.budget
 
+import app.mizan.budget.ui.screens.BottomBarScreen
+import app.mizan.budget.ui.screens.HideCategories
+import app.mizan.budget.ui.barOf
+import app.mizan.core.domain.BottomTabs
+import app.mizan.core.domain.CategoryKind
+import app.mizan.core.domain.ReadyCategories
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import app.mizan.budget.data.LooksRepository
 import app.mizan.budget.data.Styled
 import app.mizan.budget.ui.BottomBar
@@ -248,7 +257,7 @@ class ScreensTest {
         runBlocking {
             settings.clear()
             settings.update {
-                it.copy(onboarded = true, theme = ThemeMode.LIGHT, cycle = BudgetCycle.EveryDays(Clock.today().plusDays(-20), 30), seenVersion = BuildConfig.VERSION_CODE)
+                it.copy(onboarded = true, readyAsked = true, theme = ThemeMode.LIGHT, cycle = BudgetCycle.EveryDays(Clock.today().plusDays(-20), 30), seenVersion = BuildConfig.VERSION_CODE)
             }
             fill(planning, fx)
         }
@@ -362,7 +371,7 @@ class ScreensTest {
         waitFor(hasTestTag("up_PILLS"))
         rule.saveScreenshot("edit_home_row")
         rule.onNodeWithTag("up_PILLS").performClick()
-        until { shown().indexOf(HomeCard.PILLS) == 1 }
+        until { shown().indexOf(HomeCard.PILLS) == 2 }
         reach("size_PILLS"); rule.onNodeWithTag("size_PILLS").performClick()
         until { HomeCard.PILLS in now().compactCards }
         // The handle moves a row, with a finger that rests on it first just as well.
@@ -688,23 +697,25 @@ class ScreensTest {
     @Test
     fun theBottomBarIsEven() {
         var width by androidx.compose.runtime.mutableIntStateOf(360); var rtl by androidx.compose.runtime.mutableStateOf(false)
+        var routes by androidx.compose.runtime.mutableStateOf(listOf("home", "transactions", "budgets", "tools"))
         show { _ ->
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.requiredWidth(width.dp).testTag("page")) {
-                    BottomBar("home", false, androidx.compose.ui.Modifier, { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.size(52.dp).testTag("plus")) }) {}
+                    BottomBar("home", routes, false, androidx.compose.ui.Modifier, { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.size(52.dp).testTag("plus")) }) {}
                 }
             }
         }
         waitFor(hasTestTag("page"))
-        for (r in listOf(false, true)) for (w in listOf(320, 360, 390, 412, 480)) {
-            rtl = r; width = w; rule.waitForIdle()
+        // The longest names there are must not push the + aside either.
+        for (own in listOf(listOf("home", "transactions", "budgets", "tools"), listOf("subscriptions", "commitments", "whatif", "calculator"))) for (r in listOf(false, true)) for (w in listOf(320, 360, 390, 412, 480)) {
+            routes = own; rtl = r; width = w; rule.waitForIdle()
             fun at(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().let { androidx.compose.ui.geometry.Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
-            val page = at("page"); val plus = at("plus"); val tabs = listOf("home", "transactions", "budgets", "tools").map { at("tab_$it") }.sortedBy { it.left }
+            val page = at("page"); val plus = at("plus"); val tabs = own.map { at("tab_$it") }.sortedBy { it.left }
             assertEquals(page.center.x, plus.center.x, 1f, "the + at $w, $r")
             assertEquals(true, tabs.maxOf { it.width } - tabs.minOf { it.width } <= 1f, "widths at $w, $r: $tabs")
             assertEquals(tabs.first().left - page.left, page.right - tabs.last().right, 1f, "sides at $w, $r")
             assertEquals(1, tabs.map { it.top to it.bottom }.toSet().size)
-            assertEquals(if (r) at("tab_home") else at("tab_tools"), tabs.last())
+            assertEquals(if (r) at("tab_${own.first()}") else at("tab_${own.last()}"), tabs.last())
         }
         rule.saveScreenshot("bottom_bar")
     }
@@ -898,15 +909,16 @@ class ScreensTest {
         ask("Change my Morning coffee shortcut to 4,000 IQD and add note 'with milk', and raise my dining limit to 150,000")
         waitFor(hasTestTag("change_card"))
         sees("with milk")
-        inBothThemes("assistant_change")
-        assertEquals(3_500L, shortcut().amount)
-        rule.onAllNodesWithTag("change_apply").onLast().performScrollTo().performClick()
+        // Said in plain words, so it is done already, with before and after and a way back.
         waitFor(hasTestTag("change_undo"))
         shortcut().let { assertEquals(4_000L to "with milk", it.amount to it.note) }
-        rule.saveScreenshot("assistant_changed_light")
+        inBothThemes("assistant_change")
         rule.onNodeWithTag("change_undo").performScrollTo().performClick()
         waitFor(hasText("Taken back.", substring = true))
         shortcut().let { assertEquals(3_500L to "", it.amount to it.note) }
+        // Deleting is shown first and waits.
+        ask("delete my Morning coffee shortcut")
+        waitFor(hasTestTag("change_apply")); rule.saveScreenshot("assistant_preview_light"); assertEquals(3_500L, shortcut().amount)
         // Two that fit: the person chooses.
         ask("move the taxi payment on this month to Entertainment")
         ask("compare this month with last month")
@@ -1123,6 +1135,8 @@ class ScreensTest {
         rule.onNodeWithTag("start_minimal").performScrollTo().performClick()
         waitFor(hasTestTag("setup_apply"))
         rule.saveScreenshot("setup_light")
+        // Nothing is hidden unless somebody asks for it.
+        rule.onNodeWithText("Hide categories I have never used").performScrollTo().performClick(); rule.waitForIdle()
         val s = app.ui.value!!.finance!!
         val used = s.transactions.mapNotNull { it.categoryId }.toSet()
         rule.onNodeWithTag("setup_apply").performScrollTo().performClick()
@@ -1375,7 +1389,13 @@ class ScreensTest {
         waitFor(hasTestTag("counted_${cash.account.id}"))
         rule.onNodeWithTag("counted_${cash.account.id}").performTextInput("0")
         rule.waitForIdle()
-        rule.saveScreenshot("cash_check_light")
+        fun money(v: Long) = app.ui.value!!.formatter.money(v, "IQD")
+        rule.onNodeWithTag("gap").assertTextEquals("${money(cash.current)} less than expected")
+        rule.onNodeWithTag("counted_${cash.account.id}").performTextReplacement("${cash.current + 4_000}"); rule.waitForIdle()
+        rule.onNodeWithTag("gap").assertTextEquals("${money(4_000)} more than expected")
+        inBothThemes("cash_check")
+        rule.onNodeWithTag("counted_${cash.account.id}").performTextReplacement("${cash.current}"); rule.waitForIdle()
+        rule.onNodeWithTag("gap").assertTextEquals("Matches expected balance")
         plan.cashCheck(mapOf(cash.account.id to cash.current - 7_000), true, "Not written down") { left = true }
         rule.waitUntil(WAIT) { rule.waitForIdle(); left }
         val now = runBlocking { ledger.balances().first().first { it.account.name == "Cash" } }
@@ -1563,23 +1583,110 @@ class ScreensTest {
         rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { settings.now().startHidden } }
     }
 
+    /** What was ticked is what is in the list afterwards. Going back asks, and neither answer surprises. */
     @Test
-    fun theLibraryAddsOnlyWhatIsMissing() {
+    fun readyCategoriesAreSavedAndNeverLost() {
         runBlocking { ledger.categories().first().first { it.name == "Parking" }.let { ledger.moveToTrash(TrashKind.CATEGORY, it.id) } }
+        fun all() = runBlocking { ledger.categories().first() }
+        fun seen(name: String) = all().any { it.name == name && !it.archived }
+        fun tick(name: String) { rule.onNodeWithTag("take_$name").performScrollTo().performClick(); rule.waitForIdle() }
+        val entries = runBlocking { ledger.transactions().first() }.size
         show { s -> BudgetsScreen(s, plan, application.koin.get(), PaddingValues(), {}) {} }
         sees("Categories and limits")
         rule.saveScreenshot("categories")
-        scrollTo("Ready categories")
-        rule.onNodeWithText("Ready categories").performClick()
-        scrollTo("Parking")
-        rule.saveScreenshot("category_library")
-        rule.onNodeWithText("Parking").performClick()
-        val before = runBlocking { ledger.categories().first().size }
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("add_library"))
-        rule.onNodeWithTag("add_library").performClick()
-        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { ledger.categories().first().size } == before + 1 }
-        val all = runBlocking { ledger.categories().first() }
-        assertEquals("Vehicle", all.first { x -> x.id == all.single { it.name == "Parking" }.parentId }.name)
+        fun open() { scrollTo("Ready categories"); rule.onNodeWithText("Ready categories").performClick(); waitFor(hasTestTag("save_ready")); rule.waitForIdle() }
+        open()
+        inBothThemes("category_library")
+        // One main category is missing and one subcategory was deleted.
+        assertEquals(false, seen("Business") || seen("Parking"))
+        rule.onNodeWithText("Save 29 categories").assertIsDisplayed()
+        tick("Pets")
+        rule.onNodeWithText("Save 28 categories").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").performClick()
+        waitFor(hasTestTag("unsaved")); rule.saveScreenshot("category_library_unsaved")
+        rule.onNodeWithTag("unsaved_discard").performClick()
+        sees("Categories and limits"); assertEquals(true, seen("Pets"))
+        // The same again, this time kept from the question.
+        open(); tick("Pets")
+        rule.onNodeWithContentDescription("Back").performClick(); waitFor(hasTestTag("unsaved"))
+        rule.onNodeWithTag("unsaved_save").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); !seen("Pets") }
+        assertEquals(true, all().any { it.name == "Pets" }, "hidden, not deleted")
+        // The button that is always there.
+        waitFor(hasScrollToNodeAction()); open(); tick("Business")
+        rule.onNodeWithTag("save_ready").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); seen("Business") && seen("Advertising") }
+        assertEquals(false, seen("Pets"))
+        // One tap for everything that is missing or hidden.
+        waitFor(hasScrollToNodeAction()); open()
+        rule.onNodeWithTag("add_all_ready").performScrollTo().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); ReadyCategories.left(all()).isEmpty() }
+        assertEquals("Vehicle", all().first { x -> x.id == all().single { it.name == "Parking" }.parentId }.name)
+        sees("Save 30 categories")
+        assertEquals(entries, runBlocking { ledger.transactions().first() }.size)
+    }
+
+    @Test
+    fun chooseWhatYouSeeHoldsEveryCategory() {
+        show { s -> HideCategories(s, setOf(CategoryKind.EXPENSE)) {} }
+        waitFor(hasTestTag("show_Business"))
+        inBothThemes("choose_seen")
+        // Business was never added. It is there to be ticked all the same.
+        rule.onNodeWithTag("show_Business").performScrollTo().performClick(); rule.onNodeWithTag("show_Pets").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Save", substring = true).performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { ledger.categories().first() }.let { l -> l.any { it.name == "Business" && !it.archived } && l.any { it.name == "Pets" && it.archived } } }
+    }
+
+    @Test
+    fun homeOffersTheMissingCategoriesOnce() {
+        runBlocking { settings.update { it.copy(readyAsked = false) } }
+        show { s -> HomeScreen(s, app, plan, quick, PaddingValues()) {} }
+        waitFor(hasTestTag("add_all_ready")); rule.saveScreenshot("home_missing")
+        rule.onNodeWithTag("add_all_ready").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { settings.now().readyAsked && ledger.categories().first().count { it.parentId == null && !it.archived } >= 30 } }
+    }
+
+    @Test
+    fun anyToolStandsOnTheBottomBar() {
+        fun bar() = barOf(runBlocking { settings.now() })
+        show { s -> BottomBarScreen(s.settings, app) {} }
+        waitFor(hasTestTag("slot_2"))
+        inBothThemes("bottom_bar_edit")
+        fun put(slot: Int, route: String) {
+            rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("slot_$slot")); rule.onNodeWithTag("slot_$slot").performClick()
+            rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("bar_$route")); rule.onNodeWithTag("bar_$route").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            rule.waitUntil(WAIT) { rule.waitForIdle(); bar()[slot] == route }
+        }
+        put(2, "reports"); put(1, "insights")
+        assertEquals(listOf("home", "insights", "reports", "tools"), bar())
+        // One that is on the bar already changes places.
+        put(0, "tools"); assertEquals(listOf("tools", "insights", "reports", "home"), bar())
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("reset_bar")); rule.onNodeWithTag("reset_bar").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); bar() == BottomTabs.DEFAULT }
+    }
+
+    /** What the owner asked for, word for word. Each one happens without another tap and is taken back with one. */
+    @Test
+    fun theAssistantDoesWhatItIsTold() {
+        val copilot = application.koin.get<CopilotViewModel>()
+        show { s -> CopilotScreen(s, copilot, plan, false, {}) {} }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance != null }
+        fun ask(q: String) { val n = copilot.turns.value.size; copilot.ask(q, app.ui.value!!.formatter); rule.waitUntil(WAIT) { rule.waitForIdle(); copilot.turns.value.getOrNull(n)?.let { it.done != null && !it.busy } == true }; waitFor(hasTestTag("change_undo")) }
+        fun missing() = runBlocking { ReadyCategories.left(ledger.categories().first()) }
+        assertEquals(true, missing().isNotEmpty())
+        ask("add all categories"); assertEquals(emptyList(), missing()); rule.saveScreenshot("assistant_all_categories")
+        val before = runBlocking { ledger.transactions().first() }.size
+        ask("add 7,000 IQD expense"); assertEquals(before + 1, runBlocking { ledger.transactions().first() }.size)
+        ask("put Reports on the bottom toolbar"); assertEquals(true, "reports" in barOf(runBlocking { settings.now() }))
+        ask("Move Accounts to the bottom of Home"); assertEquals(HomeCard.ACCOUNTS, runBlocking { settings.now() }.let { s -> s.homeCards.last { it !in s.hiddenCards } })
+        ask("Switch to Pure AMOLED"); assertEquals(ThemeMode.OLED, runBlocking { settings.now() }.theme)
+        rule.saveScreenshot("assistant_done_amoled")
+        rule.onAllNodesWithTag("change_undo").onLast().performScrollTo().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runBlocking { settings.now() }.theme == ThemeMode.LIGHT }
+        // Nothing is ever just refused.
+        copilot.ask("put the thing over there", app.ui.value!!.formatter)
+        rule.waitUntil(WAIT) { rule.waitForIdle(); copilot.turns.value.last().answer?.next?.isNotEmpty() == true }
+        copilot.viewModelScope.cancel()
     }
 
     private fun type(digits: List<String>) { for (key in digits) rule.onNodeWithTag("key_$key").performClick() }

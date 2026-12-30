@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.MizanDialog
 import app.mizan.budget.ui.LinkButton
 import android.Manifest
 import android.app.Activity
@@ -49,7 +50,6 @@ import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material3.AlertDialog
 import app.mizan.budget.ui.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -400,9 +400,11 @@ fun SettingsScreen(s: FinanceState, vm: ToolsViewModel, onBack: () -> Unit, go: 
 }
 
 @Composable
-fun ChangelogDialog(onDismiss: () -> Unit) = androidx.compose.material3.AlertDialog(
+fun ChangelogDialog(onDismiss: () -> Unit) = MizanDialog(
     onDismiss, title = { Text(t("What is new")) }, confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
     text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(
+        "Pure AMOLED is the first look now, and the dark themes are a cool blue slate instead of gray.", "Home begins with your accounts. Your last entries stand right under what remains, and Insights and Reports are one tap away.", "Hold the bottom bar to put any page or tool on it, two on each side of the +.",
+        "All 30 ready categories are in your list. Ready categories has a Save button, and nothing is lost when you go back.", "Ask Mizan does what you say: add all categories, add an expense, change the theme, move cards on Home and much more, with Undo.", "The cash check says plainly what it expects and how much more or less you have.",
         "The + button is in the exact middle of the bottom bar, with two tabs on each side. Insights opens from the top of Budgets and from Tools.", "Every page was checked again: straight edges, even gaps, clearer words, and room for large letters.", "A new phone needs only your login. With Google there is no backup password to remember, and a forgotten one is reset by email.", "Backup health shows every way back to your data, and tests it.", "Nobody is locked out any more: go on without the backup password, find the key again, or start fresh and keep the old copies aside.", "A recovery code for paper opens your copies if the password is lost.", "Log in after reinstalling, and everything is back before the first question. Two phones can be used at the same time.", "Simple mode: only what you need every day, with one switch.", "Undo history: take back any change of the last 180 days.", "The dollar rate updates by itself, and every tool asks which account the money comes from.", "Your savings plan stays with you, with its parts and how the month compares.", "Zakat, gold by karat and mithqal, two futures side by side, expense claims as a PDF, files and voice notes.", "Round up and save, pocket money with chores, and Mizan in the browser of your computer.",
         "31 themes, from calm to vivid, seven of them for OLED screens.", "Make a theme of your own, with a check that everything can be read, and send it to a friend as a code.", "Two colors, a finish and a sign for every account, category, goal and card.", "Choose the font, corners, bottom bar, icons and the icon of the app.",
         "Log in on a new phone or after reinstalling, and everything is back by itself: entries, photos, documents and your Home.", "My outings reads whole restaurant bills with tax, service, tip and discount. Everybody can tap their dishes on their own phone.", "Subscriptions have a page of their own, with ready names, a calendar, free trials and a warning when a price goes up.", "Talk with Mizan: ask out loud, hear the answer, and say apply.", "After a scan you choose: deduct it, sort it yourself, or only keep the receipt with its warranty.", "An IDs Vault behind your fingerprint, with reminders before a document runs out.", "Payday in one go, loyalty and gift cards with balance and points, and ready names on every page.",
@@ -862,7 +864,7 @@ private suspend fun shareLog(context: Context) {
 /** Asked once, after the app went down by itself. Nothing is sent without a yes. */
 @Composable
 fun CrashQuestion(answer: (Boolean) -> Unit) {
-    AlertDialog(
+    MizanDialog(
         { answer(false) }, title = { Text(t("Mizan closed by itself last time")) }, modifier = Modifier.testTag("crash_question"),
         text = { Text(t("May Mizan send a report, now and if it happens again? It holds the type of error, the lines of code, the last screens and the model of the phone. Never amounts, names, notes or accounts. You can change this under Security and privacy.")) },
         confirmButton = { TextButton({ answer(true) }) { Text(t("Send reports")) } }, dismissButton = { TextButton({ answer(false) }) { Text(t("No, thanks")) } },

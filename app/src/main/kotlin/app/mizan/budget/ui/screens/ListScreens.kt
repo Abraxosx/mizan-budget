@@ -1,5 +1,16 @@
 package app.mizan.budget.ui.screens
 
+import org.koin.androidx.compose.koinViewModel
+import app.mizan.core.domain.ReadyCategories
+import app.mizan.budget.ui.UnsavedDialog
+import app.mizan.budget.ui.HSpace
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
 import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -475,49 +486,48 @@ fun ReviewScreen(s: FinanceState, plan: PlanViewModel, quick: QuickAddViewModel,
     }
 }
 
-/** Everything Mizan knows a name for. What is already there is ticked and stays as it is. */
+/** Everything Mizan knows a name for. A tick means that it is in the list; Save makes the list look exactly like the ticks. */
 @Composable
-fun CategoryLibraryScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
+fun CategoryLibraryScreen(s: FinanceState, onBack: () -> Unit) {
     val f = fmt
-    var chosen by rememberSaveable { mutableStateOf(listOf<String>()) }
-    Screen(t("Ready categories"), onBack, help = HelpPage.BUDGETS) { inner ->
-        ScreenList(inner) {
-            item { Hint(t("Tap what you need, then add it all at once. What you already have is ticked.")) }
-            // What still has something to add comes first.
-            val owned = Starter.library.filter { it.children.isNotEmpty() }.associateWith { c ->
-                val mine = s.categories.firstOrNull { it.parentId == null && it.kind == c.kind && it.name.equals(c.name, true) }
-                s.categories.filter { mine != null && it.parentId == mine.id }.map { it.name.lowercase() }.toSet()
-            }
-            owned.entries.sortedBy { (c, have) -> c.children.all { it.name.lowercase() in have } }.forEach { (c, have) ->
-                item(key = c.name) {
-                    val open = c.children.filter { it.name.lowercase() !in have }
-                    val keys = open.map { c.name + "/" + it.name }
-                    val all = keys.isNotEmpty() && keys.all { it in chosen }
-                    SectionCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CategoryDot(c.icon, c.color)
-                            Text(f.t(c.name), Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.titleMedium)
-                            if (keys.isNotEmpty()) LinkButton({ chosen = if (all) chosen - keys.toSet() else (chosen + keys).distinct() }, Modifier.padding(start = 12.dp)) { Text(if (all) t("None") else t("Choose all")) }
-                        }
-                        VSpace(6.dp)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            c.children.forEach { x ->
-                                val key = c.name + "/" + x.name
-                                val there = x.name.lowercase() in have
-                                androidx.compose.material3.FilterChip(there || key in chosen, { chosen = if (key in chosen) chosen - key else chosen + key }, { Text(f.t(x.name)) }, Modifier.heightIn(min = 48.dp), enabled = !there, leadingIcon = { Icon(if (there || key in chosen) Icons.Rounded.Check else CategoryIcons.of(x.icon), null, Modifier.size(18.dp)) }, shape = MaterialTheme.shapes.small)
-                            }
+    val vm = koinViewModel<CategoryViewModel>()
+    val now = remember(s.categories) { ReadyCategories.left(s.categories) }
+    var left by rememberSaveable { mutableStateOf(now) }
+    // Undo and "Add all" change the list from outside. Then the ticks follow, unless somebody is in the middle of changing them.
+    var from by rememberSaveable { mutableStateOf(now) }
+    LaunchedEffect(now) { if (now != from) { if (left.toSet() == from.toSet()) left = now; from = now } }
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    val changed = left.toSet() != now.toSet()
+    fun save(then: () -> Unit) = vm.ready(s.categories, left, then)
+    fun back() { if (changed) leaving = true else onBack() }
+    BackHandler(changed) { leaving = true }
+    val chosen = Starter.library.count { it.name !in left }
+    Screen(t("Ready categories"), ::back, help = HelpPage.BUDGETS) { inner ->
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) {
+                ScreenList(PaddingValues(top = inner.calculateTopPadding(), bottom = 0.dp)) {
+                    item(key = "hint") { Hint(t("A tick means that it is in your list. Untick to hide it; entries that use it stay.")) }
+                    if (now.isNotEmpty()) item(key = "all") {
+                        Button({ vm.addAll(s.categories) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("add_all_ready")) { Icon(Icons.Rounded.LibraryAdd, null, Modifier.size(20.dp)); HSpace(8.dp); Text(t("Add all ready categories")) }
+                    }
+                    item(key = "choice") {
+                        SectionCard {
+                            TickAll(chosen, Starter.library.size, { left = emptyList() }) { left = Starter.library.map { it.name } }
+                            StarterChoice(Starter.library, left) { left = it }
                         }
                     }
                 }
             }
-            if (chosen.isNotEmpty()) item(key = "add") {
-                Button({
-                    val wanted = Starter.library.mapNotNull { c -> c.children.filter { c.name + "/" + it.name in chosen }.takeIf { it.isNotEmpty() }?.let { c.copy(children = it) } }
-                    plan.addCategories(wanted, onBack)
-                }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("add_library")) { Text(t("Add %1 subcategories", f.digits("${chosen.size}"))) }
+            // Always in sight, however long the list is.
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Column {
+                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Button({ if (changed) save(onBack) else onBack() }, Modifier.fillMaxWidth().padding(16.dp).padding(bottom = inner.calculateBottomPadding()).heightIn(min = 52.dp).testTag("save_ready")) { Text(t("Save %1 categories", f.digits("$chosen"))) }
+                }
             }
         }
     }
+    if (leaving) UnsavedDialog(t("Save your categories?"), t("You changed the ticks. Without saving, your list stays as it was."), { leaving = false }, { leaving = false; onBack() }) { leaving = false; save(onBack) }
 }
 
 /** The first [step] entries, and a button for more. Nothing is ever out of reach. */

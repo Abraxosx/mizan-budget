@@ -26,8 +26,8 @@ android {
         applicationId = "app.mizan.budget"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "2.3.1"
+        versionCode = 19
+        versionName = "2.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "HAS_FIREBASE", "$hasFirebase")
         // The optional account server. Both values are public by design; the rules in docs/account.sql protect the data.

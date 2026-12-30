@@ -198,4 +198,117 @@ class CommandsTest {
         assertEquals(listOf<Arg?>(Arg.Money(8_000, "IQD"), Arg.Text("lunch meal"), Arg.Money(270_000), Arg.Percent(1_800)), lines.map { it.after })
         assertEquals(1, book.commands.answer(p, context).proposals.size)
     }
+
+    // ---- the tools for the app itself
+
+    private val places = listOf("home" to "Home", "transactions" to "Entries", "budgets" to "Budgets", "tools" to "Tools", "insights" to "Insights", "reports" to "Reports", "subscriptions" to "Subscriptions", "vault" to "IDs Vault", "scan" to "Scan a receipt", "copilot" to "Ask Mizan", "cards" to "Loyalty & gift cards", "accounts" to "Accounts").map { Named(it.first, it.second) }
+    private val cards = listOf("ACCOUNTS" to "Accounts", "SAFE" to "Safe to spend", "ACTIONS" to "Quick buttons", "LOOKS" to "Insights and reports", "PILLS" to "This month in four figures", "RECENT" to "Recent entries", "START" to "Get started", "BUDGETS" to "Budgets", "SUBSCRIPTIONS" to "Subscriptions", "GOALS" to "Goals").map { Named(it.first, it.second) }
+    private val homeNow = HomeState(listOf("SAFE", "ACTIONS", "PILLS", "START", "ACCOUNTS", "RECENT", "BUDGETS", "SUBSCRIPTIONS", "GOALS", "LOOKS"), setOf("SUBSCRIPTIONS", "GOALS"))
+    private val state = AppState(places, BottomTabs.DEFAULT, cards, homeNow, HomeState(cards.map { it.id }, setOf("SUBSCRIPTIONS", "GOALS")), listOf("emerald_obsidian" to "Emerald Obsidian", "pure_oled_midnight" to "Pure AMOLED", "aurora_borealis" to "Aurora Borealis", "slate_carbon" to "Slate Carbon").map { Named(it.first, it.second) }, "emerald_obsidian")
+    private val full = records.copy(app = state, groups = listOf(SplitGroup(1, "Trip", "IQD", listOf("Me", "Ali", "Sara"))), installments = listOf(Installment(1, "iPhone", 1_200_000, 12, 3, Recurrence(Frequency.MONTHLY, 1, today), 1)))
+    /** Stands in for the reader of sentences, which lives in another module. */
+    private fun entry(text: String): Change.Entry? = figures(text).firstOrNull()?.let { f -> Change.Entry(EntryDraft(type = if ("income" in text || "received" in text) TxType.INCOME else TxType.EXPENSE, accountId = 1, amount = f.amount, date = today, utcMillis = 0, payee = Regex("(?:for|at) ([A-Z]\\w+(?: [A-Z]\\w+)*)").find(text)?.groupValues?.get(1).orEmpty()), "IQD") }
+    private fun tool(q: String, from: FinanceContext = context) = book.commands.read(q, from, full, null, ::figures, ::entry)
+    private fun run(q: String, from: FinanceContext = context): List<Change> = assertNotNull(tool(q, from), q).also { assertEquals(emptyList(), it.problems, q); assertTrue(it.changes.isNotEmpty(), q) }.changes
+    private inline fun <reified T : Change> done(q: String, from: FinanceContext = context): T = assertIs<T>(run(q, from).also { assertEquals(1, it.size, "$q -> $it") }[0]).also { assertTrue(book.commands.direct(tool(q, from)!!), "$q is done at once") }
+
+    @Test fun addAllCategories() {
+        for (q in listOf("add all categories", "Add all the ready categories", "restore all default categories", "restore default categories", "show all hidden categories", "bring back all categories", "please add every category", "أضف كل الفئات", "add all categories and subcategories")) {
+            val p = done<Change.Ready>(q).plan
+            assertTrue(p.add.size > 20, q); assertEquals(emptySet(), p.hide)
+            assertTrue(Changes.diff(Change.Ready(p), context).isNotEmpty())
+        }
+        var id = 1_000L
+        val everything = Starter.library.flatMap { x -> val top = ++id; listOf(Category(id = top, name = x.name, kind = x.kind)) + x.children.map { Category(id = ++id, parentId = top, name = it.name, kind = x.kind) } }
+        assertEquals("All ready categories are in your list already.", tool("add all categories", context.copy(categories = everything))!!.problems.single().key)
+    }
+
+    @Test fun aCategoryWithItsKindAndLimit() {
+        done<Change.NewCategory>("Add category Pets under Needs with limit 200,000 IQD").let { assertEquals(listOf<Any?>("Pets", app.mizan.core.math.Bucket.NEEDS, 200_000L), listOf(it.category.name, it.category.bucket, it.limit)) }
+        done<Change.NewCategory>("create a category called Car wash with a limit of 10%").let { assertEquals(listOf<Any?>("Car wash", 150_000L, 1_000L), listOf(it.category.name, it.limit, it.shareBps)) }
+        assertEquals("Pets", done<Change.NewCategory>("add a category \"Pets\" under wants").category.name)
+        assertEquals("Pets" to 16L, (done<Change.Row>("add category Pets under Groceries").after as Category).let { it.name to it.parentId })
+    }
+
+    @Test fun removeCategory() {
+        assertEquals(true, (done<Change.Row>("hide Groceries").after as Category).archived); assertEquals(true, (done<Change.Row>("hide the category Phone and internet").after as Category).archived)
+        val hidden = context.copy(categories = categories.map { if (it.id == 16L) it.copy(archived = true) else it })
+        assertEquals(false, (done<Change.Row>("show the Groceries category", hidden).after as Category).archived)
+        // Taking one away for good is shown first.
+        val p = tool("remove category Groceries")!!; assertEquals(16L, ((p.changes.single() as Change.Row).before as Category).id); assertEquals(null, (p.changes.single() as Change.Row).after); assertEquals(false, book.commands.direct(p))
+        assertEquals(12L, (done<Change.Row>("move the subcategory Coffee to Transport").after as Category).parentId)
+    }
+
+    @Test fun addExpense() {
+        done<Change.Entry>("Add expense 7,000 IQD for Noori Food from Cash").draft.let { assertEquals(listOf<Any?>(TxType.EXPENSE, 7_000L, "Noori Food", 10L), listOf(it.type, it.amount, it.payee, it.categoryId), "its category is the one from last time") }
+        assertEquals(7_000, done<Change.Entry>("add 7,000 IQD expense").draft.amount); assertEquals(5_000, done<Change.Entry>("add 5,000 coffee").draft.amount)
+        assertEquals("team lunch", done<Change.Entry>("add an expense of 12,000 for lunch with note team lunch").draft.note); assertEquals("team lunch", done<Change.Entry>("spent 12,000 for lunch and add note 'team lunch'").draft.note)
+        assertEquals(16L, done<Change.Entry>("add expense 30,000 under Groceries").draft.categoryId); assertEquals(30_000, done<Change.Entry>("add expense 30,000 phone bill").draft.amount)
+        assertEquals(TxType.INCOME, done<Change.Entry>("add income 500,000").draft.type); assertEquals(20_000, done<Change.Entry>("I paid 20,000 for Bolt").draft.amount)
+        assertEquals(listOf(5_000L, 20_000L), run("spent 5,000 on coffee and paid 20,000 for a taxi").map { (it as Change.Entry).draft.amount })
+        done<Change.Entry>("split 60,000 at Carrefour into 40,000 groceries and 20,000 dining").draft.let { d -> assertEquals(60_000, d.amount); assertEquals(listOf(16L to 40_000L, 10L to 20_000L), d.splits.map { it.categoryId to it.amount }) }
+        assertEquals(3L, done<Change.Move>("add 20,000 to savings").to?.id); assertEquals(4L, done<Change.Move>("add 20,000 to my vacation goal").goal?.id)
+        // A limit, a shortcut and a bill stay what they are.
+        assertIs<Change.Limit>(run("add a limit of 250,000 for groceries").single()); assertTrue((run("add a monthly bill Netflix 15,000").single() as Change.Row).after is RecurringItem)
+    }
+
+    @Test fun updateBottomToolbar() {
+        assertEquals(listOf("home", "reports", "insights", "tools"), done<Change.Bar>("Put Reports and Insights on my bottom toolbar").after)
+        assertEquals(listOf("home", "transactions", "reports", "tools"), done<Change.Bar>("put Reports on the bottom toolbar").after); assertEquals(listOf("home", "transactions", "vault", "tools"), done<Change.Bar>("add IDs vault to the bottom bar").after)
+        assertEquals(listOf("home", "transactions", "insights", "tools"), done<Change.Bar>("replace Budgets with Insights on the bottom bar").after); assertEquals(listOf("copilot", "transactions", "budgets", "tools"), done<Change.Bar>("put Ask Mizan first on the bottom bar").after)
+        assertEquals(4, done<Change.Bar>("remove Budgets from the bottom bar").after.toSet().size); assertEquals("The bottom bar is like that already.", tool("reset the bottom bar")!!.problems.single().key)
+        assertEquals(listOf("Third place"), Changes.diff(run("put Reports on the bottom toolbar").single(), context, places.associate { it.id to it.name }).map { it.field })
+        assertEquals(1, tool("put unicorns on the bottom bar")!!.problems.size)
+    }
+
+    @Test fun reorderHomeWidgets() {
+        assertEquals("ACCOUNTS", done<Change.Home>("Move Accounts to the top of Home").after.shown.first())
+        done<Change.Home>("Add Subscriptions widget to Home").after.shown.let { assertTrue("SUBSCRIPTIONS" in it); assertEquals("SUBSCRIPTIONS", it.last()) }
+        assertTrue("START" !in done<Change.Home>("Hide Get Started").after.shown); assertTrue("BUDGETS" !in done<Change.Home>("remove Budgets from home").after.shown)
+        done<Change.Home>("move recent entries below the summary on home").after.shown.let { assertEquals(it.indexOf("PILLS") + 1, it.indexOf("RECENT")) }
+        done<Change.Home>("put Goals above Budgets on my home screen").after.shown.let { assertEquals(it.indexOf("BUDGETS") - 1, it.indexOf("GOALS")) }
+        assertEquals(state.homeDefault.shown, done<Change.Home>("reset home").after.shown)
+        assertEquals(listOf(Arg.Term("Accounts")), Changes.diff(run("Move Accounts to the top of Home").single(), context).map { it.title })
+    }
+
+    @Test fun changeTheme() {
+        for (q in listOf("Switch to Pure AMOLED", "use pure amoled", "change the theme to AMOLED", "make the theme pure black", "turn on amoled mode")) assertEquals("pure_oled_midnight", done<Change.Theme>(q).after.id, q)
+        assertEquals("aurora_borealis", done<Change.Theme>("Change my theme to Aurora Borealis").after.id); assertEquals("slate_carbon", done<Change.Theme>("switch to the slate carbon theme").after.id)
+        assertEquals(Change.Setting(AppSetting.THEME, "SYSTEM", "DARK"), run("switch to dark mode").single())
+        done<Change.Paint>("Change Cash account color to emerald").let { assertEquals(1L to "Emerald", (it.any as Account).id to it.name) }
+        assertEquals("Red", done<Change.Paint>("make the color of Groceries red").name); assertEquals(4L, (done<Change.Paint>("color my vacation goal gold").any as Goal).id)
+        assertEquals(1, tool("change my theme to Unicorn Dust")!!.problems.size)
+    }
+
+    @Test fun everythingElseTheAppCanDo() {
+        fun new(q: String) = done<Change.Row>(q).after
+        assertEquals(Installment(name = "Samsung TV", total = 900_000, count = 6, paid = 0, every = Recurrence(Frequency.MONTHLY, 1, today.plusMonths(1)), accountId = 1), new("add an installment Samsung TV 900,000 in 6 months"))
+        (new("add a savings circle 100,000 with 10 people, my turn is 4") as SavingsCircle).let { assertEquals(listOf<Any>(100_000L, 10, 4), listOf<Any>(it.share, it.members, it.turn)) }
+        assertEquals(listOf("Me", "Ali", "Omar"), (new("create a group Erbil trip with Ali and Omar") as SplitGroup).members); (new("add 30,000 dinner to the group Trip") as SplitCost).let { assertEquals(listOf<Any>(1L, "dinner", 30_000L, 3), listOf(it.groupId, it.title, it.amount, it.shares.size)) }
+        assertEquals("Party", (new("create a shopping list called Party") as ShoppingList).name); assertEquals(CardIdea("Carrefour", "1234567890"), new("add a loyalty card Carrefour 1234567890"))
+        assertEquals("PS5" to 700_000L, (new("add PS5 700,000 to my wait list") as PlannedPurchase).let { it.name to it.amount }); assertEquals("Bolt" to 12L, (new("always put Bolt under Transport") as Rule).let { it.payeeContains to it.setCategoryId })
+        assertEquals("Ahmed" to 20_000L, (new("Ahmed owes me 20,000 for lunch") as Iou).let { it.person to it.amount }); assertEquals("Sara" to -5_000L, (new("I owe Sara 5,000") as Iou).let { it.person to it.amount }); assertNull(tool("how much does Ahmed owe me?"))
+        assertEquals(150_000, done<Change.Rate>("set the dollar to 150,000").hundred); assertEquals(150_000, done<Change.Rate>("change the dollar rate to 1,500").hundred)
+        assertEquals(45_000, done<Change.Balance>("I counted 45,000 in my cash").after); assertEquals("installment", done<Change.Pay>("pay my iPhone installment").kind)
+        assertEquals(app.mizan.core.math.PlanKind.FIFTY, done<Change.Plan>("divide my income 50/30/20").after.kind); assertEquals(6_000, done<Change.Plan>("use a 60/20/20 plan").after.needs)
+        assertEquals("true", (run("turn on simple mode").single() as Change.Setting).after)
+        assertEquals("cards", (AppTasks.read("open loyalty cards", context, places)!!.proposals.single() as ActionProposal.Open).destination); assertEquals("reports", (AppTasks.read("open reports", context, places)!!.proposals.single() as ActionProposal.Open).destination)
+        assertNull(AppTasks.read("show my spending by shop", context, places))
+    }
+
+    @Test fun severalToolsInOneSentence() {
+        val l = run("add all categories, switch to Pure AMOLED and put Reports on the bottom toolbar and add expense 7,000 for Noori Food")
+        assertEquals(listOf("Ready", "Theme", "Bar", "Entry"), l.map { it::class.simpleName })
+        for (x in l) assertTrue(Changes.diff(x, context).isNotEmpty(), "$x")
+    }
+
+    @Test fun questionsStayQuestionsWithTheTools() {
+        for (q in listOf("How much did I spend on coffee?", "show my spending by shop", "show me a chart of groceries", "where does my money go", "can I afford 300,000", "count my expenses this month", "what is on my home", "use case of buckets", "give me a joke", "how do I change the theme", "show insights for december"))
+            assertTrue(tool(q).let { it == null || it.changes.isEmpty() && it.problems.isEmpty() }, "$q -> ${tool(q)?.changes} ${tool(q)?.problems}")
+    }
+
+    @Test fun theToolsKnowArabic() {
+        assertTrue(done<Change.Ready>("أضف كل الفئات").plan.add.isNotEmpty()); assertEquals("reports", done<Change.Bar>("ضع التقارير على الشريط السفلي").after[2]); assertEquals("ACCOUNTS", done<Change.Home>("انقل الحسابات إلى أعلى الرئيسية").after.shown.first())
+        assertEquals("pure_oled_midnight", done<Change.Theme>("غيّر المظهر إلى أسود").after.id); assertEquals(7_000, done<Change.Entry>("أضف مصروف 7,000 غداء").draft.amount); assertEquals(true, (done<Change.Row>("أخف Groceries").after as Category).archived)
+    }
 }

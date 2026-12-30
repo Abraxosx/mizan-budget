@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material.icons.rounded.ViewWeek
 import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -75,7 +76,7 @@ fun AppSettings.withDefaultHome() = copy(homeCards = HomeCard.entries.toList(), 
  * kept at once, and one button brings the default back.
  */
 @Composable
-fun EditHomeScreen(settings: AppSettings, app: AppViewModel, onBack: () -> Unit) {
+fun EditHomeScreen(settings: AppSettings, app: AppViewModel, go: (String) -> Unit = {}, onBack: () -> Unit) {
     val f = fmt
     val shown = settings.homeCards.filter { it !in settings.hiddenCards }
     // While a row is in hand its new place is only known here; it is saved when it is dropped.
@@ -103,6 +104,10 @@ fun EditHomeScreen(settings: AppSettings, app: AppViewModel, onBack: () -> Unit)
             item(key = "density", contentType = "density") {
                 Segments(listOf(false, true), settings.compact, { if (it) t("Compact") else t("Comfortable") }, { if (it) "density_compact" else "density_comfortable" }) { on -> app.update { it.copy(compact = on) } }
             }
+            item(key = "bar", contentType = "bar") { SectionCard(Modifier.testTag("open_bottombar"), onClick = { go("bottombar") }) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconTile(Icons.Rounded.ViewWeek, 0xFF4A6FA5)
+                Column(Modifier.weight(1f)) { Text(t("Customize bottom bar"), style = MaterialTheme.typography.titleSmall); Hint(t("Put any page or tool beside the +")) }
+            } } }
             item(key = "how", contentType = "text") { Hint(t("Hold and drag a row to move it, or tap it for more. Changes are saved right away.")) }
             order.forEach { card ->
                 item(key = card.name, contentType = "row") {

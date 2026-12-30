@@ -9,7 +9,7 @@ class SetupChangeTest {
     /** The categories as the app stores them after a start with [t]. */
     private fun household(t: StarterTemplate): List<Category> {
         var id = 0L
-        return Starter.setup(t).let { s -> s.categories.filter { it.name !in s.optional } }.flatMap { c ->
+        return Starter.setup(t).categories.flatMap { c ->
             val top = ++id
             listOf(Category(id = top, name = c.name, kind = c.kind)) + c.children.map { Category(id = ++id, parentId = top, name = it.name, kind = c.kind) }
         }

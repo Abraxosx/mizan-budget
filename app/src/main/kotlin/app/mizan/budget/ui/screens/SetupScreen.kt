@@ -68,7 +68,8 @@ fun SetupScreen(s: FinanceState, app: AppViewModel, onBack: () -> Unit, go: (Str
     val f = fmt
     val now = StarterTemplate.entries.firstOrNull { it.name == s.settings.template }
     var picked by rememberSaveable { mutableStateOf(now) }
-    var hide by rememberSaveable { mutableStateOf(true) }
+    // Nothing disappears unless the person asks for it.
+    var hide by rememberSaveable { mutableStateOf(false) }
     Screen(t("Starting setup"), onBack, help = HelpPage.SETTINGS) { inner ->
         ScreenList(inner) {
             item(key = "hint") { Hint(t("What you chose at the start. Change it whenever you like: your entries, budgets and own categories stay as they are.")) }

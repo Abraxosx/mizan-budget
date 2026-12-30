@@ -117,10 +117,10 @@ def open_tab(tab):
     time.sleep(1)
 
 
-def check_bar():
+def check_bar(tabs=("home", "transactions", "budgets", "tools")):
     """The + stands in the exact middle, and the four tabs are equally wide and equally far from both sides."""
     width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])
-    b = {t: box(find(f"#tab_{t}")) for t in ("home", "transactions", "budgets", "tools")}
+    b = {t: box(find(f"#tab_{t}")) for t in tabs}
     plus = box(find("#add"))
     order = sorted(b.values())
     wide = [x[2] - x[0] for x in order]
@@ -411,7 +411,8 @@ def edit_home():
     home()
     time.sleep(1)
     up()
-    if order_of("safe_total", "act_expense", "pill_income") != ["safe_total", "act_expense", "pill_income"]:
+    order = ["accounts_rail", "safe_total", "act_expense", "home_insights", "pill_income"]
+    if order_of(*order) != order:
         problems.append("Home is not back to the default")
     shot("home_reset")
 
@@ -775,7 +776,7 @@ def everyday():
     fill("Counted", "1400000")
     hide_keyboard()
     shot("cash_check")
-    expect("is missing", "the gap is not shown")
+    expect("less than expected", "the gap is not shown")
     tap("#cash_done", scroll=1)
     time.sleep(1.5)
     home()
@@ -1031,13 +1032,13 @@ def ask(text):
 
 
 def approve(expected, picture):
-    """The card has to show what will change. Only then it is accepted."""
+    """What was said in plain words is done at once, and the card shows before and after."""
     for text in expected:
         expect(text, f"the card does not show {text}")
     shot(picture)
-    tap("#change_apply", scroll=2)
-    time.sleep(1.5)
     expect("Done", "the change was not carried out: " + picture)
+    if find("#change_apply") is not None:
+        problems.append("a plain order was not carried out by itself: " + picture)
 
 
 def smart():
@@ -1741,7 +1742,12 @@ def upgrade():
     if find("#due_strip") is None:
         problems.append("what is due soon is not on Home")
     shot("up_home_due")
-    if find("#start_strip") is None:
+    up()
+    for _ in range(4):
+        if find("#start_strip") is not None:
+            break
+        swipe_up()
+    else:
         problems.append("the first steps did not fold away")
 
     tool("Bills and income", "recurring")
@@ -1907,6 +1913,188 @@ def frames(name):
     """How long the frames took since the last reset."""
     out = shell(f"dumpsys gfxinfo {PKG}")
     print("frames", name, " ".join(l.strip() for l in out.splitlines() if re.search(r"Total frames|Janky frames:|50th|90th|95th", l)), flush=True)
+
+
+def control():
+    """What was added in 2.4: the first look, the new Home, the bar of one's own, ready categories, and an assistant that does it all."""
+    import cv2
+    home()
+    up()
+    shot("ctl_home_new")
+    picture = cv2.imread(str(OUT / "ctl_home_new.png"))
+    if picture[picture.shape[0] // 2, 4].max() > 0:
+        problems.append("the first look is not pure black")
+    add("1500000", "Salary", income=True)
+    for amount, category in (("85000", "Groceries"), ("12500", "Dining > Coffee"), ("40000", "Vehicle > Fuel")):
+        add(amount, category)
+    home()
+    up()
+    shot("ctl_home")
+    order = ["accounts_rail", "safe_total", "act_expense", "home_insights", "pill_income", "pill_remaining"]
+    if order_of(*order) != order:
+        problems.append(f"Home is in another order: {order_of(*order)}")
+    a, b = box(find("#home_insights")), box(find("#home_reports"))
+    if abs((a[2] - a[0]) - (b[2] - b[0])) > 1 or (a[1], a[3]) != (b[1], b[3]):
+        problems.append("Insights and Reports are not alike")
+    recent = find("Recent")
+    if recent is None:
+        swipe_up()
+        recent = find("Recent")
+    if recent is None:
+        problems.append("the entries are not under what remains")
+    shot("ctl_home_entries")
+    up()
+    tap("#home_reports")
+    time.sleep(1.5)
+    shot("ctl_reports")
+    back()
+    tap("#home_insights")
+    time.sleep(1.5)
+    back()
+    tap("#safe_total")
+    time.sleep(1)
+    expect("Already spent", "the calculation did not open")
+    shot("ctl_safe_sheet")
+    back()
+
+    # The form, the list of categories and the page to choose what one sees.
+    tap("#add")
+    time.sleep(1)
+    for k in ("7", "000"):
+        tap(f"#key_{k}")
+    shot("ctl_add_expense")
+    tap("#category_box", scroll=1)
+    time.sleep(1)
+    shot("ctl_category_list")
+    for _ in range(14):
+        if find("#hide_categories") is not None:
+            break
+        swipe_up()
+    tap("#hide_categories")
+    time.sleep(1.5)
+    expect("chosen", "it does not say how many are chosen")
+    shot("ctl_choose_seen")
+    back()
+    back()
+    back()
+
+    # Ready categories: untick, go back, be asked, save.
+    home()
+    tap("#act_categories")
+    time.sleep(1.5)
+    for _ in range(25):
+        if find("Ready categories") is not None:
+            break
+        swipe_up()
+    tap("Ready categories")
+    time.sleep(1.5)
+    expect("Save 30 categories", "not all ready categories are ticked from the start")
+    shot("ctl_ready")
+    tap("#take_Dining", scroll=2)
+    time.sleep(0.6)
+    expect("Save 29 categories", "the button does not count")
+    back()
+    time.sleep(1)
+    shot("ctl_ready_unsaved")
+    if find("#unsaved_save") is None:
+        problems.append("going back did not ask")
+    tap("#unsaved_save")
+    time.sleep(1.5)
+    tap("Ready categories", scroll=20)
+    time.sleep(1.5)
+    expect("Save 29 categories", "the choice was not kept")
+    tap("#add_all_ready", scroll=1)
+    time.sleep(1.5)
+    expect("Save 30 categories", "not everything came back")
+    shot("ctl_ready_saved")
+    tap("#save_ready")
+    time.sleep(1)
+
+    # The cash check against the balance of the wallet: 1,500,000 - 137,500 = 1,362,500.
+    setting("Cash check")
+    expect("1,362,500", "the expected balance is not that of the account")
+    fill("Counted", "1370000")
+    hide_keyboard()
+    expect("7,500 more than expected", "the difference is wrong")
+    shot("ctl_cash_more")
+    tap("#cash_done", scroll=1)
+    time.sleep(1.5)
+    setting("Cash check")
+    fill("Counted", "1370000")
+    hide_keyboard()
+    expect("Matches expected balance", "the correction did not reach the balance")
+    shot("ctl_cash_matches")
+
+    # The bar: held, changed, reset.
+    home()
+    x1, y1, x2, y2 = box(find("#tab_budgets"))
+    shell(f"input swipe {(x1 + x2) // 2} {(y1 + y2) // 2} {(x1 + x2) // 2} {(y1 + y2) // 2} 900")
+    time.sleep(1.5)
+    shot("ctl_bar_edit")
+    if find("#slot_2") is None:
+        problems.append("holding the bar did not open its page")
+    tap("#slot_2")
+    tap("#bar_insights", scroll=8)
+    time.sleep(1)
+    back()
+    home()
+    time.sleep(1)
+    check_bar(("home", "transactions", "insights", "tools"))
+    tap("#tab_insights")
+    time.sleep(1.5)
+    shot("ctl_bar_insights")
+    if find("#tab_insights") is None:
+        problems.append("the bar is gone on a tool that stands on it")
+
+    # The assistant, in the words of the owner.
+    setting("Ask Mizan")
+    ask("hide Groceries")
+    ask("add all categories")
+    expect("Done", "all categories were not added")
+    shot("ctl_ai_categories")
+    ask("add 7,000 IQD expense")
+    expect("Done", "the expense was not added")
+    shot("ctl_ai_expense")
+    ask("put Reports on the bottom toolbar")
+    expect("Done", "the bar was not changed")
+    shot("ctl_ai_bar")
+    ask("Move Accounts to the bottom of Home")
+    expect("Done", "Home was not changed")
+    ask("Change my theme to Aurora Borealis")
+    expect("Done", "the theme was not changed")
+    shot("ctl_ai_theme")
+    back()
+    home()
+    up()
+    shot("ctl_home_aurora")
+    if find("#tab_reports") is None:
+        problems.append("Reports is not on the bar")
+    if find("#accounts_rail") is not None and order_of("accounts_rail", "safe_total")[:1] == ["accounts_rail"]:
+        problems.append("Accounts did not move")
+    expect("1,363,000", "the entry of the assistant is not in the balance")
+    # Every dark theme that used to be gray, on the sheets that showed it most.
+    setting("Ask Mizan")
+    ask("switch to the emerald obsidian theme")
+    back()
+    home()
+    up()
+    shot("ctl_home_slate")
+    tap("#safe_total")
+    time.sleep(1)
+    shot("ctl_safe_slate")
+    back()
+    tap("#add")
+    time.sleep(1)
+    shot("ctl_add_slate")
+    back()
+    # Arabic, with everything from right to left.
+    setting("Language and formats")
+    tap("العربية")
+    time.sleep(2)
+    home()
+    up()
+    shot("ctl_ar_home")
+    check_bar(tuple(t for t in ("home", "transactions", "insights", "reports", "tools") if find(f"#tab_{t}") is not None))
 
 
 def looks():
@@ -2560,6 +2748,8 @@ else:
     prepare()
 if "scan" in PARTS:
     scan()
+if "control" in PARTS:
+    control()
 if "looks" in PARTS:
     looks()
 if "upgrade" in PARTS:

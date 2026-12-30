@@ -178,8 +178,8 @@ class AppViewModel(
         if (!attempt { applyTemplate(template, currency, cycle, language, strings, skipped, added, accounts, money) }) failed()
     }
 
-    /** Straight to Home from the account page of the first start, with the start of ten seconds. All of it can be changed later. */
-    fun enterNow(strings: Strings) = work { val s = settings.now(); if (!s.onboarded) applyTemplate(StarterTemplate.MINIMAL, s.baseCurrency, BudgetCycle.Monthly(1), s.language, strings, emptySet(), emptyList(), emptyList(), null) }
+    /** Straight to Home from the account page of the first start, with every ready category and one cash account. All of it can be changed later. */
+    fun enterNow(strings: Strings) = work { val s = settings.now(); if (!s.onboarded) applyTemplate(StarterTemplate.ZERO_BASED, s.baseCurrency, BudgetCycle.Monthly(1), s.language, strings, emptySet(), emptyList(), emptyList(), null) }
 
     /** Runs again safely after it was cut short: what is already there is not added twice. */
     private suspend fun applyTemplate(template: StarterTemplate, currency: String, cycle: BudgetCycle, language: String, strings: Strings, skipped: Set<String>, added: List<String>, accounts: List<Account>, money: MoneyPlan?) {
@@ -195,7 +195,7 @@ class AppViewModel(
         ledger.addCategories(setup.categories.filter { it.name !in skipped }.map { c -> c.copy(children = c.children.filter { c.name + "/" + it.name !in skipped }) } + own)
         // The part of the income to put aside. It becomes an amount with the first salary.
         if (saving != null) planning.setLimits(emptyMap(), cycle.periodContaining(Clock.today()).start, savings = 0, savingsShare = saving)
-        settings.update { it.copy(onboarded = true) }
+        settings.update { it.copy(onboarded = true, readyAsked = true) }
     }
 
     /** Looks around in a pretended household. The real setup is one tap away, and nothing of the pretence stays. */
@@ -218,7 +218,7 @@ class AppViewModel(
         val effect = setupEffect(s, template, hide)
         val before = settings.now()
         effect.back.forEach { ledger.setCategoryArchived(it, false) }
-        val added = ledger.addCategories(setup.categories.filter { it.name !in setup.optional })
+        val added = ledger.addCategories(setup.categories)
         effect.hidden.forEach { ledger.setCategoryArchived(it, true) }
         val dollars = if (effect.dollars) ledger.saveAccount(Account(name = strings.get("Dollar account"), type = AccountType.BANK, currency = "USD", color = 0xFF3F7CAC.toInt())) else null
         settings.update { it.copy(template = template.name, savingsBps = if (setup.savingsGoalBps > 0) setup.savingsGoalBps else it.savingsBps) }

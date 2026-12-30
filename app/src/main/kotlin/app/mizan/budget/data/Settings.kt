@@ -26,16 +26,21 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED, TIMED }
 enum class Digest { OFF, DAILY, WEEKLY }
 
 enum class HomeCard {
-    SAFE, ACTIONS, PILLS, START, DUE, CHECKIN, CONSCIENCE, ALERTS, CASH, SPEED, ACCOUNTS, BUDGETS, RECENT, PLAN, CHART, UPCOMING, TEMPLATES, RATE, DISCOVER, SAVINGS, GOALS, WORTH, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, TIP, NARRATIVE, SHORTCUTS, SUBSCRIPTIONS, INSTALLMENTS, OUTINGS, GROUPS, LOYALTY;
+    ACCOUNTS, SAFE, ACTIONS, LOOKS, PILLS, RECENT, START, DUE, CHECKIN, CONSCIENCE, ALERTS, CASH, SPEED, BUDGETS, PLAN, CHART, UPCOMING, TEMPLATES, RATE, DISCOVER, SAVINGS, GOALS, WORTH, SHOPPING, FAMILY, RULE, FLOW, PACE, HEATMAP, STREAK, CATEGORIES, DEBTS, TIP, NARRATIVE, SHORTCUTS, SUBSCRIPTIONS, INSTALLMENTS, OUTINGS, GROUPS, LOYALTY;
 
     companion object {
         /** What a new person sees. A few calm cards; notices show up only when there is something to say. */
         /** The only ones while it has to be simple. */
-        val SIMPLE = setOf(SAFE, ACTIONS, PILLS, START, DUE, CHECKIN, ALERTS, SPEED, ACCOUNTS, BUDGETS, RECENT)
-        val SHOWN = setOf(SAFE, ACTIONS, PILLS, START, DUE, CHECKIN, CONSCIENCE, ALERTS, CASH, SPEED, ACCOUNTS, BUDGETS, RECENT)
+        val SIMPLE = setOf(SAFE, ACTIONS, PILLS, LOOKS, START, DUE, CHECKIN, ALERTS, SPEED, ACCOUNTS, BUDGETS, RECENT)
+        val SHOWN = setOf(SAFE, ACTIONS, PILLS, LOOKS, START, DUE, CHECKIN, CONSCIENCE, ALERTS, CASH, SPEED, ACCOUNTS, BUDGETS, RECENT)
         /** Everything else waits in the catalog. */
         val HIDDEN: Set<HomeCard> = entries.toSet() - SHOWN
         val COMPACT = emptySet<HomeCard>()
+
+        /** The default of versions 1.7 to 2.3: the accounts far down, the entries at the end. */
+        private val fourth = listOf(SAFE, ACTIONS, PILLS, START, DUE, CHECKIN, CONSCIENCE, ALERTS, CASH, SPEED, ACCOUNTS, BUDGETS, RECENT)
+        /** Whoever never moved, added or took away a card of the default. */
+        fun isDefault23(order: List<HomeCard>, hidden: Set<HomeCard>): Boolean = order.filter { it in fourth } == fourth && order.filter { it !in hidden && it != LOOKS } == fourth
 
         /** The order before Home could be edited, and what was hidden then. Whoever never changed it gets the new default. */
         private val before = listOf(SAFE, SHORTCUTS, ALERTS, CASH, TEMPLATES, ACCOUNTS, RATE, BUDGETS, PACE, UPCOMING, CATEGORIES, GOALS, NARRATIVE, STREAK, RECENT)
@@ -73,7 +78,8 @@ data class AppSettings(
     val cycle: BudgetCycle = BudgetCycle.Monthly(1),
     /** Empty follows the phone's language. */
     val language: String = "",
-    val theme: ThemeMode = ThemeMode.SYSTEM,
+    /** Pure black from the first start. Whoever has the app already has a theme written down and keeps it. */
+    val theme: ThemeMode = ThemeMode.OLED,
     /** Which themes are used, and everything about the look that is not a colour. */
     val look: Appearance = Appearance(),
     /** The codes of the own themes in use, by their id. */
@@ -195,6 +201,10 @@ data class AppSettings(
     val findByEmail: Boolean = false,
     /** Routes of the tools in the first row, with commas. Empty shows the usual ones. */
     val pinnedTools: String = "",
+    /** The four places of the bottom bar, as routes. Empty is the default */
+    val bottomTabs: String = "",
+    /** The person decided about ready categories that are missing */
+    val readyAsked: Boolean = false,
     val lastMirrorAt: Long = 0,
     /** Every copy of the account also goes to the own Google Drive. */
     val driveMirror: Boolean = false,
@@ -348,6 +358,8 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             p[K_HANDLE] = s.handle
             p[K_FIND] = s.findByEmail
             p[K_PINNED] = s.pinnedTools
+            p[K_BOTTOM_TABS] = s.bottomTabs
+            p[K_READY_ASKED] = s.readyAsked
             p[K_LAST_MIRROR] = s.lastMirrorAt
             p[K_DRIVE_MIRROR] = s.driveMirror
             p[K_ACCOUNT_RESET] = s.accountReset
@@ -547,6 +559,8 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             handle = p[K_HANDLE] ?: d.handle,
             findByEmail = p[K_FIND] ?: d.findByEmail,
             pinnedTools = p[K_PINNED] ?: d.pinnedTools,
+            bottomTabs = p[K_BOTTOM_TABS] ?: d.bottomTabs,
+            readyAsked = p[K_READY_ASKED] ?: d.readyAsked,
             lastMirrorAt = p[K_LAST_MIRROR] ?: d.lastMirrorAt,
             driveMirror = p[K_DRIVE_MIRROR] ?: d.driveMirror,
             accountReset = p[K_ACCOUNT_RESET] ?: d.accountReset,
@@ -683,6 +697,8 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val K_HANDLE = string("handle")
         val K_FIND = boolean("find_email")
         val K_PINNED = string("pinned_tools")
+        val K_BOTTOM_TABS = string("bottom_tabs")
+        val K_READY_ASKED = boolean("ready_asked")
         val K_LAST_MIRROR = long("last_mirror")
         val K_DRIVE_MIRROR = boolean("drive_mirror")
         val K_ACCOUNT_RESET = boolean("account_reset")

@@ -1,5 +1,14 @@
 package app.mizan.budget
 
+import app.mizan.budget.data.AppSettings
+import app.mizan.budget.ui.screens.homeWidgets
+import app.mizan.budget.ui.barOf
+import app.mizan.budget.ui.barPlaces
+import app.mizan.core.theme.Themes
+import app.mizan.core.domain.ReadyCategories
+import app.mizan.core.domain.Named
+import app.mizan.core.domain.HomeState
+import app.mizan.core.domain.AppState
 import android.app.Application
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -102,7 +111,14 @@ class AssistantEditTest {
     fun stop() { app.koin.get<CoroutineScope>().cancel(); app.close(); db.close() }
 
     private suspend fun until(ready: (FinanceState) -> Boolean): FinanceState = withTimeout(10_000) { store.state.first { it != null && ready(it) }!! }
-    private suspend fun read(q: String, s: FinanceState): Commands.Plan? = copilot.commands.read(q, s.context, desk.records(s), null, desk.figures(q, s))
+    private suspend fun read(q: String, s: FinanceState): Commands.Plan? = copilot.commands.read(q, s.context, desk.records(s, arrangement(s)), null, desk.figures(q, s), desk.entries(q, s))
+    private fun arrangement(s: FinanceState): AppState {
+        fun home(x: AppSettings) = HomeState(x.homeCards.map { it.name }, x.hiddenCards.map { it.name }.toSet())
+        return AppState(
+            barPlaces.flatMap { it.second }.map { Named(it.route, it.name) }, barOf(s.settings), homeWidgets.map { Named(it.card.name, it.name) },
+            home(s.settings), themes = Themes.all.map { Named(it.id, it.name) },
+        )
+    }
     private suspend fun does(q: String): String {
         // One request after the other, as fast as nobody types: the figures have to settle in between.
         delay(400)
@@ -118,7 +134,7 @@ class AssistantEditTest {
     /** Everything a person could have changed, as text. */
     private suspend fun picture(): String = listOf(
         ledger.transactions().first().map { listOf(it.id, it.amount, it.baseAmount, it.payee, it.note, it.categoryId, it.accountId, it.date) }, planning.shortcuts().first(), planning.recurring().first(), ledger.categories().first(),
-        planning.budgets().first().sortedBy { it.id }, planning.goals().first(), shopping.items().first(), ledger.accounts().first(), settings.now().theme, settings.now().hideBalances,
+        planning.budgets().first().sortedBy { it.id }, planning.goals().first(), shopping.items().first(), ledger.accounts().first(), settings.now().copy(readyAsked = false), planning.ious().first(), planning.rules().first(), planning.planned().first(), shopping.lists().first(),
     ).joinToString("\n")
 
     @Test
@@ -148,6 +164,33 @@ class AssistantEditTest {
         )
         val s = until { x -> x.settings.theme == ThemeMode.DARK && x.balances.first { it.account.name == "Cash" }.current == 900_000L }
         assertEquals(50_000L, s.balances.first { it.account.name == "Savings box" }.current); assertEquals(true, s.settings.hideBalances); assertEquals(3, shopping.items().first().size); assertEquals(emptyList(), s.context.goals)
+        undo.reversed().forEach { desk.undo(it) }
+        assertEquals(before, picture()); assertEquals(true, ledger.checkIntegrity().clean)
+    }
+
+    /** Every tool that arranges the app or adds a record of another part, carried out for real and taken back. */
+    @Test
+    fun theAppItselfIsChangedAndComesBack() = runBlocking {
+        val pets = ids.getValue("Pets"); ledger.setCategoryArchived(pets, true)
+        settings.update { it.copy(theme = ThemeMode.LIGHT) }
+        until { x -> x.category(pets)?.archived == true && x.settings.theme == ThemeMode.LIGHT }
+        val before = picture(); val undo = ArrayList<String>()
+        suspend fun run(q: String) { undo += does(q) }
+        run("add all categories"); assertEquals(false, ledger.categories().first().first { it.id == pets }.archived); assertEquals(emptyList(), ReadyCategories.left(ledger.categories().first()))
+        run("Add expense 7,000 IQD for Noori Food from Cash")
+        ledger.transactions().first().first { it.amount == -7_000L && it.date == Clock.today() }.let { assertEquals("Noori Food" to ids["Dining"], it.payee to it.categoryId) }
+        run("add 7,000 IQD expense"); assertEquals("", ledger.transactions().first().maxBy { it.id }.payee)
+        run("add income 250,000 from Company"); ledger.transactions().first().maxBy { it.id }.let { assertEquals(TxType.INCOME to 250_000L, it.type to it.amount) }
+        run("split 60,000 at Carrefour into 40,000 groceries and 20,000 dining"); ledger.transactions().first().maxBy { it.id }.let { t -> assertEquals(listOf(40_000L, 20_000L), t.splits.map { it.amount }); assertEquals("Carrefour", t.payee) }
+        run("Put Reports and Insights on my bottom toolbar"); assertEquals("home,reports,insights,tools", settings.now().bottomTabs)
+        run("Move Accounts to the bottom of Home"); run("Add Subscriptions widget to Home"); run("Hide Get Started")
+        settings.now().let { s -> val shown = s.homeCards.filter { it !in s.hiddenCards }.map { it.name }; assertEquals("SUBSCRIPTIONS", shown.last()); assertEquals("ACCOUNTS", shown[shown.size - 2]); assertTrue("START" !in shown) }
+        run("Switch to Pure AMOLED"); assertEquals(ThemeMode.OLED, settings.now().theme); run("Change my theme to Aurora Borealis"); settings.now().let { assertEquals(ThemeMode.DARK to "aurora_borealis", it.theme to it.look.dark) }
+        run("Change Cash account color to emerald"); assertEquals(0xFF1F8A5F.toInt(), ledger.accounts().first().first { it.name == "Cash" }.color)
+        run("Add category Beekeeping under Needs with limit 200,000 IQD"); val bees = ledger.categories().first().single { it.name == "Beekeeping" }; assertEquals(200_000L, planning.budgets().first().single { it.categoryIds == listOf(bees.id) }.limit)
+        run("hide the category Shopping"); assertTrue(ledger.categories().first().filter { it.id == ids["Shopping"] || it.parentId == ids["Shopping"] }.all { it.archived })
+        for (q in listOf("add an installment Samsung TV 900,000 in 6 months", "add a savings circle 100,000 with 10 people, my turn is 4", "create a group Erbil trip with Ali and Omar", "create a shopping list called Party", "add a loyalty card Carrefour 1234567890", "add PS5 700,000 to my wait list", "always put Bolt under Transport", "Ahmed owes me 20,000 for lunch", "set the dollar to 150,000", "I counted 45,000 in my cash", "divide my income 50/30/20")) run(q)
+        assertEquals(45_000L, until { x -> x.balances.first { it.account.name == "Cash" }.current == 45_000L }.balances.first { it.account.name == "Cash" }.current)
         undo.reversed().forEach { desk.undo(it) }
         assertEquals(before, picture()); assertEquals(true, ledger.checkIntegrity().clean)
     }
@@ -185,6 +228,12 @@ class AssistantEditTest {
             assertEquals(listOf("with friends"), copilot.answer(f.t("Show my notes"), s.context, records = r).entries.map { it.note }, language)
             assertEquals("You have no family space yet.", copilot.answer(f.t("Family spending by member and month"), s.context, records = r).messages[0].key, language)
             assertEquals(1, assertNotNull(read(f.t("Raise my Dining limit to 15%"), s), language).changes.size, language)
+            // The chips under an answer have to work when they are tapped.
+            ledger.setCategoryArchived(ids.getValue("Pets"), true); val now = until { x -> x.category(ids["Pets"])?.archived == true }
+            for (q in listOf("Add all categories", "Add expense 7,000 for lunch", "Put Reports on the bottom bar", "Move Accounts to the top of Home", "Switch to Pure AMOLED")) {
+                val p = assertNotNull(read(f.t(q), now), "$language $q")
+                assertEquals(if (q.startsWith("Move")) 0 else 1, p.changes.size, "$language $q ${p.problems}")
+            }
         }
     }
 

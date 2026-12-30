@@ -115,7 +115,7 @@ class UiTest {
 
     @Test
     fun galleryInDark() {
-        assertEquals(0xFF0E0E10.toInt(), gallery("gallery_dark", ThemeMode.DARK).getPixel(3, 3))
+        assertEquals(0xFF0B1119.toInt(), gallery("gallery_dark", ThemeMode.DARK).getPixel(3, 3))
     }
 
     @Test
@@ -191,6 +191,13 @@ class UiTest {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
             }
         }
+    }
+
+    /** Somebody who installs the app and touches nothing sees pixels that are switched off. */
+    @Test
+    fun theFirstLookIsPureBlack() {
+        assertEquals(ThemeMode.OLED, AppSettings().theme)
+        for (dark in listOf(false, true)) app.mizan.budget.ui.tokensFor(testContext(), AppSettings(), dark, false).let { assertEquals(Color.BLACK, it.background); assertEquals(true, it.amoled); assertEquals("Pure AMOLED", it.name) }
     }
 
     private fun gallery(name: String, theme: ThemeMode, fontScale: Float = 1f, direction: LayoutDirection = LayoutDirection.Ltr, settings: AppSettings = AppSettings()): Bitmap {

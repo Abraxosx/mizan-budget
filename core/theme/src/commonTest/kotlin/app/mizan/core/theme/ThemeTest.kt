@@ -19,7 +19,16 @@ class ThemeTest {
             for (f in ThemeField.entries) assertEquals(255, Argb.alpha(f.get(t)), "${t.name} ${f.key}")
         }
         for (id in listOf(Themes.DARK, Themes.LIGHT, Themes.OLED, Themes.DYNAMIC)) assertNotNull(Themes.of(id))
-        assertEquals(0xFF0E0E10.toInt(), Themes.of(Themes.DARK)!!.background); assertEquals(0xFFF8F9FA.toInt(), Themes.of(Themes.LIGHT)!!.background)
+        assertEquals(0xFF0B1119.toInt(), Themes.of(Themes.DARK)!!.background); assertEquals(0xFFF8F9FA.toInt(), Themes.of(Themes.LIGHT)!!.background)
+    }
+
+    /** No dark theme is plain gray any more: where nothing else gives it a colour, it leans towards blue. */
+    @Test fun darkSurfacesAreNoFlatGray() {
+        for (t in Themes.all.filter { it.dark && !it.amoled }) for (x in listOf(t.background, t.card, t.sheet, t.raised)) {
+            val c = listOf(Argb.red(x), Argb.green(x), Argb.blue(x)); assertTrue(c.max() - c.min() >= 7, "${t.name} ${Argb.hex(x)}")
+        }
+        for (id in listOf("emerald_obsidian", "slate_carbon", "monochrome_graphite", "material_you")) Themes.of(id)!!.let { t -> assertTrue(Argb.blue(t.background) > Argb.red(t.background) && Argb.blue(t.card) > Argb.red(t.card), id) }
+        assertEquals("Pure AMOLED", Themes.of(Themes.OLED)!!.name)
     }
 
     @Test fun amoledThemesSwitchThePixelsOff() {
@@ -59,7 +68,7 @@ class ThemeTest {
         val good = ThemeCode.write(Themes.blank(true).copy(name = "x")); assertNotNull(ThemeCode.read(good, "a"))
         val bad = listOf(
             "", "hello", "{}", "{\"mizan\":2}", good.dropLast(1), good.dropLast(40), good.replace("\"mizan\":1", "\"mizan\":9"), good.replace("#", "#Z"), good.replace("LINEAR;135", "LINEAR;999"), good.replace("LINEAR", "SPIRAL"),
-            good.replace("\"name\":\"x\"", "\"name\":\"  \""), good.replace("\"look\":\"TONAL\"", "\"look\":\"GLASS\""), good.replace("\"dark\":1", "\"dark\":{}"), good.replace("0,100", "100,0"), good + "x".repeat(9_000), "[" + good + "]".repeat(3) + "{",
+            good.replace("\"name\":\"x\"", "\"name\":\"  \""), good.replace("\"look\":\"HAIRLINE\"", "\"look\":\"GLASS\""), good.replace("\"dark\":1", "\"dark\":{}"), good.replace("0,100", "100,0"), good + "x".repeat(9_000), "[" + good + "]".repeat(3) + "{",
         )
         for (b in bad.dropLast(1)) assertNull(ThemeCode.read(b, "a"), b.take(60))
         for (cut in good.indices step 7) assertNull(ThemeCode.read(good.take(cut), "a"))

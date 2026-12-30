@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
@@ -85,6 +86,7 @@ import app.mizan.core.domain.Budget
 import app.mizan.core.domain.BudgetPlanner
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
+import app.mizan.core.domain.ReadyCategories
 import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.BudgetStatus
 import app.mizan.core.math.CalendarDate
@@ -102,7 +104,8 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
     var editing by remember { mutableStateOf<Budget?>(null) }
     var category by remember { mutableStateOf<Category?>(null) }
     var library by rememberSaveable { mutableStateOf(false) }
-    if (library) { androidx.activity.compose.BackHandler { library = false }; CategoryLibraryScreen(s, plan) { library = false }; return }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    if (library) { androidx.activity.compose.BackHandler { library = false }; CategoryLibraryScreen(s) { library = false }; return }
     var kind by rememberSaveable { mutableStateOf(CategoryKind.EXPENSE) }
     var at by rememberSaveable { mutableStateOf<Long?>(null) }
     // A period is kept by one of its days, so it survives a change of the payday.
@@ -181,7 +184,13 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
                     )
                 }
             }
-            item(key = "library") { SectionCard { NavRow(t("Ready categories"), Icons.Rounded.LibraryAdd, t("Many options for vehicle, home, health and more. Pick what you need.")) { library = true } } }
+            item(key = "library") {
+                SectionCard {
+                    NavRow(t("Ready categories"), Icons.Rounded.LibraryAdd, t("%1 categories with %2 subcategories. Tick what you want in your list.", f.digits("${ReadyCategories.count}"), f.digits("${ReadyCategories.parts}"))) { library = true }
+                    Box(Modifier.testTag("choose_seen")) { NavRow(t("Choose what you see"), Icons.Rounded.Visibility, t("Show or hide whole categories, your own ones too")) { choosing = true } }
+                    AddAllReady(s)
+                }
+            }
             item(key = "shared") {
                 SectionCard {
                     CardTitle(t("Limits for several categories together"))
@@ -207,6 +216,7 @@ fun BudgetsScreen(s: FinanceState, plan: PlanViewModel, vm: BucketsViewModel, pa
             }
         }
     }
+    if (choosing) HideCategories(s, CategoryKind.entries.toSet()) { choosing = false }
     editing?.let { b -> BudgetForm(b, s, plan) { editing = null } }
     category?.let { c -> androidx.compose.runtime.key(c.id, c.parentId) { CategoryForm(c, s, plan) { category = null } } }
 }

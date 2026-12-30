@@ -328,6 +328,7 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
     override suspend fun deleteInvoice(id: Long) = dao.deleteInvoice(id)
 
     override fun planned(): Flow<List<PlannedPurchase>> = dao.planned().each { it.toDomain() }
+    suspend fun deletePlanned(id: Long) = dao.deletePlanned(id)
     override suspend fun savePlanned(p: PlannedPurchase): Long { named(p.name); return dao.upsertPlanned(p.toEntity()) }
 
     override fun receipts(transactionId: Long?): Flow<List<Receipt>> = dao.receipts(transactionId).each { it.toDomain() }

@@ -148,6 +148,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -165,7 +166,7 @@ data class ChatTurn(
 @Immutable
 data class VoiceTalk(val on: Boolean = false, val hold: Boolean = false, val step: Step = Step.IDLE, val heard: String = "", val problem: String? = null) { enum class Step { IDLE, LISTENING, THINKING, SPEAKING } }
 
-class CopilotViewModel(private val copilot: Copilot, private val store: FinanceStore, private val llm: LocalLlm, private val settings: app.mizan.budget.data.SettingsStore, private val fx: FxRepository, private val desk: ChangeExecutor, private val voice: VoiceInput, private val speaker: Speaker) : MizanViewModel() {
+class CopilotViewModel(private val copilot: Copilot, private val store: FinanceStore, private val llm: LocalLlm, private val settings: app.mizan.budget.data.SettingsStore, private val fx: FxRepository, private val desk: ChangeExecutor, private val voice: VoiceInput, private val speaker: Speaker, private val looks: app.mizan.budget.data.LooksRepository) : MizanViewModel() {
     private val state = MutableStateFlow<List<ChatTurn>>(emptyList())
     val turns: StateFlow<List<ChatTurn>> = state.asStateFlow()
 
@@ -193,9 +194,15 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
             val s = store.current()
             fun set(change: (ChatTurn) -> ChatTurn) = state.update { l -> l.map { if (it.id == id) change(it) else it } }
             val model = s.settings.llmEnabled && llm.installed
-            val records = desk.records(s)
-            app.mizan.core.domain.AppTasks.read(question, s.context)?.let { a -> set { it.copy(answer = a) }; return@work }
-            command(question, s, records, model)?.let { a -> set { it.copy(answer = a) }; return@work }
+            val records = desk.records(s, arrangement(s))
+            app.mizan.core.domain.AppTasks.read(question, s.context, pages, copilot.shownName)?.let { a -> set { it.copy(answer = a) }; return@work }
+            command(question, s, records, model)?.let { (a, plan, now) ->
+                set { it.copy(answer = a) }
+                // Plain orders are carried out at once, with Undo beside them. If that fails, the card stays and says why.
+                if (now) carry(id, 0, a.proposals.first() as ActionProposal.Apply, f)?.let { set { t -> t.copy(answer = a.copy(messages = listOf(Msg("This did not work.")))) } }
+                else if (plan.changes.isEmpty() && plan.choices.isEmpty() && a.next.isEmpty()) set { it.copy(answer = a.copy(next = tries)) }
+                return@work
+            }
             val topic = copilot.talk.topic(question)?.takeIf { it.fixed || question.none(Char::isDigit) && question.trim().split(' ').size <= 9 }
             if (topic != null && (topic.fixed || !model)) {
                 val turn = if (topic == SmallTalk.Topic.COIN || topic == SmallTalk.Topic.DICE) Random.nextInt(60) else first + id
@@ -215,6 +222,12 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
             val answer = copilot.answer(full, s.context, amount, records = records)
             // Nothing in the figures or the help fits, so this is for the model, if there is one.
             if (answer.open && model && chat(question, s, f, language, ::set) != null) return@work
+            // An order that was not understood gets the way to say it and the page it is about, never just a no.
+            if (answer.open && WISH.containsMatchIn(Numerals.clean(question))) {
+                val about = app.mizan.core.domain.AppTasks.about(question, pages, copilot.shownName).take(2).map { ActionProposal.Open(Msg("Open %1", app.mizan.core.domain.Arg.Term(it.name)), it.id) }
+                set { it.copy(answer = CopilotAnswer(listOf(Msg("I can do that when you name the thing, and the amount if there is one. For example:")), proposals = about, next = tries)) }
+                return@work
+            }
             before = full
             set { it.copy(answer = answer, asked = full) }
             if (!model || answer.open || answer.made || answer.entries.isNotEmpty()) return@work
@@ -264,7 +277,8 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
         val text = buildList {
             t.reworded?.let(::add) ?: a?.messages?.take(3)?.forEach { add(f.message(it)) }
             if (a != null && a.messages.isEmpty() && t.reworded == null) a.articles.firstOrNull()?.let { add(it.title + ". " + it.body) }
-            if (apply.size == 1) { apply[0].lines.take(3).forEach { x -> add(f.arg(x.title) + ": " + f.t(x.field) + " " + listOfNotNull(x.before?.let(f::arg), x.after?.let(f::arg)).joinToString(" → ")) }; add(f.t("Say \"apply\" to do it.")) }
+            if (t.done != null) add(f.t("Done"))
+            else if (apply.size == 1) { apply[0].lines.take(3).forEach { x -> add(f.arg(x.title) + ": " + f.t(x.field) + " " + listOfNotNull(x.before?.let(f::arg), x.after?.let(f::arg)).joinToString(" → ")) }; add(f.t("Say \"apply\" to do it.")) }
             if (a?.breakdown?.isNotEmpty() == true) a.breakdown.take(3).let { l -> add(l.joinToString(", ") { f.t(it.label) + " " + f.money(it.amount) }) }
         }.joinToString("\n")
         tell(text, f)
@@ -285,17 +299,34 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
     override fun onCleared() { speaker.release() }
 
     /** A request to change something becomes a card with before and after. Null when the sentence is a question. */
-    private suspend fun command(question: String, s: FinanceState, records: Records, model: Boolean): CopilotAnswer? {
+    private suspend fun command(question: String, s: FinanceState, records: Records, model: Boolean): Triple<CopilotAnswer, app.mizan.core.domain.Commands.Plan, Boolean>? {
         val text = Numerals.clean(question)
         // "It" is the record as it is now, not as it was when it was last talked about.
         subject = subject?.let { now(it, s, records) }
-        val plan = copilot.commands.read(text, s.context, records, subject, desk.figures(text, s))
+        val plan = copilot.commands.read(text, s.context, records, subject, desk.figures(text, s), desk.entries(text, s))
         val open = plan == null || plan.changes.isEmpty() && plan.choices.isEmpty()
         // The model may find other words for a request that was not understood. It is read again by the same rules.
-        val better = if (open && model && WISH.containsMatchIn(text)) llm.command(text, names(s))?.let { t -> copilot.commands.read(t, s.context, records, subject, desk.figures(t, s))?.takeIf { it.changes.isNotEmpty() || it.choices.isNotEmpty() } } else null
+        val better = if (open && model && WISH.containsMatchIn(text)) llm.command(text, names(s))?.let { t -> copilot.commands.read(t, s.context, records, subject, desk.figures(t, s), desk.entries(t, s))?.takeIf { it.changes.isNotEmpty() || it.choices.isNotEmpty() } } else null
         val chosen = better ?: plan ?: return null
         chosen.subject?.let { subject = it }
-        return copilot.commands.answer(chosen, s.context)
+        // What the language model put into other words is shown before it happens.
+        val direct = better == null && copilot.commands.direct(chosen)
+        val a = copilot.commands.answer(chosen, s.context, records.app)
+        return Triple(if (better != null && a.messages.isNotEmpty()) a.copy(messages = listOf(Msg("This is what would change. Nothing happens before you tap Apply.")) + chosen.problems) else a, chosen, direct)
+    }
+
+    private val pages: List<app.mizan.core.domain.Named> by lazy { (app.mizan.budget.ui.barPlaces + settingPlaces).flatMap { it.second }.distinctBy { it.route }.map { app.mizan.core.domain.Named(it.route, it.name) } }
+
+    /** How the app is set up right now, for "put Reports on the bottom bar" and the like. */
+    private suspend fun arrangement(s: FinanceState): app.mizan.core.domain.AppState {
+        val c = s.settings
+        fun home(x: app.mizan.budget.data.AppSettings) = app.mizan.core.domain.HomeState(x.homeCards.map { it.name }, x.hiddenCards.map { it.name }.toSet())
+        val themes = app.mizan.core.theme.Themes.all + looks.themes.first()
+        val now = when (c.theme) { app.mizan.budget.data.ThemeMode.OLED -> c.look.oled; app.mizan.budget.data.ThemeMode.DARK -> c.look.dark; app.mizan.budget.data.ThemeMode.LIGHT -> c.look.light; else -> "" }
+        return app.mizan.core.domain.AppState(
+            pages.filter { it.id in app.mizan.budget.ui.barRoutes }, app.mizan.budget.ui.barOf(c), homeWidgets.map { app.mizan.core.domain.Named(it.card.name, it.name) }, home(c), home(c.withDefaultHome()),
+            themes.map { app.mizan.core.domain.Named(it.id, it.name) }, now, c.moneyPlan,
+        )
     }
 
     private fun now(x: Any, s: FinanceState, r: Records): Any? = when (x) {
@@ -317,16 +348,18 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
     /** Carries out the steps behind button [index], all of them or none. */
     fun apply(id: Int, index: Int, p: ActionProposal.Apply, f: Formatter, then: (String?) -> Unit = {}) {
         if (state.value.firstOrNull { it.id == id }?.let { it.busy || it.done != null } != false) return
+        work { val problem = carry(id, index, p, f); withContext(Dispatchers.Main) { then(problem) } }
+    }
+
+    /** Null when it worked, else what was in the way. */
+    private suspend fun carry(id: Int, index: Int, p: ActionProposal.Apply, f: Formatter): String? {
         turn(id) { it.copy(busy = true, problem = null) }
-        work {
-            try {
-                val s = store.current()
-                val batch = desk.apply(p.changes, p.lines.map { x -> LoggedLine(f.arg(x.title), x.field, x.before?.let(f::plain).orEmpty(), x.after?.let(f::plain).orEmpty()) }, s)
-                turn(id) { it.copy(done = index to batch) }
-                Diagnostics.event(TelemetryEvent.ASSISTANT_APPLIED)
-                withContext(Dispatchers.Main) { then(null) }
-            } catch (e: LedgerException) { turn(id) { it.copy(problem = f.t(e.key)) }; withContext(Dispatchers.Main) { then(f.t(e.key)) } } finally { turn(id) { it.copy(busy = false) } }
-        }
+        return try {
+            val batch = desk.apply(p.changes, p.lines.map { x -> LoggedLine(f.arg(x.title), x.field, x.before?.let(f::plain).orEmpty(), x.after?.let(f::plain).orEmpty()) }, store.current())
+            turn(id) { it.copy(done = index to batch) }
+            Diagnostics.event(TelemetryEvent.ASSISTANT_APPLIED)
+            null
+        } catch (e: LedgerException) { f.t(e.key).also { m -> turn(id) { it.copy(problem = m) } } } finally { turn(id) { it.copy(busy = false) } }
     }
 
     fun undo(id: Int) = work {
@@ -362,7 +395,8 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
 
     private companion object {
         const val MOST_CHARTS = 12
-        val WISH = Regex("""\b(?:change|edit|update|rename|move|transfer|set|raise|lower|increase|reduce|delete|remove|add|note|tick|check off|mark|correct|fix)\b|غي|عد|احذف|انقل|أضف|اضف|ارفع|خف""", RegexOption.IGNORE_CASE)
+        val tries = listOf("Add all categories", "Add expense 7,000 for lunch", "Put Reports on the bottom bar", "Move Accounts to the top of Home", "Switch to Pure AMOLED")
+        val WISH = Regex("""\b(?:change|edit|update|rename|move|transfer|set|raise|lower|increase|reduce|delete|remove|add|note|tick|check off|mark|correct|fix|put|switch|make|create|show|hide|restore|reset|replace|pay|log|record|use|divide|count)\b|غي|عد|احذف|انقل|أضف|اضف|ارفع|خف""", RegexOption.IGNORE_CASE)
     }
 }
 
@@ -405,7 +439,7 @@ fun CopilotScreen(s: FinanceState, vm: CopilotViewModel, plan: PlanViewModel, st
             }
             if (talk.on) VoicePanel(talk, s.settings, vm, { vm.interrupt(f) }) { mic(false) }
             else Row(Modifier.fillMaxWidth().sideScroll().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("How much can I spend today?", "Chart of my spending by weekday", "Pie chart of my spending by shop", "Compare this month with last month", "Projection of my savings for 5 years", "Burn-down pace of this month", "Show my notes", "Raise my Dining limit to 15%", "Show my cash flow", "Report of all categories", "Tell me a joke", "Forecast 90 days", "Show my spending month by month", "Check my finances", "What if I save 100,000 a month?", "Create a 50/30/20 budget", "Compare with last month", "How is my portfolio?", "How do I import a CSV file?").forEach { q -> f.t(q).let { x -> Chip(x) { send(x) } } }
+                listOf("How much can I spend today?", "Add all categories", "Add expense 7,000 for lunch", "Put Reports on the bottom bar", "Chart of my spending by weekday", "Pie chart of my spending by shop", "Compare this month with last month", "Projection of my savings for 5 years", "Burn-down pace of this month", "Show my notes", "Raise my Dining limit to 15%", "Show my cash flow", "Report of all categories", "Tell me a joke", "Forecast 90 days", "Show my spending month by month", "Check my finances", "What if I save 100,000 a month?", "Create a 50/30/20 budget", "Compare with last month", "How is my portfolio?", "How do I import a CSV file?").forEach { q -> f.t(q).let { x -> Chip(x) { send(x) } } }
             }
             Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(text, { text = it }, Modifier.weight(1f).testTag("copilot_input"), placeholder = { Text(t("Ask anything, or have a chart drawn")) }, shape = MaterialTheme.shapes.extraLarge, maxLines = 3, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send(text) }))
@@ -519,7 +553,7 @@ fun AnswerCard(a: CopilotAnswer, reworded: String?, f: Formatter, plan: PlanView
     }
 }
 
-/** Before and after of every step. Nothing is changed until Apply is tapped, and Undo takes all of it back. */
+/** Before and after of every step. Plain orders are done already when it appears, the rest waits for Apply; Undo takes all of it back. */
 @Composable
 private fun ApplyCard(p: ActionProposal.Apply, index: Int, choice: Boolean, turn: ChatTurn, vm: CopilotViewModel, f: Formatter, go: (String) -> Unit) {
     val mine = turn.done?.first == index
@@ -565,7 +599,7 @@ fun ChangesScreen(plan: PlanViewModel, onBack: () -> Unit) {
     val all by plan.changes.collectAsStateWithLifecycle()
     Screen(t("Changes by the assistant"), onBack, help = HelpPage.ASSISTANT) { inner ->
         ScreenList(inner) {
-            item { Hint(t("The assistant changes only what you approve. This list stays on this phone for 180 days.")) }
+            item { Hint(t("What you ask for in plain words is done at once and can be taken back. Deleting and big changes are shown first. This list stays on this phone for 180 days.")) }
             if (all.isEmpty()) item { EmptyState(Icons.Rounded.AutoAwesome, t("Nothing changed yet"), t("Ask for a change in your own words, such as: change yesterday's coffee to 4,000.")) }
             all.groupBy { it.batch }.entries.forEach { (batch, rows) ->
                 item(key = batch) {

@@ -7,7 +7,7 @@ object SetupChange {
     /** Never hides a category that is in use, pinned, or made by the person. [used] holds the ids that entries, budgets or bills point to. */
     fun plan(template: StarterTemplate, categories: List<Category>, used: Set<Long>, hide: Boolean, hasDollars: Boolean): SetupEffect {
         val setup = Starter.setup(template)
-        val wanted = setup.categories.filter { it.name !in setup.optional }
+        val wanted = setup.categories
         val tops = categories.filter { it.parentId == null }
         val inside = categories.filter { it.parentId != null }.groupBy { it.parentId }
         fun mine(c: StarterCategory) = tops.firstOrNull { it.kind == c.kind && it.name.equals(c.name, true) }

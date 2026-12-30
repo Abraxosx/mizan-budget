@@ -15,8 +15,8 @@ android {
         applicationId = "app.mizan.budget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1_000_018
-        versionName = "2.3.1"
+        versionCode = 1_000_019
+        versionName = "2.4.0"
     }
     signingConfigs {
         if (keystorePath != null) create("release") { storeFile = file(keystorePath); storePassword = System.getenv("MIZAN_KEYSTORE_PASSWORD"); keyAlias = System.getenv("MIZAN_KEY_ALIAS"); keyPassword = System.getenv("MIZAN_KEY_PASSWORD") }

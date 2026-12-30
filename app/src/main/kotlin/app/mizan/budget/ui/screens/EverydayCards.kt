@@ -1,5 +1,8 @@
 package app.mizan.budget.ui.screens
 
+import androidx.compose.ui.semantics.semantics
+import app.mizan.core.math.CashCheck
+import androidx.compose.runtime.saveable.Saver
 import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -254,29 +257,37 @@ fun CashCard(go: (String) -> Unit) = NoticeRow(Icons.Rounded.Payments, t("Time t
 fun CashCheckScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
     val f = fmt
     val wallets = cashAccounts(s)
-    var counted by remember { mutableStateOf(mapOf<Long, Long?>()) }
+    // The typed text outlives a turned phone and the lock, so what was counted has to as well.
+    var counted by rememberSaveable(stateSaver = Counted) { mutableStateOf(mapOf<Long, Long>()) }
     var spending by rememberSaveable { mutableStateOf(true) }
     Screen(t("Cash check"), onBack, help = HelpPage.CASH) { inner ->
         ScreenList(inner) {
             if (wallets.isEmpty()) { item { EmptyState(Icons.Rounded.Payments, t("No cash account"), t("Add an account of the type Cash first.")) }; return@ScreenList }
-            item { Hint(t("Count the money and type what is really there.")) }
+            item { Hint(t("Count the money in your wallet and type what is really there. Only this account counts, not your bank.")) }
             wallets.forEach { b ->
                 item(key = b.account.id) {
+                    val check = counted[b.account.id]?.let { CashCheck(b.current, it, b.account.currency) }
+                    fun money(v: Long) = f.money(v, b.account.currency)
                     SectionCard {
-                        ListRow(b.account.name, trailing = { Text(t("Mizan says %1", f.money(b.current, b.account.currency)), style = MaterialTheme.typography.bodyMedium) })
-                        AmountBox(counted[b.account.id], { v -> counted = counted + (b.account.id to v) }, t("Counted"), b.account.currency, Modifier.testTag("counted_${b.account.id}"))
-                        counted[b.account.id]?.let { v ->
-                            val gap = v - b.current
-                            VSpace(6.dp)
+                        Text(b.account.name, style = MaterialTheme.typography.titleMedium)
+                        CheckRow(t("Mizan expects"), money(b.current), "expected_${b.account.id}")
+                        if (b.current < 0) Hint(t("This account is below zero, which a wallet cannot be. Its starting amount or some income was never written down. Save the count and it is right again."), Modifier.testTag("below_zero"))
+                        VSpace(6.dp)
+                        AmountBox(counted[b.account.id], { v -> counted = if (v == null) counted - b.account.id else counted + (b.account.id to v) }, t("Counted"), b.account.currency, Modifier.testTag("counted_${b.account.id}"))
+                        if (check != null) {
+                            VSpace(8.dp)
+                            CheckRow(t("You counted"), money(check.counted))
+                            val color = when { check.matches -> moneyColors.income; check.difference < 0 -> moneyColors.expense; else -> moneyColors.warning }
                             Text(
-                                when { gap == 0L -> t("It matches."); gap < 0 -> t("%1 is missing", f.money(-gap, b.account.currency)); else -> t("%1 more than expected", f.money(gap, b.account.currency)) },
-                                Modifier.testTag("gap"), color = when { gap == 0L -> moneyColors.income; gap < 0 -> moneyColors.expense; else -> MaterialTheme.colorScheme.onSurface }, style = MaterialTheme.typography.titleSmall,
+                                when { check.matches -> t("Matches expected balance"); check.difference < 0 -> t("%1 less than expected", money(check.amount)); else -> t("%1 more than expected", money(check.amount)) },
+                                Modifier.padding(top = 4.dp).testTag("gap"), color = color, style = MaterialTheme.typography.titleMedium,
                             )
+                            check.meant?.let { m -> Hint(t("Did you mean %1? Type the whole amount.", money(m)), Modifier.testTag("cash_meant")) }
                         }
                     }
                 }
             }
-            val known = counted.filterValues { it != null }.mapValues { it.value!! }
+            val known = counted.filterKeys { id -> wallets.any { it.account.id == id } }
             if (wallets.any { b -> (known[b.account.id] ?: b.current) < b.current }) item {
                 SectionCard { SwitchRow(t("Count missing money as spending"), spending, t("Off keeps it out of your spending, as a plain correction.")) { spending = it } }
             }
@@ -284,6 +295,14 @@ fun CashCheckScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
         }
     }
 }
+
+@Composable
+private fun CheckRow(name: String, amount: String, tag: String = "") = Row(Modifier.fillMaxWidth().padding(top = 4.dp).semantics(mergeDescendants = true) {}.then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag)), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(amount, style = MaterialTheme.typography.titleSmall)
+}
+
+private val Counted = Saver<Map<Long, Long>, LongArray>({ m -> m.flatMap { listOf(it.key, it.value) }.toLongArray() }, { l -> l.toList().chunked(2).associate { it[0] to it[1] } })
 
 /** Amperes times the price of one. In Iraq the price is announced anew every month, so changing it takes one field. */
 @Composable

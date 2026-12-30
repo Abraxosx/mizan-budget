@@ -30,7 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import app.mizan.budget.ui.BottomSheet
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,13 +67,18 @@ import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.MizanViewModel
 import app.mizan.budget.ui.Motion
+import app.mizan.budget.ui.SectionCard
 import app.mizan.budget.ui.TextBox
+import app.mizan.budget.ui.VSpace
 import app.mizan.budget.ui.fmt
 import app.mizan.budget.ui.fullName
 import app.mizan.budget.ui.t
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
 import app.mizan.core.domain.KnowledgeBase
+import app.mizan.core.domain.ReadyCategories
+import app.mizan.core.domain.ReadyPlan
+import app.mizan.core.domain.Starter
 import app.mizan.core.domain.StarterCategory
 import app.mizan.core.math.Bucket
 import kotlinx.coroutines.Dispatchers
@@ -100,39 +105,110 @@ fun CategoryBox(s: FinanceState, options: List<Category>, selected: Category?, m
 }
 
 /** Changes to the list of categories from wherever one is being chosen. */
-class CategoryViewModel(private val ledger: RoomLedgerRepository) : MizanViewModel() {
+class CategoryViewModel(private val ledger: RoomLedgerRepository, private val settings: app.mizan.budget.data.SettingsStore) : MizanViewModel() {
     fun create(name: String, parent: Category?, kind: CategoryKind, place: Int, done: (Category) -> Unit) = work {
         val c = Category(parentId = parent?.id, name = name.trim(), kind = parent?.kind ?: kind, bucket = parent?.bucket ?: Bucket.WANTS, icon = parent?.icon ?: "category", color = parent?.color ?: AccountColors[place % AccountColors.size], sortOrder = place)
         val id = ledger.saveCategory(c)
         withContext(Dispatchers.Main) { done(c.copy(id = id)) }
     }
 
-    fun show(changes: Map<Long, Boolean>, done: () -> Unit) = work(done) {
+    /** [changes] are own categories that appear or go, [ready] what comes from the ready ones. */
+    fun show(changes: Map<Long, Boolean>, ready: ReadyPlan, done: () -> Unit) = work(done) {
         changes.forEach { (id, visible) -> ledger.setCategoryArchived(id, !visible) }
-        if (changes.isNotEmpty()) Messages.show("Categories changed", undo = { changes.forEach { (id, visible) -> ledger.setCategoryArchived(id, visible) } })
+        val before = if (ready.empty) null else ledger.applyReady(ready)
+        if (changes.isNotEmpty() || before != null) Messages.show("Categories changed", undo = { changes.forEach { (id, visible) -> ledger.setCategoryArchived(id, visible) }; before?.let { ledger.undoReady(it) } })
+    }
+
+    /** Exactly the ready categories that are ticked, saved at once. */
+    fun ready(categories: List<Category>, left: List<String>, done: () -> Unit) = work(done) {
+        val p = ReadyCategories.plan(categories, left)
+        settings.update { it.copy(readyAsked = true) }
+        if (p.empty) return@work
+        val before = ledger.applyReady(p)
+        Messages.show("Categories saved", undo = { ledger.undoReady(before) })
+    }
+
+    /** One tap: whatever is missing is added, whatever is hidden comes back. Nothing else changes. */
+    fun addAll(categories: List<Category>, done: () -> Unit = {}) = work(done) {
+        val p = ReadyCategories.all(categories)
+        settings.update { it.copy(readyAsked = true) }
+        if (p.empty) return@work Messages.show("All ready categories are in your list already.")
+        val before = ledger.applyReady(p)
+        Messages.show("All ready categories are in your list now", undo = { ledger.undoReady(before) })
+    }
+    fun leaveReady() = work { settings.update { it.copy(readyAsked = true) } }
+}
+
+/** All main categories with a tick: the own ones and every ready one, also those that are not in the list yet. */
+@Composable
+fun HideCategories(s: FinanceState, kinds: Set<CategoryKind>, onDismiss: () -> Unit) {
+    val vm = koinViewModel<CategoryViewModel>()
+    val f = fmt
+    val tops = remember(s.categories) { s.categories.filter { it.parentId == null && it.kind in kinds }.sortedBy { it.sortOrder } }
+    val more = remember(tops) { Starter.library.filter { c -> c.kind in kinds && tops.none { it.kind == c.kind && it.name.equals(c.name, true) } } }
+    val used = remember(s.transactions, s.context.budgets) {
+        buildSet { s.transactions.forEach { x -> (listOf(x.categoryId) + x.splits.map { it.categoryId }).forEach { id -> s.category(id)?.let { add(it.parentId ?: it.id) } } }; s.context.budgets.forEach { b -> b.budget.categoryIds.forEach { id -> s.category(id)?.let { add(it.parentId ?: it.id) } } }; tops.filter { it.pinned }.forEach { add(it.id) } }
+    }
+    val before = remember { tops.filter { it.archived }.map { it.id }.toSet() }
+    var off by rememberSaveable { mutableStateOf(before.toList()) }
+    var new by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val shown = tops.size - off.size + new.size
+    FormSheet(t("Choose what you see"), onDismiss, t("Save %1 categories", f.digits("$shown")), shown > 0, {
+        val left = ReadyCategories.left(s.categories)
+        val ready = if (new.isEmpty()) ReadyPlan(emptyList(), emptySet(), emptySet()) else ReadyCategories.plan(s.categories, left - new.toSet())
+        vm.show(tops.filter { (it.id in off) != (it.id in before) }.associate { it.id to (it.id !in off) }, ready, onDismiss)
+    }) {
+        Hint(t("Hidden categories keep their old entries, and you can bring them back here."))
+        TickAll(shown, tops.size + more.size, { off = emptyList(); new = more.map { it.name } }, null)
+        val idle = tops.filter { it.id !in used && it.id !in off }
+        SectionCard {
+            tops.forEach { c -> TickRow(f.t(c.name), c.icon, c.color, c.id !in off, "show_${c.name}", c.id) { on -> off = if (on) off - c.id else off + c.id } }
+            more.forEach { c -> TickRow(f.t(c.name), c.icon, c.color, c.name in new, "show_${c.name}") { on -> new = if (on) new + c.name else new - c.name } }
+        }
+        if (idle.isNotEmpty() && idle.size < tops.size) LinkButton({ off = off + idle.map { it.id } }, Modifier.testTag("hide_unused")) { Text(t("Untick all %1 without entries", f.digits("${idle.size}"))) }
     }
 }
 
-/** The main categories with a tick. What is unticked stays in old entries and is out of the way everywhere else. */
 @Composable
-private fun HideCategories(s: FinanceState, kinds: Set<CategoryKind>, vm: CategoryViewModel, onDismiss: () -> Unit) {
+private fun TickRow(name: String, icon: String, color: Int, on: Boolean, tag: String, id: Long? = null, onTick: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).testTag(tag).toggleable(on, role = Role.Checkbox, onValueChange = onTick).heightIn(min = 52.dp).padding(end = 12.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.Checkbox(on, null) }
+    CategoryDot(icon, color, size = 32.dp, id = id)
+    Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+}
+
+/** "28 of 30", and everything ticked with one tap. */
+@Composable
+fun TickAll(on: Int, all: Int, onAll: () -> Unit, onNone: (() -> Unit)? = null) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    Text(t("%1 of %2 chosen", fmt.digits("$on"), fmt.digits("$all")), Modifier.weight(1f).testTag("ticked"), style = MaterialTheme.typography.titleSmall)
+    LinkButton(onAll, Modifier.testTag("tick_all"), enabled = on < all) { Text(t("Select all")) }
+    if (onNone != null) LinkButton(onNone, Modifier.testTag("tick_none"), enabled = on > 0) { Text(t("None")) }
+}
+
+/** One tap brings every ready category that is missing or hidden. Without any there is nothing to see. */
+@Composable
+fun AddAllReady(s: FinanceState) {
+    val vm = koinViewModel<CategoryViewModel>()
+    if (remember(s.categories) { ReadyCategories.left(s.categories) }.isNotEmpty()) androidx.compose.material3.FilledTonalButton({ vm.addAll(s.categories) }, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp).testTag("add_all_ready")) { Text(t("Add all ready categories")) }
+}
+
+/** Says that ready categories are missing. The person decides, and is not asked again. */
+@Composable
+fun MissingCategories(s: FinanceState) {
+    val vm = koinViewModel<CategoryViewModel>()
     val f = fmt
-    val tops = remember(s.categories) { s.categories.filter { it.parentId == null && it.kind in kinds }.sortedBy { it.sortOrder } }
-    val used = remember(s.transactions, s.context.budgets) {
-        buildSet { s.transactions.forEach { x -> (listOf(x.categoryId) + x.splits.map { it.categoryId }).forEach { id -> s.category(id)?.let { add(it.parentId ?: it.id) } } }; s.context.budgets.forEach { b -> b.budget.categoryIds.forEach { id -> s.category(id)?.let { add(it.parentId ?: it.id) } } }; s.context.recurring.forEach { r -> s.category(r.categoryId)?.let { add(it.parentId ?: it.id) } } }
-    }
-    var off by remember { mutableStateOf(tops.filter { it.archived }.map { it.id }.toSet()) }
-    val before = remember { tops.filter { it.archived }.map { it.id }.toSet() }
-    FormSheet(t("Choose what you see"), onDismiss, t("Save"), off.size < tops.size, { vm.show(tops.filter { (it.id in off) != (it.id in before) }.associate { it.id to (it.id !in off) }, onDismiss) }) {
-        Hint(t("Hidden categories keep their old entries, and you can bring them back here."))
-        val idle = tops.filter { it.id !in used && it.id !in off }
-        if (idle.isNotEmpty() && idle.size < tops.size) OutlinedButton({ off = off + idle.map { it.id } }, Modifier.testTag("hide_unused")) { Text(t("Hide all %1 without entries", f.digits("${idle.size}"))) }
-        tops.forEach { c ->
-            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).testTag("show_${c.name}").toggleable(c.id !in off, role = Role.Checkbox) { off = if (it) off - c.id else off + c.id }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                androidx.compose.material3.Checkbox(c.id !in off, null)
-                CategoryDot(c.icon, c.color, size = 32.dp, id = c.id)
-                Text(f.t(c.name), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            }
+    val left = remember(s.categories) { ReadyCategories.left(s.categories) }
+    if (left.isEmpty()) return
+    val whole = left.count { '/' !in it }
+    SectionCard {
+        Text(if (whole > 0) t("Ready categories that you do not see: %1", f.digits("$whole")) else t("Ready subcategories that you do not see: %1", f.digits("${left.size}")), style = MaterialTheme.typography.titleMedium)
+        Hint(t("They are missing or hidden. Add them all at once; your own categories and entries stay as they are."))
+        VSpace(8.dp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Button({ vm.addAll(s.categories) }, Modifier.weight(1f).heightIn(min = 48.dp).testTag("add_all_ready")) { Text(t("Add all ready categories")) }
+            LinkButton({ vm.leaveReady() }, Modifier.testTag("leave_ready")) { Text(t("Leave it")) }
         }
     }
 }
@@ -188,13 +264,13 @@ private fun CategorySheet(s: FinanceState, options: List<Category>, selected: Ca
                                 }
                             }
                         }
-                        item(key = "hide") { LinkButton({ hiding = true }, Modifier.padding(top = 8.dp).testTag("hide_categories")) { Text(t("Hide categories you do not use")) } }
+                        item(key = "hide") { LinkButton({ hiding = true }, Modifier.padding(top = 8.dp).testTag("hide_categories")) { Text(t("Choose what you see")) } }
                     }
                 }
             }
         }
     }
-    if (hiding) HideCategories(s, options.map { it.kind }.toSet(), vm) { hiding = false }
+    if (hiding) HideCategories(s, options.map { it.kind }.toSet()) { hiding = false }
 }
 
 @Composable

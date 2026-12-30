@@ -17,7 +17,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,6 +106,7 @@ import app.mizan.budget.ui.screens.AssistantScreen
 import app.mizan.budget.ui.screens.BackupScreen
 import app.mizan.budget.ui.screens.BlueprintsScreen
 import app.mizan.budget.ui.screens.BucketsViewModel
+import app.mizan.budget.ui.screens.BottomBarScreen
 import app.mizan.budget.ui.screens.BudgetsScreen
 import app.mizan.budget.ui.screens.BusinessScreen
 import app.mizan.budget.ui.screens.CalculatorScreen
@@ -200,16 +203,36 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
     fun of(s: app.mizan.core.theme.IconStyle) = when (s) { app.mizan.core.theme.IconStyle.FILLED -> icon; app.mizan.core.theme.IconStyle.OUTLINED -> outlined; app.mizan.core.theme.IconStyle.TWO_TONE -> twoTone }
 }
 
-/** Four, so that two stand on each side of the + and it is in the middle. A fifth would push it aside. */
-private val tabs = listOf(
+/** The pages that are made to stand on their own. They keep the bar, whatever was put on it. */
+private val mainTabs = listOf(
     Tab("home", "Home", Icons.Rounded.Home, Icons.Outlined.Home, Icons.TwoTone.Home), Tab("transactions", "Entries", Icons.AutoMirrored.Rounded.List, Icons.AutoMirrored.Outlined.ListAlt, Icons.AutoMirrored.TwoTone.ListAlt),
     Tab("budgets", "Budgets", Icons.Rounded.PieChart, Icons.Outlined.PieChart, Icons.TwoTone.PieChart), Tab("tools", "Tools", Icons.Rounded.GridView, Icons.Outlined.GridView, Icons.TwoTone.GridView),
 )
 
-/** With less to see, the tools are what else there is. */
-private fun tabsFor(simple: Boolean): List<Tab> = if (simple) tabs.map { if (it.route == "tools") it.copy(label = "More") else it } else tabs
+/** Under a small picture there is room for one word. */
+private val short = mapOf(
+    "lists" to "Shopping", "family" to "Family", "divide" to "Divide", "recurring" to "Bills", "commitments" to "Installments", "goals" to "Goals", "categories" to "Categories", "whatif" to "Can I buy it?", "monthcost" to "Month cost",
+    "blueprints" to "Plans", "planned" to "Wait-first", "shortcuts" to "Shortcuts", "scenarios" to "Futures", "year" to "Year", "scan" to "Scan", "receipts" to "Receipts", "outings" to "Outings", "groups" to "Groups", "ious" to "IOUs",
+    "claims" to "Claims", "business" to "Business", "cards" to "Cards", "backup" to "Backup", "vault" to "IDs", "attachments" to "Files", "undo" to "Undo", "desktop" to "Computer", "rules" to "Rules", "rates" to "Rates",
+)
 
-internal fun navItems(s: app.mizan.core.theme.IconStyle): List<ImageVector> = tabs.map { it.of(s) }
+/** Every place that can stand on the bar. The names in full are the ones of [barPlaces]. */
+private val allTabs: Map<String, Tab> by lazy {
+    (mainTabs + app.mizan.budget.ui.screens.toolGroups.flatMap { it.second }.map { Tab(it.route, short[it.route] ?: it.name, it.icon, it.icon, it.icon) }).associateBy { it.route }
+}
+internal val barRoutes: Set<String> get() = allTabs.keys
+/** Route, name and picture of what can stand on the bar, in the order in which it is offered. */
+internal val barPlaces: List<Pair<String, List<app.mizan.budget.ui.screens.Place>>> by lazy {
+    listOf("Main pages" to mainTabs.map { app.mizan.budget.ui.screens.Place(it.label, it.route, it.icon, 0xFF1F8A5F) }) + app.mizan.budget.ui.screens.toolGroups
+}
+
+/** Two for the left of the + and two for its right. */
+internal fun barOf(s: app.mizan.budget.data.AppSettings): List<String> = app.mizan.core.domain.BottomTabs.read(s.bottomTabs, barRoutes)
+
+/** With less to see, the tools are what else there is. */
+private fun tabsFor(routes: List<String>, simple: Boolean): List<Tab> = routes.map { allTabs.getValue(it) }.map { if (simple && it.route == "tools") it.copy(label = "More") else it }
+
+internal fun navItems(s: app.mizan.core.theme.IconStyle, routes: List<String> = app.mizan.core.domain.BottomTabs.DEFAULT): List<ImageVector> = tabsFor(routes, false).map { it.of(s) }
 
 object MizanNavigation {
     private val WIDE = 700.dp
@@ -274,7 +297,11 @@ object MizanNavigation {
         val here = entry?.destination?.route ?: "home"
         LaunchedEffect(here) { Diagnostics.screen(here) }
         val wide = isWide(width)
-        val onTab = tabs.any { it.route == here }
+        val bar = remember(ui.settings.bottomTabs) { barOf(ui.settings) }
+        val page = here.substringBefore('?')
+        val main = mainTabs.any { it.route == page }
+        // Somebody may have taken Home off the bar. The main pages keep it anyway, or there would be no way on from them.
+        val onTab = main || page in bar
 
         fun go(route: String) {
             if (route.startsWith("log?")) quick.openText(android.net.Uri.parse("mizan://x/$route").getQueryParameter("text").orEmpty(), TxSource.VOICE)
@@ -284,10 +311,11 @@ object MizanNavigation {
             else if (route.startsWith("transactions")) {
                 ledger.setFilter { filterFrom(route) }
                 if (route == "transactions" || here == "transactions") nav.tab("transactions") else nav.navigate("entries") { launchSingleTop = true }
-            } else if (tabs.any { it.route == route }) nav.tab(route)
+            } else if (mainTabs.any { it.route == route } || route in bar) nav.tab(route)
             else nav.navigate(route) { launchSingleTop = true }
         }
         LaunchedEffect(target) { if (target != null) { go(target); onTarget() } }
+        fun onBar(route: String) { if (route == "transactions") ledger.setFilter { TransactionFilter() }; if (route == "scan") go(route) else nav.tab(route) }
 
         var touring by rememberSaveable { mutableStateOf(false) }
         val help = remember(nav, quick) { HelpActions(::go, { quick.openNew() }, { quick.openSalary() }, { quick.openSavings() }, { touring = true }) }
@@ -295,13 +323,16 @@ object MizanNavigation {
             if (ui.settings.demo) DemoBanner { app.leaveDemo() }
             Row(Modifier.weight(1f).then(if (ui.settings.demo) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
             if (wide) NavigationRail(containerColor = MaterialTheme.colorScheme.background, header = { AddButton(quick, 60.dp, ::go) }) {
-                tabsFor(ui.settings.simpleMode).forEach { x -> NavigationRailItem(x.route == here, { if (x.route == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x.route) }, { Icon(x.icon, null) }, Modifier.testTag("tab_${x.route}"), label = { Text(t(x.label), maxLines = 1) }) }
+                tabsFor(bar, ui.settings.simpleMode).forEach { x -> NavigationRailItem(x.route == page, { onBar(x.route) }, { Icon(x.icon, null) }, Modifier.testTag("tab_${x.route}"), label = { Text(t(x.label), maxLines = 1) }) }
             }
             Box(Modifier.weight(1f)) {
-                val bottom = if (onTab && !wide) 80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                Graph(nav, s, app, quick, ledger, tools, PaddingValues(bottom = bottom), wide, ::go)
+                val under = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val bottom = if (wide || !onTab) under else if (main) 80.dp + under else 0.dp
+                // The main pages scroll behind the bar. A tool that was put on the bar ends above it, whatever it has at its lower edge.
+                val above = if (onTab && !main && !wide) Modifier.padding(bottom = 80.dp + under).consumeWindowInsets(PaddingValues(bottom = 80.dp + under)) else Modifier
+                Box(above) { Graph(nav, s, app, quick, ledger, tools, PaddingValues(bottom = bottom), wide, bar, ::go) }
                 // The button is part of the bar, so it can never lie over anything on the page.
-                if (onTab && !wide) BottomBar(here, ui.settings.simpleMode, Modifier.align(Alignment.BottomCenter), { AddButton(quick, 52.dp, ::go) }) { x -> if (x == "transactions") ledger.setFilter { TransactionFilter() }; nav.tab(x) }
+                if (onTab && !wide) BottomBar(page, tabsFor(bar, ui.settings.simpleMode), Modifier.align(Alignment.BottomCenter), { AddButton(quick, 52.dp, ::go) }, { go("bottombar") }, ::onBar)
             }
             }
         } }
@@ -357,15 +388,17 @@ private fun AddButton(quick: QuickAddViewModel, size: Dp, go: (String) -> Unit) 
     }
 }
 
-/** Two tabs, the +, two tabs. The four are equally wide, and the + is laid over the exact middle instead of being counted along. */
+/** Two tabs, the +, two tabs. The four are equally wide, and the + is laid over the exact middle instead of being counted along. Holding a tab opens the page where they are chosen. */
 @Composable
-internal fun BottomBar(here: String, simple: Boolean, modifier: Modifier, add: @Composable () -> Unit, onTab: (String) -> Unit) {
-    val shown = tabsFor(simple)
+internal fun BottomBar(here: String, routes: List<String>, simple: Boolean, modifier: Modifier, add: @Composable () -> Unit, onHold: () -> Unit = {}, onTab: (String) -> Unit) = BottomBar(here, tabsFor(routes, simple), modifier, add, onHold, onTab)
+
+@Composable
+private fun BottomBar(here: String, shown: List<Tab>, modifier: Modifier, add: @Composable () -> Unit, onHold: () -> Unit, onTab: (String) -> Unit) {
     @Composable fun bar(height: Dp) = Box(Modifier.fillMaxWidth().height(height).testTag("bottom_bar"), contentAlignment = Alignment.Center) {
         Row(Modifier.fillMaxSize().padding(horizontal = 8.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-            shown.take(2).forEach { Item(it, here, onTab) }
+            app.mizan.core.domain.BottomTabs.SIZE.let { shown.take(it / 2) }.forEach { Item(it, here, onHold, onTab) }
             androidx.compose.foundation.layout.Spacer(Modifier.width(72.dp))
-            shown.drop(2).forEach { Item(it, here, onTab) }
+            shown.drop(app.mizan.core.domain.BottomTabs.SIZE / 2).forEach { Item(it, here, onHold, onTab) }
         }
         add()
     }
@@ -376,25 +409,30 @@ internal fun BottomBar(here: String, simple: Boolean, modifier: Modifier, add: @
     androidx.compose.material3.Surface(modifier.padding(WindowInsets.navigationBars.asPaddingValues()).padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth(), shape = shape, color = color, border = s.border ?: androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shadowElevation = 6.dp) { bar(68.dp) }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.Item(x: Tab, here: String, onTab: (String) -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.Item(x: Tab, here: String, onHold: () -> Unit, onTab: (String) -> Unit) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val on = x.route == here
     val active = androidx.compose.ui.graphics.Color(style.tokens.navActive); val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val icons = style.look.nav == app.mizan.core.theme.NavStyle.ICONS
     Column(
-        Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.large).selectable(on, role = androidx.compose.ui.semantics.Role.Tab) { onTab(x.route) }.testTag("tab_${x.route}"),
+        Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.large)
+            .combinedClickable(role = androidx.compose.ui.semantics.Role.Tab, onLongClickLabel = t("Customize bottom bar"), onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onHold() }) { onTab(x.route) }
+            .semantics { selected = on }.testTag("tab_${x.route}"),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(56.dp, 32.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (on) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.Center) {
             Icon(x.of(style.look.icons), if (icons) t(x.label) else null, Modifier.size(24.dp), tint = if (on) active else quiet)
         }
-        if (!icons) Text(t(x.label), Modifier.padding(top = 4.dp), maxLines = 1, softWrap = false, style = tabLabel(), color = if (on) active else quiet)
+        // The name of a tool can be longer than the ones the bar was drawn for. It gets smaller before it is cut.
+        if (!icons) tabLabel().let { st -> androidx.compose.foundation.text.BasicText(t(x.label), Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp), style = st.copy(color = if (on) active else quiet, textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(st.fontSize * 0.72f, st.fontSize, 0.25.sp)) }
     }
 }
 
 @Composable
 private fun Graph(
-    nav: NavHostController, s: FinanceState, app: AppViewModel, quick: QuickAddViewModel, ledger: TransactionsViewModel, tools: ToolsViewModel, padding: PaddingValues, wide: Boolean, go: (String) -> Unit,
+    nav: NavHostController, s: FinanceState, app: AppViewModel, quick: QuickAddViewModel, ledger: TransactionsViewModel, tools: ToolsViewModel, padding: PaddingValues, wide: Boolean, bar: List<String>, go: (String) -> Unit,
 ) {
     val plan = koinViewModel<PlanViewModel>()
     // Fresh while the app is in front, quiet when nobody looks.
@@ -408,7 +446,7 @@ private fun Graph(
     val back: () -> Unit = { if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.popBackStack() }
     // Slides follow the reading direction.
     val sign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
-    val isTab = remember { { route: String? -> tabs.any { it.route == route } } }
+    val isTab = remember(bar) { { route: String? -> route != null && (mainTabs.any { it.route == route } || route.substringBefore('?') in bar) } }
     SharedTransitionLayout { NavHost(
         nav, "home", Modifier.fillMaxSize(),
         enterTransition = { if (isTab(targetState.destination.route)) fadeIn(tween(Motion.ENTER)) else slideInHorizontally(tween(Motion.ENTER)) { sign * it / 8 } + fadeIn(tween(Motion.ENTER)) },
@@ -485,7 +523,8 @@ private fun Graph(
         composable("setup") { SetupScreen(s, app, back, go) }
         composable("integrity") { IntegrityScreen(tools, back) }
         composable("tools") { ToolsHubScreen(s.settings, app, padding, go) }
-        composable("customize") { EditHomeScreen(s.settings, app, back) }
+        composable("customize") { EditHomeScreen(s.settings, app, go, back) }
+        composable("bottombar") { BottomBarScreen(s.settings, app, back) }
         composable("settings") { SettingsScreen(s, tools, back, go) }
         composable("appearance") { AppearanceScreen(s, app, tools, back) }
         composable("look") { AppearanceStudio(s.settings, app, koinViewModel<LooksViewModel>(), back, go) }

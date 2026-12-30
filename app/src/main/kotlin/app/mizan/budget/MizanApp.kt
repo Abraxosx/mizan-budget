@@ -141,7 +141,7 @@ val appModule: Module = module {
     single { PinHasher() }
     single { DemoHousehold(get(), get(), get(), get(), get(), get(), get()) }
     single { OneTap(get(), get()) }
-    single { ChangeExecutor(get(), get(), get(), get(), get(), get(), get()) }
+    single { ChangeExecutor(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { AppLock(get(), get(), get(), get()) }
     single { Copilot(knowledge(get(), Strings.resolve(""))).also { it.talk = smallTalk(get(), Strings.resolve("")) } }
     viewModel { ScanViewModel(get(), get(), get()) }
@@ -151,12 +151,12 @@ val appModule: Module = module {
     viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get(), get()) }
     viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
-    viewModel { CopilotViewModel(get(), get(), get(), get(), get(), get(), get(), app.mizan.budget.ai.Speaker(androidContext())) }
+    viewModel { CopilotViewModel(get(), get(), get(), get(), get(), get(), get(), app.mizan.budget.ai.Speaker(androidContext()), get()) }
     viewModel { app.mizan.budget.ui.screens.ExtrasViewModel(get<MizanDatabase>().links(), get(), get(), get(), get(), get(), get()) }
     viewModel { WealthViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { ShoppingViewModel(get(), get(), get(), get()) }
     viewModel { BucketsViewModel(get(), get()) }
-    viewModel { CategoryViewModel(get()) }
+    viewModel { CategoryViewModel(get(), get()) }
     viewModel { TogetherViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { app.mizan.budget.ui.screens.ShareViewModel(get(), get(), get(), get()) }
     viewModel { app.mizan.budget.ui.screens.VaultViewModel(get(), get(), get(), get()) }
@@ -200,6 +200,8 @@ class MizanApp : Application() {
         }
         if (settings.now().homeLayout < 3) settings.update { val (order, hidden) = HomeCard.withShortcuts(it.homeCards, it.hiddenCards); it.copy(homeLayout = 3, homeCards = order, hiddenCards = hidden) }
         if (settings.now().homeLayout < 4) settings.update { if (HomeCard.isDefault16(it.homeCards, it.hiddenCards)) it.copy(homeLayout = 4, homeCards = HomeCard.entries.toList(), hiddenCards = HomeCard.HIDDEN, compactCards = HomeCard.COMPACT) else it.copy(homeLayout = 4) }
+        // Accounts first, the entries right under what remains, Insights and Reports one tap away. An own arrangement stays.
+        if (settings.now().homeLayout < 5) settings.update { if (HomeCard.isDefault23(it.homeCards, it.hiddenCards)) it.copy(homeLayout = 5, homeCards = HomeCard.entries.toList()) else it.copy(homeLayout = 5) }
         if (!s.liveChosen) {
             val local = s.baseCurrency == s.streetCurrency
             val own = !s.streetOn && fx.quotes().first().any { it.manual && it.base == "USD" && it.quote == s.streetCurrency }

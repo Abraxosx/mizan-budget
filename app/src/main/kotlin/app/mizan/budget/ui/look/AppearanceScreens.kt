@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.ViewWeek
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
@@ -176,7 +177,9 @@ fun AppearanceStudio(c: AppSettings, app: AppViewModel, vm: LooksViewModel, onBa
                     ChoiceChips(CurrencyStyle.entries.toList(), a.currency, { f.t(when (it) { CurrencyStyle.SMALLER -> "Smaller currency"; CurrencyStyle.SAME -> "Same size"; CurrencyStyle.CODE -> "Code, such as USD" }) }) { v -> vm.set { it.copy(currency = v) } }
                 } }
                 item(key = "nav") { SectionCard {
-                    CardTitle(t("Bottom bar and icons")); VSpace(8.dp)
+                    CardTitle(t("Bottom bar and icons")); VSpace(4.dp)
+                    Box(Modifier.testTag("open_bottombar")) { NavRow(t("Customize bottom bar"), Icons.Rounded.ViewWeek, t("Put any page or tool beside the +"), 0xFF4A6FA5) { go("bottombar") } }
+                    VSpace(8.dp)
                     ChoiceChips(NavStyle.entries.toList(), a.nav, { f.t(when (it) { NavStyle.DOCKED -> "Solid"; NavStyle.PILL -> "Floating"; NavStyle.ICONS -> "Only icons" }) }) { v -> vm.set { it.copy(nav = v) } }
                     VSpace(8.dp)
                     ChoiceChips(IconStyle.entries.toList(), a.icons, { f.t(when (it) { IconStyle.FILLED -> "Filled"; IconStyle.OUTLINED -> "Outlined"; IconStyle.TWO_TONE -> "Two tones" }) }) { v -> vm.set { it.copy(icons = v) } }

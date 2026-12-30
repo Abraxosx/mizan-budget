@@ -6,7 +6,7 @@ enum class StarterTemplate(val title: String, val summary: String) {
     MINIMAL("Minimal", "A few categories and one cash account."),
     FIFTY_THIRTY_TWENTY("50/30/20", "Needs, wants and savings already sorted."),
     ZERO_BASED("Divide everything", "Plan where all of your income goes."),
-    FREELANCER("Freelancer or multi-currency", "Extra categories for business and taxes, and a dollar account."),
+    FREELANCER("Freelancer or multi-currency", "All categories, and a dollar account beside the others."),
     BLANK("Start blank", "Nothing set up. Add your own."),
 }
 
@@ -15,7 +15,7 @@ data class StarterChild(val name: String, val icon: String)
 /** Names are English keys. They are stored as they are and translated when shown, so changing the language changes them too. */
 data class StarterCategory(val name: String, val kind: CategoryKind, val bucket: Bucket, val icon: String, val color: Int, val children: List<StarterChild> = emptyList())
 
-data class StarterSetup(val categories: List<StarterCategory>, val extraUsdAccount: Boolean = false, val savingsGoalBps: Long = 0, /** Offered, but not chosen until the person taps it. */ val optional: Set<String> = emptySet())
+data class StarterSetup(val categories: List<StarterCategory>, val extraUsdAccount: Boolean = false, val savingsGoalBps: Long = 0)
 
 object Starter {
     /** "Fuel:fuel, Parking:parking" is a list of subcategories with their icons. */
@@ -60,18 +60,16 @@ object Starter {
         groceries, dining, vehicle, transport, housing, utilities, household, upkeep, health, children, education, shopping, care, entertainment, subscriptions, fitness, travel, gifts, giving, family, fees, pets, other,
         savings, debt, extraDebt, salary, businessIncome, otherIncome,
     )
-    /** What not everybody has. It is one tap away at the start and later on the Categories page. */
-    private val rare = setOf("Pets", "Fitness", "Family support", "Business income")
-
     /** Everything that can be added on the Categories page. */
     val library: List<StarterCategory> = full.dropLast(3) + business + full.takeLast(3)
 
+    /** Nothing is left out behind the back of a person: only who asks for a few gets a few. */
     fun setup(t: StarterTemplate): StarterSetup = when (t) {
         StarterTemplate.BLANK -> StarterSetup(emptyList())
         StarterTemplate.MINIMAL -> StarterSetup(listOf(groceries, transport, utilities, dining, shopping, health, salary, otherIncome).map { it.copy(children = emptyList()) })
-        StarterTemplate.FIFTY_THIRTY_TWENTY -> StarterSetup(full, savingsGoalBps = 2_000, optional = rare)
-        StarterTemplate.ZERO_BASED -> StarterSetup(full, optional = rare)
-        StarterTemplate.FREELANCER -> StarterSetup(library, extraUsdAccount = true, optional = rare - "Business income")
+        StarterTemplate.FIFTY_THIRTY_TWENTY -> StarterSetup(library, savingsGoalBps = 2_000)
+        StarterTemplate.ZERO_BASED -> StarterSetup(library)
+        StarterTemplate.FREELANCER -> StarterSetup(library, extraUsdAccount = true)
     }
 
     private val parentOf: Map<String, String> = library.flatMap { p -> p.children.map { it.name to p.name } }.toMap()

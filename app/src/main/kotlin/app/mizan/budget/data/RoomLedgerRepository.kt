@@ -156,6 +156,22 @@ class RoomLedgerRepository(
         added
     }
 
+    class ReadyBefore(val added: List<Long>, val archived: Map<Long, Boolean>)
+
+    /** Brings the ready categories to what was ticked, in one go. Nothing is deleted: what is unticked is only hidden. */
+    suspend fun applyReady(p: app.mizan.core.domain.ReadyPlan): ReadyBefore = db.withTransaction {
+        val there = dao.categoriesNow()
+        val before = there.filter { it.id in p.show || it.id in p.hide || it.parentId in p.hide }.associate { it.id to it.archived }
+        p.show.forEach { dao.archiveOne(it, false) }
+        p.hide.forEach { dao.archiveCategory(it, true) }
+        ReadyBefore(addCategories(p.add), before)
+    }
+    suspend fun undoReady(b: ReadyBefore) = db.withTransaction {
+        // Subcategories first, so none of them is left without its category.
+        b.added.reversed().forEach { moveToTrash(TrashKind.CATEGORY, it) }
+        b.archived.forEach { (id, was) -> dao.archiveOne(id, was) }
+    }
+
     override suspend fun setCategoryArchived(id: Long, archived: Boolean) = dao.archiveCategory(id, archived)
 
     /** Undoes an import completely. Entries left in the trash would still count as "already in Mizan" the next time. */

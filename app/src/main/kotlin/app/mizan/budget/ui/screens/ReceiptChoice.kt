@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.MizanDialog
 import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Restaurant
-import androidx.compose.material3.AlertDialog
 import app.mizan.budget.ui.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -125,7 +125,7 @@ internal fun WarrantyPicker(from: CalendarDate, until: CalendarDate?, onChange: 
 @Composable
 internal fun TwiceDialog(x: Transaction, vm: QuickAddViewModel, onDone: () -> Unit) {
     val f = fmt
-    AlertDialog(
+    MizanDialog(
         { vm.notTwice() }, title = { Text(t("Write it down twice?")) },
         text = { Text(t("%1 was saved a moment ago with the same amount: %2.", x.payee.ifBlank { f.t("An entry") }, f.money(kotlin.math.abs(x.amount), x.currency, reveal = true))) },
         confirmButton = { TextButton({ vm.notTwice(); vm.save(sure = true, onDone = onDone) }, Modifier.testTag("twice_yes")) { Text(t("Save anyway")) } },

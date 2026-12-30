@@ -78,6 +78,10 @@ def main():
                 continue
             if shown or looks_like_text:
                 keys.add(s)
+    # The words of the tools are matched. Shown are only the answers and the names of the colours.
+    tools = (DOMAIN / "AssistantTools.kt").read_text(encoding="utf-8")
+    keys |= {m.replace('\\"', '"') for m in re.findall(r'(?:Msg\((?:if \([^"]*\) )?|h\.shown\(|(?<=else ))"((?:[^"\\\n]|\\.)*)"', tools) if m and " " in m or m in ("Me", "Expense")}
+    keys |= set(re.findall(r'"([A-Z][a-z ]+)" to 0x', tools))
     names = "Saturday Sunday Monday Tuesday Wednesday Thursday Friday".split()
     keys |= set(names) | {n[:3] for n in names} | {"Expense", "Income", "Transfer", "Adjustment"}
     data = {k: k for k in sorted(keys)}

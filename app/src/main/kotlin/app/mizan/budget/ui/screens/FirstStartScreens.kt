@@ -105,11 +105,11 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
     val scope = rememberCoroutineScope()
     val pages = FirstPage.entries
     val pager = rememberPagerState { pages.size }
-    var template by rememberSaveable { mutableStateOf(StarterTemplate.FIFTY_THIRTY_TWENTY) }
+    var template by rememberSaveable { mutableStateOf(StarterTemplate.ZERO_BASED) }
     var currency by rememberSaveable { mutableStateOf(settings.baseCurrency) }
     var payday by rememberSaveable { mutableStateOf(BudgetCycle.Monthly(1).encode()) }
     // What is left out, as [StarterChoice] names it. Categories typed here are kept as typed.
-    var skipped by rememberSaveable { mutableStateOf(Starter.setup(template).optional.toList()) }
+    var skipped by rememberSaveable { mutableStateOf(listOf<String>()) }
     var added by rememberSaveable { mutableStateOf(listOf<String>()) }
     var typed by rememberSaveable { mutableStateOf("") }
     var wallets by rememberSaveable(stateSaver = StartingAccounts) { mutableStateOf(listOf<Account>()) }
@@ -160,13 +160,16 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
                         FirstPage.MODE -> Page(page, t("Choose your savings plan"), t("It says how much of your income is for what. You find it again under Budgets and Savings, and can change it any time."), ::next) {
                             PlanChoice(MoneyPlan.read(planned), sampleSalary(currency), currency) { planned = it.write() }
                         }
-                        FirstPage.CATEGORIES -> Page(page, t("Pick your categories"), t("Open a category to see its subcategories. Untick what you do not need, or add your own. You can change all of this later."), { add(); next(it) }) {
+                        FirstPage.CATEGORIES -> Page(page, t("Pick your categories"), t("All of them are ticked. Untick what you do not need, or add your own. You can change this any time under Budgets."), { add(); next(it) }) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(StarterTemplate.MINIMAL to "Only a few", StarterTemplate.FIFTY_THIRTY_TWENTY to "The usual ones", StarterTemplate.FREELANCER to "With business and dollars", StarterTemplate.BLANK to "None").forEach { (x, name) ->
-                                    Chip(t(name), template == x, modifier = Modifier.testTag("start_${x.name.lowercase()}")) { template = x; skipped = Starter.setup(x).optional.toList() }
+                                listOf(StarterTemplate.ZERO_BASED to "All categories", StarterTemplate.FREELANCER to "All, and a dollar account", StarterTemplate.MINIMAL to "Only a few", StarterTemplate.BLANK to "None").forEach { (x, name) ->
+                                    Chip(t(name), template == x, modifier = Modifier.testTag("start_${x.name.lowercase()}")) { template = x; skipped = emptyList() }
                                 }
                             }
-                            StarterChoice(Starter.setup(template).categories, skipped) { skipped = it }
+                            Starter.setup(template).categories.let { l ->
+                                if (l.isNotEmpty()) TickAll(l.count { it.name !in skipped }, l.size, { skipped = emptyList() }) { skipped = l.map { it.name } }
+                                StarterChoice(l, skipped) { skipped = it }
+                            }
                             if (added.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 added.forEach { name -> Chip(name, true) { added = added - name } }
                             }
@@ -192,16 +195,16 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
 @Composable
 private fun QuickStart(settings: AppSettings, app: AppViewModel, currency: String, onCurrency: (String) -> Unit, onDismiss: () -> Unit) {
     val f = fmt
-    var simple by rememberSaveable { mutableStateOf(true) }
+    var simple by rememberSaveable { mutableStateOf(false) }
     var starting by rememberSaveable { mutableStateOf(false) }
     FormSheet(t("Start in 10 seconds"), onDismiss, t("Start"), !starting, {
         starting = true
         app.update { it.copy(simpleMode = simple) }
-        app.finishOnboarding(StarterTemplate.MINIMAL, currency, BudgetCycle.Monthly(1), settings.language, f.strings) { starting = false }
+        app.finishOnboarding(StarterTemplate.ZERO_BASED, currency, BudgetCycle.Monthly(1), settings.language, f.strings) { starting = false }
     }) {
         CurrencyPicker(t("Main currency"), Currencies.of(currency)) { onCurrency(it.code) }
         SwitchRow(t("Simple mode"), simple, t("Only Home, entries, limits and the most needed tools. Everything else waits until you switch this off.")) { simple = it }
-        Hint(t("You start with one cash account and a few categories. Accounts, payday and a plan can be added at any time."))
+        Hint(t("You start with one cash account and all categories. Accounts, payday and a plan can be added at any time."))
     }
 }
 

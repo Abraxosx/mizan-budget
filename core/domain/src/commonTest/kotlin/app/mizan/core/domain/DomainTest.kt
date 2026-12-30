@@ -611,7 +611,6 @@ class StarterTest {
         assertEquals(emptyList(), all.groupBy { it }.filter { it.value.size > 1 }.keys.toList())
         assertTrue(Starter.library.first { it.name == "Vehicle" }.children.map { it.name }.containsAll(listOf("Fuel", "Leasing", "Parking", "Car rental", "Car insurance", "Maintenance")))
         assertTrue(all.size > 180, "${all.size}")
-        for (t in StarterTemplate.entries) assertTrue(Starter.setup(t).categories.map { it.name }.containsAll(Starter.setup(t).optional))
         assertEquals(listOf("Parking", "Vehicle", "Transport"), Starter.path("Parking"))
         assertEquals(listOf("Groceries"), Starter.path("Groceries"))
         assertTrue(Starter.setup(StarterTemplate.FREELANCER).extraUsdAccount)

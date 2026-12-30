@@ -10,7 +10,7 @@ import app.mizan.core.math.Recurrence
 class Figure(val amount: Long, val start: Int, val end: Int)
 
 /** Settings the assistant may change. Locks, passwords and backups are not among them on purpose. */
-enum class AppSetting(val title: String) { THEME("Theme"), HIDE_BALANCES("Hide balances"), LANGUAGE("Language"), SUMMARY("Summary") }
+enum class AppSetting(val title: String) { THEME("Theme"), HIDE_BALANCES("Hide balances"), LANGUAGE("Language"), SUMMARY("Summary"), SIMPLE("Simple mode"), DIGITS("Eastern Arabic digits"), COMPACT("Compact") }
 
 /** What the assistant may look at and change besides the figures in [FinanceContext]. */
 data class Records(
@@ -21,6 +21,11 @@ data class Records(
     val contributions: List<GoalContribution> = emptyList(),
     /** The shared space, cut down to what this member may see. */
     val family: FamilyState? = null,
+    /** The arrangement of the app itself. Without it the assistant leaves Home, the bar and the themes alone. */
+    val app: AppState? = null,
+    val installments: List<Installment> = emptyList(),
+    val circles: List<SavingsCircle> = emptyList(),
+    val groups: List<SplitGroup> = emptyList(),
 )
 
 /** One typed step of a request. All steps of a request are carried out together or not at all. */
@@ -33,6 +38,21 @@ sealed interface Change {
     /** Money that really moves: into another account or into a goal. [amount] is in the currency of [from]. */
     data class Move(val from: Account, val to: Account?, val goal: Goal?, val amount: Long, val note: String = "") : Change
     data class Setting(val key: AppSetting, val before: String, val after: String) : Change
+    /** Every ready category that is missing or hidden. */
+    data class Ready(val plan: ReadyPlan) : Change
+    data class NewCategory(val category: Category, val limit: Long, val shareBps: Long? = null) : Change
+    /** A new entry. With [ways] it is shared, and only the first part counts as spending. */
+    data class Entry(val draft: EntryDraft, val currency: String, val ways: Int = 1) : Change
+    data class Bar(val before: List<String>, val after: List<String>) : Change
+    data class Home(val before: HomeState, val after: HomeState, val names: Map<String, String>) : Change
+    data class Theme(val before: Named?, val after: Named) : Change
+    /** The colour of an account, a category or a goal. */
+    data class Paint(val any: Any, val color: Int, val name: String) : Change
+    data class Plan(val before: app.mizan.core.math.MoneyPlan?, val after: app.mizan.core.math.MoneyPlan) : Change
+    /** What a hundred dollars cost in the main currency. */
+    data class Rate(val hundred: Long) : Change
+    /** The next part of an installment plan or a circle. */
+    data class Pay(val kind: String, val id: Long, val name: String, val amount: Long, val accountId: Long) : Change { companion object { const val INSTALLMENT = "installment"; const val CIRCLE = "circle" } }
 }
 
 /** One line of the card a person sees before anything happens. [field] is a word the app translates. */
@@ -46,13 +66,20 @@ class Commands(private val book: Copilot) {
     /** [choices] are the possible meanings when a sentence fits several records. [subject] is what "it" means next time. */
     class Plan(val changes: List<Change>, val problems: List<Msg>, val choices: List<Change>, val subject: Any?)
 
-    private enum class Op { SET, UP, DOWN, RENAME, MOVE, DELETE, ADD, TICK, UNTICK, SAVE, HIDE, SHOW, ON, OFF, NOTE, PAUSE, RESUME, KEEP }
+    internal enum class Op { SET, UP, DOWN, RENAME, MOVE, DELETE, ADD, TICK, UNTICK, SAVE, HIDE, SHOW, ON, OFF, NOTE, PAUSE, RESUME, KEEP, LOG, RESET, PAINT, COUNT, PAY, ALWAYS, DIVIDE, SPLIT }
     private enum class Noun { SHORTCUT, LIMIT, BILL, CATEGORY, GOAL, DEBT, ACCOUNT, ITEM, ENTRY }
 
     /** A part of the request in lower case, with the same text as it was written beside it. */
     private class Clause(val q: String, val raw: String, val op: Op, val rest: IntRange)
 
-    private inner class Reader(val c: FinanceContext, val r: Records, val figures: (String) -> List<Figure>, val quotes: List<String>, last: Any?) {
+    private inner class Reader(override val c: FinanceContext, override val r: Records, val figures: (String) -> List<Figure>, val quotes: List<String>, last: Any?, val entryOf: (String) -> Change.Entry?) : ToolHost {
+        override fun step(key: String, x: Change, subject: Any?) { steps[key] = x; if (subject != null) it = subject }
+        override fun made(key: String): Change? = steps[key]
+        override fun problem(m: Msg) { problems += m }
+        override fun figures(s: String): List<Figure> = figures.invoke(s)
+        override fun shown(name: String): String = book.shownName(name)
+        private val tools = AssistantTools(this)
+
         var it: Any? = last
         val steps = LinkedHashMap<String, Change>()
         val problems = ArrayList<Msg>()
@@ -76,7 +103,7 @@ class Commands(private val book: Copilot) {
             it = x
         }
         private fun add(x: Any) { steps[key(x)] = Change.Row(null, x); it = x }
-        private fun drop(x: Any) { steps[key(x)] = Change.Row(x, null); it = null }
+        private fun drop(x: Any) { if (x is String) { steps.remove(x); it = null; return }; steps[key(x)] = Change.Row(x, null); it = null }
         private fun limitNow(category: Category?): Long = (steps["l${category?.id}"] as? Change.Limit)?.after ?: limitOf(category)
         private fun limitOf(category: Category?): Long = c.budgets.firstOrNull { it.budget.categoryIds.singleOrNull() == (category?.id ?: saving()?.id) && category?.id ?: saving()?.id != null }?.budget?.limit ?: 0
         private fun saving(): Category? = SavingsAnalytics.category(c.categories)
@@ -94,16 +121,16 @@ class Commands(private val book: Copilot) {
             val top = scored.maxOfOrNull { it.second } ?: return emptyList()
             return scored.filter { it.second == top }.map { it.first }
         }
-        fun category(said: String, kind: CategoryKind? = null): Category? {
+        override fun category(said: String, kind: CategoryKind?): Category? {
             val all = c.categories.filter { !it.archived && (kind == null || it.kind == kind) }
             return best(words(said), all) { it.name }.minByOrNull { it.parentId ?: -1 } ?: book.categoriesIn(said, all).firstOrNull()
         }
-        private fun account(said: String): Account? {
+        override fun account(said: String): Account? {
             val open = c.balances.map { it.account }.filter { !it.archived }
             val w = words(said)
             return best(w, open) { it.name }.firstOrNull() ?: TYPES.firstOrNull { (words, _) -> words.any { it in w } }?.let { (_, type) -> open.filter { it.type == type }.singleOrNull() ?: open.firstOrNull { it.type == type && it.pinned } }
         }
-        private fun goal(said: String): Goal? = best(words(said), c.goals) { it.name }.firstOrNull()
+        override fun goal(said: String): Goal? = best(words(said), c.goals) { it.name }.firstOrNull()
         private fun shortcut(said: String): QuickShortcut? = best(words(said), r.shortcuts.filter { !it.dismissed }) { it.name }.firstOrNull()
         private fun bill(said: String): RecurringItem? = best(words(said), c.recurring.filter { it.id > 0 }) { it.name }.let { l -> l.firstOrNull { it.active } ?: l.firstOrNull() }
         private fun debt(said: String): Debt? = best(words(said), c.debts) { it.name }.firstOrNull()
@@ -165,24 +192,64 @@ class Commands(private val book: Copilot) {
 
         /** True when this part was understood, also when it ends in a [problem][problems]. */
         fun read(k: Clause): Boolean {
+            val whole = k.q.substring(k.rest)
+            if (k.op == Op.LOG || k.op == Op.SPLIT || k.op == Op.ADD && ENTRY_FIRST.containsMatchIn(whole) && figures(plain(whole)).isNotEmpty() && !NOT_ENTRY.containsMatchIn(whole)) return enter(k)
             val note = noteIn(k)
             if (note != null) {
                 val (text, target) = note
                 if (text == null) { problems += Msg("What should the note say? Put it in quotation marks."); return true }
                 return setNote(text, target, k)
             }
-            val body = k.q.substring(k.rest)
+            val body = whole
+            // Quotation marks are gone here, and what stood in them is back in its place.
+            val raw = restored(k.raw.substring(k.rest)); val low = restored(body).lowercase()
+            if (tools.read(k.op, if (low.length == raw.length) low else raw, raw)) return true
             return when (k.op) {
                 Op.TICK, Op.UNTICK -> tick(body, k.op == Op.TICK)
                 Op.RENAME -> rename(k)
                 Op.MOVE, Op.SAVE -> saveShare(k, body) || move(k, body)
-                Op.ADD, Op.KEEP -> create(k, body)
+                Op.ADD, Op.KEEP -> k.op == Op.ADD && into(body) && move(k, body) || create(k, body) || k.op == Op.ADD && figures(plain(body)).isNotEmpty() && (aside(k, body) || enter(k))
+                Op.LOG, Op.SPLIT -> enter(k)
+                Op.PAY -> figures(plain(body)).isNotEmpty() && enter(k)
+                Op.RESET, Op.PAINT, Op.COUNT, Op.ALWAYS, Op.DIVIDE -> false
                 Op.DELETE -> delete(body)
                 Op.HIDE, Op.SHOW, Op.ON, Op.OFF -> setting(k.op, body)
                 Op.PAUSE, Op.RESUME -> bill(body)?.let { b -> edit(b) { it.copy(active = k.op == Op.RESUME) }; true } ?: false
                 Op.NOTE -> false
                 Op.SET, Op.UP, Op.DOWN -> setting(k.op, body) || saveShare(k, body) || set(k, body)
             }
+        }
+
+        private fun restored(s: String): String = s.map { ch -> if (ch in QUOTE) quotes[ch - QUOTE.first] else "$ch" }.joinToString("")
+
+        /** "Add 20,000 to savings" moves money, it does not spend it. */
+        private fun aside(k: Clause, body: String): Boolean = SAVINGS.any { Copilot.hits(body, it) } && move(k, if (TO_OR_IN.containsMatchIn(body)) body else "$body to savings") || goal(body) != null && move(k, body)
+
+        /** "20,000 to my vacation goal": the amount first, then a goal that is there already. */
+        private fun into(body: String): Boolean = figures(body).firstOrNull()?.let { f -> body.substring(0, f.start).isBlank() && Regex("""\s(?:to|into|إلى|الى)\s(.+)$""").find(body, f.end - 1)?.let { goal(plain(it.groupValues[1])) } != null } == true
+
+        /** A new entry in the words of the person. The app reads it as in the form; what the ledger knows about the place is added here. */
+        private fun enter(k: Clause): Boolean {
+            val said = restored(k.raw)
+            val m = Regex("""\s+(?:and |with )?(?:a |the )?note:?\s+(.+)$|\s+مع ملاحظة:?\s+(.+)$""", RegexOption.IGNORE_CASE).find(said)
+            val text = if (m != null) said.substring(0, m.range.first) else said
+            val note = m?.let { (it.groups[1] ?: it.groups[2])?.value }?.trim(' ', '"', '\'', '“', '”', '.').orEmpty()
+            val x = parts(text)?.let { (whole, parts) -> entryOf(whole)?.let { e -> e.copy(draft = e.draft.copy(splits = parts.map { (name, v) -> TxSplit(categoryId = category(name.lowercase(), CategoryKind.EXPENSE)?.id, amount = own(e, v)) }).let { d -> d.copy(amount = MoneyMath.sum(d.splits.map { it.amount }), categoryId = null) }) } } ?: entryOf(text) ?: return false
+            val d = x.draft
+            // "Under Needs" or "in Groceries" says it outright, a visit before says it nearly as well, a guess from the words comes last.
+            val named = Regex("""\s(?:under|in|into|category|as|تحت|في)\s+(?:the |my )?(.+)$""", RegexOption.IGNORE_CASE).findAll(text).lastOrNull()?.let { g -> category(g.groupValues[1].lowercase(), if (d.type == TxType.INCOME) CategoryKind.INCOME else CategoryKind.EXPENSE)?.takeIf { c -> names(c.name).any { score(words(g.groupValues[1]), it) >= 100 } } }
+            val id = if (d.type == TxType.TRANSFER || d.splits.isNotEmpty()) d.categoryId else named?.id ?: usual(d.payee) ?: d.categoryId
+            step("+e${steps.size}", x.copy(draft = d.copy(categoryId = id, note = note.ifEmpty { d.note })), null)
+            it = "+e${steps.size - 1}"
+            return true
+        }
+        private fun own(e: Change.Entry, base: Long): Long = c.balances.firstOrNull { it.account.id == e.draft.accountId }?.let { inside(it.account, base) } ?: base
+
+        /** "Split 60,000 at Carrefour into 40,000 groceries and 20,000 household". */
+        private fun parts(text: String): Pair<String, List<Pair<String, Long>>>? {
+            val cut = Regex("""\s(?:into|as|:|إلى|الى)\s+(?=.*\d)""", RegexOption.IGNORE_CASE).find(text) ?: return null
+            val l = text.substring(cut.range.last + 1).split(Regex("""\s(?:and|plus)\s|,(?!\d{3})|،|\sو(?=\d)""", RegexOption.IGNORE_CASE)).mapNotNull { p -> figures(p.lowercase()).firstOrNull()?.let { f -> p.removeRange(f.start, f.end).replace(Regex("""\b(?:for|on|in|iqd|dinars?)\b""", RegexOption.IGNORE_CASE), " ").trim() to f.amount } }.filter { it.first.isNotEmpty() && it.second > 0 }
+            return if (l.size < 2) null else text.substring(0, cut.range.first) to l
         }
 
         private fun setNote(text: String, target: String, k: Clause): Boolean {
@@ -193,6 +260,8 @@ class Commands(private val book: Copilot) {
             val x: Any? = if (pointsBack(said)) it else null
             fun on(x: Any): Boolean {
                 when (x) {
+                    // What was written down a moment ago in the same sentence.
+                    is String -> (steps[x] as? Change.Entry)?.let { e -> steps[x] = e.copy(draft = e.draft.copy(note = value)) } ?: return false
                     is QuickShortcut -> edit(x) { it.copy(note = value, amount = figure?.amount ?: it.amount) }
                     is Transaction -> edit(x) { it.copy(note = value) }
                     is RecurringItem -> edit(x) { it.copy(note = value, amount = figure?.amount ?: it.amount) }
@@ -313,12 +382,12 @@ class Commands(private val book: Copilot) {
             if (t.type == TxType.TRANSFER || t.type == TxType.ADJUSTMENT || t.splits.isNotEmpty() && category != null) t.also { problems += Msg("An entry that is split has to be changed in its form.").takeIf { _ -> t.splits.isNotEmpty() } ?: Msg("Transfers and corrections are changed in their own form. Here I can only change their note.") } else t.copy(categoryId = category?.id ?: t.categoryId, accountId = account?.takeIf { it.currency == t.currency }?.id ?: t.accountId)
 
         /** The account money usually leaves from. */
-        private fun spending(): Account? {
+        override fun spending(): Account? {
             val open = c.balances.map { it.account }.filter { !it.archived && !it.savings && it.type.liquid }
             return c.transactions.firstOrNull { t -> t.type == TxType.EXPENSE && open.any { it.id == t.accountId } }?.let { t -> open.first { it.id == t.accountId } } ?: open.firstOrNull()
         }
         /** An amount of the main currency in the currency of [a]. */
-        private fun inside(a: Account, base: Long): Long { val one = c.toBase(a.id, UNIT); return if (a.currency == c.currency || one <= 0) base else MoneyMath.mulDiv(base, UNIT, one) }
+        override fun inside(a: Account, base: Long): Long { val one = c.toBase(a.id, UNIT); return if (a.currency == c.currency || one <= 0) base else MoneyMath.mulDiv(base, UNIT, one) }
 
         /**
          * "Set my savings goal to 15%" and "save 15% of my income every month" set the monthly goal. "Save 10% of my salary"
@@ -366,6 +435,7 @@ class Commands(private val book: Copilot) {
         }
 
         private fun setting(op: Op, body: String): Boolean {
+            if (op == Op.RESET || op == Op.PAINT) return false
             fun put(key: AppSetting, value: String): Boolean { steps["x$key"] = Change.Setting(key, r.settings[key].orEmpty(), value); return true }
             fun has(vararg w: String) = w.any { Copilot.hits(body, it, true) }
             if (has("lock", "pin", "password", "passcode", "fingerprint", "قفل", "كلمة المرور") && noun(body) == null) { problems += Msg(LOCKS); return true }
@@ -377,6 +447,9 @@ class Commands(private val book: Copilot) {
                 has("system", "automatic", "النظام") -> return put(AppSetting.THEME, "SYSTEM")
             }
             if (has("balances", "balance", "amounts", "الأرصدة", "المبالغ") && (op == Op.HIDE || op == Op.SHOW || has("hide", "hidden", "إخفاء"))) return put(AppSetting.HIDE_BALANCES, "${op == Op.HIDE || op != Op.SHOW && op != Op.OFF}")
+            if (has("simple mode", "الوضع البسيط")) return put(AppSetting.SIMPLE, "${op != Op.OFF && op != Op.HIDE}")
+            if (has("compact", "مضغوط") && !has("widget")) return put(AppSetting.COMPACT, "${op != Op.OFF}")
+            if (has("eastern digits", "eastern arabic digits", "arabic digits", "arabic numbers", "الأرقام العربية")) return put(AppSetting.DIGITS, "${op != Op.OFF && op != Op.HIDE}")
             if (has("language", "اللغة")) { if (has("arabic", "العربية")) return put(AppSetting.LANGUAGE, "ar"); if (has("english", "الإنجليزية")) return put(AppSetting.LANGUAGE, "en") }
             if (has("summary", "digest", "الملخص")) when {
                 op == Op.OFF || has("off") -> return put(AppSetting.SUMMARY, "OFF")
@@ -593,7 +666,8 @@ class Commands(private val book: Copilot) {
      * Null when [text] asks for nothing to be changed. [figures] finds the amounts in a text and gives them in the main currency.
      * [last] is what the request before was about.
      */
-    fun read(text: String, c: FinanceContext, r: Records, last: Any? = null, figures: (String) -> List<Figure>): Plan? {
+    fun read(text: String, c: FinanceContext, r: Records, last: Any? = null, figures: (String) -> List<Figure>, entries: (String) -> Change.Entry? = { null }): Plan? {
+        AssistantTools.debtOf(text.trim().take(300), c, figures)?.let { return Plan(listOf(Change.Row(null, it)), emptyList(), emptyList(), it) }
         val quotes = ArrayList<String>()
         val plain = QUOTED.replace(text.trim().take(600)) { m -> if (quotes.size == QUOTE.count()) return@replace m.value; quotes += m.groupValues.drop(1).first { it.isNotEmpty() }; "${QUOTE.first + quotes.size - 1}" }
         val low = plain.lowercase().let { if (it.length == plain.length) it else plain }
@@ -602,7 +676,7 @@ class Commands(private val book: Copilot) {
         val bounds = (listOf(start) + cuts.map { it.range.last + 1 }).zip(cuts.map { it.range.first } + low.length)
         val parts = bounds.mapNotNull { (a, b) -> if (a >= b) null else a to b }
         if (parts.isEmpty() || op(low.substring(parts[0].first)) == null) return null
-        val reader = Reader(c, r, figures, quotes, last)
+        val reader = Reader(c, r, figures, quotes, last, entries)
         var understood = false
         for ((a, b) in parts) {
             val q = low.substring(a, b).trimEnd(' ', '?', '!', '.', '؟')
@@ -619,14 +693,19 @@ class Commands(private val book: Copilot) {
 
     private fun op(q: String): Pair<Op, Int>? = OPS.firstNotNullOfOrNull { (op, w) -> w.firstOrNull { q.startsWith(it) && q.getOrNull(it.length)?.isLetter() != true }?.let { op to it.length } }
 
+    /** What was asked for in plain words and can be taken back is done at once. Deleting, changes in bulk and anything unclear are shown first. */
+    fun direct(p: Plan): Boolean = p.changes.isNotEmpty() && p.problems.isEmpty() && p.choices.isEmpty() && p.changes.none { it is Change.Row && it.after == null } && p.changes.count { it is Change.Row && it.before != null } <= FEW
+
     /** The plan as an answer: what would change, what is unclear, and one button for all of it. */
-    fun answer(p: Plan, c: FinanceContext): CopilotAnswer {
+    fun answer(p: Plan, c: FinanceContext, app: AppState? = null): CopilotAnswer {
+        val places = app?.places.orEmpty().associate { it.id to it.name }
         val messages = ArrayList<Msg>()
-        if (p.changes.isNotEmpty()) messages += Msg("This is what would change. Nothing happens before you tap Apply.")
+        if (direct(p)) messages += Msg("Here is what I changed. One tap takes it back.")
+        else if (p.changes.isNotEmpty()) messages += Msg("This is what would change. Nothing happens before you tap Apply.")
         else if (p.choices.isNotEmpty()) messages += Msg("Several entries fit. Which one do you mean?")
         messages += p.problems
         val proposals = ArrayList<ActionProposal>()
-        if (p.changes.isNotEmpty()) proposals += ActionProposal.Apply(Msg("Apply"), p.changes, p.changes.flatMap { Changes.diff(it, c) })
+        if (p.changes.isNotEmpty()) proposals += ActionProposal.Apply(Msg("Apply"), p.changes, p.changes.flatMap { Changes.diff(it, c, places) })
         p.choices.forEach { x -> ((x as Change.Row).before as Transaction).let { t -> proposals += ActionProposal.Apply(Msg("%1 · %2 · %3", Changes.title(t, c), Arg.Money(MoneyMath.abs(t.amount), t.currency), Arg.Day(t.date)), listOf(x), Changes.diff(x, c)) } }
         if (p.problems.any { it.key == LOCKS }) proposals += ActionProposal.Open(Msg("Open %1", Arg.Term("Settings")), "settings")
         return CopilotAnswer(messages, proposals = proposals)
@@ -636,6 +715,10 @@ class Commands(private val book: Copilot) {
         const val LOCKS = "For your safety, locks and passwords are only changed in Settings."
         private const val ENOUGH = 40
         private const val MANY = 200
+        /** More changed records than these are a change in bulk. */
+        private const val FEW = 4
+        private val ENTRY_FIRST = Regex("""^\s*(?:(?:a|an|new|my|this|another|the)\s+)*(?:expense|income|entry|transaction|purchase|spending|payment|salary|refund)\b|\b(?:expense|income)\b|^\s*(?:مصروف|دخل|راتب|قيد|عملية)""")
+        private val NOT_ENTRY = Regex("""\b(?:limit|budget|categor(?:y|ies)|shortcut|goal|rule|group|to my last|to the last|note to)\b|حد|فئة|اختصار|هدف""")
         private const val UNIT = 1_000_000L
         private const val DAY = 86_400_000L
         private val QUOTE = '\uE000'..'\uE00F'
@@ -643,20 +726,22 @@ class Commands(private val book: Copilot) {
         private val POLITE = Regex("""^(?:(?:please|pls|hey|ok|okay|now|mizan|could you|can you|would you|will you|i want you to|i want to|i would like to|i'd like to|let's|just|go ahead and|من فضلك|رجاء|رجاءً|أريد أن|هل يمكنك)[\s,]+)+""")
         private val OPS: List<Pair<Op, List<String>>> = listOf(
             Op.UNTICK to listOf("untick", "uncheck", "un-check", "ألغ التأشير"), Op.TICK to listOf("check off", "tick off", "cross off", "tick", "cross out", "mark", "اشطب", "أشر على", "علّم على"),
+            Op.LOG to listOf("log", "record", "i spent", "spent", "i paid for", "i paid", "paid", "i bought", "bought", "i received", "received", "i got paid", "i got", "i earned", "earned", "صرفت", "دفعت", "اشتريت", "استلمت", "سجل", "سجّل"), Op.COUNT to listOf("i counted", "counted", "count", "عديت", "عدّ"),
+            Op.PAY to listOf("pay", "ادفع", "سدد"), Op.ALWAYS to listOf("always", "دائما", "دائمًا"), Op.RESET to listOf("reset", "restore the default", "restore default"), Op.PAINT to listOf("paint", "color", "colour", "لوّن", "لون"), Op.DIVIDE to listOf("divide", "قسم", "قسّم"), Op.SPLIT to listOf("split"),
             Op.RENAME to listOf("rename", "أعد تسمية", "اعد تسمية", "سمّ", "سم"), Op.PAUSE to listOf("pause", "أوقف مؤقتا", "أوقف مؤقتًا"), Op.RESUME to listOf("resume", "استأنف"),
             Op.ON to listOf("turn on", "switch on", "enable", "شغّل", "شغل", "فعّل", "فعل"), Op.OFF to listOf("turn off", "switch off", "disable", "أطفئ", "عطّل", "عطل"),
             Op.UP to listOf("raise", "increase", "ارفع", "زد", "زِد"), Op.DOWN to listOf("lower", "reduce", "decrease", "cut", "خفض", "خفّض", "قلل", "قلّل"),
-            Op.MOVE to listOf("move", "transfer", "shift", "recategorize", "انقل", "حوّل", "حول"), Op.SAVE to listOf("put", "deposit", "save", "set aside", "ادخر", "أودع", "ضع"),
+            Op.MOVE to listOf("move", "transfer", "shift", "recategorize", "انقل", "حوّل", "حول"), Op.SAVE to listOf("put", "place", "deposit", "save", "set aside", "ادخر", "أودع", "ضع"),
             Op.DELETE to listOf("delete", "remove", "erase", "trash", "cancel", "احذف", "امسح", "أزل", "ألغ"),
-            Op.ADD to listOf("add", "create", "new", "أضف", "اضف", "أنشئ", "انشئ"), Op.KEEP to listOf("pin", "ثبّت", "ثبت"), Op.HIDE to listOf("hide", "أخف", "اخف", "أخفِ"), Op.SHOW to listOf("show my balances", "show balances", "unhide", "أظهر الأرصدة", "أظهر المبالغ"),
-            Op.NOTE to listOf("note"), Op.SET to listOf("change", "edit", "update", "set", "make", "correct", "fix", "adjust", "switch", "put", "غيّر", "غير", "عدّل", "عدل", "اجعل", "حدّد", "حدد", "صحّح", "صحح"),
+            Op.ADD to listOf("add", "create", "new", "start", "insert", "أضف", "اضف", "أنشئ", "انشئ"), Op.KEEP to listOf("pin", "ثبّت", "ثبت"), Op.HIDE to listOf("hide", "أخف", "اخف", "أخفِ"), Op.SHOW to listOf("unhide", "show", "bring back", "restore", "get back", "display", "أظهر", "اظهر", "أعد", "أرجع", "رجع", "أظهر الأرصدة", "أظهر المبالغ"),
+            Op.NOTE to listOf("note"), Op.SET to listOf("change", "edit", "update", "set", "make", "correct", "fix", "adjust", "switch", "replace", "swap", "use", "apply", "turn", "غيّر", "غير", "عدّل", "عدل", "اجعل", "حدّد", "حدد", "صحّح", "صحح"),
         )
         /** A new part begins only where a verb follows, so "phone and internet" stays together. */
         private val AND = Regex("""(?:\s*[,;،]\s*|\.\s+|\s+)(?:(?:and then|and also|and|then|also|or|ثم)\s+(?=(?:${OPS.flatMap { it.second }.joinToString("|") { Regex.escape(it) }})\s)|و(?=(?:${OPS.flatMap { it.second }.filter { it[0] > '\u0600' }.joinToString("|") { Regex.escape(it) }})\s))|\s*[,;،]\s*(?=(?:${OPS.flatMap { it.second }.joinToString("|") { Regex.escape(it) }})\s)""")
         private val NOTE = Regex("""\b(?:(?:the|a|its|their|with|that|new)\s+)*notes?\b|(?:ال)?ملاحظة|(?:ال)?ملاحظه""")
         private val TO = Regex("""(?:^|\s)(?:to|as|=|إلى|الى)(?=\s)""")
         private val TO_OR_IN = Regex("""(?:^|\s)(?:into|to|in|on|onto|إلى|الى|في)(?=\s)""")
-        private fun hundredths(m: MatchResult): Long = m.groupValues[1].replace(',', '.').split('.').let { p -> p[0].toLong() * 100 + (p.getOrNull(1)?.take(2)?.padEnd(2, '0')?.toLong() ?: 0) }
+        internal fun hundredths(m: MatchResult): Long = m.groupValues[1].replace(',', '.').split('.').let { p -> p[0].toLong() * 100 + (p.getOrNull(1)?.take(2)?.padEnd(2, '0')?.toLong() ?: 0) }
         private val WAGES = listOf("income", "salary", "pay", "wage", "دخلي", "الدخل", "راتبي", "الراتب")
         private val PERCENT = Regex("""(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|٪|percent|per cent|بالمئة|بالمائة)""")
         private val FIELD = Regex("""\b(?:amount|price|category|account|date|shop|payee|name|merchant|place|title)\b(?:\s+of\b)?|المبلغ|الفئة|التاريخ""")
@@ -723,28 +808,69 @@ object Changes {
 
     fun title(x: Any, c: FinanceContext): Arg = when (x) {
         is Transaction -> title(x, c); is QuickShortcut -> Arg.Text(x.name); is RecurringItem -> Arg.Text(x.name); is Category -> Arg.Term(x.name); is Goal -> Arg.Text(x.name)
-        is Debt -> Arg.Text(x.name); is Account -> Arg.Text(x.name); is ShoppingItem -> Arg.Text(x.name); else -> Arg.Text("")
+        is Debt -> Arg.Text(x.name); is Account -> Arg.Text(x.name); is ShoppingItem -> Arg.Text(x.name); is ShoppingList -> Arg.Text(x.name); is Installment -> Arg.Text(x.name); is SavingsCircle -> Arg.Text(x.name)
+        is SplitGroup -> Arg.Text(x.name); is SplitCost -> Arg.Text(x.title); is Iou -> Arg.Text(x.person); is Rule -> Arg.Text(x.name); is PlannedPurchase -> Arg.Text(x.name); is CardIdea -> Arg.Text(x.name); else -> Arg.Text("")
     }
 
     /** The kind of record, as a word the app translates. */
-    fun kind(x: Any): String = when (x) { is Transaction -> "Entry"; is QuickShortcut -> "Shortcut"; is RecurringItem -> "Bill"; is Category -> "Category"; is Goal -> "Goal"; is Debt -> "Debt"; is Account -> "Account"; is ShoppingItem -> "Shopping item"; else -> "" }
+    fun kind(x: Any): String = when (x) { is Transaction -> "Entry"; is QuickShortcut -> "Shortcut"; is RecurringItem -> "Bill"; is Category -> "Category"; is Goal -> "Goal"; is Debt -> "Debt"; is Account -> "Account"; is ShoppingItem -> "Shopping item"; is ShoppingList -> "Shopping list"; is Installment -> "Installment"; is SavingsCircle -> "Savings circle"; is SplitGroup -> "Group"; is SplitCost -> "Expense"; is Iou -> "IOU"; is Rule -> "Rule"; is PlannedPurchase -> "Wait-first list"; is CardIdea -> "Loyalty card"; else -> "" }
 
     private fun fields(x: Any, c: FinanceContext): List<Pair<String, Arg?>> = when (x) {
         is Transaction -> listOf("Amount" to Arg.Money(MoneyMath.abs(x.amount), x.currency), "Category" to if (x.type == TxType.TRANSFER) null else name(x.categoryId, c), "Account" to place(x.accountId, c), "Payee" to text(x.payee), "Date" to Arg.Day(x.date), "Note" to text(x.note))
         is QuickShortcut -> listOf("Name" to Arg.Text(x.name), "Amount" to x.amount?.let { Arg.Money(it, x.currency.ifEmpty { null }) }, "Category" to x.categoryId?.let { name(it, c) }, "Account" to x.accountId?.let { place(it, c) }, "Note" to text(x.note))
         is RecurringItem -> listOf("Name" to Arg.Text(x.name), "Amount" to Arg.Money(x.amount, c.balances.firstOrNull { it.account.id == x.accountId }?.account?.currency), "Category" to x.categoryId?.let { name(it, c) }, "Account" to place(x.accountId, c), "Next date" to Arg.Day(x.nextDate), "Active" to Arg.Term(if (x.active) "On" else "Off"), "Note" to text(x.note))
-        is Category -> listOf("Name" to Arg.Term(x.name), "Inside" to x.parentId?.let { name(it, c) }, "Kind" to Arg.Term(x.bucket.name.lowercase().replaceFirstChar { it.uppercase() }))
+        is Category -> listOf("Name" to Arg.Term(x.name), "Inside" to x.parentId?.let { name(it, c) }, "Kind" to Arg.Term(x.bucket.name.lowercase().replaceFirstChar { it.uppercase() }), "Shown in your list" to Arg.Term(if (x.archived) "No" else "Yes"))
         is Goal -> listOf("Name" to Arg.Text(x.name), "Target" to Arg.Money(x.target), "Monthly amount" to x.monthly.takeIf { it > 0 }?.let { Arg.Money(it) }, "Due date" to x.due?.let { Arg.Day(it) })
         is Debt -> listOf("Name" to Arg.Text(x.name), "Still owed" to Arg.Money(x.balance), "Monthly payment" to x.minimum.takeIf { it > 0 }?.let { Arg.Money(it) })
         is Account -> listOf("Name" to Arg.Text(x.name), "Balance at the start" to Arg.Money(x.openingBalance, x.currency))
         is ShoppingItem -> listOf("Name" to Arg.Text(x.name), "Price" to x.price?.let { Arg.Money(it) }, "Ticked off" to Arg.Term(if (x.checked) "Yes" else "No"), "Note" to text(x.note))
+        is Installment -> listOf("Whole price" to Arg.Money(x.total, currency(x.accountId, c)), "Parts" to Arg.Count(x.count.toLong()), "Each part" to x.plan.nextAmount?.let { Arg.Money(it, currency(x.accountId, c)) }, "Next date" to Arg.Day(x.every.anchor), "Account" to place(x.accountId, c))
+        is SavingsCircle -> listOf("Each part" to Arg.Money(x.share, currency(x.accountId, c)), "People" to Arg.Count(x.members.toLong()), "Your turn" to Arg.Count(x.turn.toLong()), "Account" to place(x.accountId, c))
+        is SplitGroup -> listOf("People" to Arg.Text(x.members.joinToString(", ")))
+        is SplitCost -> listOf("Amount" to Arg.Money(x.amount), "Date" to Arg.Day(x.date))
+        is Iou -> listOf((if (x.amount >= 0) "Owes you" else "You owe") to Arg.Money(MoneyMath.abs(x.amount), x.currency), "Note" to text(x.note))
+        is Rule -> listOf("Category" to name(x.setCategoryId, c))
+        is PlannedPurchase -> listOf("Amount" to Arg.Money(x.amount))
+        is CardIdea -> listOf("Number" to Arg.Text(x.code))
         else -> emptyList()
     }
+    private fun currency(id: Long, c: FinanceContext) = c.balances.firstOrNull { it.account.id == id }?.account?.currency
 
-    fun diff(x: Change, c: FinanceContext): List<Diff> = when (x) {
+    private val SLOTS = listOf("First place", "Second place", "Third place", "Fourth place")
+    private fun percent(p: app.mizan.core.math.MoneyPlan): Arg = Arg.Text("${p.needs / 100}/${p.wants / 100}/${p.savings / 100}")
+
+    /** [places] gives the names of the pages on the bottom bar. */
+    fun diff(x: Change, c: FinanceContext, places: Map<String, String> = emptyMap()): List<Diff> = when (x) {
         is Change.Limit -> listOf(Diff(Arg.Term(x.name), "Monthly limit", if (x.before > 0) Arg.Money(x.before) else null, if (x.after > 0) Arg.Money(x.after) else null)) + listOfNotNull(x.shareBps?.let { Diff(Arg.Term(x.name), "Share of income", null, Arg.Percent(it)) })
         is Change.Balance -> listOf(Diff(Arg.Text(x.account.name), "Balance", Arg.Money(x.before, x.account.currency), Arg.Money(x.after, x.account.currency)))
         is Change.Move -> Arg.Text(x.from.name).let { t -> listOf(Diff(t, "Money that moves", null, Arg.Money(x.amount, x.from.currency)), Diff(t, "To", null, Arg.Text(x.to?.name ?: x.goal?.name.orEmpty()))) }
+        is Change.Ready -> listOfNotNull(
+            Diff(Arg.Term("Ready categories"), "Categories added", null, Arg.Count(x.plan.add.count { a -> c.categories.none { it.parentId == null && it.kind == a.kind && it.name.equals(a.name, true) } }.toLong())).takeIf { it.after != Arg.Count(0) },
+            Diff(Arg.Term("Ready categories"), "Subcategories added", null, Arg.Count(x.plan.add.sumOf { it.children.size }.toLong())).takeIf { it.after != Arg.Count(0) },
+            Diff(Arg.Term("Ready categories"), "Shown again", null, Arg.Count(x.plan.show.size.toLong())).takeIf { x.plan.show.isNotEmpty() },
+        )
+        is Change.NewCategory -> Arg.Term(x.category.name).let { t -> listOf(Diff(t, "Kind", null, Arg.Term(x.category.bucket.name.lowercase().replaceFirstChar { it.uppercase() }))) + listOfNotNull(if (x.limit > 0) Diff(t, "Monthly limit", null, Arg.Money(x.limit)) else null, x.shareBps?.let { Diff(t, "Share of income", null, Arg.Percent(it)) }) }
+        is Change.Entry -> x.draft.let { d ->
+            val t = text(d.payee) ?: if (d.type == TxType.TRANSFER) Arg.Term("Transfer") else name(d.categoryId, c)
+            listOf(
+                Diff(t, when (d.type) { TxType.INCOME -> "Income"; TxType.TRANSFER -> "Transfer"; else -> "Expense" }, null, Arg.Money(d.amount, x.currency)),
+            ) + d.splits.map { Diff(t, "Part", null, name(it.categoryId, c)) } + listOfNotNull(
+                if (d.type == TxType.TRANSFER || d.splits.isNotEmpty()) null else Diff(t, "Category", null, name(d.categoryId, c)), Diff(t, "Account", null, place(d.accountId, c)), d.toAccountId?.let { Diff(t, "To", null, place(it, c)) },
+                if (d.date != c.today) Diff(t, "Date", null, Arg.Day(d.date)) else null, if (x.ways > 1) Diff(t, "Shared by", null, Arg.Count(x.ways.toLong())) else null, text(d.note)?.let { Diff(t, "Note", null, it) },
+            )
+        }
+        is Change.Bar -> SLOTS.indices.filter { x.before[it] != x.after[it] }.map { i -> Diff(Arg.Term("Bottom bar"), SLOTS[i], Arg.Term(places[x.before[i]] ?: x.before[i]), Arg.Term(places[x.after[i]] ?: x.after[i])) }
+        is Change.Home -> (x.before.shown + x.after.shown).distinct().let { all ->
+            fun at(h: HomeState, id: String): Arg = h.shown.indexOf(id).let { if (it < 0) Arg.Term("Not on Home") else Arg.Count(it + 1L) }
+            // Only what came, went or was moved itself; the ones that made room for it are no news.
+            val same = kept(x.before.shown.filter { it in x.after.shown }, x.after.shown.filter { it in x.before.shown })
+            all.filter { it !in same }.map { Diff(Arg.Term(x.names[it] ?: it), "Place on Home", at(x.before, it), at(x.after, it)) }.ifEmpty { listOf(Diff(Arg.Term("Home"), "Place on Home", null, Arg.Term("Default"))) }
+        }
+        is Change.Theme -> listOf(Diff(Arg.Term("Appearance"), "Theme", x.before?.let { Arg.Term(it.name) }, Arg.Term(x.after.name)))
+        is Change.Paint -> listOf(Diff(title(x.any, c), "Color", null, Arg.Term(x.name)))
+        is Change.Plan -> listOf(Diff(Arg.Term("Your plan"), "Needs, wants, savings", x.before?.let(::percent), percent(x.after)))
+        is Change.Rate -> listOf(Diff(Arg.Term("Exchange rates"), "Price of 100 dollars", null, Arg.Money(x.hundred)))
+        is Change.Pay -> listOf(Diff(Arg.Text(x.name), "Paid now", null, Arg.Money(x.amount, currency(x.accountId, c))))
         is Change.Setting -> listOf(Diff(Arg.Term(x.key.title), "Setting", setting(x.before), setting(x.after)))
         is Change.Row -> {
             val old = x.before?.let { fields(it, c) }.orEmpty()
@@ -758,8 +884,17 @@ object Changes {
         }
     }
 
+    /** The longest run of cards that kept their order. */
+    private fun kept(a: List<String>, b: List<String>): Set<String> {
+        val n = Array(a.size + 1) { IntArray(b.size + 1) }
+        for (i in a.indices.reversed()) for (j in b.indices.reversed()) n[i][j] = if (a[i] == b[j]) n[i + 1][j + 1] + 1 else maxOf(n[i + 1][j], n[i][j + 1])
+        val out = HashSet<String>(); var i = 0; var j = 0
+        while (i < a.size && j < b.size) if (a[i] == b[j]) { out += a[i]; i++; j++ } else if (n[i + 1][j] >= n[i][j + 1]) i++ else j++
+        return out
+    }
+
     internal fun setting(v: String): Arg? = when (v) {
         "true" -> Arg.Term("On"); "false" -> Arg.Term("Off"); "ar" -> Arg.Text("العربية"); "en" -> Arg.Text("English"); "" -> null
-        "OLED" -> Arg.Term("OLED black"); else -> Arg.Term(v.lowercase().replaceFirstChar { it.uppercase() })
+        "OLED" -> Arg.Term("Pure AMOLED"); else -> Arg.Term(v.lowercase().replaceFirstChar { it.uppercase() })
     }
 }

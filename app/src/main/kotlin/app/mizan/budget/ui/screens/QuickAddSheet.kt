@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.MizanDialog
 import app.mizan.budget.ui.LinkButton
 import android.Manifest
 import android.content.pm.PackageManager
@@ -275,7 +276,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
         }
     }
     ui.twice?.let { x -> TwiceDialog(x, vm, onDone) }
-    if (impulse) androidx.compose.material3.AlertDialog(
+    if (impulse) MizanDialog(
         { impulse = false }, title = { Text(t("Buy it now or sleep on it?")) }, text = { Text(t("This is above the limit you set for spontaneous purchases.")) },
         confirmButton = { TextButton({ impulse = false; vm.wait(onDone) }) { Text(t("Wait first")) } }, dismissButton = { TextButton({ impulse = false; vm.save(onDone = onDone) }) { Text(t("Save anyway")) } },
     )

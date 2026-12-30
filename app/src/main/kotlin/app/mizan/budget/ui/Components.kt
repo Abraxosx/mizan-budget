@@ -687,7 +687,7 @@ private fun <T> SearchPicker(label: String, options: List<T>, selected: T?, text
         val names = options.map { text(it) }
         val wanted = KnowledgeBase.fold(search.trim().lowercase())
         val shown = options.indices.filter { KnowledgeBase.fold(names[it].lowercase()).contains(wanted) }
-        AlertDialog(
+        MizanDialog(
             { open = false }, title = { Text(label) }, confirmButton = {}, dismissButton = { TextButton({ open = false }) { Text(t("Cancel")) } },
             text = {
                 Column {
@@ -718,7 +718,7 @@ fun CurrencyPicker(label: String, selected: Currency?, modifier: Modifier = Modi
     }
     if (open) {
         val shown = remember(search, without) { Currencies.all.filter { it.code != without && (it.code.contains(search.trim(), true) || it.name.contains(search.trim(), true) || f.currencyName(it).contains(search.trim(), true)) } }
-        AlertDialog(
+        MizanDialog(
             { open = false }, title = { Text(label) }, confirmButton = {}, dismissButton = { TextButton({ open = false }) { Text(t("Cancel")) } },
             text = {
                 Column {
@@ -746,6 +746,7 @@ fun DateBox(label: String, date: CalendarDate?, modifier: Modifier = Modifier, c
 @Composable
 fun DateDialog(initial: CalendarDate?, onDismiss: () -> Unit, onClear: (() -> Unit)? = null, onPick: (CalendarDate) -> Unit) {
     val state = rememberDatePickerState(initialSelectedDateMillis = (initial ?: app.mizan.budget.data.Clock.today()).epochDay * 86_400_000L)
+    val calendar = androidx.compose.material3.DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
     DatePickerDialog(
         onDismiss,
         confirmButton = { TextButton({ state.selectedDateMillis?.let { onPick(CalendarDate(it.floorDiv(86_400_000L))) }; onDismiss() }) { Text(t("OK")) } },
@@ -753,7 +754,8 @@ fun DateDialog(initial: CalendarDate?, onDismiss: () -> Unit, onClear: (() -> Un
             if (onClear != null) TextButton({ onClear(); onDismiss() }) { Text(t("Clear")) }
             TextButton(onDismiss) { Text(t("Cancel")) }
         },
-    ) { DatePicker(state) }
+        colors = calendar, tonalElevation = 0.dp,
+    ) { DatePicker(state, colors = calendar) }
 }
 
 /** A sheet is a window of its own and would cover the messages of the screen behind it, so it shows them too. */
@@ -804,9 +806,28 @@ fun FormSheet(title: String, onDismiss: () -> Unit, save: String? = null, enable
     }
 }
 
+/** Every small window of the app: the surface of the theme, its corners and a hairline around it. */
+@Composable
+fun MizanDialog(
+    onDismiss: () -> Unit, title: @Composable (() -> Unit)?, text: @Composable (() -> Unit)?, confirmButton: @Composable () -> Unit, modifier: Modifier = Modifier, dismissButton: @Composable (() -> Unit)? = null,
+) {
+    val line = LocalStyle.current.border ?: androidx.compose.foundation.BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant)
+    AlertDialog(
+        onDismiss, confirmButton, modifier.border(line, MaterialTheme.shapes.extraLarge), dismissButton, title = title, text = text, shape = MaterialTheme.shapes.extraLarge, containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp,
+        titleContentColor = MaterialTheme.colorScheme.onSurface, textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Going back with something unsaved never throws it away and never keeps it without being asked. */
+@Composable
+fun UnsavedDialog(title: String, body: String, onStay: () -> Unit, onDiscard: () -> Unit, onSave: () -> Unit) = MizanDialog(
+    onStay, { Text(title) }, { Text(body) }, { Button(onSave, Modifier.testTag("unsaved_save")) { Text(t("Save")) } }, Modifier.testTag("unsaved"),
+    dismissButton = { TextButton(onDiscard, Modifier.testTag("unsaved_discard")) { Text(t("Discard")) } },
+)
+
 @Composable
 fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, danger: Boolean = false, onConfirm: () -> Unit) {
-    AlertDialog(
+    MizanDialog(
         onDismiss, title = { Text(title) }, text = { Text(body) },
         confirmButton = { TextButton({ onDismiss(); onConfirm() }) { Text(confirm, color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) } },
         dismissButton = { TextButton(onDismiss) { Text(t("Cancel")) } },
@@ -815,27 +836,30 @@ fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () ->
 
 data class MathLine(val label: String, val amount: String, val strong: Boolean = false)
 
-/** "Show the math": the formula with today's figures filled in. */
+/**
+ * "Show the math": the formula with today's figures filled in. The result stands on the colours of the theme, the steps below it
+ * on cards like everywhere else, with figures of one width so that they line up.
+ */
 @Composable
-fun MathDialog(title: String, lines: List<MathLine>, note: String, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismiss, title = { Text(title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                lines.forEach { l ->
-                    if (l.strong) HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val weight = if (l.strong) FontWeight.SemiBold else FontWeight.Normal
-                        Text(l.label, Modifier.weight(1f), fontWeight = weight)
-                        Text(l.amount, fontWeight = weight, color = MaterialTheme.colorScheme.onSurface)
-                    }
+fun MathDialog(title: String, lines: List<MathLine>, note: String, onDismiss: () -> Unit) = BottomSheet(onDismiss) {
+    Column(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp).testTag("math_sheet"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val result = lines.lastOrNull { it.strong }
+        HeroCard {
+            HeroText(title, style = MaterialTheme.typography.titleMedium)
+            result?.let { Text(it.amount, Modifier.padding(top = 4.dp).testTag("math_result"), style = MaterialTheme.typography.displaySmall, color = androidx.compose.material3.LocalContentColor.current, maxLines = 1, softWrap = false) }
+        }
+        SectionCard {
+            lines.forEachIndexed { i, l ->
+                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = 44.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Text(l.label, Modifier.weight(1f), style = if (l.strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge, color = if (l.strong) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(l.amount, style = if (l.strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall, color = if (l.strong) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(note, style = MaterialTheme.typography.bodySmall)
             }
-        },
-        confirmButton = { TextButton(onDismiss) { Text(t("Close")) } },
-    )
+        }
+        if (note.isNotBlank()) Hint(note, Modifier.padding(horizontal = 4.dp))
+        Button(onDismiss, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(t("Close")) }
+    }
 }
 
 @Composable

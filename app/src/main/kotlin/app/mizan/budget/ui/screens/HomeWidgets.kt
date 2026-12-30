@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -121,6 +122,7 @@ val homeWidgets: List<HomeWidget> = listOf(
     HomeWidget(HomeCard.CONSCIENCE, "A friendly word", "Shows up when spending runs ahead or something was unusually large", Icons.Rounded.Psychology, 0xFF7A6BC4, NOW, sizes = false),
     HomeWidget(HomeCard.ACCOUNTS, "Accounts", "Every account with its balance in one row, and the total", Icons.Rounded.AccountBalance, 0xFF3F7CAC, NOW),
     HomeWidget(HomeCard.ACTIONS, "Quick buttons", "Add an expense, your salary or savings, and open categories", Icons.Rounded.TouchApp, 0xFFB5483A, NOW, sizes = false),
+    HomeWidget(HomeCard.LOOKS, "Insights and reports", "Charts and tables of your spending, one tap away", Icons.Rounded.Insights, 0xFF2F86B0, NOW, sizes = false),
     HomeWidget(HomeCard.PILLS, "This month in four figures", "Income, expenses, savings and what remains, with the change", Icons.Rounded.GridView, 0xFF2F8F5B, NOW),
     HomeWidget(HomeCard.START, "Get started", "The first steps, until they are done", Icons.Rounded.Checklist, 0xFF0F766E, NOW, sizes = false),
     HomeWidget(HomeCard.DUE, "Due soon", "One row with what has to be paid in the next 7 days. Hidden when there is nothing", Icons.Rounded.Event, 0xFFB5483A, NOW, sizes = false),

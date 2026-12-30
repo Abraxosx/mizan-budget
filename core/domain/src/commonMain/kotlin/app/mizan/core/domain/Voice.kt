@@ -53,7 +53,11 @@ object AppTasks {
         listOf("payday", "يوم الراتب") to ("payday" to "Payday"),
     )
 
-    fun read(question: String, c: FinanceContext): CopilotAnswer? {
+    /** The pages a sentence is about. */
+    fun about(question: String, places: List<Named>, shown: (String) -> String = { it }): List<Named> = Catalog.find(question, places, Catalog.places, shown)
+
+    /** [places] is every page of the app, so that "open" leads anywhere. */
+    fun read(question: String, c: FinanceContext, places: List<Named> = emptyList(), shown: (String) -> String = { it }): CopilotAnswer? {
         val q = question.map { c -> if (c in '٠'..'٩') '0' + (c - '٠') else if (c in '۰'..'۹') '0' + (c - '۰') else c }.joinToString("").lowercase().trim().trimEnd('.', '!', '?', '؟')
         val n = people.find(q)?.groupValues?.get(1)?.let { it.toIntOrNull() ?: (words.indexOf(it) + 2) }?.coerceIn(2, 50)
         if (outing.containsMatchIn(q) && make.containsMatchIn(q) || n != null && make.containsMatchIn(q) && receipt.containsMatchIn(q)) {
@@ -67,6 +71,9 @@ object AppTasks {
         open.find(q)?.let { m ->
             val what = q.substring(m.range.last + 1).trim()
             pages.firstOrNull { (names, _) -> what in names || names.any { it.length > 4 && what.startsWith(it) } }?.let { (_, to) -> return CopilotAnswer(listOf(Msg("Here it is.")), proposals = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term(to.second)), to.first))) }
+            // Only a page and nothing else: "show my spending by shop" is a question.
+            Catalog.find(what, places, Catalog.places, shown).singleOrNull()?.takeIf { x -> (listOf(x.name, shown(x.name)) + Catalog.places[x.id].orEmpty()).any { KnowledgeBase.fold(it.lowercase()).removePrefix("ال") == KnowledgeBase.fold(what).removePrefix("ال").removeSuffix(" page").removeSuffix(" screen") } }
+                ?.let { x -> return CopilotAnswer(listOf(Msg("Here it is.")), proposals = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term(x.name)), x.id))) }
         }
         if (Regex("subscription|اشتراك").containsMatchIn(q) && Regex("cost|much|total|year|month|pay|كم|شكد|سنة|شهر").containsMatchIn(q)) {
             val l = c.recurring.filter { it.id > 0 && it.active && it.subscription && it.type == TxType.EXPENSE }.ifEmpty { return null }
