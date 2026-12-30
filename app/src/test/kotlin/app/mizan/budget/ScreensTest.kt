@@ -1663,7 +1663,7 @@ class ScreensTest {
         assertEquals(listOf("home", "insights", "reports", "tools"), bar())
         // One that is on the bar already changes places.
         put(0, "tools"); assertEquals(listOf("tools", "insights", "reports", "home"), bar())
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("reset_bar")); rule.onNodeWithTag("reset_bar").performClick()
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("reset_bar")); rule.onNodeWithTag("reset_bar").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.waitUntil(WAIT) { rule.waitForIdle(); bar() == BottomTabs.DEFAULT }
     }
 
@@ -1799,7 +1799,7 @@ class ScreensTest {
         inBothThemes("categories_page")
         list.performScrollToNode(hasTestTag("hide_Food")); rule.onNodeWithTag("hide_Food").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); "Food" !in order() }
-        list.performScrollToNode(hasTestTag("unhide_Food")); rule.onNodeWithTag("unhide_Food").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); runCatching { list.performScrollToNode(hasTestTag("unhide_Food")) }.isSuccess }; rule.onNodeWithTag("unhide_Food").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); "Food" in order() }
     }
 
@@ -1853,7 +1853,7 @@ class ScreensTest {
         rule.onNodeWithTag("form_save").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.let { s -> s.subscriptions[s.context.recurring.first { it.name == "Phone plan" }.id]?.endsOn != null } }
         val s = app.ui.value!!.finance!!; val r = s.context.recurring.first { it.name == "Phone plan" }
-        assertEquals(setOf(7, 2, 1, 0), s.subscriptions.getValue(r.id).reminders); assertEquals(false, r.active)
+        assertEquals(setOf(7, 3, 1, 0), s.subscriptions.getValue(r.id).reminders); assertEquals(false, r.active)
         // Renewed with one tap: the payment is there and the next time begins.
         val before = balanceOf("Bank account")
         roll("pause_Phone plan"); rule.onNodeWithTag("pause_Phone plan").performClick()

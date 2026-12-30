@@ -616,7 +616,7 @@ def look():
     tap("#open_divide")
     time.sleep(1.5)
     shot("divide_large_text")
-    back()
+    home()
     tap("#tab_tools")
     time.sleep(1)
     shot("tools_large_text")
