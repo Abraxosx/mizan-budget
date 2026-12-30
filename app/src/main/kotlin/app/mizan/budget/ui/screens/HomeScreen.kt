@@ -398,7 +398,7 @@ private fun LooksRow(go: (String) -> Unit) = Row(Modifier.fillMaxWidth(), horizo
 
 @Composable
 private fun RowScope.LookButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, onClick: () -> Unit) =
-    Surface(onClick, Modifier.weight(1f).testTag(tag), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, border = app.mizan.budget.ui.style.border) {
+    Surface(onClick, Modifier.weight(1f).testTag(tag), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface, border = app.mizan.budget.ui.style.border) {
         Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
             Text(label, style = MaterialTheme.typography.titleSmall.upTo(1.3f), maxLines = 1, softWrap = false)
@@ -407,7 +407,7 @@ private fun RowScope.LookButton(icon: androidx.compose.ui.graphics.vector.ImageV
 
 @Composable
 private fun RowScope.ActionPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, compact: Boolean, onClick: () -> Unit) =
-    Surface(onClick, Modifier.weight(1f).testTag(tag), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, border = app.mizan.budget.ui.style.border) {
+    Surface(onClick, Modifier.weight(1f).testTag(tag), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface, border = app.mizan.budget.ui.style.border) {
         Column(Modifier.heightIn(min = if (compact) 56.dp else 72.dp).padding(horizontal = 4.dp, vertical = if (compact) 8.dp else 12.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
             BasicText(label, style = MaterialTheme.typography.labelMedium.upTo(1.3f).copy(color = MaterialTheme.colorScheme.onSurface), maxLines = 1, autoSize = TextAutoSize.StepBased(9.sp, MaterialTheme.typography.labelMedium.upTo(1.3f).fontSize, 0.5.sp))
