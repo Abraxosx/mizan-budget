@@ -2367,6 +2367,11 @@ def locked():
     time.sleep(1)
     shell("input keyevent 111")
     time.sleep(1)
+    if find("#account_go") is None:
+        swipe = "input swipe 540 1000 540 500 250"  # above the keyboard
+        for _ in range(3):
+            shell(swipe)
+            time.sleep(0.7)
     shot("locked_login")
     tap("#account_go", scroll=3)
     if wait_for("#copies_found", 60) is None:

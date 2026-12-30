@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -492,7 +493,8 @@ class AddAction(val label: String, val tag: String = "page_add", val onClick: ()
 /** Scrollable screen body that stays readable on tablets. */
 @Composable
 fun ScreenList(padding: PaddingValues, modifier: Modifier = Modifier, bottom: Dp = 32.dp, state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), listModifier: Modifier = Modifier, gap: Dp = LocalDensityMode.current.gap, content: LazyListScope.() -> Unit) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    // Above the keyboard, or a box low on the page is typed into without being seen.
+    Box(modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             listModifier.widthIn(max = 720.dp).fillMaxHeight(), state,
             contentPadding = PaddingValues(ScreenPadding, padding.calculateTopPadding() + 4.dp, ScreenPadding, padding.calculateBottomPadding() + bottom),
