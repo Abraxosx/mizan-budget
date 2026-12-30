@@ -205,6 +205,7 @@ internal fun scheme(t: ThemeTokens): ColorScheme {
     fun c(x: Int) = Color(x)
     fun ink(x: Int) = c(Contrast.ink(listOf(x)))
     val raisedMore = if (t.dark) Argb.mix(t.raised, if (t.line == t.text || t.line == 0xFFFFFFFF.toInt()) t.muted else Argb.mix(t.muted, t.line, 0.5), 0.09) else Argb.mix(t.raised, t.text, 0.03)
+    val note = if (t.dark) Argb.mix(raisedMore, t.muted, 0.08) else t.text
     val soft = Argb.mix(t.card, t.primary, if (t.dark) 0.28 else 0.16)
     val bad = Argb.mix(t.card, t.expense, if (t.dark) 0.24 else 0.14)
     val base = if (t.dark) darkColorScheme() else lightColorScheme()
@@ -215,7 +216,8 @@ internal fun scheme(t: ThemeTokens): ColorScheme {
         surfaceBright = c(t.raised), surfaceDim = c(t.background), surfaceContainerLowest = c(if (t.dark) t.background else t.card), surfaceContainerLow = c(t.card),
         surfaceContainer = c(if (t.dark) Argb.mix(t.background, t.raised, if (t.amoled) 1.0 else 0.8) else Argb.mix(t.background, t.text, 0.045)), surfaceContainerHigh = c(t.raised), surfaceContainerHighest = c(raisedMore),
         outline = c(Contrast.fix(t.hint, listOf(t.background, t.card), Contrast.LARGE)), outlineVariant = c(Argb.over(Argb.withAlpha(t.line, t.lineAlpha.coerceIn(12, 40)), t.card)),
-        error = c(t.expense), onError = ink(t.expense), errorContainer = c(bad), onErrorContainer = c(Contrast.fix(t.text, listOf(bad))), inversePrimary = c(Contrast.fix(t.primary, listOf(base.inverseSurface.toArgb()), 7.0)),
+        error = c(t.expense), onError = ink(t.expense), errorContainer = c(bad), onErrorContainer = c(Contrast.fix(t.text, listOf(bad))), // The message at the lower edge belongs to the theme as well.
+        inverseSurface = c(note), inverseOnSurface = c(Contrast.fix(if (t.dark) t.text else t.background, listOf(note), 7.0)), inversePrimary = c(Contrast.fix(t.primary, listOf(note), 7.0)),
     )
 }
 

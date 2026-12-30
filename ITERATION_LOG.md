@@ -245,3 +245,4 @@ What went wrong while building Mizan, why, and what fixed it. Newest last.
 | 239 | The same run | Two quick taps on "Customize bottom bar" could undo each other | The new bar was worked out from what was drawn, not from what was stored | It is worked out inside the write |
 | 240 | The same run | "Show my cash flow" was taken for the card of Home with that name | – | Showing a card needs the word Home; hiding one does not |
 | 241 | Pictures of the same run | Cards inside cards on pure black were still gray | Raised surfaces were mixed with white | They are mixed with the quiet colour of the theme |
+| 242 | Pictures of the second run | The message "Saved, Undo" stood on a pale gray of the system | Its colours were the only ones the theme did not set | It takes its surface and its button from the theme |
