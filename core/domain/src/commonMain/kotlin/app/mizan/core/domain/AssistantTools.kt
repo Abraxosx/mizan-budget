@@ -185,7 +185,8 @@ internal class AssistantTools(private val h: ToolHost) {
         // Without the word Home only the full name of a card counts, and only where it cannot mean anything else.
         val exact = app.cards.any { x -> listOf(x.name, h.shown(x.name)).any { KnowledgeBase.fold(it.lowercase()) == KnowledgeBase.fold(front.trim().removePrefix("the ").removePrefix("my ").trim()) } }
         if (cards.isEmpty()) { if (!said || op !in setOf(Commands.Op.ADD, Commands.Op.MOVE, Commands.Op.HIDE, Commands.Op.SHOW, Commands.Op.KEEP, Commands.Op.SAVE)) return false; h.problem(Msg("Which card of Home do you mean? For example: move Accounts to the top of Home.")); return true }
-        if (!said && !(exact && (op == Commands.Op.HIDE || op == Commands.Op.SHOW) || op == Commands.Op.MOVE && (relation != null || TOP.containsMatchIn(q)))) return false
+        // "Show my cash flow" asks for the figures and not for a card.
+        if (!said && !(exact && op == Commands.Op.HIDE || op == Commands.Op.MOVE && (relation != null || TOP.containsMatchIn(q)))) return false
         if (gone) { put(now.copy(hidden = now.hidden + cards)); return true }
         if (op !in setOf(Commands.Op.ADD, Commands.Op.MOVE, Commands.Op.SHOW, Commands.Op.KEEP, Commands.Op.SAVE, Commands.Op.SET, Commands.Op.ON)) return false
         val hidden = now.hidden - cards.toSet()

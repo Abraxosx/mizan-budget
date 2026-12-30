@@ -56,6 +56,8 @@ class SmokeTest {
         for (key in listOf("7", "0", "000")) press(By.res("key_$key"))
         press(By.res("quick_save"))
         assertTrue(device.wait(Until.gone(By.res("quick_save")), WAIT), "The savings form stayed open")
+        // With the accounts on top, the four figures begin a little lower.
+        device.findObject(By.res("home_cards"))?.scroll(Direction.DOWN, 0.6f)
         assertNotNull(find(By.res("pill_savings").hasDescendant(By.textContains("70,000"))))
         assertNotNull(find(By.res("pill_remaining").hasDescendant(By.textContains("418,000"))))
         // Each page is known by something that only it shows.

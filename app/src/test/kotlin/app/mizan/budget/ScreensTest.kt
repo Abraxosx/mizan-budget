@@ -462,8 +462,9 @@ class ScreensTest {
         sees("Safe to spend")
         val before = runBlocking { settings.settings.first().homeCards }
         val list = rule.onNodeWithTag("home_cards")
-        // The first card is held and pulled down over the ones below it.
-        list.performTouchInput { down(topCenter + Offset(0f, 112.dp.toPx())) }
+        // The card is held in its lower half, away from the figure that opens the calculation, and pulled down over the ones below it.
+        val safe = rule.onNodeWithTag("safe_total").fetchSemanticsNode().boundsInRoot; val top = list.fetchSemanticsNode().boundsInRoot.top
+        list.performTouchInput { down(Offset(center.x, safe.top - top - 12.dp.toPx())) }
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
         repeat(12) { list.performTouchInput { moveBy(Offset(0f, 40.dp.toPx())) }; rule.waitForIdle() }
@@ -1385,7 +1386,9 @@ class ScreensTest {
     fun missingCashBecomesSpending() {
         var left = false
         show { s -> CashCheckScreen(s, plan) { left = true } }
+        runBlocking { ledger.reconcile(ledger.accounts().first().first { it.name == "Cash" }.id, 100_000, Clock.today(), "") }
         val cash = runBlocking { ledger.balances().first().first { it.account.name == "Cash" } }
+        rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value?.finance?.balances?.any { it.account.name == "Cash" && it.current == 100_000L } == true }
         waitFor(hasTestTag("counted_${cash.account.id}"))
         rule.onNodeWithTag("counted_${cash.account.id}").performTextInput("0")
         rule.waitForIdle()
@@ -1987,7 +1990,8 @@ class ScreensTest {
         val dollars = ledger.saveAccount(Account(name = "Dollar savings", type = AccountType.SAVINGS, currency = "USD", openingBalance = 1_500_00, color = 0xFFB0892F.toInt()))
         fx.setManual("USD", "IQD", 1_310 * Fx.SCALE, today.plusDays(-200))
 
-        ledger.addCategories(Starter.setup(StarterTemplate.FIFTY_THIRTY_TWENTY).categories)
+        // Everything but one, so that there is something left to add.
+        ledger.addCategories(Starter.setup(StarterTemplate.FIFTY_THIRTY_TWENTY).categories.filter { it.name != "Business" })
         // Subcategories last, so "Books" of Education and the like cannot take the place of a category.
         val categories = ledger.categories().first().sortedBy { it.parentId == null }.associate { it.name to it.id }
 

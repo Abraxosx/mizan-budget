@@ -1929,6 +1929,11 @@ def control():
         add(amount, category)
     home()
     up()
+    shot("ctl_home_hint")
+    if find("Got it") is not None:
+        tap("Got it")
+        time.sleep(1)
+    up()
     shot("ctl_home")
     order = ["accounts_rail", "safe_total", "act_expense", "home_insights", "pill_income", "pill_remaining"]
     if order_of(*order) != order:
@@ -1967,7 +1972,8 @@ def control():
     time.sleep(1)
     shot("ctl_category_list")
     for _ in range(14):
-        if find("#hide_categories") is not None:
+        n = find("#hide_categories")
+        if n is not None and box(n)[3] - box(n)[1] > 40:
             break
         swipe_up()
     tap("#hide_categories")
@@ -2071,7 +2077,7 @@ def control():
         problems.append("Reports is not on the bar")
     if find("#accounts_rail") is not None and order_of("accounts_rail", "safe_total")[:1] == ["accounts_rail"]:
         problems.append("Accounts did not move")
-    expect("1,363,000", "the entry of the assistant is not in the balance")
+    expect("1,355,500", "the entry of the assistant is not in the figures")
     # Every dark theme that used to be gray, on the sheets that showed it most.
     setting("Ask Mizan")
     ask("switch to the emerald obsidian theme")

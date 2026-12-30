@@ -204,7 +204,7 @@ val AccentChoices = listOf(0xFF0F766E, 0xFF2F6F4E, 0xFF2B6CB0, 0xFF4F5BA6, 0xFF7
 internal fun scheme(t: ThemeTokens): ColorScheme {
     fun c(x: Int) = Color(x)
     fun ink(x: Int) = c(Contrast.ink(listOf(x)))
-    val raisedMore = Argb.mix(t.raised, t.text, if (t.dark) 0.06 else 0.03)
+    val raisedMore = if (t.dark) Argb.mix(t.raised, if (t.line == t.text || t.line == 0xFFFFFFFF.toInt()) t.muted else Argb.mix(t.muted, t.line, 0.5), 0.09) else Argb.mix(t.raised, t.text, 0.03)
     val soft = Argb.mix(t.card, t.primary, if (t.dark) 0.28 else 0.16)
     val bad = Argb.mix(t.card, t.expense, if (t.dark) 0.24 else 0.14)
     val base = if (t.dark) darkColorScheme() else lightColorScheme()

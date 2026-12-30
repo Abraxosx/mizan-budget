@@ -147,7 +147,9 @@ class ChangeExecutor(
                 is Change.Ready -> { val b = ledger.applyReady(x.plan); back += { ledger.undoReady(b) } }
                 is Change.NewCategory -> {
                     if (ledger.categories().first().any { it.parentId == x.category.parentId && it.kind == x.category.kind && !it.archived && it.name.equals(x.category.name, true) }) throw LedgerException("There is already a category with this name.")
-                    val id = planning.saveCategory(x.category, x.limit, RolloverMode.NONE, start, x.shareBps); back += { ledger.moveToTrash(TrashKind.CATEGORY, id) }
+                    val id = planning.saveCategory(x.category, x.limit, RolloverMode.NONE, start, x.shareBps)
+                    // Its limit goes with it, or it would be back with the next category that is restored.
+                    back += { if (x.limit > 0 || x.shareBps != null) planning.setLimits(mapOf(id to 0L), start); ledger.moveToTrash(TrashKind.CATEGORY, id) }
                 }
                 is Change.Entry -> {
                     val shares = if (x.ways > 1) MoneyMath.splitEvenly(x.draft.amount, x.ways) else emptyList()

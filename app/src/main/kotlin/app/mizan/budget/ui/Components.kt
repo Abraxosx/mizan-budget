@@ -813,7 +813,7 @@ fun MizanDialog(
 ) {
     val line = LocalStyle.current.border ?: androidx.compose.foundation.BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant)
     AlertDialog(
-        onDismiss, confirmButton, modifier.border(line, MaterialTheme.shapes.extraLarge), dismissButton, title = title, text = text, shape = MaterialTheme.shapes.extraLarge, containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp,
+        onDismiss, confirmButton, modifier.semantics { testTagsAsResourceId = true }.border(line, MaterialTheme.shapes.extraLarge), dismissButton, title = title, text = text, shape = MaterialTheme.shapes.extraLarge, containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp,
         titleContentColor = MaterialTheme.colorScheme.onSurface, textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }

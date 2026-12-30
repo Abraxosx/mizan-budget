@@ -659,7 +659,7 @@ class Commands(private val book: Copilot) {
         }
 
         /** The category something was booked under last time. */
-        private fun usual(name: String): Long? = c.transactions.firstOrNull { it.payee.equals(name, true) && it.categoryId != null }?.categoryId
+        private fun usual(name: String): Long? = if (name.isBlank()) null else c.transactions.firstOrNull { it.payee.equals(name, true) && it.categoryId != null }?.categoryId
     }
 
     /**

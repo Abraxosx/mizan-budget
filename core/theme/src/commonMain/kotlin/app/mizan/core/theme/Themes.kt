@@ -22,7 +22,8 @@ object Themes {
         money: Money = if (dark) onDark else onLight, chart: List<Int> = if (dark) chartDark else chartLight, glow: Boolean = false, button: Long = accent, dynamic: Boolean = false,
     ): ThemeTokens {
         val bg = c(page); val surface = c(card); val a = c(accent); val ink = c(text)
-        val up = raised ?: Argb.mix(surface, ink, if (dark) 0.07 else 0.05)
+        // Mixed with white a dark surface turns gray. With the quiet colour of the theme it stays in its family.
+        val up = raised ?: if (dark) Argb.mix(surface, if (line == SLATE) c(SLATE) else c(muted), 0.11) else Argb.mix(surface, ink, 0.05)
         return ThemeTokens(
             id = name.lowercase().replace(' ', '_'), name = name, group = group, dark = dark, background = bg, topBar = bg, navBar = nav ?: if (bg == Argb.BLACK) bg else Argb.mix(bg, surface, if (dark) 1.0 else 0.35),
             card = surface, raised = up, sheet = if (bg == Argb.BLACK) c(0x090C0F) else if (dark) surface else bg, line = c(line), lineWidth = lineWidth, lineAlpha = lineAlpha,

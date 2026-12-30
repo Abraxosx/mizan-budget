@@ -59,7 +59,8 @@ fun BottomBarScreen(settings: AppSettings, app: AppViewModel, onBack: () -> Unit
     var slot by rememberSaveable { mutableIntStateOf(0) }
     val all = remember { barPlaces.map { (title, l) -> title to l.distinctBy { it.route } } }
     val places = remember { all.flatMap { it.second }.associateBy { it.route } }
-    fun set(next: List<String>) = app.update { it.copy(bottomTabs = BottomTabs.write(next)) }
+    // Worked out from what is stored, not from what is drawn, so two quick taps do not undo each other.
+    fun set(next: (List<String>) -> List<String>) = app.update { it.copy(bottomTabs = BottomTabs.write(next(barOf(it)))) }
     Screen(t("Customize bottom bar"), onBack, help = HelpPage.EDIT_HOME) { inner ->
         ScreenList(inner) {
             item(key = "hint") { Hint(t("Tap a place, then choose what stands there. The + stays in the middle, with two places on each side.")) }
@@ -91,7 +92,7 @@ fun BottomBarScreen(settings: AppSettings, app: AppViewModel, onBack: () -> Unit
             item(key = "reset") {
                 OutlinedButton({
                     val before = settings.bottomTabs
-                    set(BottomTabs.DEFAULT)
+                    set { BottomTabs.DEFAULT }
                     Messages.show("The bottom bar is back to the default", undo = { app.update { it.copy(bottomTabs = before) } })
                 }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reset_bar"), enabled = now != BottomTabs.DEFAULT) { Icon(Icons.Rounded.RestartAlt, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(t("Reset to default")) }
             }
@@ -100,7 +101,7 @@ fun BottomBarScreen(settings: AppSettings, app: AppViewModel, onBack: () -> Unit
                 list.chunked(2).forEach { pair ->
                     item(key = pair[0].route, contentType = "row") {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            pair.forEach { p -> Choice(p, now.indexOf(p.route), Modifier.weight(1f)) { set(BottomTabs.put(now, slot, p.route)) } }
+                            pair.forEach { p -> Choice(p, now.indexOf(p.route), Modifier.weight(1f)) { val at = slot; set { BottomTabs.put(it, at, p.route) } } }
                             if (pair.size == 1) Box(Modifier.weight(1f))
                         }
                     }

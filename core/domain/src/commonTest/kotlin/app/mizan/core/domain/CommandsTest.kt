@@ -241,7 +241,7 @@ class CommandsTest {
 
     @Test fun addExpense() {
         done<Change.Entry>("Add expense 7,000 IQD for Noori Food from Cash").draft.let { assertEquals(listOf<Any?>(TxType.EXPENSE, 7_000L, "Noori Food", 10L), listOf(it.type, it.amount, it.payee, it.categoryId), "its category is the one from last time") }
-        assertEquals(7_000, done<Change.Entry>("add 7,000 IQD expense").draft.amount); assertEquals(5_000, done<Change.Entry>("add 5,000 coffee").draft.amount)
+        done<Change.Entry>("add 7,000 IQD expense", context.copy(transactions = listOf(buy(99, 0, "", 1_000, 13)) + transactions)).draft.let { assertEquals(7_000L to null, it.amount to it.categoryId, "nothing was named, so nothing is guessed") }; assertEquals(5_000, done<Change.Entry>("add 5,000 coffee").draft.amount)
         assertEquals("team lunch", done<Change.Entry>("add an expense of 12,000 for lunch with note team lunch").draft.note); assertEquals("team lunch", done<Change.Entry>("spent 12,000 for lunch and add note 'team lunch'").draft.note)
         assertEquals(16L, done<Change.Entry>("add expense 30,000 under Groceries").draft.categoryId); assertEquals(30_000, done<Change.Entry>("add expense 30,000 phone bill").draft.amount)
         assertEquals(TxType.INCOME, done<Change.Entry>("add income 500,000").draft.type); assertEquals(20_000, done<Change.Entry>("I paid 20,000 for Bolt").draft.amount)
@@ -303,7 +303,7 @@ class CommandsTest {
     }
 
     @Test fun questionsStayQuestionsWithTheTools() {
-        for (q in listOf("How much did I spend on coffee?", "show my spending by shop", "show me a chart of groceries", "where does my money go", "can I afford 300,000", "count my expenses this month", "what is on my home", "use case of buckets", "give me a joke", "how do I change the theme", "show insights for december"))
+        for (q in listOf("How much did I spend on coffee?", "show my spending by shop", "show me a chart of groceries", "where does my money go", "can I afford 300,000", "count my expenses this month", "what is on my home", "use case of buckets", "give me a joke", "how do I change the theme", "show insights for december", "show goals", "show my budgets"))
             assertTrue(tool(q).let { it == null || it.changes.isEmpty() && it.problems.isEmpty() }, "$q -> ${tool(q)?.changes} ${tool(q)?.problems}")
     }
 
