@@ -160,7 +160,7 @@ class AccountService(address: String, private val http: AccountHttp = AccountHtt
                 "invalid_credentials" in text || "invalid login" in text -> "Wrong email or password."
                 "same_password" in text -> SAME
                 "signup_disabled" in text || "signups not allowed" in text -> "This account server does not accept new accounts."
-                "flow_state" in text || "code verifier" in text || "code challenge" in text -> "The Google login was not finished. Try again."
+                "flow_state" in text || "code verifier" in text || "code challenge" in text -> "The login was not finished. Try again."
                 e.code == 429 -> "Too many attempts. Wait a moment and try again."
                 e.code == 413 -> "The copy is too large for the account."
                 e.code == 401 -> "Log in again to go on."

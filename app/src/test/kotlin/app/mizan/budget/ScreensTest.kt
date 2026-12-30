@@ -1069,6 +1069,8 @@ class ScreensTest {
         rule.onNodeWithTag("recovery_done").performClick()
         waitFor(hasTestTag("account_copy"))
         sees("ali@example.com")
+        // The button says "Loading" and does nothing until the account is ready.
+        sees("Save a copy now")
         rule.onNodeWithTag("account_copy").performClick()
         waitFor(hasTestTag("backup_health"))
         rule.waitForIdle()
