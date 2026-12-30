@@ -306,13 +306,13 @@ class AccountTest {
         assumeTrue(!real)
         val a = Phone("l0"); a.start(); a.wallet("Cash").let { a.spend(it, 70) }
         val pack = BackupManager(context, a.db, ReceiptVault(context, NoSeal), a.settings, NoSeal, VaultKeys(context, NoSeal))
-        val ways = listOf(
-            AccountKeys.of(number, "correct horse", app.mizan.budget.security.PasswordHash.PIN_ITERATIONS).data,
-            AccountKeys.of("", "correct horse", 1_000).data,
-            "correct horse",
+        val ways = listOf<(String) -> String>(
+            { AccountKeys.of(it, "correct horse", app.mizan.budget.security.PasswordHash.PIN_ITERATIONS).data },
+            { AccountKeys.of("", "correct horse", 1_000).data },
+            { "correct horse" },
         )
-        ways.forEachIndexed { i, key ->
-            val who = number.dropLast(1) + i
+        ways.forEachIndexed { i, way ->
+            val who = number.dropLast(1) + i; val key = way(who)
             val b = Phone("l$i-new"); b.start(); b.code(who)
             // A name whose key part says nothing, as from a version that named its copies in another way.
             fake.put(who, AccountService.name(1_760_000_000_000, if (i == 2) "000000000000" else AccountKeys.keyId(key), "01234567"), pack.seal(pack.bundle(emptyList()), key))
@@ -369,7 +369,7 @@ class AccountTest {
     /** Logged in with email, while the copies were locked with a backup password chosen after Google. It used to ask for the login for ever. */
     @Test
     fun aLoginThatDoesNotFitTheCopiesAsksForTheirPassword() = runBlocking {
-        account.signUp(email, "correct horse"); account.backUp()
+        account.signUp(email, "correct horse"); wallet("Cash"); account.backUp()
         val user = JSONObject(File(context.noBackupFilesDir, "account.key").readText())
         AccountService(address, http).upload(user.getString("access"), user.getString("user"), AccountService.name(Clock.now() + 9_000, "0123456789ab", "01234567"), ByteArray(60) { 1 })
         newPhone(); account.logIn(email, "correct horse")
@@ -385,7 +385,7 @@ class AccountTest {
     fun anEmptiedPhoneTakesTheCopyInsteadOfReplacingIt() = runBlocking {
         account.signUp(email, "correct horse"); wallet("Cash"); account.backUp()
         val copies = account.copies().map { it.name }
-        db.clearAllTables()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { db.clearAllTables() }
         account.backUp()
         assertEquals(listOf("Cash"), wallets()); assertEquals(copies, account.copies().map { it.name })
         account.deleteAccount()

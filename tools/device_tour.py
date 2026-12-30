@@ -217,13 +217,17 @@ def first_start(pictures=False):
     problems.append("the first start did not end")
 
 
-def prepare():
+def calm():
     # On a slow emulator the system's own apps can freeze and cover everything with an error box. Crashes of this app
     # are read from the log at the end instead.
     shell("settings put global hide_error_dialogs 1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
     if (stuck := find("Wait")) is not None:
         x1, y1, x2, y2 = box(stuck)
         shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+
+
+def prepare():
+    calm()
     print(adb("install", "-r", APK))
     shell(f"pm clear {PKG}")
     adb("logcat", "-c")
@@ -2345,7 +2349,9 @@ def locked():
     server = Server()
     old = f"{int(time.time() * 1000) - 86_400_000 * 3}-0123456789ab-01234567.bak"
     server.ask("POST", f"/storage/v1/object/backups/{server.user}/{old}", b"MIZANBAK" + (1).to_bytes(4, "big") + (600_000).to_bytes(4, "big") + os.urandom(4_000))
+    calm()
     print(adb("install", "-r", APK))
+    calm()
     shell(f"pm clear {PKG}")
     adb("logcat", "-c")
     print(shell(f"am start -W -n {PKG}/.AppActivity"))
