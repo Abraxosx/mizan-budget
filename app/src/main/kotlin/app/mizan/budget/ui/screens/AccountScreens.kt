@@ -391,7 +391,7 @@ private fun BackupPassword(c: AppSettings, vm: AccountViewModel, busy: Boolean, 
         VSpace(6.dp)
         if (found == null) Hint(t("One more step. This password encrypts your data, so that nobody else can read it, not even the server. If you used this account before, enter the same one. Nobody can reset it, so write it down."))
         else {
-            Hint(t("Your account has %1 encrypted copies. The newest is from %2. Enter the password they were saved with.", f.digits("${found.count}"), moment(found.newest.at)), Modifier.testTag("copies_found"))
+            Hint(t("Encrypted copies in your account: %1. The newest is from %2. Enter the password they were saved with.", f.digits("${found.count}"), moment(found.newest.at)), Modifier.testTag("copies_found"))
             Hint(t(lockedWith(found)), Modifier.padding(top = 4.dp))
         }
         VSpace(10.dp)

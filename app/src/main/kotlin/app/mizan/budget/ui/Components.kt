@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -773,8 +774,16 @@ fun SheetMessages() {
 fun FormSheet(title: String, onDismiss: () -> Unit, save: String? = null, enabled: Boolean = true, onSave: () -> Unit = {}, onDelete: (() -> Unit)? = null, missing: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surface, contentWindowInsets = { WindowInsets.statusBars }) {
+        // While somebody types, moving the box into sight must not drag the sheet along. It used to sink behind the keyboard and stay there.
+        val ime = WindowInsets.ime; val density = androidx.compose.ui.platform.LocalDensity.current
+        val typing by remember(ime, density) { androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 } }
+        val still = remember { object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource) = if (typing) available else androidx.compose.ui.geometry.Offset.Zero
+            override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity) = if (typing) available else androidx.compose.ui.unit.Velocity.Zero
+        } }
+        LaunchedEffect(typing) { if (typing) { kotlinx.coroutines.delay(400); if (state.isVisible) state.expand() } }
         Column(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }.navigationBarsPadding()) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f, fill = false).nestedScroll(still).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SheetMessages()
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                 content()

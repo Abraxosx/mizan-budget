@@ -2385,10 +2385,11 @@ def locked():
     wait_for("#skip_later", 20)
     shot("locked_skip")
     tap("#skip_later")
+    if wait_for("#tour_skip", 30) is not None:  # three cards welcome somebody new
+        time.sleep(0.8)
+        tap("#tour_skip")
     if wait_for("#add", 30) is None:
         problems.append("skipping did not lead Home")
-    if find("#tour_skip") is not None:
-        tap("#tour_skip")
     time.sleep(1)
     shot("locked_home")
     if server.files() != [old]:
