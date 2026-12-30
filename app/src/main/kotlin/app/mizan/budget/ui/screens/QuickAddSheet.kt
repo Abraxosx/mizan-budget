@@ -54,13 +54,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import app.mizan.budget.ui.BottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -135,8 +133,7 @@ fun QuickAddHost(vm: QuickAddViewModel, finance: FinanceState, onClosed: () -> U
     val ui by vm.ui.collectAsStateWithLifecycle()
     if (!ui.open) return
     val saving by rememberUpdatedState(ui.saving)
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !saving })
-    ModalBottomSheet({ if (!saving) { vm.close(); onClosed() } }, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface, contentWindowInsets = { WindowInsets.statusBars }) {
+    BottomSheet({ if (!saving) { vm.close(); onClosed() } }, hold = { saving }) {
         SheetMessages()
         if (ui.choosing && ui.receipt != null && !ui.scanning) ReceiptChoice(ui, finance, vm, { onOuting(it); onClosed() }) { onSaved(); onClosed() }
         else QuickAddForm(ui, finance, vm) { onSaved(); onClosed() }

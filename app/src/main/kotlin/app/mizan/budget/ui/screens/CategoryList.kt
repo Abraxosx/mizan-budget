@@ -28,13 +28,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import app.mizan.budget.ui.BottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -155,7 +154,7 @@ private fun CategorySheet(s: FinanceState, options: List<Category>, selected: Ca
     val kind = options.firstOrNull()?.kind ?: CategoryKind.EXPENSE
     fun create(parent: Category?) = vm.create(word, parent, kind, s.categories.size, onSelect)
     val list = rememberLazyListState(maxOf(0, tops.indexOfFirst { it.id == opened }))
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface, contentWindowInsets = { WindowInsets.statusBars }) {
+    BottomSheet(onDismiss) {
         // As tall as it can be from the start, so nothing jumps when a category opens.
         Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f).semantics { testTagsAsResourceId = true }) {
             Column {

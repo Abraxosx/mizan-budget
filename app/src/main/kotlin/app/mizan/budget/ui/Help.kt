@@ -31,11 +31,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -160,7 +158,7 @@ private fun HelpSheet(page: HelpPage, onDismiss: () -> Unit) {
     val help = LocalHelp.current
     var shown by rememberSaveable { mutableStateOf<HelpTopic?>(null) }
     fun leave(then: () -> Unit) { onDismiss(); then() }
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface, contentWindowInsets = { WindowInsets.statusBars }) {
+    BottomSheet(onDismiss) {
         Column(
             Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).testTag("help_sheet"),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -211,7 +209,7 @@ private val tourCards = listOf(
 fun ShortTour(onDone: () -> Unit) {
     val pager = rememberPagerState { tourCards.size }
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface, contentWindowInsets = { WindowInsets.statusBars }) {
+    BottomSheet(onDone) {
         Column(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }.navigationBarsPadding().padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             HorizontalPager(pager, Modifier.fillMaxWidth().testTag("tour")) { i ->
                 val card = tourCards[i]

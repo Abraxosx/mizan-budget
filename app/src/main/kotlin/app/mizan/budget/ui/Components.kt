@@ -37,10 +37,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -80,7 +76,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -96,7 +91,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -773,38 +767,11 @@ fun SheetMessages() {
     MessageBar(host)
 }
 
-/**
- * Keeps a sheet where it is while somebody types. The keyboard makes the sheet smaller and moves the box in use into sight, and both
- * could drag the sheet down: it sank behind the keyboard or closed by itself, with everything typed so far.
- */
-private class SheetCalm : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-    var typing = false
-    var touching = false
-    private var focusedAt = 0L
-    fun focused() { focusedAt = android.os.SystemClock.uptimeMillis() }
-    /** The box gets the focus a moment before the keyboard shows. */
-    val busy: Boolean get() = typing || android.os.SystemClock.uptimeMillis() - focusedAt < 1_500
-    // Only a finger drags a sheet.
-    override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource) = if (busy || !touching) available else androidx.compose.ui.geometry.Offset.Zero
-    override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity) = if (busy) available else androidx.compose.ui.unit.Velocity.Zero
-}
-
 @Composable
 fun FormSheet(title: String, onDismiss: () -> Unit, save: String? = null, enabled: Boolean = true, onSave: () -> Unit = {}, onDelete: (() -> Unit)? = null, missing: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    val calm = remember { SheetCalm() }
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != androidx.compose.material3.SheetValue.Hidden || !calm.busy })
-    ModalBottomSheet(onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surface, contentWindowInsets = { WindowInsets.statusBars }) {
-        val ime = WindowInsets.ime; val density = androidx.compose.ui.platform.LocalDensity.current
-        val typing by remember(ime, density) { androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 } }
-        LaunchedEffect(typing) { calm.typing = typing; if (typing) { kotlinx.coroutines.delay(400); if (state.isVisible) state.expand() } }
+    BottomSheet(onDismiss) {
         Column(Modifier.fillMaxWidth().semantics { testTagsAsResourceId = true }.navigationBarsPadding()) {
-            Column(Modifier.weight(1f, fill = false).onFocusChanged { if (it.hasFocus) calm.focused() }.pointerInput(calm) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); calm.touching = true
-                    do { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final) } while (e.changes.any { it.pressed })
-                    calm.touching = false
-                }
-            }.nestedScroll(calm).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SheetMessages()
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                 content()
