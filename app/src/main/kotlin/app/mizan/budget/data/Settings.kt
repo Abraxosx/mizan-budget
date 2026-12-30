@@ -195,6 +195,11 @@ data class AppSettings(
     val findByEmail: Boolean = false,
     /** Routes of the tools in the first row, with commas. Empty shows the usual ones. */
     val pinnedTools: String = "",
+    val lastMirrorAt: Long = 0,
+    /** Every copy of the account also goes to the own Google Drive. */
+    val driveMirror: Boolean = false,
+    /** Came back from the email for a new password, which is still to be chosen. */
+    val accountReset: Boolean = false,
     /** Logged in without a key for the copies, and Settings should say so. */
     val accountLater: Boolean = false,
     /** The watch gets what is left and three shortcuts. */
@@ -343,6 +348,9 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             p[K_HANDLE] = s.handle
             p[K_FIND] = s.findByEmail
             p[K_PINNED] = s.pinnedTools
+            p[K_LAST_MIRROR] = s.lastMirrorAt
+            p[K_DRIVE_MIRROR] = s.driveMirror
+            p[K_ACCOUNT_RESET] = s.accountReset
             p[K_ACCOUNT_LATER] = s.accountLater
             p[K_WATCH_ON] = s.watchOn
             p[K_SWEEP_AUTO] = s.sweepAuto
@@ -539,6 +547,9 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             handle = p[K_HANDLE] ?: d.handle,
             findByEmail = p[K_FIND] ?: d.findByEmail,
             pinnedTools = p[K_PINNED] ?: d.pinnedTools,
+            lastMirrorAt = p[K_LAST_MIRROR] ?: d.lastMirrorAt,
+            driveMirror = p[K_DRIVE_MIRROR] ?: d.driveMirror,
+            accountReset = p[K_ACCOUNT_RESET] ?: d.accountReset,
             accountLater = p[K_ACCOUNT_LATER] ?: d.accountLater,
             watchOn = p[K_WATCH_ON] ?: d.watchOn,
             sweepAuto = p[K_SWEEP_AUTO] ?: d.sweepAuto,
@@ -672,6 +683,9 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val K_HANDLE = string("handle")
         val K_FIND = boolean("find_email")
         val K_PINNED = string("pinned_tools")
+        val K_LAST_MIRROR = long("last_mirror")
+        val K_DRIVE_MIRROR = boolean("drive_mirror")
+        val K_ACCOUNT_RESET = boolean("account_reset")
         val K_ACCOUNT_LATER = boolean("account_later")
         val K_WATCH_ON = boolean("watch_on")
         val K_SWEEP_AUTO = boolean("sweep_auto")
@@ -770,7 +784,7 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val FAILURES = int("failures")
         val FAILURE_BOOT = int("failure_boot")
         val LOCAL_ONLY = setOf(
-            "onboarded", "demo", "account_later", "gold_gram", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
+            "onboarded", "demo", "account_later", "account_reset", "drive_mirror", "last_mirror", "gold_gram", "pin", "biometric", "alerts", "alert_apps", "drive", "report", "report_folder",
             "last_backup", "last_drive", "seen", "llm", "llm_url", "crash", "crash_asked", "sms", "last_digest",
             "failures", "failure_boot", "last_failure", "pending_base", "last_report", "last_reminder", "notified_planned", "voice_notice",
             "last_fx", "phone_id", "account_email", "account_ready", "account_separate", "account_key_here", "account_loading", "account_problem", "account_backup", "account_server", "last_account", "last_street", "last_assets", "latest_version", "last_update_check", "notified_nudges", "last_cash_notice",

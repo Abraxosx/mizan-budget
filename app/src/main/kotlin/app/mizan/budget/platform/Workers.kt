@@ -317,6 +317,7 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
 /** Puts an encrypted copy into the person's account. */
 class AccountWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+    private val drive: DriveBlobStore by inject()
     private val settings: SettingsStore by inject()
     private val account: AccountRepository by inject()
     private val gate: StartupGate by inject()
@@ -326,8 +327,17 @@ class AccountWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         if (!gate.isReady() || !s.onboarded || s.demo || !s.accountReady || !s.accountBackup || s.accountProblem) return Result.success()
         val again = account.backUpQuietly()
         if (settings.now().accountProblem) { val f = Formatter(Strings.load(applicationContext, s.language), s); Notices(applicationContext).reminder(8, f.t("Your account needs you"), f.t("Log in again, so that copies are saved."), "account") }
+        // Not after every entry: a whole copy with photos is large. The account has each change within a minute anyway.
+        val late = settings.now().let { it.driveMirror && Clock.now() - it.lastMirrorAt > MIRROR_EVERY && it.lastAccountBackupAt > it.lastMirrorAt }
+        if (late) try { account.mirror(drive) } catch (e: DriveBlobStore.NeedsConsent) {
+            settings.update { it.copy(driveMirror = false) }
+            val f = Formatter(Strings.load(applicationContext, s.language), s)
+            Notices(applicationContext).reminder(4, f.t("Drive backup is paused"), f.t("Open Account and connect Google Drive again."), "account")
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Diagnostics.error(ErrorKind.DRIVE, e) }
         return if (again && runAttemptCount < 8) Result.retry() else Result.success()
     }
+
+    private companion object { const val MIRROR_EVERY = 6 * 3_600_000L }
 }
 
 /** Keeps the rates fresh while the app is closed. */

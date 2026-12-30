@@ -20,7 +20,7 @@ import org.json.JSONObject
  * The user's own Google Drive, limited to this app's hidden folder. Only files that are already
  * encrypted with the user's backup password are ever passed in.
  */
-class DriveBlobStore(private val context: Context) : EncryptedBlobStore {
+class DriveBlobStore(private val context: Context) : EncryptedBlobStore, app.mizan.budget.account.MirrorStore {
     class NeedsConsent(val intent: PendingIntent) : Exception("Drive access has to be approved first")
 
     private suspend fun headers(): Map<String, String> {
@@ -40,7 +40,7 @@ class DriveBlobStore(private val context: Context) : EncryptedBlobStore {
     }
 
     override suspend fun upload(name: String, bytes: ByteArray) = send(name) { it.write(bytes) }
-    suspend fun upload(name: String, file: File) = send(name) { out -> file.inputStream().use { it.copyTo(out) } }
+    override suspend fun upload(name: String, file: File) = send(name) { out -> file.inputStream().use { it.copyTo(out) } }
 
     private suspend fun send(name: String, content: (OutputStream) -> Unit): Unit = withContext(Dispatchers.IO) {
         val auth = headers()
@@ -52,12 +52,13 @@ class DriveBlobStore(private val context: Context) : EncryptedBlobStore {
             out.write("\r\n--$boundary--".toByteArray())
         }) { it.readBytes() }
         // Keep the newest few; old backups would slowly eat the user's quota.
-        list().drop(KEEP).forEach { delete(it.id) }
+        // Those of the account are counted on their own, see AccountRepository.mirror.
+        if (!name.startsWith(app.mizan.budget.account.AccountRepository.MIRROR)) list().filter { !it.name.startsWith(app.mizan.budget.account.AccountRepository.MIRROR) }.drop(KEEP).forEach { delete(it.id) }
     }
 
     override suspend fun download(id: String): ByteArray = withContext(Dispatchers.IO) { SecureHttp.get("$API/files/$id?alt=media", headers()) { it.readBytes() } }
 
-    suspend fun download(id: String, target: File): Unit = withContext(Dispatchers.IO) { SecureHttp.get("$API/files/$id?alt=media", headers()) { input -> target.outputStream().use { input.copyTo(it) } } }
+    override suspend fun download(id: String, target: File): Unit = withContext(Dispatchers.IO) { SecureHttp.get("$API/files/$id?alt=media", headers()) { input -> target.outputStream().use { input.copyTo(it) } } }
 
     override suspend fun delete(id: String): Unit = withContext(Dispatchers.IO) { SecureHttp.request("DELETE", "$API/files/$id", headers()) { } }
 

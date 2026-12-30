@@ -63,6 +63,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:host="login" android:scheme="mizan" />
+                <!-- The link of an email for a new password may come back here as well. -->
+                <data android:host="auth" android:scheme="mizan" />
             </intent-filter>
             <!-- An invitation to a family. It only opens the page that asks for a name; joining needs another tap. -->
             <intent-filter>

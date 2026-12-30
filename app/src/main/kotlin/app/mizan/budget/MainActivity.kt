@@ -197,7 +197,7 @@ class AppActivity : MizanActivity() {
     }
 
     private fun open(intent: Intent) {
-        val link = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW && it.scheme == "mizan" && it.host == "login" }
+        val link = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW && it.scheme == "mizan" && (it.host == "login" || it.host == "auth") }
         val invite = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW && it.scheme == "mizan" && it.host == "family" }
         val bill = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW && it.scheme == "mizan" && it.host == "share" }
         if (bill != null) { share.arrived.value = bill.toString(); route.value = "outings" }

@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -88,6 +90,7 @@ class AccountViewModel(
     private val lock: AppLock,
     private val backup: app.mizan.budget.backup.BackupManager,
     private val people: app.mizan.budget.data.PeopleRepository,
+    private val drive: app.mizan.budget.account.MirrorStore? = null,
 ) : MizanViewModel() {
     val arrived: StateFlow<Uri?> = account.arrived
     private val working = MutableStateFlow(false)
@@ -104,9 +107,61 @@ class AccountViewModel(
         try { block() } finally { working.value = false }
     }
 
-    fun signUp(email: String, password: String) = busyWork { account.signUp(email, password); Messages.show("Account created"); entered() }
+    fun signUp(email: String, password: String) = busyWork { account.signUp(email, password); Messages.show("Account created"); entered(); offerCode() }
     fun logIn(email: String, password: String) = busyWork { account.logIn(email, password); entered() }
-    fun setPassword(password: String) = busyWork { account.setPassword(password); entered() }
+    fun setPassword(password: String, done: () -> Unit = {}) = busyWork(done) {
+        val open = settings.now().accountReady
+        account.setPassword(password)
+        if (open) { ways.value = account.health(); Messages.show("Saved") } else entered()
+        offerCode()
+    }
+
+    // ---- ways back to the data
+
+    private val ways = MutableStateFlow<AccountRepository.Health?>(null)
+    val health: StateFlow<AccountRepository.Health?> = ways
+    private val tried = MutableStateFlow<AccountRepository.Drill?>(null)
+    val drill: StateFlow<AccountRepository.Drill?> = tried
+    /** A recovery code that was just made and waits to be written down. */
+    private val offered = MutableStateFlow("")
+    val code: StateFlow<String> = offered
+    fun codeSeen() { offered.value = "" }
+    /** Made together with a password, while somebody thinks about it anyway. Never in the way: it can wait. */
+    private suspend fun offerCode() { if (settings.now().accountReady && account.health()?.code == false) try { offered.value = account.newRecoveryKey() } catch (_: app.mizan.core.data.LedgerException) { }; ways.value = account.health() }
+
+    fun forgot(email: String, sent: () -> Unit) = busyWork(sent) { account.sendReset(email); lock.expectReturn() }
+    fun finishReset(password: String) = busyWork {
+        val open = account.finishReset(password)
+        if (open) { Messages.show("Your new password is saved. Nothing was lost."); if (settings.now().accountLoading) entered(); offerCode() }
+        else Messages.show("Your new password is saved. The copies still need the password they were made with, or your recovery code.")
+    }
+    fun dropReset() = work { account.dropReset() }
+    fun zeroKnowledge(on: Boolean) = busyWork { account.zeroKnowledge(on); ways.value = account.health(); Messages.show(if (on) "Email recovery is off. Only your password or your recovery code opens your copies now." else "Email recovery is on.") }
+    fun runDrill() = busyWork { tried.value = null; tried.value = account.drill() }
+    fun drillSeen() { tried.value = null }
+
+    private suspend fun withDrive(consent: (android.app.PendingIntent) -> Unit, block: suspend (app.mizan.budget.account.MirrorStore) -> Unit) {
+        val store = drive ?: return
+        try { block(store) } catch (e: app.mizan.budget.backup.DriveBlobStore.NeedsConsent) { withContext(Dispatchers.Main) { lock.expectReturn(); consent(e.intent) } }
+        catch (e: java.io.IOException) { app.mizan.budget.platform.Diagnostics.error(app.mizan.core.domain.ErrorKind.DRIVE, e); Messages.show("Google Drive could not be reached. Check your internet connection and try again.") }
+        catch (e: com.google.android.gms.common.api.ApiException) { app.mizan.budget.platform.Diagnostics.error(app.mizan.core.domain.ErrorKind.DRIVE, e); Messages.show("Google Drive could not be connected. This version of the app may not support it. You can use Save backup instead.") }
+    }
+    fun connectDrive(consent: (android.app.PendingIntent) -> Unit) = busyWork {
+        withDrive(consent) { store ->
+            // Asks for the permission first. Only then is the switch true.
+            store.list(); settings.update { it.copy(driveMirror = true) }
+            account.mirror(store); Messages.show("Google Drive is connected and holds a copy.")
+        }
+    }
+    fun disconnectDrive() = work { settings.update { it.copy(driveMirror = false) } }
+    fun loadDrive(secret: String, consent: (android.app.PendingIntent) -> Unit, done: () -> Unit) = busyWork { withDrive(consent) { store -> loaded(account.fromMirror(store, secret) ?: throw app.mizan.core.data.LedgerException("There is no copy of this account in Google Drive.")); withContext(Dispatchers.Main) { done() } } }
+    private suspend fun loaded(back: AccountRepository.Welcome) {
+        matchBaseCurrency(db, settings)
+        val undo = back.undo
+        if (undo == null) Messages.show("Your data is back. Items: %1", "${back.rows}")
+        else Messages.show("Your account and this phone are one ledger now. Added from this phone: %1", "${back.added}", undo = { backup.rollback(undo); settings.update { it.copy(onboarded = true) } })
+        Schedule.accountCopy(context, 0)
+    }
 
     /** What the page of the password knows about the copies that wait. */
     sealed interface Look { data object Unknown : Look; data object None : Look; data class Found(val x: AccountRepository.Locked) : Look }
@@ -159,7 +214,7 @@ class AccountViewModel(
             Messages.show("Your account starts fresh. The old copies were put aside, and what is on this phone is saved from now on.")
         }
     }
-    fun recoveryKey(done: (String) -> Unit) = busyWork { val k = account.newRecoveryKey(); withContext(Dispatchers.Main) { done(k) } }
+    fun recoveryKey() = busyWork { offered.value = account.newRecoveryKey(); ways.value = account.health() }
     fun openOld(secret: String, done: () -> Unit) = busyWork(done) {
         val back = account.openOld(secret); val undo = back.undo
         matchBaseCurrency(db, settings)
@@ -181,7 +236,7 @@ class AccountViewModel(
 
     fun returned(link: Uri) {
         account.arrived.value = null
-        busyWork { account.finishGoogle(link); if (settings.now().accountReady) entered() }
+        busyWork { account.finishGoogle(link); if (settings.now().let { it.accountReady && !it.accountReset }) entered() }
     }
 
     /** What the account and this phone are doing right now. */
@@ -190,19 +245,15 @@ class AccountViewModel(
     /** Whoever comes back finds everything again without being asked. What was written on this phone before is kept in any case. */
     private suspend fun entered() {
         val back = account.welcomeBack()
-        if (back != null) {
-            matchBaseCurrency(db, settings)
-            val undo = back.undo
-            if (undo == null) Messages.show("Your data is back. Items: %1", "${back.rows}")
-            else Messages.show("Your account and this phone are one ledger now. Added from this phone: %1", "${back.added}", undo = { backup.rollback(undo); settings.update { it.copy(onboarded = true) } })
-            Schedule.accountCopy(context, 0)
-        } else if (settings.now().let { it.onboarded && !it.demo }) { Messages.show("What is on this phone is saved in your account now"); Schedule.accountCopy(context, 0) }
-        found.value = account.copies(); aside.value = account.setAside()
+            // The account is empty. If this Google account already allowed it, its Drive is looked at without asking anything.
+            ?: try { drive?.let { account.fromMirror(it) } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+        if (back != null) loaded(back) else if (settings.now().let { it.onboarded && !it.demo }) { Messages.show("What is on this phone is saved in your account now"); Schedule.accountCopy(context, 0) }
+        found.value = account.copies(); aside.value = account.setAside(); ways.value = account.health()
     }
 
     fun publish(handle: String, byEmail: Boolean, done: () -> Unit = {}) = busyWork(done) { people.publish(handle, byEmail); Messages.show("Saved") }
 
-    fun load() = work { if (settings.now().accountReady) { found.value = account.copies(); aside.value = account.setAside() } }
+    fun load() = work { if (settings.now().accountReady) { found.value = account.copies(); aside.value = account.setAside(); ways.value = account.health() } }
 
     fun backUp() = busyWork { account.backUp(); found.value = account.copies(); Messages.show("Encrypted copy saved to your account") }
 
@@ -213,8 +264,8 @@ class AccountViewModel(
         Messages.show("Your data is back. Items: %1", "$rows")
     }
 
-    fun changePassword(old: String, new: String, done: () -> Unit) = busyWork(done) { account.changePassword(old, new); found.value = account.copies(); Messages.show("Password changed") }
-    fun logOut() = busyWork { account.logOut(); found.value = null }
+    fun changePassword(old: String, new: String, done: () -> Unit) = busyWork(done) { account.changePassword(old, new); found.value = account.copies(); Messages.show("Password changed"); offerCode() }
+    fun logOut() = busyWork { account.logOut(); found.value = null; ways.value = null }
     fun delete() = busyWork { account.deleteAccount(); found.value = null; Messages.show("Account deleted. Your data is still on this phone.") }
     fun automatic(on: Boolean) = work { settings.update { it.copy(accountBackup = on) }; if (on) Schedule.accountCopy(context, 0) }
 
@@ -235,12 +286,15 @@ fun AccountScreen(c: AppSettings, vm: AccountViewModel, onSkip: (() -> Unit)? = 
     val cloud by vm.cloud.collectAsStateWithLifecycle()
     LaunchedEffect(link) { link?.let(vm::returned) }
     LaunchedEffect(c.accountEmail, c.accountReady) { if (c.accountReady) vm.load() }
+    val code by vm.code.collectAsStateWithLifecycle()
+    if (code.isNotEmpty()) RecoverySheet(code) { vm.codeSeen() }
     Screen(t("Account"), onBack, help = HelpPage.ACCOUNT) { inner ->
         ScreenList(inner) {
             val back = cloud as? app.mizan.budget.account.CloudState.Restoring
             if (back != null) { item(key = "back") { WelcomeBack(back) }; return@ScreenList }
             if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             when {
+                c.accountReset && c.accountEmail.isNotEmpty() -> item(key = "reset") { NewPassword(c, vm, busy) }
                 // Nobody has to make an account, and nobody has to choose a password to go on.
                 c.accountEmail.isEmpty() -> item(key = "enter") {
                     if (onSkip != null) TextButton(onSkip, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("account_skip")) { Text(t("Skip, go on without an account")) }
@@ -250,8 +304,8 @@ fun AccountScreen(c: AppSettings, vm: AccountViewModel, onSkip: (() -> Unit)? = 
                 // Going on now could start an empty budget beside the one that waits in the account.
                 c.accountLoading && !busy -> item(key = "waiting") { Waiting(vm, if (c.onboarded) null else onSkip ?: onBack) }
                 else -> {
-                    if (c.accountKeyHere) item(key = "keyhere") { KeyHere(vm, busy) }
                     item(key = "mine") { MyAccount(c, vm, busy) }
+                    item(key = "health") { BackupHealth(c, vm, busy) }
                     item(key = "friends") { Friends(c, vm, busy) }
                     item(key = "copies") { Copies(vm, busy) }
                     item(key = "old") { OldCopies(vm, busy) }
@@ -288,19 +342,119 @@ private fun Waiting(vm: AccountViewModel, onFresh: (() -> Unit)?) {
     }
 }
 
+/** What would be left if the phone were gone, in one look, and each gap one tap from being closed. */
 @Composable
-private fun KeyHere(vm: AccountViewModel, busy: Boolean) {
+private fun BackupHealth(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
+    val x by vm.health.collectAsStateWithLifecycle()
+    val cloud by vm.cloud.collectAsStateWithLifecycle()
+    val drill by vm.drill.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var choosing by rememberSaveable { mutableStateOf(false) }
-    SectionCard {
-        CardTitle(t("Copies open on this phone only"))
-        Hint(t("Google services keep the key, also after installing Mizan again. To open your copies on another phone in any case, choose a password."))
-        TextButton({ choosing = true }, enabled = !busy) { Text(t("Choose a password")) }
+    var loading by rememberSaveable { mutableStateOf(false) }
+    val consent = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { r -> if (r.resultCode == android.app.Activity.RESULT_OK) vm.connectDrive { } }
+    fun ask(p: android.app.PendingIntent) = consent.launch(androidx.activity.result.IntentSenderRequest.Builder(p.intentSender).build())
+    val offline = remember(c.lastAccountBackupAt, busy) { runCatching { context.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork == null }.getOrDefault(false) }
+    SectionCard(Modifier.testTag("backup_health")) {
+        CardTitle(t("Backup health"))
+        Health(
+            t("Cloud account"), c.lastAccountBackupAt > 0 && !c.accountProblem,
+            when {
+                cloud == app.mizan.budget.account.CloudState.Saving -> t("Saving…")
+                offline -> t("Offline. Changes wait and go out later.")
+                c.lastAccountBackupAt == 0L -> t("No copy from this phone yet.")
+                Clock.now() - c.lastAccountBackupAt < 120_000 -> t("Synced just now")
+                else -> t("Last copy: %1", moment(c.lastAccountBackupAt))
+            },
+        )
+        val email = x?.email == true
+        Health(
+            t("Email recovery"), email,
+            when { x == null -> t("Loading"); x!!.zero -> t("Off. You chose zero-knowledge only."); !email -> t("Off. A lost password would lock your copies."); c.accountEmail.startsWith("+") -> t("Ready. A login with your number opens your copies."); else -> t("Ready for %1", c.accountEmail) },
+            if (x != null && !email && !x!!.zero) t("Turn on") else null, "health_email", !busy,
+        ) { vm.zeroKnowledge(false) }
+        Health(t("Recovery code"), x?.code == true, if (x?.code == true) t("Made. It opens your copies without an email or Google.") else t("None yet"), if (x?.code == true) t("Make a new one") else t("Make one"), "health_code", !busy) { vm.recoveryKey() }
+        Health(t("Backup password"), x?.password == true, if (x?.password == true) t("Chosen") else t("None. You do not need one."), if (x?.password == false) t("Choose") else null, "health_password", !busy) { choosing = true }
+        Health(
+            t("Google Drive"), c.driveMirror && c.lastMirrorAt > 0,
+            when { !c.driveMirror -> t("A second copy in your own Drive, locked in the same way."); c.lastMirrorAt == 0L -> t("Connected. The first copy is on its way."); else -> t("Connected. Last saved %1", moment(c.lastMirrorAt)) },
+            if (c.driveMirror) t("Disconnect") else t("Connect"), "health_drive", !busy,
+        ) { if (c.driveMirror) vm.disconnectDrive() else vm.connectDrive(::ask) }
+        VSpace(8.dp)
+        OutlinedButton({ vm.runDrill() }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("health_test"), enabled = !busy) { Text(t("Test recovery on a new phone")) }
+        TextButton({ loading = true }, enabled = !busy) { Text(t("Load a copy from Google Drive")) }
     }
+    drill?.let { d -> DrillSheet(d) { vm.drillSeen() } }
     if (choosing) {
         var new by remember { mutableStateOf("") }; var again by remember { mutableStateOf("") }
-        FormSheet(t("Choose a password"), { choosing = false }, t("Save"), !busy && new.length >= AccountRepository.SHORTEST && new == again, { vm.changePassword("", new) { choosing = false } }) {
-            Hint(t("The password also encrypts your data, so nobody can reset it for you. Write it down."))
+        FormSheet(t("Choose a password"), { choosing = false }, t("Save"), !busy && new.length >= AccountRepository.SHORTEST && new == again, { vm.setPassword(new) { choosing = false } }) {
+            Hint(t("One more way to open your copies. If you forget it, the others still work."))
             SecretBox(new, { new = it }, t("New password, at least 8 characters")); SecretBox(again, { again = it }, t("Repeat the password"))
+        }
+    }
+    if (loading) {
+        var secret by remember { mutableStateOf("") }
+        FormSheet(t("Load a copy from Google Drive"), { loading = false }, t("Load it"), !busy, { vm.loadDrive(secret, ::ask) { loading = false } }) {
+            Hint(t("What it holds is added to this phone. The password is only needed if the copy was locked by another account."))
+            SecretBox(secret, { secret = it }, t("Password or recovery code (optional)"))
+        }
+    }
+}
+
+@Composable
+private fun Health(name: String, good: Boolean, about: String, action: String? = null, tag: String = "", enabled: Boolean = true, onClick: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(if (good) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, if (good) t("Ready") else t("Missing"), Modifier.size(22.dp), tint = if (good) app.mizan.budget.ui.moneyColors.income else MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f)) { Text(name, style = MaterialTheme.typography.titleMedium); Hint(about) }
+        if (action != null) TextButton(onClick, Modifier.testTag(tag), enabled = enabled) { Text(action) }
+    }
+}
+
+/** The answer to "what if my phone is gone tomorrow?". */
+@Composable
+private fun DrillSheet(d: AccountRepository.Drill, onDismiss: () -> Unit) {
+    val f = fmt
+    FormSheet(if (d.ready) t("You could restore everything now") else t("Something is still missing"), onDismiss) {
+        Health(t("Newest copy"), d.rows > 0, if (d.rows > 0) t("From %1. It was loaded and opened just now. Items: %2", moment(d.copyAt), f.digits("${d.rows}")) else t("There is no copy yet that this account can open. Tap Save a copy now."))
+        Health(t("Photos and documents"), d.photosMissing == 0, if (d.photosMissing == 0) t("All of them are in the account.") else t("Not in the account yet: %1", f.digits("${d.photosMissing}")))
+        Health(t("Email recovery"), d.email, if (d.email) t("Log in with Google or tap the link in an email, and your copies open.") else t("Off"))
+        Health(t("Recovery code"), d.code, if (d.code) t("It opens your copies without an email or Google.") else t("None yet"))
+        Health(t("Backup password"), d.password, if (d.password) t("Chosen") else t("None. You do not need one."))
+        CardTitle(t("On the new phone"))
+        Hint(t("Install Mizan, tap Log in, and use the same account. Everything comes back by itself: entries, accounts, budgets, goals, photos, documents, your Home and your theme."))
+        Button(onDismiss, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("drill_ok")) { Text(t("Got it")) }
+    }
+}
+
+/** Behind the link of the email. */
+@Composable
+private fun NewPassword(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
+    var new by remember { mutableStateOf("") }; var again by remember { mutableStateOf("") }
+    SectionCard {
+        CardTitle(t("Set a new password"))
+        Text(t("Logged in as %1", c.accountEmail), style = MaterialTheme.typography.bodyMedium)
+        VSpace(6.dp)
+        Hint(if (c.accountReady) t("Your copies are open. The new password locks the same data again, so nothing is lost.") else t("The email opens your account. These copies were locked before email recovery was on, so they also need their old password or your recovery code."))
+        VSpace(10.dp)
+        SecretBox(new, { new = it }, t("New password, at least 8 characters")); VSpace(8.dp); SecretBox(again, { again = it }, t("Repeat the password"))
+        VSpace(12.dp)
+        Button({ vm.finishReset(new) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("reset_save"), enabled = !busy && new.length >= AccountRepository.SHORTEST && new == again) { Text(t("Save")) }
+        TextButton({ vm.dropReset() }, Modifier.testTag("reset_later")) { Text(t("Not now")) }
+    }
+}
+
+@Composable
+private fun ForgotSheet(vm: AccountViewModel, busy: Boolean, email: String, onDismiss: () -> Unit) {
+    var typed by rememberSaveable { mutableStateOf(email) }
+    var sent by rememberSaveable { mutableStateOf(false) }
+    FormSheet(t("Forgot your password?"), onDismiss) {
+        if (!sent) {
+            Hint(t("You get an email with a link. Tap it on this phone, and choose a new password in Mizan. Your data stays."))
+            TextBox(typed, { typed = it.trim().take(120) }, t("Email"), Modifier.testTag("forgot_email"), keyboard = KeyboardType.Email)
+            Button({ vm.forgot(typed) { sent = true } }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("forgot_send"), enabled = !busy && typed.isNotEmpty()) { Text(t("Send reset email")) }
+        } else {
+            Hint(t("If %1 has an account, the email is on its way. Look in the spam folder too. The link works for one hour, on this phone.", typed), Modifier.testTag("forgot_sent"))
+            Button(onDismiss, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(t("Got it")) }
+            TextButton({ sent = false }) { Text(t("Send it again")) }
         }
     }
 }
@@ -315,10 +469,12 @@ private fun EnterAccount(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
     var server by rememberSaveable { mutableStateOf(false) }
     var calling by rememberSaveable { mutableStateOf(false) }
     val ready = AccountRepository.address(c).isNotEmpty()
+    var forgot by rememberSaveable { mutableStateOf(false) }
+    if (forgot) ForgotSheet(vm, busy, email) { forgot = false }
     androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionCard {
             CardTitle(t("Your data on every phone"))
-            Hint(t("Optional. An account keeps an encrypted copy of everything, so you can log in on another phone and go on there. Nobody else can read it, not even the server."))
+            Hint(t("Optional. An account keeps an encrypted copy of everything, so you can log in on another phone and go on there. Log in with Google and there is no password to remember."))
         }
         if (!ready) SectionCard(color = MaterialTheme.colorScheme.secondaryContainer) {
             CardTitle(t("No account server yet"))
@@ -346,7 +502,8 @@ private fun EnterAccount(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
                 { if (creating) vm.signUp(email, password) else vm.logIn(email, password) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("account_go"),
                 enabled = ready && !busy && email.isNotEmpty() && password.length >= AccountRepository.SHORTEST && (!creating || password == repeat),
             ) { Text(if (creating) t("Create account") else t("Log in")) }
-            if (creating) Hint(t("The password also encrypts your data, so nobody can reset it for you. Write it down."), Modifier.padding(top = 8.dp))
+            if (creating) Hint(t("If you forget it, an email to this address opens your account and your copies again. For that, the server keeps a secret that could open them. You can turn this off later."), Modifier.padding(top = 8.dp))
+            else TextButton({ forgot = true }, Modifier.align(Alignment.CenterHorizontally).testTag("account_forgot"), enabled = ready) { Text(t("Forgot password?")) }
         }
         if (ready) TextButton({ server = true }) { Text(t("Account server")) }
     }
@@ -389,7 +546,7 @@ private fun BackupPassword(c: AppSettings, vm: AccountViewModel, busy: Boolean, 
         CardTitle(t("Backup password"))
         Text(t("Logged in as %1", c.accountEmail), style = MaterialTheme.typography.bodyMedium)
         VSpace(6.dp)
-        if (found == null) Hint(t("One more step. This password encrypts your data, so that nobody else can read it, not even the server. If you used this account before, enter the same one. Nobody can reset it, so write it down."))
+        if (found == null) Hint(t("One more step. This password encrypts your data. If you used this account before, enter the same one."))
         else {
             Hint(t("Encrypted copies in your account: %1. The newest is from %2. Enter the password they were saved with.", f.digits("${found.count}"), moment(found.newest.at)), Modifier.testTag("copies_found"))
             Hint(t(lockedWith(found)), Modifier.padding(top = 4.dp))
@@ -410,7 +567,7 @@ private fun BackupPassword(c: AppSettings, vm: AccountViewModel, busy: Boolean, 
         Way(t("Continue on this phone only"), t("Open the app now. The old copies in your account are not touched."), Icons.Rounded.PhoneAndroid, "skip_local") { skipping = false; vm.later(false, onHome) }
         Way(t("Enter the password later"), t("Open the app now. A note in Settings reminds you."), Icons.Rounded.Key, "skip_later") { skipping = false; vm.later(true, onHome) }
     }
-    if (lost) LostPassword(vm, busy, found, onHome) { lost = false }
+    if (lost) LostPassword(c, vm, busy, found, onHome) { lost = false }
 }
 
 @Composable
@@ -421,12 +578,12 @@ private fun lockedWith(x: AccountRepository.Locked): String = when (x.slot?.type
     null -> "They come from an older version of Mizan, which did not note whether a password or a key of the phone locked them."
     app.mizan.budget.account.KeySlotType.PASSWORD -> "They were locked with a password."
     app.mizan.budget.account.KeySlotType.BLOCK_STORE -> "No password was ever chosen for them. Google services on the phone that made them kept the key."
-    app.mizan.budget.account.KeySlotType.RECOVERY_KEY -> "A recovery key was made for them."
+    app.mizan.budget.account.KeySlotType.RECOVERY_KEY -> "A recovery code was made for them."
 }
 
 /** Three ways out, the ones that lose nothing first. */
 @Composable
-private fun LostPassword(vm: AccountViewModel, busy: Boolean, found: AccountRepository.Locked?, onHome: () -> Unit, onDismiss: () -> Unit) {
+private fun LostPassword(c: AppSettings, vm: AccountViewModel, busy: Boolean, found: AccountRepository.Locked?, onHome: () -> Unit, onDismiss: () -> Unit) {
     val search by vm.search.collectAsStateWithLifecycle()
     var code by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -435,21 +592,33 @@ private fun LostPassword(vm: AccountViewModel, busy: Boolean, found: AccountRepo
     LaunchedEffect(Unit) { vm.searchKey(home) }
     FormSheet(t("Get back into your account"), onDismiss) {
         if (found != null) Hint(t("Newest copy: %1", moment(found.newest.at)) + ". " + t(lockedWith(found)))
-        CardTitle(t("1. A key kept by Google services"))
+        val links = LocalUriHandler.current
+        var mailing by rememberSaveable { mutableStateOf(false) }
+        if (mailing) ForgotSheet(vm, busy, c.accountEmail) { mailing = false }
+        val mail = c.accountEmail.contains('@')
+        CardTitle(t("1. Show that it is you"))
         when (search) {
             AccountViewModel.Search.RUNNING -> { Hint(t("Looking for the key…")); LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            AccountViewModel.Search.NOTHING -> Hint(t("No key for these copies was found on this phone."), Modifier.testTag("key_nothing"))
-            null -> Hint(t("If an earlier installation kept one, your copies open without a password."))
+            AccountViewModel.Search.NOTHING -> Hint(
+                if (found?.slot?.email?.isNotEmpty() == true) t("Log in with Google again, or tap the link in an email. Then your copies open by themselves.")
+                else t("These copies were made before email recovery was on, so neither Google nor an email can open them. No key was found on this phone either."), Modifier.testTag("key_nothing"),
+            )
+            null -> Hint(t("If an earlier installation kept a key, your copies open without a password."))
+        }
+        // An email that could not open these copies would only raise hopes. It still gives an email login a new password.
+        if (found?.slot?.email?.isNotEmpty() == true || !c.accountSeparate) {
+            if (c.accountSeparate && mail) OutlinedButton({ vm.google { page -> runCatching { links.openUri(page) }.onFailure { Messages.show("No browser was found on this phone.") } } }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("lost_google"), enabled = !busy) { Text(t("Continue with Google")) }
+            if (mail) OutlinedButton({ mailing = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("lost_email"), enabled = !busy) { Text(t("Send reset email to %1", c.accountEmail)) }
         }
         TextButton({ vm.searchKey(home) }, Modifier.testTag("key_search"), enabled = search != AccountViewModel.Search.RUNNING) { Text(t("Look again")) }
-        CardTitle(t("2. Your recovery key"))
+        CardTitle(t("2. Your recovery code"))
         Hint(t("Only if you made one under Account and wrote it down."))
-        TextBox(code, { code = it.take(60) }, t("Recovery key"), Modifier.testTag("recovery_code"), keyboard = KeyboardType.Password)
-        OutlinedButton({ vm.recoverWith(code, home) }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("recovery_go"), enabled = !busy && code.isNotBlank()) { Text(t("Open with the recovery key")) }
+        TextBox(code, { code = it.take(60) }, t("Recovery code"), Modifier.testTag("recovery_code"), keyboard = KeyboardType.Password)
+        OutlinedButton({ vm.recoverWith(code, home) }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("recovery_go"), enabled = !busy && code.isNotBlank()) { Text(t("Open with the recovery code")) }
         CardTitle(t("3. Start fresh"))
         Hint(t("Your account saves again from now on. What is on this phone stays and becomes the first new copy."))
         SecretBox(password, { password = it }, t("New password (optional), at least 8 characters"))
-        Hint(t("Without one, Google services on this phone keep the key, if they can."))
+        Hint(t("Without one, a login with this account opens the new copies."))
         Button({ sure = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("fresh_start"), enabled = !busy && (password.isEmpty() || password.length >= AccountRepository.SHORTEST)) { Text(t("Start fresh with this account")) }
     }
     if (sure) ConfirmDialog(t("Start fresh?"), t("Your old encrypted copies cannot be read without the old password. They are put aside in your account, so that new ones can be saved. If the password turns up, you can still open them under Account."), t("Start fresh"), { sure = false }, danger = true) { vm.startFresh(password, home) }
@@ -474,29 +643,28 @@ private fun OldCopies(vm: AccountViewModel, busy: Boolean) {
         var secret by remember { mutableStateOf("") }
         FormSheet(t("Open the old copies"), { opening = false }, t("Open"), !busy && secret.length >= AccountRepository.SHORTEST, { vm.openOld(secret) { opening = false } }) {
             Hint(t("What they hold is added to this phone. Nothing on it is lost, and Undo takes it back."))
-            SecretBox(secret, { secret = it }, t("Old password or recovery key"))
+            SecretBox(secret, { secret = it }, t("Old password or recovery code"))
         }
     }
     if (deleting) ConfirmDialog(t("Delete the old copies?"), t("They are removed from the server for good. Your current copies stay."), t("Delete"), { deleting = false }, danger = true) { vm.deleteOld() }
 }
 
+/** Shown once, right after it was made. */
 @Composable
-private fun RecoverySheet(vm: AccountViewModel, busy: Boolean, onDismiss: () -> Unit) {
-    var key by remember { mutableStateOf("") }
-    val clipboard = androidx.compose.ui.platform.LocalContext.current.getSystemService(android.content.ClipboardManager::class.java)
-    FormSheet(t("Recovery key"), onDismiss) {
-        Hint(t("It opens your copies if the password is lost. Write it down and keep it away from the phone. Nobody else knows it, and it is shown only once."))
-        if (key.isEmpty()) {
-            Hint(t("A new one replaces the one made before. Changing the password ends it."))
-            Button({ vm.recoveryKey { key = it } }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("recovery_make"), enabled = !busy) { Text(t("Make a recovery key")) }
-        } else {
-            androidx.compose.foundation.text.selection.SelectionContainer { Text(key, Modifier.fillMaxWidth().testTag("recovery_key"), style = MaterialTheme.typography.titleLarge.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)) }
-            OutlinedButton({
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Mizan", key).apply { description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) } })
-                Messages.show("Copied")
-            }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t("Copy")) }
-            Button(onDismiss, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(t("I wrote it down")) }
-        }
+private fun RecoverySheet(key: String, onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val note = t("My recovery code for Mizan: %1", key)
+    FormSheet(t("Your recovery code"), onDismiss) {
+        Hint(t("It opens your copies if the password is lost, even without an email or Google. Keep it in a password manager, in a note to yourself, or on paper. It is shown only once, and a new one replaces it."))
+        androidx.compose.foundation.text.selection.SelectionContainer { Text(key, Modifier.fillMaxWidth().testTag("recovery_key"), style = MaterialTheme.typography.titleLarge.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)) }
+        OutlinedButton({
+            context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Mizan", key).apply { description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) } })
+            Messages.show("Copied")
+        }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t("Copy")) }
+        OutlinedButton({
+            runCatching { context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, note), null)) }
+        }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("recovery_share")) { Text(t("Save to Gmail, Drive or a password manager")) }
+        Button(onDismiss, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("recovery_done")) { Text(t("I kept it")) }
     }
 }
 
@@ -562,12 +730,15 @@ private fun ManageAccount(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
     var changing by rememberSaveable { mutableStateOf(false) }
     var leaving by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
-    var recovering by rememberSaveable { mutableStateOf(false) }
-    if (recovering) RecoverySheet(vm, busy) { recovering = false }
+    var strict by rememberSaveable { mutableStateOf(false) }
+    var forgot by rememberSaveable { mutableStateOf(false) }
+    val x by vm.health.collectAsStateWithLifecycle()
+    if (strict) ConfirmDialog(t("Turn email recovery off?"), t("If you lose both the password and the recovery code, nobody can open your copies any more, and neither can you. What is on your phone is not affected."), t("Turn it off"), { strict = false }, danger = true) { vm.zeroKnowledge(true) }
+    if (forgot) ForgotSheet(vm, busy, c.accountEmail) { forgot = false }
     SectionCard {
         SwitchRow(t("Save copies automatically"), c.accountBackup, t("Within a minute after a change, when there is a connection.")) { vm.automatic(it) }
-        NavRow(if (c.accountSeparate) t("Change the backup password") else t("Change password"), Icons.Rounded.Key) { if (!busy) changing = true }
-        NavRow(t("Recovery key"), Icons.Rounded.Key, t("For the day the password is lost")) { if (!busy) recovering = true }
+        if (x?.password == true) NavRow(if (c.accountSeparate) t("Change the backup password") else t("Change password"), Icons.Rounded.Key) { if (!busy) changing = true }
+        SwitchRow(t("Zero-knowledge only"), x?.zero == true, t("Nobody but you can open your copies, the server included. Then no email helps: without the password and the recovery code they stay locked.")) { on -> if (!busy) { if (on) strict = true else vm.zeroKnowledge(false) } }
         NavRow(t("Log out"), Icons.AutoMirrored.Rounded.Logout, t("Your data stays on this phone"), 0xFF5F6F79) { leaving = true }
         NavRow(t("Delete account"), Icons.Rounded.Delete, t("Removes the account and its copies"), 0xFFB5483A) { deleting = true }
     }
@@ -582,6 +753,7 @@ private fun ManageAccount(c: AppSettings, vm: AccountViewModel, busy: Boolean) {
             SecretBox(old, { old = it }, t("Old password"))
             SecretBox(new, { new = it }, t("New password, at least 8 characters"))
             SecretBox(again, { again = it }, t("Repeat the password"))
+            if (c.accountEmail.contains('@')) TextButton({ changing = false; forgot = true }, Modifier.testTag("change_forgot")) { Text(t("I forgot the old one")) }
         }
     }
 }

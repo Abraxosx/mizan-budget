@@ -145,7 +145,7 @@ val appModule: Module = module {
     single { AppLock(get(), get(), get(), get()) }
     single { Copilot(knowledge(get(), Strings.resolve(""))).also { it.talk = smallTalk(get(), Strings.resolve("")) } }
     viewModel { ScanViewModel(get(), get(), get()) }
-    viewModel { AccountViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { AccountViewModel(get(), get(), get(), get(), get(), get(), get(), get<DriveBlobStore>()) }
     viewModel { app.mizan.budget.ui.look.LooksViewModel(androidContext(), get(), get()) }
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }

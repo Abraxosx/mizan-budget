@@ -9,7 +9,8 @@ This privacy policy covers the Android app **Mizan** (package `app.mizan.budget`
 ## The short version
 
 - Your budget data stays on your phone, in an encrypted database.
-- An account is optional. It keeps copies that are encrypted on your phone with your password, so neither the developer nor the server can read your entries. A small note next to them says when and how they were locked (password or key of the phone, version of the format), but not with what. If you make a recovery key, the key of your copies is stored there once more, sealed with that recovery key, which only you have.
+- An account is optional. It keeps copies that are encrypted on your phone before they leave it. The key is random and lies next to the copies, sealed up to three times: with your password, with a recovery code only you have, and, for email recovery, with a random secret on the account server.
+- **Email recovery is on for new accounts, and it has a price.** The server hands that secret out only within 15 minutes after you proved who you are with Google, a phone code or the link in an email. But whoever runs the server holds both the secret and the sealed key, so they could technically open your copies. If you do not want that, turn on **Zero-knowledge only** under Account. The secret is deleted, and then nobody but you can open them, not even after a lost password. Accounts from before version 2.3 have no such secret until you turn email recovery on.
 - There are no ads. The developer does not use any analytics service.
 - Only exchange rates are downloaded from the start, and you can turn that off. Nothing about you is sent with it. Every other online feature is off until you use it.
 - Two Google libraries inside the app send technical usage numbers to Google when you use them. They never send your photos, text or amounts. See "Technical numbers sent to Google".

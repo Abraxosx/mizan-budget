@@ -1,0 +1,7 @@
+Lose your phone, not your data.
+- New phone: log in with Google, and everything is back. No backup password needed.
+- Forgot password? An email lets you choose a new one, and nothing is lost.
+- Recovery code to keep in a password manager or on paper.
+- Backup health shows every way back and tests it.
+- A second copy in your own Google Drive.
+- Zero-knowledge only, if you want no email recovery.

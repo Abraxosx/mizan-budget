@@ -1061,6 +1061,9 @@ class ScreensTest {
         rule.onNodeWithText("Repeat the password").performScrollTo().performTextInput("correct horse")
         rule.saveScreenshot("account_new_light")
         rule.onNodeWithTag("account_go").performScrollTo().performClick()
+        // The code comes with the password, once, and does not stand in the way.
+        waitFor(hasTestTag("recovery_done")); rule.saveScreenshot("account_code_light")
+        rule.onNodeWithTag("recovery_done").performClick()
         waitFor(hasTestTag("account_copy"))
         sees("ali@example.com")
         rule.onNodeWithTag("account_copy").performClick()

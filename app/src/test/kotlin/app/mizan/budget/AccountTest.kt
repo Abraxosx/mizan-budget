@@ -240,8 +240,9 @@ class AccountTest {
             override suspend fun forget(user: String) { kept -= user }
         }
         suspend fun Phone.google() = account.finishGoogle(Uri.parse("mizan://login?code=" + fake.google(email, account.googlePage())))
-        val a = Phone("g1", keeper = keeper); a.start(); a.google(); assertFalse(a.settings.now().accountReady)
-        assertTrue(a.account.ownKey()); assertTrue(a.settings.now().let { it.accountReady && it.accountKeyHere })
+        val a = Phone("g1", keeper = keeper); a.start(); a.google()
+        // No question at all: the phone makes a key, and Google services keep it.
+        assertTrue(a.settings.now().let { it.accountReady && it.accountKeyHere })
         a.spend(a.wallet("Cash"), 900); a.account.meet()
         val b = Phone("g2", keeper = keeper); b.start(false); b.google()
         assertTrue(b.settings.now().accountReady); assertTrue(b.account.welcomeBack()!!.rows > 0); assertEquals(listOf(900L), b.amounts())
@@ -286,13 +287,13 @@ class AccountTest {
         File(context.noBackupFilesDir, "account.key").writeText(JSONObject(key).put("data", "").toString())
         wallet("New wallet")
         assertEquals(1, account.locked()!!.count)
-        refused("Google services on this phone cannot keep a key. Choose a new password instead.") { account.startFresh("") }
+        if (!real) refused("Google services on this phone cannot keep a key. Choose a new password instead.") { account.startFresh("") }
         assertEquals(old.name, account.copies().single().name)
         account.startFresh("battery staple")
         assertEquals(emptyList(), account.copies()); assertEquals(old.name, account.setAside().single().name)
         assertTrue(settings.now().accountReady); assertFalse(settings.now().accountLoading)
         assertEquals(listOf("New wallet"), wallets())
-        account.backUp(); assertEquals(AccountKeys.of(email, "battery staple", 1_000).id, account.copies().single().keyId)
+        account.backUp(); assertNotEquals(old.keyId, account.copies().single().keyId)
         assertFailsWith<LedgerException> { account.openOld("wrong horse") }
         assertEquals(1, account.openOld("correct horse").added)
         assertEquals(listOf("New wallet", "Old wallet"), wallets().sorted())
@@ -357,12 +358,12 @@ class AccountTest {
         val code = account.newRecoveryKey(); val key = File(context.noBackupFilesDir, "account.key").readText()
         suspend fun locked() { newPhone(); settings.update { it.copy(accountEmail = email) }; File(context.noBackupFilesDir, "account.key").writeText(JSONObject(key).put("data", "").toString()) }
         locked()
-        refused("A recovery key has 32 letters and digits. Check what you entered.") { account.recoverWith("ABCD") }
-        refused("This recovery key does not open your copies.") { account.recoverWith(app.mizan.budget.account.RecoveryKey.create()) }
+        refused("A recovery code has 32 letters and digits. Check what you entered.") { account.recoverWith("ABCD") }
+        refused("This recovery code does not open your copies.") { account.recoverWith(app.mizan.budget.account.RecoveryKey.create()) }
         account.recoverWith(code.lowercase().replace("-", " ").replace('0', 'o')); assertTrue(account.welcomeBack()!!.rows > 0); assertEquals(listOf("Cash"), wallets())
         // It ends with the password.
         account.changePassword("correct horse", "battery staple")
-        locked(); refused("No recovery key was made for these copies.") { account.recoverWith(code) }
+        locked(); refused("No recovery code was made for these copies.") { account.recoverWith(code) }
         account.deleteAccount()
     }
 
@@ -372,8 +373,7 @@ class AccountTest {
         account.signUp(email, "correct horse"); wallet("Cash"); account.backUp()
         val user = JSONObject(File(context.noBackupFilesDir, "account.key").readText())
         AccountService(address, http).upload(user.getString("access"), user.getString("user"), AccountService.name(Clock.now() + 9_000, "0123456789ab", "01234567"), ByteArray(60) { 1 })
-        newPhone(); account.logIn(email, "correct horse")
-        refused(AccountRepository.WAITING) { account.welcomeBack() }
+        newPhone(); refused(AccountRepository.WAITING) { account.logIn(email, "correct horse") }
         assertTrue(settings.now().let { !it.accountReady && !it.accountProblem && it.accountEmail == email })
         // The password opens the older copy. The one that nothing opens is put aside.
         account.setPassword("correct horse"); assertTrue(account.welcomeBack()!!.rows > 0); assertEquals(1, account.setAside().size)
@@ -389,6 +389,122 @@ class AccountTest {
         account.backUp()
         assertEquals(listOf("Cash"), wallets()); assertEquals(copies, account.copies().map { it.name })
         account.deleteAccount()
+    }
+
+    // ---- three ways to one key
+
+    private fun keyOf() = AccountKeys.keyId(JSONObject(File(context.noBackupFilesDir, "account.key").readText()).getString("data"))
+
+    /** The password is forgotten and the phone is gone. The email opens the very same key, and the new password is one more way to it. */
+    @Test
+    fun anEmailOpensTheSameKeyAndNothingIsLost() = runBlocking {
+        assumeTrue(!real) // The real server has no mailbox to look into.
+        fake.recovery = true
+        account.signUp(email, "correct horse"); wallet("Cash"); account.backUp()
+        settings.update { it.copy(pinnedTools = "vault") }; account.backUp()
+        val key = keyOf(); val copies = account.copies().map { it.name }
+        newPhone(); settings.update { it.copy(onboarded = false) }
+        refused("Wrong email or password.") { account.logIn(email, "forgotten") }
+        account.sendReset(" ${email.uppercase()} ")
+        // Not every server sends the link to the same page of the app.
+        account.finishGoogle(Uri.parse("mizan://auth/reset-password?code=" + fake.mail.getValue(email)))
+        settings.now().let { assertTrue(it.accountReset && it.accountReady && !it.accountSeparate) }
+        assertEquals(key, keyOf())
+        assertTrue(account.finishReset("battery staple")); assertFalse(settings.now().accountReset)
+        assertTrue(account.welcomeBack()!!.rows > 0); assertEquals(listOf("Cash"), wallets()); assertEquals("vault", settings.now().pinnedTools)
+        assertEquals(copies, account.copies().map { it.name })
+
+        newPhone(); refused("Wrong email or password.") { account.logIn(email, "correct horse") }
+        account.logIn(email, "battery staple"); assertEquals(key, keyOf()); assertTrue(account.welcomeBack()!!.rows > 0)
+        // The link works once, and only on the phone that asked for it.
+        refused("The login was not finished. Try again.") { account.finishGoogle(Uri.parse("mizan://login?code=" + fake.mail.getValue(email))) }
+        account.sendReset(email); refused("This link is too old or was used already. Send a new email.") { account.finishGoogle(Uri.parse("mizan://login?error=access_denied&error_code=otp_expired")) }
+    }
+
+    @Test
+    fun theCodeOpensTheSameKeyAndANewPasswordFollows() = runBlocking {
+        account.signUp(email, "correct horse"); wallet("Cash"); account.backUp()
+        val key = keyOf(); val code = account.newRecoveryKey(); val saved = File(context.noBackupFilesDir, "account.key").readText()
+        newPhone(); settings.update { it.copy(accountEmail = email, accountSeparate = true) }
+        File(context.noBackupFilesDir, "account.key").writeText(JSONObject(saved).put("data", "").put("login", "").toString())
+        account.recoverWith(code); assertEquals(key, keyOf()); account.welcomeBack(); assertEquals(listOf("Cash"), wallets())
+        account.setPassword("battery staple"); assertEquals(key, keyOf())
+        assertTrue(account.health()!!.let { it.password && it.code })
+        account.deleteAccount()
+    }
+
+    /** A new phone, one login with Google, and nothing else: no password, no question, and everything is there. */
+    @Test
+    fun aNewPhoneNeedsOnlyTheLogin() = runBlocking {
+        assumeTrue(!real); fake.recovery = true
+        suspend fun Phone.google() = account.finishGoogle(Uri.parse("mizan://login?code=" + fake.google(email, account.googlePage())))
+        val a = Phone("n1"); a.start(); a.google()
+        assertTrue(a.settings.now().let { it.accountReady && !it.accountKeyHere }, "a new account needs no password")
+        a.spend(a.wallet("Cash"), 900); a.settings.update { it.copy(baseCurrency = "USD", pinnedTools = "vault", theme = app.mizan.budget.data.ThemeMode.DARK) }; a.account.meet()
+        val b = Phone("n2"); b.start(false); b.google()
+        assertTrue(b.settings.now().accountReady); assertTrue(b.account.welcomeBack()!!.rows > 0)
+        assertEquals(listOf(900L), b.amounts())
+        b.settings.now().let { assertTrue(it.onboarded); assertEquals("USD", it.baseCurrency); assertEquals("vault", it.pinnedTools); assertEquals(app.mizan.budget.data.ThemeMode.DARK, it.theme) }
+        b.account.drill().let { assertTrue(it.ready && it.email && it.rows > 0); assertEquals(0, it.photosMissing) }
+        // A login long ago is no proof any more, and neither is a password alone.
+        fake.age(3_600)
+        val s = AccountService(address, http); val token = JSONObject(File(File(context.cacheDir, "n2/keys"), "account.key").readText()).getString("access")
+        refused(AccountService.VERIFY) { s.recoveryGet(token, b.account.copies().first().keyId) }
+        a.db.close(); b.db.close()
+    }
+
+    /** Whoever wants it that way: no email, no Google and no server opens the copies. */
+    @Test
+    fun zeroKnowledgeTakesTheEmailSlotAway() = runBlocking {
+        assumeTrue(!real); fake.recovery = true
+        suspend fun Phone.google() = account.finishGoogle(Uri.parse("mizan://login?code=" + fake.google(email, account.googlePage())))
+        val a = Phone("z1"); a.start(); a.google(); a.spend(a.wallet("Cash"), 900); a.account.meet()
+        // Without any other way it would lock the person out, so it is refused.
+        assertFailsWith<LedgerException> { a.account.zeroKnowledge(true) }
+        a.account.setPassword("correct horse"); assertEquals(1, fake.secrets.size)
+        a.account.zeroKnowledge(true); assertEquals(0, fake.secrets.size)
+        assertTrue(a.account.health()!!.let { it.zero && !it.email && it.password })
+        val b = Phone("z2"); b.start(false); b.google(); assertFalse(b.settings.now().accountReady); assertFalse(b.account.recover())
+        b.account.setPassword("correct horse"); assertTrue(b.account.welcomeBack()!!.rows > 0); assertEquals(listOf(900L), b.amounts())
+        // It stays off after a change of the password, and can be turned on again.
+        b.account.changePassword("correct horse", "battery staple"); assertEquals(0, fake.secrets.size); assertTrue(b.account.health()!!.zero)
+        b.account.zeroKnowledge(false); val c = Phone("z3"); c.start(false); c.google(); assertTrue(c.settings.now().accountReady)
+        listOf(a, b, c).forEach { it.db.close() }
+    }
+
+    /** The account of an older version keeps its promise until the person decides otherwise. */
+    @Test
+    fun anOlderAccountGetsNoEmailSlotUnasked() = runBlocking {
+        assumeTrue(!real); fake.recovery = true
+        account.signUp(email, "correct horse"); wallet("Cash"); account.backUp()
+        val user = JSONObject(File(context.noBackupFilesDir, "account.key").readText())
+        // As 2.2 left it: the key is what the password gives, and nothing lies next to the copies.
+        val old = AccountKeys.of(email, "correct horse", 1_000).data; val pack = BackupManager(context, db, ReceiptVault(context, NoSeal), settings, NoSeal, VaultKeys(context, NoSeal))
+        val copy = pack.seal(pack.bundle(emptyList()), old); fake.wipe()
+        AccountService(address, http).upload(user.getString("access"), user.getString("user"), AccountService.name(Clock.now(), AccountKeys.keyId(old), "01234567"), copy)
+        newPhone(); account.logIn(email, "correct horse"); assertTrue(account.welcomeBack()!!.rows > 0); account.backUp()
+        assertEquals(0, fake.secrets.size); assertTrue(account.health()!!.let { it.password && !it.email })
+        account.zeroKnowledge(false); assertEquals(1, fake.secrets.size)
+        newPhone(); account.sendReset(email); account.finishGoogle(Uri.parse("mizan://login?code=" + fake.mail.getValue(email)))
+        assertTrue(account.finishReset("battery staple")); assertTrue(account.welcomeBack()!!.rows > 0); assertEquals(listOf("Cash"), wallets())
+    }
+
+    /** The account is gone, and the copy in the person's own Drive brings everything back. */
+    @Test
+    fun theCopyInDriveOpensLikeTheOthers() = runBlocking {
+        assumeTrue(!real); fake.recovery = true
+        val drive = FakeDrive()
+        val a = Phone("d1"); a.start(); a.account.signUp(email, "correct horse"); a.account.mirror(drive); assertEquals(0, drive.files.size, "an empty phone fills nothing")
+        a.spend(a.wallet("Cash"), 900); a.account.meet(); repeat(5) { Thread.sleep(3); a.account.mirror(drive) }
+        assertEquals(6, drive.files.size); assertTrue(a.settings.now().lastMirrorAt > 0)
+        for (x in listOf("correct horse", "Cash")) assertTrue(drive.files.values.none { x in String(it, Charsets.ISO_8859_1) })
+        fake.wipe()
+        val b = Phone("d2"); b.start(false); b.account.signUp("new-$email", "another word")
+        assertFailsWith<LedgerException> { b.account.fromMirror(drive) }; assertFailsWith<LedgerException> { b.account.fromMirror(drive, "wrong horse") }
+        // The password belongs to the other address, so it is this account that has to be the same.
+        val c = Phone("d3"); c.start(false); assertFailsWith<LedgerException> { c.account.logIn(email, "wrong horse") }
+        c.account.logIn(email, "correct horse"); assertTrue(c.account.fromMirror(drive, "correct horse")!!.rows > 0); assertEquals(listOf(900L), c.amounts())
+        listOf(a, b, c).forEach { it.db.close() }
     }
 
     @Test
@@ -425,11 +541,11 @@ class AccountTest {
     fun aNewPasswordReplacesEveryCopy() = runBlocking {
         account.signUp(email, "correct horse")
         wallet("Cash"); account.backUp()
-        val old = File(context.noBackupFilesDir, "account.key").readBytes()
+        val old = File(context.noBackupFilesDir, "account.key").readBytes(); val before = account.copies().single().keyId
         refused("The old password is wrong.") { account.changePassword("wrong horse", "battery staple") }
         account.changePassword("correct horse", "battery staple")
         val copy = account.copies().single()
-        assertEquals(AccountKeys.of(email, "battery staple", 1_000).id, copy.keyId)
+        assertNotEquals(before, copy.keyId)
         account.backUp()
 
         newPhone()
@@ -528,14 +644,23 @@ class AccountTest {
         refused("This code is wrong or too old. Ask for a new one.") { account.checkCode(number, if (first == "111111") "222222" else "111111") }
         account.checkCode("0$digits", first)
         assertEquals(number, settings.now().accountEmail)
-        assertFalse(settings.now().accountReady)
+        // A server with docs/recovery.sql needs no password. The fake one of this test has none.
+        assertEquals(real, settings.now().accountReady)
         account.setPassword("correct horse")
         wallet("Cash"); account.backUp()
+        if (real) {
+            newPhone(); Thread.sleep(6_000); account.sendCode(number); account.checkCode(number, code(answer(4).getString("text")))
+            assertTrue(settings.now().accountReady, "the code did not open the copies"); assertTrue(account.welcomeBack()!!.rows > 0); assertEquals(listOf("Cash"), wallets())
+            assertTrue(account.drill().let { it.ready && it.email && it.password })
+            // Without email recovery the same login is not enough.
+            account.zeroKnowledge(true)
+        }
 
         newPhone()
         if (real) Thread.sleep(6_000)
         account.sendCode(number)
-        account.checkCode(number, if (real) code(answer(4).getString("text")) else fake.codeFor(number))
+        account.checkCode(number, if (real) code(answer(5).getString("text")) else fake.codeFor(number))
+        assertFalse(settings.now().accountReady)
         refused("This is not the password your copies were saved with.") { account.setPassword("wrong horse") }
         account.setPassword("correct horse")
         account.restore(account.copies().single())
@@ -609,6 +734,15 @@ class FakeAccountServer : AccountHttp {
     private val waiting = mutableMapOf<String, String>()
     private val files = sortedMapOf<String, ByteArray>()
     val seen = mutableListOf<ByteArray>()
+    /** Whether docs/recovery.sql was run. */
+    var recovery = false
+    val secrets = mutableMapOf<Pair<String, String>, String>()
+    /** The code in the link of the last email to an address. */
+    val mail = mutableMapOf<String, String>()
+    private val proof = mutableMapOf<String, Long>()
+    private var ahead = 0L
+    fun age(seconds: Long) { ahead += seconds }
+    fun wipe() { files.clear(); secrets.clear() }
     private val cards = mutableMapOf<String, Triple<String, Boolean, String>>()
     private val letters = mutableListOf<Triple<Long, String, String>>()
 
@@ -623,10 +757,11 @@ class FakeAccountServer : AccountHttp {
     fun put(who: String, name: String, bytes: ByteArray) { files[users.first { it.email == who }.id + "/" + name] = bytes }
 
     private fun fail(code: Int, text: String): Nothing = throw SecureHttp.HttpException(code, """{"error_code":"$text"}""")
-    private fun session(u: User): ByteArray {
+    private fun session(u: User, proven: Boolean = false): ByteArray {
         val (a, r) = UUID.randomUUID().toString() to UUID.randomUUID().toString()
         tokens[a] = u; tokens[r] = u
-        return JSONObject().put("access_token", a).put("refresh_token", r).put("expires_in", 3_600).put("user", JSONObject().put("id", u.id).put(if (u.email.startsWith("+")) "phone" else "email", u.email.removePrefix("+"))).toString().toByteArray()
+        if (proven) proof[a] = System.currentTimeMillis() / 1_000
+        return JSONObject().put("access_token", a).put("refresh_token", r).put("expires_in", 3_600).put("user", JSONObject().put("app_metadata", JSONObject().put("providers", JSONArray(listOf(if (u.secret.isNotEmpty()) "email" else "google")))).put("id", u.id).put(if (u.email.startsWith("+")) "phone" else "email", u.email.removePrefix("+"))).toString().toByteArray()
     }
 
     override fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): ByteArray {
@@ -640,10 +775,10 @@ class FakeAccountServer : AccountHttp {
             path == "/auth/v1/signup" -> { val b = o(); if (users.any { it.email == b.getString("email") }) fail(422, "user_already_exists"); session(User(UUID.randomUUID().toString(), b.getString("email"), b.getString("password")).also(users::add)) }
             path.endsWith("=password") -> { val b = o(); session(users.firstOrNull { it.email == b.getString("email") && it.secret == b.getString("password") } ?: fail(400, "invalid_credentials")) }
             path.endsWith("=refresh_token") -> session(tokens[o().getString("refresh_token")] ?: fail(400, "refresh_token_not_found"))
-            path.endsWith("=pkce") -> { val b = o(); val (u, challenge) = codes.remove(b.getString("auth_code")) ?: fail(404, "flow_state_not_found"); if (AccountKeys.challenge(b.getString("code_verifier")) != challenge) fail(400, "bad_code_verifier"); session(u) }
+            path.endsWith("=pkce") -> { val b = o(); val (u, challenge) = codes.remove(b.getString("auth_code")) ?: fail(404, "flow_state_not_found"); if (AccountKeys.challenge(b.getString("code_verifier")) != challenge) fail(400, "bad_code_verifier"); session(u, true) }
             path == "/rest/v1/rpc/mizan_phone_bot" -> "\"mizan_test_bot\"".toByteArray()
             path == "/auth/v1/otp" -> { waiting[o().getString("phone")] = "%06d".format(kotlin.random.Random.nextInt(1_000_000)); "{}".toByteArray() }
-            path == "/auth/v1/verify" -> { val b = o(); val p = b.getString("phone"); if (waiting[p] != b.getString("token")) fail(403, "otp_expired"); waiting.remove(p); session(users.firstOrNull { it.email == p } ?: User(UUID.randomUUID().toString(), p, "").also(users::add)) }
+            path == "/auth/v1/verify" -> { val b = o(); val p = b.getString("phone"); if (waiting[p] != b.getString("token")) fail(403, "otp_expired"); waiting.remove(p); session(users.firstOrNull { it.email == p } ?: User(UUID.randomUUID().toString(), p, "").also(users::add), true) }
             path == "/auth/v1/settings" -> """{"external":{"google":true}}""".toByteArray()
             path == "/auth/v1/user" -> { user!!.secret = o().getString("password"); "{}".toByteArray() }
             path.startsWith("/auth/v1/logout") -> ByteArray(0)
@@ -652,6 +787,17 @@ class FakeAccountServer : AccountHttp {
             path == "/rest/v1/rpc/people_send" -> { val b = o(); letters += Triple(letters.size + 1L, b.getString("p_to"), b.getString("p_body")); ByteArray(0) }
             path == "/rest/v1/rpc/people_letters" -> JSONArray(letters.filter { it.second == user!!.id }.map { JSONObject().put("id", it.first).put("body", it.third) }).toString().toByteArray()
             path == "/rest/v1/rpc/people_read" -> { val n = o().getLong("p_until"); letters.removeAll { it.second == user!!.id && it.first <= n }; ByteArray(0) }
+            path.startsWith("/auth/v1/recover?") -> { val b = o(); users.firstOrNull { it.email == b.getString("email") }?.let { u -> UUID.randomUUID().toString().let { c -> codes[c] = u to b.getString("code_challenge"); mail[u.email] = c } }; "{}".toByteArray() }
+            path.startsWith("/rest/v1/rpc/recovery_") -> {
+                if (!recovery) throw SecureHttp.HttpException(404, """{"code":"PGRST202","message":"Could not find the function public.${path.substringAfterLast('/')}"}""")
+                val b = o(); val key = user!!.id to b.optString("p_key_id")
+                when (path.substringAfterLast('_')) {
+                    "put" -> { secrets[key] = b.getString("p_secret"); ByteArray(0) }
+                    "ready" -> "${key in secrets}".toByteArray()
+                    "drop" -> { if (b.isNull("p_key_id")) secrets.keys.removeAll { it.first == user.id } else secrets.remove(key); ByteArray(0) }
+                    else -> { val at = proof[headers["Authorization"]!!.removePrefix("Bearer ")] ?: 0; if (at < System.currentTimeMillis() / 1_000 + ahead - 900) fail(400, "verify_first"); (secrets[key]?.let { "\"$it\"" } ?: "null").toByteArray() }
+                }
+            }
             path == "/rest/v1/rpc/delete_account" -> { users.remove(user); ByteArray(0) }
             path == folder + "list/backups" -> { val p = o().getString("prefix") + "/"; JSONArray(files.filterKeys { it.startsWith(p) && mine(it) && '/' !in it.removePrefix(p) }.map { (k, v) -> JSONObject().put("name", k.removePrefix(p)).put("metadata", JSONObject().put("size", v.size)) }).toString().toByteArray() }
             path == folder + "copy" -> { val b = o(); val (from, to) = b.getString("sourceKey") to b.getString("destinationKey"); if (!mine(from) || !mine(to)) fail(400, "unauthorized"); if (to in files) fail(409, "Duplicate"); files[to] = files[from] ?: fail(404, "not_found"); "{}".toByteArray() }
@@ -661,4 +807,13 @@ class FakeAccountServer : AccountHttp {
             else -> fail(404, path)
         }
     }
+}
+
+/** The hidden folder in somebody's Drive. */
+class FakeDrive : app.mizan.budget.account.MirrorStore {
+    val files = linkedMapOf<String, ByteArray>()
+    override suspend fun list() = files.map { (n, b) -> app.mizan.core.data.EncryptedBlobStore.Blob(n, n, 0, b.size.toLong()) }
+    override suspend fun upload(name: String, file: File) { files[name] = file.readBytes() }
+    override suspend fun download(id: String, target: File) { target.writeBytes(files.getValue(id)) }
+    override suspend fun delete(id: String) { files.remove(id) }
 }

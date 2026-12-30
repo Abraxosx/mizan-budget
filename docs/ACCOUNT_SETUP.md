@@ -37,10 +37,19 @@ Copy the project address and the **publishable** key (`sb_publishable_...`, or t
 
 ## What the server can see
 
-Email addresses or phone numbers, times and sizes. Amounts, names and notes are encrypted on the phone with a key made from the password, and the password itself is never sent. That is also why nobody can reset it.
+Email addresses or phone numbers, times and sizes. Amounts, names and notes are encrypted on the phone with a key made from the password, and the password itself is never sent. With email recovery the server also keeps a secret that opens the sealed key next to the copies; see `recovery.sql` and the privacy policy.
 
 Because email addresses are not confirmed, somebody could register an address that is not theirs. They could never read a copy, but if that matters to you, set up your own mail server in Supabase and turn **Confirm email** on again.
 
 Free projects have 1 GB of storage and are paused after a week without any use. A paused project is started again in the Supabase dashboard; nothing is lost on the phones.
 
 The tests run these rules and the app's own code against a real Supabase server (`account` in `.github/workflows/build.yml`).
+
+## Forgotten passwords
+
+1. Run [`recovery.sql`](recovery.sql) in the SQL editor, after `account.sql`. Without it the app works as before, but only a password or a recovery code opens copies.
+2. **Emails.** The built-in sender of Supabase only writes to members of your own Supabase team, two emails an hour ([Supabase's page](https://supabase.com/docs/guides/auth/auth-smtp)). That is enough to try it with your own address. For everybody else, enter a sender of your own under **Authentication > Emails > SMTP Settings**. Any provider with a free plan and SMTP works, for example Brevo or Resend. Then raise the limit under **Authentication > Rate Limits**.
+3. **Redirect.** The link returns to `mizan://login`, which the Google login already needs under **Authentication > URL Configuration > Redirect URLs**. Add `mizan://auth/**` too if you change the link in the template.
+4. The template "Reset Password" can stay as it is.
+
+A login with Google proves who somebody is without any email, so people who use Google never depend on step 2.
