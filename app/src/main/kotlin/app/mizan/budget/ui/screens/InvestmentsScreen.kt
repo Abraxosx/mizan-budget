@@ -150,6 +150,9 @@ fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, gold: Boolean = fals
             views.groupBy { it.holding.accountId }.forEach { (account, l) ->
                 item(key = "a$account") { SectionCard { CardTitle(s.account(account)?.name.orEmpty()); l.forEach { v -> HoldingRow(v, s) { opened = v } } } }
             }
+            item(key = "watch") { WatchCard(watched, market, vm) { watching = it } }
+            if (trades.isNotEmpty()) item(key = "log") { TradeLog(trades, vm) }
+            if (!gold) item(key = "metals") { MetalCard(s, org.koin.androidx.compose.koinViewModel()) }
             item(key = "link") { SectionCard { app.mizan.budget.ui.NavRow(t("Link a wallet or an exchange"), Icons.Rounded.Link, t("Mizan reads the balance and never moves money")) { linking = true } } }
             item(key = "time") { Hint((if (s.settings.lastAssetsAt > 0) t("Prices from %1.", f.date(CalendarDate.fromUtcMillis(s.settings.lastAssetsAt, Clock.offset())) + " " + f.time(s.settings.lastAssetsAt, Clock.offset())) + " " else "") + t("They come from free public lists and can be a few minutes old.")) }
         }

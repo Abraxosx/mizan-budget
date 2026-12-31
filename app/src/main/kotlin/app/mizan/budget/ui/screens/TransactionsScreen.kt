@@ -340,7 +340,7 @@ private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Se
     val whole = unfiltered(shownFilter)
     androidx.compose.runtime.SideEffect { vm.names = { f.t(it) } }
     // What waits belongs to the present, so a month that is over and a search leave it out.
-    val waiting = plan != null && whole && !selecting && shownFilter.period?.let { s.today in it } != false && s.pending(31).isNotEmpty()
+    val waiting = plan != null && whole && !selecting && shownFilter.period?.let { s.today in it } != false && s.pending(PENDING_DAYS).isNotEmpty()
     val perDay = remember(s.analytics) { s.analytics.earliest?.let { s.analytics.perDay(Period(it, maxOf(it, s.today))) }.orEmpty() }
     if (rows.itemCount == 0 && rows.loadState.refresh is androidx.paging.LoadState.NotLoading) {
         if (waiting) Column(Modifier.widthIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(ScreenPadding, 4.dp, ScreenPadding, bottom + 96.dp)) { PendingCard(s, plan!!, go) }

@@ -853,8 +853,12 @@ def wealth():
     fill("#asset_quantity", "10", in_sheet=True)
     tap("#form_save", scroll=2)
     time.sleep(6)
+    for _ in range(4):
+        if find("21 karat", exact=False) is not None:
+            break
+        swipe_up()
     expect("21 karat", "the gold was not added")
-    tap("Link a wallet or an exchange", scroll=2)
+    tap("Link a wallet or an exchange", scroll=6)
     fill("#wallet_address", "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8", in_sheet=True)
     shot("link_wallet")
     tap("#form_save", scroll=1)
@@ -862,6 +866,11 @@ def wealth():
         if find("linked", exact=False) is not None:
             break
         time.sleep(1)
+    up()
+    for _ in range(5):
+        if find("TRX", exact=False) is not None:
+            break
+        swipe_up()
     expect("TRX", "the wallet was not linked")
     shot("investments")
 
@@ -2199,6 +2208,8 @@ def loans():
     shot("loan_portfolio_2")
     swipe_up()
     shot("loan_portfolio_3")
+    if find("#watchlist") is None:
+        problems.append("the list of watched prices is missing")
 
 
 def control():

@@ -248,32 +248,32 @@ private fun RenewalCalendar(s: FinanceState, l: List<RecurringItem>, onDay: (Cal
 @Composable
 private fun SubscriptionForm(r: RecurringItem, info: SubscriptionInfo, s: FinanceState, plan: PlanViewModel, onDone: () -> Unit, onDismiss: () -> Unit) {
     val f = fmt
-    var name by rememberSaveable { mutableStateOf(r.name) }
-    var amount by rememberSaveable { mutableStateOf((r.foreign?.amount ?: r.typed ?: r.amount).takeIf { it > 0 }) }
-    var own by rememberSaveable { mutableStateOf(r.foreign?.currency) }
-    var running by rememberSaveable { mutableStateOf(r.active || Renewals.over(r, info, s.today)) }
-    var accountId by rememberSaveable { mutableStateOf(r.accountId) }
-    var categoryId by rememberSaveable { mutableStateOf(r.categoryId) }
-    var frequency by rememberSaveable { mutableStateOf(r.recurrence.frequency) }
-    var interval by rememberSaveable { mutableStateOf(r.recurrence.interval) }
-    var next by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver) { mutableStateOf(r.nextDate) }
-    var trial by rememberSaveable { mutableStateOf(info.inTrial(s.today)) }
-    var ends by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver) { mutableStateOf(info.trialEnds?.takeIf { it >= s.today } ?: s.today.plusDays(30)) }
-    var length by rememberSaveable { mutableStateOf("") }
-    var unit by rememberSaveable { mutableStateOf(app.mizan.core.domain.TrialUnit.DAYS) }
-    var custom by rememberSaveable { mutableStateOf(false) }
-    var remind by rememberSaveable { mutableStateOf(info.reminders.toList()) }
+    var name by rememberSaveable(key = "name") { mutableStateOf(r.name) }
+    var amount by rememberSaveable(key = "amount") { mutableStateOf((r.foreign?.amount ?: r.typed ?: r.amount).takeIf { it > 0 }) }
+    var own by rememberSaveable(key = "own") { mutableStateOf(r.foreign?.currency) }
+    var running by rememberSaveable(key = "running") { mutableStateOf(r.active || Renewals.over(r, info, s.today)) }
+    var accountId by rememberSaveable(key = "accountId") { mutableStateOf(r.accountId) }
+    var categoryId by rememberSaveable(key = "categoryId") { mutableStateOf(r.categoryId) }
+    var frequency by rememberSaveable(key = "frequency") { mutableStateOf(r.recurrence.frequency) }
+    var interval by rememberSaveable(key = "interval") { mutableStateOf(r.recurrence.interval) }
+    var next by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver, key = "next") { mutableStateOf(r.nextDate) }
+    var trial by rememberSaveable(key = "trial") { mutableStateOf(info.inTrial(s.today)) }
+    var ends by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver, key = "ends") { mutableStateOf(info.trialEnds?.takeIf { it >= s.today } ?: s.today.plusDays(30)) }
+    var length by rememberSaveable(key = "length") { mutableStateOf("") }
+    var unit by rememberSaveable(key = "unit") { mutableStateOf(app.mizan.core.domain.TrialUnit.DAYS) }
+    var custom by rememberSaveable(key = "custom") { mutableStateOf(false) }
+    var remind by rememberSaveable(key = "remind") { mutableStateOf(info.reminders.toList()) }
     // A new one takes its payments out of the account by itself. Somebody who confirms by hand switches that off.
-    var auto by rememberSaveable { mutableStateOf(r.autoPost || r.id == 0L) }
-    var limited by rememberSaveable { mutableStateOf(info.endsOn != null) }
-    var until by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver) { mutableStateOf(info.endsOn ?: r.recurrence.copy(anchor = r.nextDate, until = null).occurrence(1)) }
+    var auto by rememberSaveable(key = "auto") { mutableStateOf(r.autoPost || r.id == 0L) }
+    var limited by rememberSaveable(key = "limited") { mutableStateOf(info.endsOn != null) }
+    var until by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver, key = "until") { mutableStateOf(info.endsOn ?: r.recurrence.copy(anchor = r.nextDate, until = null).occurrence(1)) }
     val extras = koinViewModel<ExtrasViewModel>()
     val reading by extras.readingInvoice.collectAsStateWithLifecycle()
     var pages by remember { mutableStateOf<List<ScanPage>>(emptyList()) }
     var paid by remember { mutableStateOf<CalendarDate?>(null) }
-    var book by rememberSaveable { mutableStateOf(true) }
-    var days by rememberSaveable { mutableStateOf<String?>(null) }
-    var note by rememberSaveable { mutableStateOf(r.note) }
+    var book by rememberSaveable(key = "book") { mutableStateOf(true) }
+    var days by rememberSaveable(key = "days") { mutableStateOf<String?>(null) }
+    var note by rememberSaveable(key = "note") { mutableStateOf(r.note) }
     val here = s.account(accountId)?.currency ?: s.settings.baseCurrency
     val currency = own ?: here
     // The first payment is on the day on which the free time ends.

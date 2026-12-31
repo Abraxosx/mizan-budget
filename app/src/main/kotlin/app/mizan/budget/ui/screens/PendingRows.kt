@@ -43,7 +43,7 @@ import app.mizan.core.domain.DueBill
 
 private const val NEAR = 7
 // The same day of the next month is in it too.
-private const val FAR = 32
+internal const val PENDING_DAYS = 32
 
 /** What waits to be paid, on top of the entries: subscriptions, bills, installments, mortgages and debts. One tap pays a row. */
 @Composable
@@ -51,7 +51,7 @@ fun PendingCard(s: FinanceState, plan: PlanViewModel, go: (String) -> Unit) {
     val f = fmt
     var all by rememberSaveable { mutableStateOf(false) }
     var open by remember { mutableStateOf<DueBill?>(null) }
-    val month = remember(s) { s.pending(FAR) }
+    val month = remember(s) { s.pending(PENDING_DAYS) }
     if (month.isEmpty()) return
     val near = remember(month) { month.filter { it.on <= s.today.plusDays(NEAR - 1) } }
     // At least the next one, so that nobody wonders where it is.

@@ -402,13 +402,13 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, settings: app.mizan.budget
     }
     editing?.let { g -> app.mizan.budget.ui.DraftForm("goal:${g.id}") { draft ->
         val base = s.settings.baseCurrency
-        var currency by rememberSaveable { mutableStateOf(g.foreign?.currency ?: base) }
-        var name by rememberSaveable { mutableStateOf(g.name) }
-        var kind by rememberSaveable { mutableStateOf(g.kind) }
-        var target by rememberSaveable { mutableStateOf<Long?>(g.foreign?.amount ?: g.target) }
-        var monthly by rememberSaveable { mutableStateOf<Long?>(s.convert(g.monthly, base, g.foreign?.currency ?: base) ?: g.monthly) }
-        var due by rememberSaveable(stateSaver = app.mizan.budget.ui.DaySaver) { mutableStateOf(g.due) }
-        var account by rememberSaveable { mutableStateOf(g.accountId) }
+        var currency by rememberSaveable(key = "currency") { mutableStateOf(g.foreign?.currency ?: base) }
+        var name by rememberSaveable(key = "name") { mutableStateOf(g.name) }
+        var kind by rememberSaveable(key = "kind") { mutableStateOf(g.kind) }
+        var target by rememberSaveable(key = "target") { mutableStateOf<Long?>(g.foreign?.amount ?: g.target) }
+        var monthly by rememberSaveable(key = "monthly") { mutableStateOf<Long?>(s.convert(g.monthly, base, g.foreign?.currency ?: base) ?: g.monthly) }
+        var due by rememberSaveable(stateSaver = app.mizan.budget.ui.DaySaver, key = "due") { mutableStateOf(g.due) }
+        var account by rememberSaveable(key = "account") { mutableStateOf(g.accountId) }
         FormSheet(if (g.id == 0L) t("Add goal") else t("Edit goal"), { draft.leave { editing = null } }, t("Save"), name.isNotBlank() && (target ?: 0) > 0, { plan.saveGoal(g.copy(name = name, kind = kind, target = s.convert(target ?: 0, currency, base) ?: target ?: 0, monthly = s.convert(monthly ?: 0, currency, base) ?: monthly ?: 0, foreign = if (currency == base) null else app.mizan.core.domain.Foreign(target ?: 0, currency), due = due, accountId = account)) { draft.done { editing = null } } }, if (g.id == 0L) null else ({ plan.trash(TrashKind.GOAL, g.id, g.name); draft.done { editing = null } })) {
             TextBox(name, { name = it }, t("Name"))
             if (g.id == 0L && name.isBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { app.mizan.core.domain.Presets.goals.forEach { (n, icon, k) -> Chip(f.t(n), false, CategoryIcons.of(icon), Modifier.testTag("goal_$n")) { name = f.t(n); kind = k } } }

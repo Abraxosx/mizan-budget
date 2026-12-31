@@ -284,18 +284,18 @@ private fun Rhythm(frequency: Frequency, interval: Int, onChange: (Frequency, In
 @Composable
 private fun InstallmentForm(x: Installment, s: FinanceState, vm: TogetherViewModel, onDone: () -> Unit, onDismiss: () -> Unit) {
     val f = fmt
-    var name by rememberSaveable { mutableStateOf(x.name) }
-    var total by rememberSaveable { mutableStateOf((x.foreign?.amount ?: x.total).takeIf { it > 0 }) }
-    var own by rememberSaveable { mutableStateOf(x.foreign?.currency) }
-    var count by rememberSaveable { mutableStateOf("${x.count}") }
-    var paid by rememberSaveable { mutableStateOf("${x.paid}") }
-    var frequency by rememberSaveable { mutableStateOf(x.every.frequency) }
-    var interval by rememberSaveable { mutableStateOf(x.every.interval) }
-    var first by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver) { mutableStateOf(x.every.anchor) }
-    var account by rememberSaveable { mutableStateOf(x.accountId) }
-    var category by rememberSaveable { mutableStateOf(x.categoryId) }
-    var note by rememberSaveable { mutableStateOf(x.note) }
-    var remind by rememberSaveable { mutableStateOf(x.remind) }
+    var name by rememberSaveable(key = "name") { mutableStateOf(x.name) }
+    var total by rememberSaveable(key = "total") { mutableStateOf((x.foreign?.amount ?: x.total).takeIf { it > 0 }) }
+    var own by rememberSaveable(key = "own") { mutableStateOf(x.foreign?.currency) }
+    var count by rememberSaveable(key = "count") { mutableStateOf("${x.count}") }
+    var paid by rememberSaveable(key = "paid") { mutableStateOf("${x.paid}") }
+    var frequency by rememberSaveable(key = "frequency") { mutableStateOf(x.every.frequency) }
+    var interval by rememberSaveable(key = "interval") { mutableStateOf(x.every.interval) }
+    var first by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver, key = "first") { mutableStateOf(x.every.anchor) }
+    var account by rememberSaveable(key = "account") { mutableStateOf(x.accountId) }
+    var category by rememberSaveable(key = "category") { mutableStateOf(x.categoryId) }
+    var note by rememberSaveable(key = "note") { mutableStateOf(x.note) }
+    var remind by rememberSaveable(key = "remind") { mutableStateOf(x.remind) }
     val n = count.toIntOrNull() ?: 0
     val done = paid.toIntOrNull() ?: 0
     val ok = name.isNotBlank() && (total ?: 0) > 0 && n in 1..600 && done in 0..n
@@ -322,19 +322,19 @@ private fun InstallmentForm(x: Installment, s: FinanceState, vm: TogetherViewMod
 @Composable
 private fun CircleForm(x: SavingsCircle, s: FinanceState, vm: TogetherViewModel, onDone: () -> Unit, onDismiss: () -> Unit) {
     val f = fmt
-    var name by rememberSaveable { mutableStateOf(x.name) }
-    var share by rememberSaveable { mutableStateOf((x.foreign?.amount ?: x.share).takeIf { it > 0 }) }
-    var own by rememberSaveable { mutableStateOf(x.foreign?.currency) }
-    var members by rememberSaveable { mutableStateOf("${x.members}") }
-    var turn by rememberSaveable { mutableStateOf("${x.turn}") }
-    var paid by rememberSaveable { mutableStateOf("${x.paid}") }
-    var received by rememberSaveable { mutableStateOf(x.received) }
-    var frequency by rememberSaveable { mutableStateOf(x.every.frequency) }
-    var interval by rememberSaveable { mutableStateOf(x.every.interval) }
-    var first by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver) { mutableStateOf(x.every.anchor) }
-    var account by rememberSaveable { mutableStateOf(x.accountId) }
-    var note by rememberSaveable { mutableStateOf(x.note) }
-    var remind by rememberSaveable { mutableStateOf(x.remind) }
+    var name by rememberSaveable(key = "name") { mutableStateOf(x.name) }
+    var share by rememberSaveable(key = "share") { mutableStateOf((x.foreign?.amount ?: x.share).takeIf { it > 0 }) }
+    var own by rememberSaveable(key = "own") { mutableStateOf(x.foreign?.currency) }
+    var members by rememberSaveable(key = "members") { mutableStateOf("${x.members}") }
+    var turn by rememberSaveable(key = "turn") { mutableStateOf("${x.turn}") }
+    var paid by rememberSaveable(key = "paid") { mutableStateOf("${x.paid}") }
+    var received by rememberSaveable(key = "received") { mutableStateOf(x.received) }
+    var frequency by rememberSaveable(key = "frequency") { mutableStateOf(x.every.frequency) }
+    var interval by rememberSaveable(key = "interval") { mutableStateOf(x.every.interval) }
+    var first by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver, key = "first") { mutableStateOf(x.every.anchor) }
+    var account by rememberSaveable(key = "account") { mutableStateOf(x.accountId) }
+    var note by rememberSaveable(key = "note") { mutableStateOf(x.note) }
+    var remind by rememberSaveable(key = "remind") { mutableStateOf(x.remind) }
     val m = members.toIntOrNull() ?: 0
     val mine = turn.toIntOrNull() ?: 0
     val done = paid.toIntOrNull() ?: 0

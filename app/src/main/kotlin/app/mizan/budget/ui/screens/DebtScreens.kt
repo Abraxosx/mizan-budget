@@ -206,20 +206,20 @@ private fun DebtSheet(d: Debt, s: FinanceState, plan: PlanViewModel, onEdit: () 
 
 @Composable
 private fun DebtForm(d: Debt, s: FinanceState, plan: PlanViewModel, draft: Draft, onClose: () -> Unit) {
-    var lent by rememberSaveable { mutableStateOf(d.lent) }
-    var name by rememberSaveable { mutableStateOf(d.name) }
-    var currency by rememberSaveable { mutableStateOf(s.currencyOf(d)) }
-    var balance by rememberSaveable { mutableStateOf<Long?>(d.balance.takeIf { it > 0 || d.id != 0L }) }
-    var original by rememberSaveable { mutableStateOf<Long?>(d.original) }
-    var minimum by rememberSaveable { mutableStateOf<Long?>(d.minimum.takeIf { it > 0 }) }
-    var next by rememberSaveable(stateSaver = DaySaver) { mutableStateOf(d.nextDue) }
-    var since by rememberSaveable(stateSaver = DaySaver) { mutableStateOf(d.openedOn) }
-    var rate by rememberSaveable { mutableStateOf(if (d.aprBps == 0L) "" else AmountParser.toPlain(d.aprBps, 2)) }
-    var pay by rememberSaveable { mutableStateOf(d.payAccountId) }
-    var follow by rememberSaveable { mutableStateOf(d.accountId) }
-    var move by rememberSaveable { mutableStateOf(false) }
-    var through by rememberSaveable { mutableStateOf(s.usualAccount ?: s.activeAccounts.firstOrNull { it.type.liquid }?.id) }
-    var note by rememberSaveable { mutableStateOf(d.note) }
+    var lent by rememberSaveable(key = "lent") { mutableStateOf(d.lent) }
+    var name by rememberSaveable(key = "name") { mutableStateOf(d.name) }
+    var currency by rememberSaveable(key = "currency") { mutableStateOf(s.currencyOf(d)) }
+    var balance by rememberSaveable(key = "balance") { mutableStateOf<Long?>(d.balance.takeIf { it > 0 || d.id != 0L }) }
+    var original by rememberSaveable(key = "original") { mutableStateOf<Long?>(d.original) }
+    var minimum by rememberSaveable(key = "minimum") { mutableStateOf<Long?>(d.minimum.takeIf { it > 0 }) }
+    var next by rememberSaveable(stateSaver = DaySaver, key = "next") { mutableStateOf(d.nextDue) }
+    var since by rememberSaveable(stateSaver = DaySaver, key = "since") { mutableStateOf(d.openedOn) }
+    var rate by rememberSaveable(key = "rate") { mutableStateOf(if (d.aprBps == 0L) "" else AmountParser.toPlain(d.aprBps, 2)) }
+    var pay by rememberSaveable(key = "pay") { mutableStateOf(d.payAccountId) }
+    var follow by rememberSaveable(key = "follow") { mutableStateOf(d.accountId) }
+    var move by rememberSaveable(key = "move") { mutableStateOf(false) }
+    var through by rememberSaveable(key = "through") { mutableStateOf(s.usualAccount ?: s.activeAccounts.firstOrNull { it.type.liquid }?.id) }
+    var note by rememberSaveable(key = "note") { mutableStateOf(d.note) }
     val f = fmt
     val new = d.id == 0L
     val linked = if (lent) null else s.balances.firstOrNull { it.account.id == follow }

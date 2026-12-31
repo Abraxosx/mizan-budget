@@ -181,22 +181,22 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go
     if (choosing) FormSheet(t("Add bill"), { choosing = false }) { PresetPicker(app.mizan.core.domain.BillPresets.bills, onOwn = { pick(null) }) { pick(it) } }
     if (generator) GeneratorForm(s, plan) { generator = false }
     editing?.let { r -> app.mizan.budget.ui.DraftForm("bill:${r.id}") { draft ->
-        var name by rememberSaveable { mutableStateOf(r.name) }
-        var type by rememberSaveable { mutableStateOf(r.type) }
-        var amount by rememberSaveable { mutableStateOf<Long?>(r.foreign?.amount ?: r.typed ?: r.amount) }
-        var own by rememberSaveable { mutableStateOf(r.foreign?.currency) }
-        var accountId by rememberSaveable { mutableStateOf(r.accountId) }
-        var toId by rememberSaveable { mutableStateOf(r.toAccountId) }
-        var categoryId by rememberSaveable { mutableStateOf(r.categoryId) }
-        var frequency by rememberSaveable { mutableStateOf(r.recurrence.frequency) }
-        var interval by rememberSaveable { mutableStateOf(r.recurrence.interval) }
-        var next by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver) { mutableStateOf(r.nextDate) }
-        var until by rememberSaveable(stateSaver = app.mizan.budget.ui.DaySaver) { mutableStateOf(r.recurrence.until) }
-        var auto by rememberSaveable { mutableStateOf(r.autoPost) }
-        var subscription by rememberSaveable { mutableStateOf(r.subscription) }
-        var on by rememberSaveable { mutableStateOf(r.active) }
-        var average by rememberSaveable { mutableStateOf(r.averaging) }
-        var note by rememberSaveable { mutableStateOf(r.note) }
+        var name by rememberSaveable(key = "name") { mutableStateOf(r.name) }
+        var type by rememberSaveable(key = "type") { mutableStateOf(r.type) }
+        var amount by rememberSaveable(key = "amount") { mutableStateOf<Long?>(r.foreign?.amount ?: r.typed ?: r.amount) }
+        var own by rememberSaveable(key = "own") { mutableStateOf(r.foreign?.currency) }
+        var accountId by rememberSaveable(key = "accountId") { mutableStateOf(r.accountId) }
+        var toId by rememberSaveable(key = "toId") { mutableStateOf(r.toAccountId) }
+        var categoryId by rememberSaveable(key = "categoryId") { mutableStateOf(r.categoryId) }
+        var frequency by rememberSaveable(key = "frequency") { mutableStateOf(r.recurrence.frequency) }
+        var interval by rememberSaveable(key = "interval") { mutableStateOf(r.recurrence.interval) }
+        var next by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver, key = "next") { mutableStateOf(r.nextDate) }
+        var until by rememberSaveable(stateSaver = app.mizan.budget.ui.DaySaver, key = "until") { mutableStateOf(r.recurrence.until) }
+        var auto by rememberSaveable(key = "auto") { mutableStateOf(r.autoPost) }
+        var subscription by rememberSaveable(key = "subscription") { mutableStateOf(r.subscription) }
+        var on by rememberSaveable(key = "on") { mutableStateOf(r.active) }
+        var average by rememberSaveable(key = "average") { mutableStateOf(r.averaging) }
+        var note by rememberSaveable(key = "note") { mutableStateOf(r.note) }
         val here = s.account(accountId)?.currency ?: s.settings.baseCurrency
         val currency = own ?: here
         FormSheet(

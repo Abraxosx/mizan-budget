@@ -69,7 +69,8 @@ internal object DraftCode {
 
 /**
  * Keeps what is typed into [content] until it is saved: also when the page is left, the sheet is swiped away or the app is closed.
- * Every field of the form that is a `rememberSaveable` comes back by itself. Quick Add has none of this on purpose; it starts fresh.
+ * Every field of the form that is a `rememberSaveable` with a `key` comes back by itself. Without a name it would not: the ready
+ * one is made from the place in the page, and that holds a number of the navigation which is new every time the page opens. Quick Add has none of this on purpose; it starts fresh.
  */
 @Composable
 fun DraftForm(form: String, content: @Composable (Draft) -> Unit) {
