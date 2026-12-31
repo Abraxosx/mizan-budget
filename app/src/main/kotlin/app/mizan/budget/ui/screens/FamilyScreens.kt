@@ -151,7 +151,7 @@ class FamilyViewModel(private val context: Context, private val family: FamilyRe
     /** What the line of the open family says. */
     val status: StateFlow<SyncStatus> = kotlinx.coroutines.flow.combine(sync.statuses, family.families) { m, l -> l.firstOrNull { it.open }?.let { m[it.id] } ?: SyncStatus.Unknown }.keep(SyncStatus.Unknown)
     fun open(id: String) = work { hideInvite(); family.open(id); sync.now() }
-    fun look(name: String, currency: String, color: Int, icon: String, done: () -> Unit) = work(done) { family.record(FamilyOp.FAMILY, "family", mapOf("name" to name.trim(), "currency" to currency, "color" to "$color", "icon" to icon)) }
+    fun look(name: String, currency: String, color: Int, icon: String, done: () -> Unit) = work(done) { family.record(FamilyOp.FAMILY, "family", mapOf("name" to name.trim(), "currency" to currency)); family.record(FamilyOp.FAMILY, "family", mapOf("color" to "$color", "icon" to icon)) }
     /** An invitation that was tapped in another app and waits for an answer. */
     val arrived: StateFlow<String?> = family.arrived.asStateFlow()
     fun forgetArrived() { family.arrived.value = null }

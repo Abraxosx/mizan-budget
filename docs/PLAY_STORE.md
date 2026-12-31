@@ -145,7 +145,7 @@ Data types to leave empty, and why:
 
 | Data type | Why not |
 | --- | --- |
-| Financial info | Stays on the phone. The Drive backup is encrypted with the user's password and goes to the user's own Drive. |
+| Financial info: everything but "Other financial info" | Stays on the phone. The Drive backup is encrypted with the user's password and goes to the user's own Drive. |
 | Messages: SMS | Read only on the phone. Payment details stay there. |
 | Photos | Read only on the phone. Leaves it only inside the encrypted backup. |
 | Audio | The phone's speech service listens, after the user taps the microphone. Mizan gets only text. If you want to be extra careful, declare "Voice or sound recordings": collected, ephemeral, optional, app functionality. |
@@ -154,12 +154,14 @@ Data types to leave empty, and why:
 
 The exchange rate and model servers see an IP address, as every server does. Mizan does not use it for anything.
 
-Also tick, because of the switch "Share anonymous crash and usage diagnostics" (with and without `google-services.json`):
+Also tick, because of the two switches under "Shared with the developer" and of Report a bug (with and without `google-services.json`):
 
 | Data type | Collected | Shared | Required or optional | Purpose |
 | --- | --- | --- | --- | --- |
 | App info and performance: **Crash logs** | Yes | No | Optional (off until the user turns it on) | Analytics |
 | App activity: **App interactions** (names of the last screens before an error) | Yes | No | Optional (off until the user turns it on) | Analytics |
+| Financial info: **Other financial info** (figures for the beta, linked to the email or phone number) | Yes | No | Optional (off until the user turns it on) | Analytics |
+| App activity: **Other user-generated content** and **Photos** (the text of a report, and a screenshot if one is attached) | Yes | No | Optional | App functionality |
 
 Diagnostics and Device or other IDs are already ticked. See [Firebase's list](https://firebase.google.com/docs/android/play-data-disclosure).
 

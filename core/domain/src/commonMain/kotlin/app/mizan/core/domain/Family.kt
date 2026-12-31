@@ -27,7 +27,8 @@ object Audience {
 }
 
 enum class FamilyOp(vararg fields: String) {
-    FAMILY("name", "currency"),
+    /** Colour and icon travel in an event of their own: a phone with a version before 2.7 refuses those fields, and still gets the name. */
+    FAMILY("name", "currency", "color", "icon"),
     MEMBER("name", "role", "sign", "box", "allowance", "from"),
     PROFILE("name"),
     REMOVE("last"),
@@ -207,7 +208,7 @@ object FamilyReducer {
                 FamilyOp.MEMBER, FamilyOp.REMOVE, FamilyOp.INVITE -> return e.author == s.founder
                 FamilyOp.HELLO -> return e.seq == 1L && e.author != s.founder
                 FamilyOp.LEAVE -> return e.author != s.founder
-                FamilyOp.FAMILY -> { if (!allowed(true, false)) return false; s = s.copy(name = f["name"].orEmpty().take(60), currency = f["currency"] ?: s.currency, color = f["color"]?.toIntOrNull() ?: s.color, icon = f["icon"]?.filter { it in 'a'..'z' || it == '_' }?.take(24) ?: s.icon) }
+                FamilyOp.FAMILY -> { if (!allowed(true, false)) return false; s = s.copy(name = f["name"]?.take(60) ?: s.name, currency = f["currency"] ?: s.currency, color = f["color"]?.toIntOrNull() ?: s.color, icon = f["icon"]?.filter { it in 'a'..'z' || it == '_' }?.take(24) ?: s.icon) }
                 FamilyOp.PROFILE -> { val m = s.members[e.author] ?: return false; s = s.copy(members = s.members + (e.author to m.copy(name = f.getValue("name").take(60)))) }
                 FamilyOp.TARGETS -> {
                     if (!allowed(true, false)) return false

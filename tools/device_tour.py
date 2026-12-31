@@ -2592,9 +2592,7 @@ def apart():
     down_to("#open_Food")
     time.sleep(1)
     shot("apart_hidden_back")
-    if find("#hide_Food", exact=True) is None:
-        swipe_up()
-    if find("#hide_Food") is None:
+    if find("#unhide_Food") is not None or find("8 subcategories") is None and find("#hide_Food") is None:
         problems.append("Food did not come back")
 
     # Two families of the same person.

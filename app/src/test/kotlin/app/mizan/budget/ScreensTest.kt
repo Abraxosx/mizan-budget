@@ -1190,6 +1190,9 @@ class ScreensTest {
         rule.onNodeWithTag("take_Advertising").performScrollTo().performClick()
         rule.saveScreenshot("start_7_categories_open")
         rule.onNodeWithTag("onboarding_category").performScrollTo().performTextInput("Beekeeping")
+        next("Help Mizan get better?")
+        app.ui.value!!.settings.let { assertTrue(!it.crashReports && !it.betaShare) }
+        rule.saveScreenshot("start_7_sharing")
         next("When do you get paid?")
         rule.saveScreenshot("start_8_payday")
         rule.onNodeWithTag("onboarding_start").performClick()

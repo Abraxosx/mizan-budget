@@ -347,6 +347,7 @@ class FamilyTest {
         me.family.create("Family B", "Ali", "USD", 0xFFAD5389.toInt(), "heart"); val b = me.space().id
         assertFalse(a == b); parent.join(me, "Parent", FamilyRole.ADULT); sync(me, parent, brother)
         assertEquals(setOf("Family A" to "IQD", "Family B" to "USD"), me.family.families.first().map { it.name to it.currency }.toSet())
+        assertEquals(listOf(0xFFAD5389.toInt() to "heart", 0xFF0F766E.toInt() to "home"), listOf(parent, brother).map { it.space().state.run { color to icon } })
         // A key for each, and neither opens the other.
         val keys = me.db.modules().groups().first().map { FamilySecrets.fromJson(it.secrets) }; assertEquals(2, keys.map { it.toString() }.distinct().size)
         me.family.add(FamilyOp.ENTRY, entry(222, me.space().myId, "Dates"))

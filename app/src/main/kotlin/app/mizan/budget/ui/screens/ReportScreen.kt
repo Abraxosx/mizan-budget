@@ -153,13 +153,14 @@ fun ReportScreen(settings: AppSettings, vm: ReportViewModel, onBack: () -> Unit,
     }
 }
 
-const val NOTE = "Crash data, diagnostic logs and bug reports like this one are sent to the developer, to fix bugs and to improve the app."
+const val NOTE = "Crash data, diagnostic logs and similar bug reports are sent to the developer, to fix bugs and to improve the app."
+private const val ASKED = "With your permission, crash data, diagnostic logs and similar bug reports are sent to the developer, to fix bugs and to improve the app."
 
 /** The two choices about sharing, the same on the first start and under Security and privacy. Both are off until somebody switches them on. */
 @Composable
 fun ShareChoices(settings: AppSettings, crash: (Boolean) -> Unit, beta: (Boolean) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Hint(t(NOTE), Modifier.testTag("share_note"))
+        Hint(t(ASKED), Modifier.testTag("share_note"))
         Box(Modifier.testTag("diagnostics")) { SwitchRow(t("Send crash and error reports"), settings.crashReports, t("The type of error, the lines of code, the last pages, the theme, and the model and language of the phone. Never amounts, names or notes.")) { crash(it) } }
         Box(Modifier.testTag("beta_share")) { SwitchRow(t("Share my figures for the beta"), settings.betaShare, t("Once a day, under the email or phone number of your account: accounts, categories, limits, entries, subscriptions, installments and goals, with their amounts and dates, and your settings. Without an account nothing is sent.")) { beta(it) } }
         Hint(t("Never shared: the IDs Vault, document numbers, photos, files, names, shops, notes, passwords and keys. When you switch this off, what was shared is deleted."))

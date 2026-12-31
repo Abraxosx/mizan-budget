@@ -105,8 +105,9 @@ class FamilyRepository(
         val secrets = FamilySecrets(mapOf(me.id to me), FamilyCrypto.encode(me.signPublic), FamilyCrypto.encode(me.boxPublic)).withNewKey(Audience.ALL).withNewKey(Audience.ADULTS)
         dao.upsertGroup(FamilyGroupEntity(id, name.trim(), currency, me.id, me.id, secrets.toJson(), if (demo) "" else SERVER, 0, 0, demo, Clock.now()))
         show(id)
-        write(id, FamilyOp.FAMILY, "family", mapOf("name" to name.trim(), "currency" to currency, "color" to "$color", "icon" to icon))
+        write(id, FamilyOp.FAMILY, "family", mapOf("name" to name.trim(), "currency" to currency))
         write(id, FamilyOp.MEMBER, me.id, memberFields(myName, FamilyRole.OWNER, me))
+        if (color != 0 || icon.isNotEmpty()) write(id, FamilyOp.FAMILY, "family", mapOf("color" to "$color", "icon" to icon))
         id
     }
 

@@ -128,9 +128,9 @@ tags: privacy, pin, fingerprint, lock, encryption, data, hide, is it safe, safe 
 The database is encrypted with a key held in the phone's secure hardware. There are no ads, and an account is optional. Its copies are encrypted with your password, so the server cannot read them. Settings, Security and privacy, offers a PIN, fingerprint unlock, blocked screenshots and a button that erases everything. A forgotten PIN cannot be recovered, so keep an encrypted backup.
 
 ## diagnostics | Crash reports and the debug log
-tags: crash report, diagnostics, debug log, export log, telemetry, analytics, what is sent, anonymous, report a bug, closed by itself
+tags: crash report, diagnostics, debug log, export log, telemetry, analytics, what is sent, anonymous, closed by itself
 open: security | Security and privacy
-Mizan keeps a small log of screens, actions and errors on this phone. It holds names of screens and lines of program code only, never amounts, shops, notes, names or accounts. Settings, Security and privacy, Export debug log gives you the file. Nothing is sent unless you turn on Share anonymous crash and usage diagnostics there, or say yes when Mizan asks after a crash. A report then holds the type of error, the lines of code, the last screens, and the model and Android version of the phone.
+Mizan keeps a small log of screens, actions and errors on this phone. It holds names of screens and lines of program code only, never amounts, shops, notes, names or accounts. Settings, Security and privacy, Export debug log gives you the file. Nothing is sent by itself unless you turn on Send crash and error reports there, or say yes when Mizan asks after a crash. A report then holds the type of error, the lines of code, the last screens, the theme, and the model, language and Android version of the phone. The second switch, Share my figures for the beta, sends your figures without names once a day under your login. Both are off until you turn them on.
 
 ## assistant | What the assistant can do
 tags: assistant, ai, model, download, llm, offline, chart in chat, draw a graph, smart questions, projection, compare months, burn down
@@ -837,3 +837,18 @@ Long forms keep what you typed: installments, circles, bills, subscriptions, deb
 tags: portfolio stats, portfolio value, unrealized, realized, profit and loss, p&l, pnl, cost basis, allocation, price alert, price alerts, watchlist, crypto stats, transaction log, 24h change
 open: assets | Investments
 Investments shows what everything is worth and how it changed over 24 hours, 7 days, 30 days, a year and all time. Not sold yet is the profit that is only on paper; From sales is what you took. Each holding shows its average buy price, its changes, highest price and market cap. The ring shows how it is spread, the curve how the value moved, and the log every purchase, sale, transfer and staking reward. Follow a price without owning it and set an upper and a lower mark: Mizan looks about once an hour and tells you once. Prices come from free public lists; without a connection the last ones stay, with their time.
+
+## families | More than one family
+tags: second family, two families, several families, multiple families, switch family, another family, parents and home, create family, new family
+open: family | Family budget
+The card at the top of Family budget shows which family is open. Tap it to change to another one, to create a family or to join one with its code. Each has its own members, roles, keys, currency, budgets, goals and shopping lists, and nobody in one sees anything of another. When you share an expense and you are in several, you choose the family.
+
+## hidden-categories | Hidden categories
+tags: hidden category, unhide, restore category, hidden subcategory, category disappeared, bring back category, show hidden
+open: categories | Categories
+Hidden categories are at the end of the page Categories, each with its subcategories inside. Tap Unhide category to bring everything back, or open it and tick only the subcategories you want. A subcategory always comes back with its category. Entries of a hidden category are never lost.
+
+## report-bug | Report a bug
+tags: report a bug, bug, error, problem with the app, contact developer, feedback, something is wrong, app is broken, crash report, support
+open: report | Report a bug
+Write what went wrong, choose what it is about and tap Send report. The version, the theme, the last page and the last errors go along, never your amounts or names. A screenshot is added only if you choose one. Without a connection the report waits and leaves by itself later. Copy debug log gives you the same as text.
