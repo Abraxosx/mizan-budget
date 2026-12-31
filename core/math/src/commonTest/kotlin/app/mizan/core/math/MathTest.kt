@@ -211,14 +211,22 @@ class BudgetMathTest {
 
     @Test fun safeToSpendStartsWithTheMoneyThatIsThere() {
         val r = SafeToSpendMath.compute(SafeToSpendInput(1_000_000, 200_000, 100_000, 50_000, 40_000, income = 9, spent = 7), d("2027-01-01"), d("2026-12-22"))
-        assertEquals(610_000L, r.total); assertEquals(10, r.daysRemaining); assertEquals(61_000L, r.dailyAllowance)
+        assertEquals(610_000L, r.total); assertEquals(11, r.daysRemaining); assertEquals(610_000L / 11, r.dailyAllowance)
     }
 
     @Test fun theDailyFigureLastsUntilTheSalary() {
         for ((salary, today, days) in listOf(
-            Triple("2027-01-01", "2026-12-30", 2), Triple("2026-12-15", "2026-12-01", 14), Triple("2026-12-25", "2026-11-25", 30), Triple("2026-12-26", "2026-12-25", 1),
-            Triple("2026-12-25", "2026-12-25", 1), Triple("2028-03-01", "2028-02-28", 2), Triple("2027-03-01", "2027-02-28", 1), Triple("2028-02-29", "2028-02-01", 28),
+            Triple("2027-01-01", "2026-12-30", 3), Triple("2026-12-15", "2026-12-01", 15), Triple("2026-12-25", "2026-11-25", 31), Triple("2026-12-26", "2026-12-25", 2),
+            Triple("2026-12-25", "2026-12-25", 1), Triple("2028-03-01", "2028-02-28", 3), Triple("2027-03-01", "2027-02-28", 2), Triple("2028-02-29", "2028-02-01", 29),
         )) safe(900_001, salary, today).let { assertEquals(days, it.daysRemaining, "$today to $salary"); assertEquals(900_001L / days, it.dailyAllowance) }
+    }
+
+    /** Today and the payday are both counted: half for today and half for tomorrow, and twenty days get a twentieth each. */
+    @Test fun theDailyFigureKeepsSomethingForThePayday() {
+        safe(100_000, "2027-01-01", "2026-12-31").let { assertEquals(2, it.daysRemaining); assertEquals(50_000L, it.dailyAllowance) }
+        safe(244_750, "2027-01-01", "2026-12-31").let { assertEquals(122_375L, it.dailyAllowance); assertEquals(244_750L, it.total) }
+        // The 20th day, counting today, is the payday.
+        safe(200_000, "2026-12-20", "2026-12-01").let { assertEquals(20, it.daysRemaining); assertEquals(10_000L, it.dailyAllowance) }
     }
 
     @Test fun safeToSpendNeverPromisesMoneyWhenNegative() {

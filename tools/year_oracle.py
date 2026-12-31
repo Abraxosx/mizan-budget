@@ -460,8 +460,8 @@ class Year:
         there = sum(self.in_dinars(n, self.balance(n)[0]) for n, x in self.accounts.items()
                     if x["type"] in ("CASH", "BANK", "CARD", "EWALLET") and "safe" in x["flags"] and not x["archived"])
         total = there - bills - goals - funds
-        # The money has to last until the next salary, which starts the next period.
-        left = (b - self.today).days + 1
+        # Spread over today, the payday (the first day of the next period) and the days between.
+        left = (b - self.today).days + 2
         return dict(there=there, income=income, bills=bills, goals=goals, funds=funds, spent=spent, today=spent_today, total=total, days=left,
                     allowance=max(0, total // left))
 

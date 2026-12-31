@@ -93,6 +93,8 @@ data class CopilotAnswer(
     val look: Look? = null,
     /** A page that opens by itself while this is said. */
     val go: String? = null,
+    /** The first line is the answer itself and is shown large. */
+    val lead: Boolean = false,
 )
 
 /** Everything the assistant may look at, already computed. */
@@ -271,9 +273,17 @@ class Copilot(knowledge: KnowledgeBase) {
         return tags.firstOrNull { it.first == what }?.second
     }
 
+    /** "Make me a debt", "set up a rule", "take 50,000 a month": something is to be done, not told. */
+    internal fun ordered(question: String): Boolean {
+        val q = question.lowercase().trim()
+        return !q.endsWith("?") && !q.endsWith("؟") && ORDERED.containsMatchIn(q) && !TOLD.containsMatchIn(q) && !ENTRY.containsMatchIn(q)
+    }
+
     fun answer(question: String, c: FinanceContext, amount: Long? = null, before: String? = null, records: Records = Records()): CopilotAnswer {
         AppTasks.read(question, c)?.let { return it }
         defined(question)?.let { return CopilotAnswer(emptyList(), articles = listOf(it)) }
+        // An order that no tool understood is never answered with averages.
+        if (ordered(question)) return CopilotAnswer(listOf(Msg("I can do that when you name the thing, and the amount if there is one. For example:")), open = true)
         val payees = payeesOf(c)
         val q = corrected(resolve(question, before, c).lowercase(), c, payees)
         explorer.answer(q, c, records)?.let { return it }
@@ -616,13 +626,15 @@ class Copilot(knowledge: KnowledgeBase) {
         val s = c.safe
         return CopilotAnswer(
             listOf(
-                Msg("Safe to spend: %1 until your salary on %2.", Arg.Money(s.total), Arg.Day(s.nextSalary)),
-                if (s.total <= 0) Msg("Nothing is left for the days until then, so every purchase now goes over the limit.") else Msg("That is about %1 a day for %2 days, counting today.", Arg.Money(s.dailyAllowance), Arg.Count(s.daysRemaining.toLong())),
+                // The figure of the day comes first; what there is in all only explains it.
+                if (s.total <= 0) Msg("Nothing left for today") else Msg("%1 today", Arg.Money(s.dailyAllowance)),
+                if (s.total <= 0) Msg("Your cash is %1 short until your salary on %2, so every purchase now goes over the limit.", Arg.Money(-s.total), Arg.Day(s.nextSalary))
+                else Msg("%1 in all until your salary on %2 · days covered: %3", Arg.Money(s.total), Arg.Day(s.nextSalary), Arg.Count(s.daysRemaining.toLong())),
             ),
             listOf(
                 Breakdown("Money you have now", s.input.atHand), Breakdown("Bills before payday", -s.input.upcomingBills), Breakdown("Still to save", -s.input.savingsToGo),
                 Breakdown("Still to set aside for bills", -s.input.fundsToGo), Breakdown("Kept for goals", -s.input.promised),
-            ).filter { it.amount != 0L },
+            ).filter { it.amount != 0L }, lead = true,
         )
     }
 
@@ -884,6 +896,8 @@ class Copilot(knowledge: KnowledgeBase) {
     }
 
     internal companion object {
+        private val ORDERED = Regex("""^(?:please |can you |could you |i want(?: you)? to |من فضلك )*(?:make|create|add|set up|setup|set|delete|remove|cancel|edit|change|update|rename|pause|resume|reactivate|deduct|take|transfer|schedule|automate|register|always|whenever|when i|every (?:month|week|day|year)|أضف|اضف|أنشئ|انشئ|احذف|امسح|غيّر|غير|عدّل|عدل|اجعل|سوي|كل ما|كلما)(?![\p{L}])(?=.*\b(?:debts?|loans?|installments?|mortgage|rules?|subscriptions?|bills?|expenses?|incomes?|entry|entries|accounts?|categor(?:y|ies)|goals?|limits?|shortcuts?|monthly|months|reminders?|circles?|theme|toolbar|home)\b|.*(?:دين|قرض|قسط|أقساط|قاعدة|اشتراك|فاتورة|مصروف|حساب|فئة|هدف|حد|شهر))""")
+        private val TOLD = Regex("""\b(?:chart|graph|pie|plot|report|joke|laugh|sense|up my mind|plan|summary|forecast|sure|unused|50/30/20|budgets? for me|difference)\b|رسم|مخطط|تقرير|نكتة""")
         private val COMPARING = Regex("difference between|differ from|\\bvs\\b|\\bversus\\b|الفرق بين")
         private val MEANING = Regex("^(?:what is|what's|whats|what are|what does|define|explain|meaning of|ما هو|ما هي|ما معني|اشرح|عرف)(?: an?| the)? ")
         private val MONTHS = listOf("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")

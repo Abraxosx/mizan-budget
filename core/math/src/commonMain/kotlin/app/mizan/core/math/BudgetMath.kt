@@ -96,7 +96,7 @@ data class SafeToSpendInput(
 data class SafeToSpend(
     val input: SafeToSpendInput,
     val total: Long,
-    /** Days the money has to last, counting today. Never less than one. */
+    /** Days the money is spread over: today, the payday and every day between them. Never less than one. */
     val daysRemaining: Int,
     /** What each day until the salary may cost. Nothing when the total is used up. */
     val dailyAllowance: Long,
@@ -105,10 +105,13 @@ data class SafeToSpend(
 )
 
 object SafeToSpendMath {
-    /** `safe to spend / max(1, days until the next salary)`. Rounded down: rounding up would promise money that is not there. */
+    /**
+     * `safe to spend / days`, where the days count today and the payday: with the salary tomorrow it is halves, because the
+     * salary may come in the evening. Rounded down: rounding up would promise money that is not there.
+     */
     fun compute(i: SafeToSpendInput, nextSalary: CalendarDate, today: CalendarDate): SafeToSpend {
         val total = MoneyMath.sub(i.atHand, MoneyMath.sum(listOf(i.upcomingBills, i.savingsToGo, i.fundsToGo, i.promised)))
-        val days = maxOf(1, today.daysUntil(nextSalary))
+        val days = maxOf(1, today.daysUntil(nextSalary) + 1)
         return SafeToSpend(i, total, days, if (total <= 0) 0L else total / days, nextSalary)
     }
 }

@@ -3,6 +3,9 @@ package app.mizan.core.domain
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Currencies
+import app.mizan.core.math.Currency
+import app.mizan.core.math.Fx
 import app.mizan.core.math.Recurrence
 import app.mizan.core.math.RolloverMode
 
@@ -149,6 +152,9 @@ data class Budget(
 
 enum class GoalKind { SAVINGS, SINKING_FUND, EMERGENCY }
 
+/** What was really agreed on, when that is another currency than the one it is paid or counted in. */
+data class Foreign(val amount: Long, val currency: String)
+
 data class Goal(
     val id: Long = 0,
     val name: String,
@@ -160,8 +166,14 @@ data class Goal(
     val color: Int = 0,
     /** Where this money lies. Keeps the savings total from counting it twice. */
     val accountId: Long? = null,
+    /** The target as it was typed in another currency. [target] is what that is today. */
+    val foreign: Foreign? = null,
 )
 
+/**
+ * Money that is owed: by the owner of the phone, or with [lent] to them. The assistant and the plans see every amount in the main
+ * currency; [own] then still knows what was agreed on. The repository stores it in [currency], where empty is the main one.
+ */
 data class Debt(
     val id: Long = 0,
     val name: String,
@@ -171,10 +183,44 @@ data class Debt(
     val accountId: Long? = null,
     /** What was owed at the start, or the most that was ever owed here. */
     val original: Long = 0,
+    val lent: Boolean = false,
+    val currency: String = "",
+    val openedOn: CalendarDate? = null,
+    /** The next payment, or the day somebody promised to give it back. */
+    val nextDue: CalendarDate? = null,
+    /** The day of the month it was agreed for. Short months move it, and it comes back. */
+    val dueDay: Int = 0,
+    /** Where the payments come from or go to. */
+    val payAccountId: Long? = null,
+    val note: String = "",
+    val own: OwnDebt? = null,
 ) {
+    /** The same debt in the main currency, at [rate] for one unit of its own. */
+    fun inBase(base: Currency, rate: Long): Debt {
+        if (currency.isEmpty() || currency == base.code || own != null) return this
+        val c = Currencies.of(currency)
+        fun v(x: Long) = Fx.convert(x, c, base, rate)
+        val o = OwnDebt(balance, minimum, original, v(balance), v(minimum), v(original), rate, base.code)
+        return copy(balance = o.baseBalance, minimum = o.baseMinimum, original = o.baseOriginal, own = o)
+    }
+    /** Back to what is stored. Only what was changed meanwhile is converted, so nothing is lost to rounding. */
+    fun stored(): Debt {
+        val o = own ?: return this
+        fun back(x: Long, was: Long, mine: Long) = if (x == was) mine else Fx.convert(x, Currencies.of(o.base), Currencies.of(currency), Fx.inverse(o.rate))
+        return copy(balance = back(balance, o.baseBalance, o.balance), minimum = back(minimum, o.baseMinimum, o.minimum), original = back(original, o.baseOriginal, o.original), own = null)
+    }
+    /** What the next payment is, in whatever currency this record is in. */
+    val installment: Long get() = if (minimum in 1 until balance) minimum else balance
+    /** The payment after [day]: a month later, on the agreed day. */
+    fun after(day: CalendarDate, months: Int = 1): CalendarDate = day.withDayClamped(1).plusMonths(months).withDayClamped(if (dueDay in 1..31) dueDay else day.day)
     /** How much of it is paid, in hundredths of a percent. */
     val paidBps: Long get() = if (original <= 0) 0 else (MoneyMath.ratioBps(original - balance, original) ?: 0).coerceIn(0, 10_000)
 }
+
+data class OwnDebt(val balance: Long, val minimum: Long, val original: Long, val baseBalance: Long, val baseMinimum: Long, val baseOriginal: Long, val rate: Long, val base: String)
+
+/** One payment of a debt. Without an entry it was only noted. [amount] is in the currency of the debt. */
+data class DebtPayment(val id: Long, val debtId: Long, val amount: Long, val date: CalendarDate, val transactionId: Long?, val opening: Boolean = false)
 
 enum class Averaging { FIXED, LAST_THREE, LAST_YEAR }
 
@@ -196,7 +242,16 @@ data class RecurringItem(
     val note: String = "",
     /** How the amount of a bill that changes every month is guessed beforehand. */
     val averaging: Averaging = Averaging.FIXED,
-)
+    /** The price in another currency. [amount] is what that is today in the currency of the account. */
+    val foreign: Foreign? = null,
+    /** The stored amount, while [amount] shows a guess or today's rate. */
+    val typed: Long? = null,
+) {
+    /** The record as it is stored. */
+    fun stored(): RecurringItem = if (typed == null) this else copy(amount = typed, typed = null)
+    /** A new price. One in another currency moves along with it. */
+    fun priced(v: Long): RecurringItem = copy(amount = v, typed = null, foreign = foreign?.let { if (amount > 0) it.copy(amount = maxOf(1L, MoneyMath.mulDiv(it.amount, v, amount))) else null })
+}
 
 /**
  * One tap that writes a whole entry: what, how much, from where and what for. The ones a person made or kept never go

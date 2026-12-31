@@ -16,11 +16,19 @@ import app.mizan.core.math.SplitMode
 /** Something bought in parts: a phone, a car, a fridge. */
 data class Installment(
     val id: Long = 0, val name: String, val total: Long, val count: Int, val paid: Int, val every: Recurrence, val accountId: Long, val categoryId: Long? = null, val note: String = "", val remind: Boolean = true,
-) { val plan: InstallmentPlan get() = InstallmentPlan(total, count, paid, every) }
+    /** The whole price in another currency. [total] is what that is today in the currency of the account. */
+    val foreign: Foreign? = null,
+) {
+    val plan: InstallmentPlan get() = InstallmentPlan(total, count, paid, every)
+    /** The plan in the currency it was agreed in. */
+    val agreed: InstallmentPlan get() = foreign?.let { InstallmentPlan(it.amount, count, paid, every) } ?: plan
+}
 
 /** A savings circle (gam'eya) this person takes part in. */
 data class SavingsCircle(
     val id: Long = 0, val name: String, val share: Long, val members: Int, val turn: Int, val paid: Int = 0, val received: Boolean = false, val every: Recurrence, val accountId: Long, val note: String = "", val remind: Boolean = true,
+    /** The part in another currency. [share] is what that is today in the currency of the account. */
+    val foreign: Foreign? = null,
 ) { val plan: CirclePlan get() = CirclePlan(share, members, turn, paid, received, every) }
 
 /** One tap says for whom a whole kind of dish is not. EXEMPT pays nothing that they did not take themselves. */
@@ -121,7 +129,7 @@ object Commitments {
      * They exist only while this runs: an id below zero is never written to the ledger. What is late still has to be paid, so it
      * counts for today.
      */
-    fun scheduled(installments: List<Installment>, circles: List<SavingsCircle>, savings: Long?, today: CalendarDate): List<RecurringItem> {
+    fun scheduled(installments: List<Installment>, circles: List<SavingsCircle>, savings: Long?, today: CalendarDate, debts: List<Debt> = emptyList(), spending: Long? = null, category: Long? = null, fromBase: (Long, Long) -> Long = { _, v -> v }): List<RecurringItem> {
         val out = ArrayList<RecurringItem>()
         fun add(name: String, note: String, account: Long, category: Long?, every: Recurrence, paid: Int, count: Int, amount: (Int) -> Long) {
             var next = paid
@@ -132,6 +140,13 @@ object Commitments {
         }
         installments.filter { !it.plan.done }.forEach { x -> val parts = x.plan.parts; add(x.name, x.note, x.accountId, x.categoryId, x.every, x.paid, x.count) { parts[it] } }
         circles.forEach { x -> add(x.name, x.note, x.accountId, savings, x.every, x.paid, x.members) { x.share } }
+        // [debts] are in the main currency here. One that follows an account has its payments there.
+        debts.filter { !it.lent && it.balance > 0 && it.nextDue != null }.forEach { x ->
+            val account = x.payAccountId ?: spending ?: return@forEach
+            val step = x.installment
+            val count = ((x.balance + step - 1) / step).coerceIn(1, 600).toInt()
+            add(x.name, x.note, account, category, Recurrence(Frequency.MONTHLY, 1, x.nextDue!!), 0, count) { i -> fromBase(account, if (i == count - 1) MoneyMath.sub(x.balance, step * i) else step) }
+        }
         return out
     }
 

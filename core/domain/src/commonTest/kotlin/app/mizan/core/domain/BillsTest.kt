@@ -82,21 +82,38 @@ class BillsTest {
 
     @Test fun aSubscriptionEndsAndIsRenewed() {
         val today = day("2027-01-10")
-        // Paid up to the 10th: no payment is left, so it rests, and on that day it asks.
         val info = SubscriptionInfo(5, endsOn = today)
-        val resting = Renewals.settle(netflix.copy(nextDate = day("2027-02-05")), info)
-        assertFalse(resting.active); assertFalse(Renewals.over(resting, info, day("2027-01-09"))); assertTrue(Renewals.over(resting, info, today)); assertFalse(Renewals.over(resting, info.copy(pausedOn = today), today))
+        // An end before the next payment does not switch it off early: it runs out on its day, and then it asks.
+        val running = Renewals.settle(netflix.copy(nextDate = day("2027-02-05")), info, day("2027-01-09"))
+        assertTrue(running.active); assertFalse(Renewals.pays(running)); assertFalse(Renewals.over(running, info, today))
+        val resting = Renewals.settle(running, info, today)
+        assertFalse(resting.active); assertTrue(Renewals.over(resting, info, today)); assertFalse(Renewals.over(resting, info.copy(pausedOn = today), today))
         val (r, i) = Renewals.renew(resting, info, today)
-        assertEquals(day("2027-02-10"), r.nextDate); assertEquals(day("2027-02-10"), i.endsOn); assertFalse(r.active)
+        assertEquals(day("2027-02-10"), r.nextDate); assertEquals(day("2027-02-10"), i.endsOn); assertTrue(r.active)
         // Renewed early, the days that are paid for are kept.
         assertEquals(day("2027-02-10"), Renewals.renew(resting, info, day("2027-01-03")).second.endsOn)
         // Without an end it simply goes on every month.
         val (on, open) = Renewals.renew(netflix.copy(active = false), SubscriptionInfo(5, pausedOn = day("2026-12-20")), today)
         assertTrue(on.active); assertEquals(day("2027-02-10"), on.nextDate); assertNull(open.endsOn); assertNull(open.pausedOn); assertNull(on.recurrence.until)
         // An end later than the next payment leaves the payments before it.
-        val limited = Renewals.settle(netflix, SubscriptionInfo(5, endsOn = day("2027-03-01")))
+        val limited = Renewals.settle(netflix, SubscriptionInfo(5, endsOn = day("2027-03-01")), today)
         assertTrue(limited.active); assertEquals(listOf(day("2027-01-05"), day("2027-02-05")), limited.recurrence.occurrencesIn(Period(day("2027-01-01"), day("2027-12-31"))))
         assertEquals(day("2027-01-05"), SubscriptionInfo(5, endsOn = day("2027-03-01")).turning(day("2027-01-05"))); assertEquals(day("2027-01-01"), SubscriptionInfo(5, endsOn = day("2027-01-01")).turning(day("2027-01-05")))
+    }
+
+    /** "Only reactivate" moved the payment by a month and left it switched off, because the end stood on the day of the payment. */
+    @Test fun onlyReactivateKeepsTheChosenDay() {
+        val today = day("2027-01-10")
+        val paused = netflix.copy(active = false, nextDate = day("2027-01-17"))
+        for (ends in listOf(null, day("2027-01-17"), day("2027-01-12"), day("2027-02-20"), day("2027-01-02"))) {
+            val (r, i) = Renewals.resume(paused, SubscriptionInfo(5, pausedOn = day("2027-01-02"), endsOn = ends), today)
+            assertTrue(r.active, "$ends"); assertEquals(day("2027-01-17"), r.nextDate); assertNull(i.pausedOn); assertEquals(ends?.takeIf { it > today }, i.endsOn)
+            // The rhythm goes on from the chosen day.
+            assertEquals(day("2027-02-17"), r.recurrence.copy(until = null).nextOnOrAfter(day("2027-01-18")))
+        }
+        // A day that is over moves on, in the old rhythm.
+        assertEquals(day("2027-02-05"), Renewals.resume(paused.copy(nextDate = day("2027-01-05")), SubscriptionInfo(5), today).first.nextDate)
+        assertEquals(day("2027-04-10"), TrialUnit.MONTHS.end(today, 3)); assertEquals(day("2027-01-24"), TrialUnit.WEEKS.end(today, 2)); assertEquals(day("2027-01-13"), TrialUnit.DAYS.end(today, 3))
     }
 
     @Test fun aDayTypedAsANumber() {

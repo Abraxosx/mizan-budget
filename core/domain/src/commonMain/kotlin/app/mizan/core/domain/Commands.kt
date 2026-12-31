@@ -7,7 +7,7 @@ import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Recurrence
 
 /** A figure in a sentence and where it stands. [amount] is in minor units of the main currency. */
-class Figure(val amount: Long, val start: Int, val end: Int)
+class Figure(val amount: Long, val start: Int, val end: Int, /** The figure as it was said, when that was another currency. */ val own: Foreign? = null)
 
 /** Settings the assistant may change. Locks, passwords and backups are not among them on purpose. */
 enum class AppSetting(val title: String) { THEME("Theme"), HIDE_BALANCES("Hide balances"), LANGUAGE("Language"), SUMMARY("Summary"), SIMPLE("Simple mode"), DIGITS("Eastern Arabic digits"), COMPACT("Compact") }
@@ -26,6 +26,9 @@ data class Records(
     val installments: List<Installment> = emptyList(),
     val circles: List<SavingsCircle> = emptyList(),
     val groups: List<SplitGroup> = emptyList(),
+    /** Money that others owe, in the main currency. */
+    val lent: List<Debt> = emptyList(),
+    val subscriptions: Map<Long, SubscriptionInfo> = emptyMap(),
 )
 
 /** One typed step of a request. All steps of a request are carried out together or not at all. */
@@ -51,6 +54,10 @@ sealed interface Change {
     data class Plan(val before: app.mizan.core.math.MoneyPlan?, val after: app.mizan.core.math.MoneyPlan) : Change
     /** What a hundred dollars cost in the main currency. */
     data class Rate(val hundred: Long) : Change
+    /** A new loan with the money that came or went with it. */
+    data class Loan(val debt: Debt, val accountId: Long, val account: String) : Change
+    /** A payment of a debt, or money that came back. [amount] is in the currency of the debt, where empty is the main one. */
+    data class PayDebt(val id: Long, val name: String, val amount: Long, val currency: String, val lent: Boolean, val accountId: Long, val account: String) : Change
     /** The next part of an installment plan or a circle. */
     data class Pay(val kind: String, val id: Long, val name: String, val amount: Long, val accountId: Long) : Change { companion object { const val INSTALLMENT = "installment"; const val CIRCLE = "circle" } }
 }
@@ -214,7 +221,7 @@ class Commands(private val book: Copilot) {
                 Op.RESET, Op.PAINT, Op.COUNT, Op.ALWAYS, Op.DIVIDE -> false
                 Op.DELETE -> delete(body)
                 Op.HIDE, Op.SHOW, Op.ON, Op.OFF -> setting(k.op, body)
-                Op.PAUSE, Op.RESUME -> bill(body)?.let { b -> edit(b) { it.copy(active = k.op == Op.RESUME) }; true } ?: false
+                Op.PAUSE, Op.RESUME -> bill(body)?.let { b -> edit(b) { if (k.op == Op.RESUME) Renewals.resume(it, r.subscriptions[it.id] ?: SubscriptionInfo(it.id), c.today).first else it.copy(active = false) }; true } ?: false
                 Op.NOTE -> false
                 Op.SET, Op.UP, Op.DOWN -> setting(k.op, body) || saveShare(k, body) || set(k, body)
             }
@@ -264,7 +271,7 @@ class Commands(private val book: Copilot) {
                     is String -> (steps[x] as? Change.Entry)?.let { e -> steps[x] = e.copy(draft = e.draft.copy(note = value)) } ?: return false
                     is QuickShortcut -> edit(x) { it.copy(note = value, amount = figure?.amount ?: it.amount) }
                     is Transaction -> edit(x) { it.copy(note = value) }
-                    is RecurringItem -> edit(x) { it.copy(note = value, amount = figure?.amount ?: it.amount) }
+                    is RecurringItem -> edit(x) { it.copy(note = value, amount = it.amount).let { n -> if (figure != null) n.priced(figure.amount) else n } }
                     is ShoppingItem -> edit(x) { it.copy(note = value) }
                     else -> return false
                 }
@@ -510,11 +517,11 @@ class Commands(private val book: Copilot) {
                 is RecurringItem -> {
                     val v = next(x.amount)
                     val day = day(right)
-                    if (Copilot.hits(target, "date", true) && day != null || v == null && day != null) edit(x) { it.copy(nextDate = day!!, recurrence = it.recurrence.copy(anchor = day)) }
-                    else if (v != null) edit(x) { it.copy(amount = maxOf(1L, v)) } else return field(x, left, right, value)
+                    if (Copilot.hits(target, "date", true) && day != null || v == null && day != null) (if (day!! < c.today) day.plusMonths(12).takeIf { MONTHS.any { m -> m.take(3) in right } } ?: day.plusMonths(1) else day).let { on -> edit(x) { it.copy(nextDate = on, recurrence = it.recurrence.copy(anchor = on)) } }
+                    else if (v != null) edit(x) { it.priced(maxOf(1L, v)) } else return field(x, left, right, value)
                     return true
                 }
-                is Goal -> { val v = next(if (MONTHLY.any { Copilot.hits(target, it, true) }) x.monthly else x.target) ?: return field(x, left, right, value); edit(x) { if (MONTHLY.any { w -> Copilot.hits(target, w, true) }) it.copy(monthly = maxOf(0L, v)) else it.copy(target = maxOf(1L, v)) }; return true }
+                is Goal -> { val v = next(if (MONTHLY.any { Copilot.hits(target, it, true) }) x.monthly else x.target) ?: return field(x, left, right, value); edit(x) { if (MONTHLY.any { w -> Copilot.hits(target, w, true) }) it.copy(monthly = maxOf(0L, v)) else it.copy(target = maxOf(1L, v), foreign = null) }; return true }
                 is Debt -> { if (x.accountId != null) { problems += Msg("This debt follows the balance of an account. Change that balance instead."); return true }; val v = next(if (Copilot.hits(target, "minimum") || MONTHLY.any { Copilot.hits(target, it, true) }) x.minimum else x.balance) ?: return field(x, left, right, value); edit(x) { if (Copilot.hits(target, "minimum") || MONTHLY.any { w -> Copilot.hits(target, w, true) }) it.copy(minimum = maxOf(0L, v)) else it.copy(balance = maxOf(0L, v)) }; return true }
                 is Account -> { val v = figure ?: return field(x, left, right, value); val b = c.balances.first { it.account.id == x.id }; steps["b${x.id}"] = Change.Balance(x, b.current, inside(x, v.amount)); return true }
                 is ShoppingItem -> { val v = next(x.price ?: 0) ?: return field(x, left, right, value); edit(x) { it.copy(price = maxOf(0L, v)) }; return true }
@@ -639,7 +646,7 @@ class Commands(private val book: Copilot) {
                     val said = day(body)
                     val next = (said ?: c.today).let { d -> if (d < c.today) d.plusMonths(1) else d }
                     val (frequency, interval) = hasFrequency?.second ?: (Frequency.MONTHLY to 1)
-                    add(RecurringItem(name = name, type = TxType.EXPENSE, amount = inside(account, figure?.amount ?: return need()), accountId = account.id, categoryId = place?.let { category(it, CategoryKind.EXPENSE) }?.id ?: usual(name), recurrence = Recurrence(frequency, interval, next), nextDate = next, subscription = Copilot.hits(body, "subscription")))
+                    add(RecurringItem(name = name, type = TxType.EXPENSE, amount = inside(account, figure?.amount ?: return need()), accountId = account.id, categoryId = place?.let { category(it, CategoryKind.EXPENSE) }?.id ?: usual(name), recurrence = Recurrence(frequency, interval, next), nextDate = next, subscription = Copilot.hits(body, "subscription"), foreign = figure.own?.takeIf { it.currency != account.currency }))
                 }
                 Noun.ITEM -> {
                     val list = best(words(body), r.lists.filter { !it.archived }) { it.name }.firstOrNull() ?: r.lists.firstOrNull { !it.archived } ?: return false
@@ -667,10 +674,19 @@ class Commands(private val book: Copilot) {
      * [last] is what the request before was about.
      */
     fun read(text: String, c: FinanceContext, r: Records, last: Any? = null, figures: (String) -> List<Figure>, entries: (String) -> Change.Entry? = { null }): Plan? {
+        val desk = Reader(c, r, figures, emptyList(), last, entries)
+        fun one(x: Change) = Plan(listOf(x), emptyList(), emptyList(), (x as? Change.Row)?.any ?: (x as? Change.Loan)?.debt)
+        val said = text.trim().take(300)
+        DebtWords.repay(said, c, r.lent, figures, desk::account, desk.spending())?.let { return one(it) }
+        DebtWords.read(said, c, figures, { book.shownName(it) }, desk::account)?.let { return one(it) }
+        RuleWords.rule(said) { desk.category(it.lowercase(), null) }?.let { return one(Change.Row(null, it)) }
+        RuleWords.repeated(said, c, figures, desk.spending(), desk::account, { desk.category(it, CategoryKind.EXPENSE) }, desk::inside)?.let { return one(Change.Row(null, it)) }
         AssistantTools.debtOf(text.trim().take(300), c, figures)?.let { return Plan(listOf(Change.Row(null, it)), emptyList(), emptyList(), it) }
         val quotes = ArrayList<String>()
         val plain = QUOTED.replace(text.trim().take(600)) { m -> if (quotes.size == QUOTE.count()) return@replace m.value; quotes += m.groupValues.drop(1).first { it.isNotEmpty() }; "${QUOTE.first + quotes.size - 1}" }
         val low = plain.lowercase().let { if (it.length == plain.length) it else plain }
+        // "Make me an installment" is "add an installment"; "make my rent 500,000" is a change.
+        MAKE.find(low)?.let { m -> return read(text.trim().let { t -> if (t.length == low.length) t.substring(0, m.range.first) + "add " + t.substring(m.range.last + 1) else "add " + t.substringAfter(' ') }, c, r, last, figures, entries) }
         val start = POLITE.find(low)?.range?.last?.plus(1) ?: 0
         val cuts = AND.findAll(low, start).toList()
         val bounds = (listOf(start) + cuts.map { it.range.last + 1 }).zip(cuts.map { it.range.first } + low.length)
@@ -724,11 +740,12 @@ class Commands(private val book: Copilot) {
         private val QUOTE = '\uE000'..'\uE00F'
         private val QUOTED = Regex("(?:(?<=[\\s(])|^)(?:\"([^\"]+)\"|“([^”]+)”|«([^»]+)»|„([^“]+)“|[‘']([^’']+(?:['’](?![\\s.,)!?]|$)[^’']*)*)['’])(?=[\\s.,;:)!?]|$)")
         private val POLITE = Regex("""^(?:(?:please|pls|hey|ok|okay|now|mizan|could you|can you|would you|will you|i want you to|i want to|i would like to|i'd like to|let's|just|go ahead and|من فضلك|رجاء|رجاءً|أريد أن|هل يمكنك)[\s,]+)+""")
+        private val MAKE = Regex("""^(?:please |can you |could you |i want you to |i want to )*(?:make|set up|setup|open|give|build|track|register|record)(?: (?:me|us|for me))?(?= (?:an? |another |new )*(?:[\p{L}]+ )?(?:installments?|instal?ment plan|subscription|bill|rule|goal|savings goal|category|shortcut|savings circle|circle|shopping list)\b) """)
         private val OPS: List<Pair<Op, List<String>>> = listOf(
             Op.UNTICK to listOf("untick", "uncheck", "un-check", "ألغ التأشير"), Op.TICK to listOf("check off", "tick off", "cross off", "tick", "cross out", "mark", "اشطب", "أشر على", "علّم على"),
             Op.LOG to listOf("log", "record", "i spent", "spent", "i paid for", "i paid", "paid", "i bought", "bought", "i received", "received", "i got paid", "i got", "i earned", "earned", "صرفت", "دفعت", "اشتريت", "استلمت", "سجل", "سجّل"), Op.COUNT to listOf("i counted", "counted", "count", "عديت", "عدّ"),
             Op.PAY to listOf("pay", "ادفع", "سدد"), Op.ALWAYS to listOf("always", "دائما", "دائمًا"), Op.RESET to listOf("reset", "restore the default", "restore default"), Op.PAINT to listOf("paint", "color", "colour", "لوّن", "لون"), Op.DIVIDE to listOf("divide", "قسم", "قسّم"), Op.SPLIT to listOf("split"),
-            Op.RENAME to listOf("rename", "أعد تسمية", "اعد تسمية", "سمّ", "سم"), Op.PAUSE to listOf("pause", "أوقف مؤقتا", "أوقف مؤقتًا"), Op.RESUME to listOf("resume", "استأنف"),
+            Op.RENAME to listOf("rename", "أعد تسمية", "اعد تسمية", "سمّ", "سم"), Op.PAUSE to listOf("pause", "أوقف مؤقتا", "أوقف مؤقتًا"), Op.RESUME to listOf("resume", "reactivate", "unpause", "restart", "activate", "استأنف"),
             Op.ON to listOf("turn on", "switch on", "enable", "شغّل", "شغل", "فعّل", "فعل"), Op.OFF to listOf("turn off", "switch off", "disable", "أطفئ", "عطّل", "عطل"),
             Op.UP to listOf("raise", "increase", "ارفع", "زد", "زِد"), Op.DOWN to listOf("lower", "reduce", "decrease", "cut", "خفض", "خفّض", "قلل", "قلّل"),
             Op.MOVE to listOf("move", "transfer", "shift", "recategorize", "انقل", "حوّل", "حول"), Op.SAVE to listOf("put", "place", "deposit", "save", "set aside", "ادخر", "أودع", "ضع"),
@@ -813,28 +830,30 @@ object Changes {
     }
 
     /** The kind of record, as a word the app translates. */
-    fun kind(x: Any): String = when (x) { is Transaction -> "Entry"; is QuickShortcut -> "Shortcut"; is RecurringItem -> "Bill"; is Category -> "Category"; is Goal -> "Goal"; is Debt -> "Debt"; is Account -> "Account"; is ShoppingItem -> "Shopping item"; is ShoppingList -> "Shopping list"; is Installment -> "Installment"; is SavingsCircle -> "Savings circle"; is SplitGroup -> "Group"; is SplitCost -> "Expense"; is Iou -> "IOU"; is Rule -> "Rule"; is PlannedPurchase -> "Wait-first list"; is CardIdea -> "Loyalty card"; else -> "" }
+    fun kind(x: Any): String = when (x) { is Transaction -> "Entry"; is QuickShortcut -> "Shortcut"; is RecurringItem -> "Bill"; is Category -> "Category"; is Goal -> "Goal"; is Debt -> if (x.lent) "Money lent" else "Debt"; is Account -> "Account"; is ShoppingItem -> "Shopping item"; is ShoppingList -> "Shopping list"; is Installment -> "Installment"; is SavingsCircle -> "Savings circle"; is SplitGroup -> "Group"; is SplitCost -> "Expense"; is Iou -> "IOU"; is Rule -> "Rule"; is PlannedPurchase -> "Wait-first list"; is CardIdea -> "Loyalty card"; else -> "" }
 
     private fun fields(x: Any, c: FinanceContext): List<Pair<String, Arg?>> = when (x) {
         is Transaction -> listOf("Amount" to Arg.Money(MoneyMath.abs(x.amount), x.currency), "Category" to if (x.type == TxType.TRANSFER) null else name(x.categoryId, c), "Account" to place(x.accountId, c), "Payee" to text(x.payee), "Date" to Arg.Day(x.date), "Note" to text(x.note))
         is QuickShortcut -> listOf("Name" to Arg.Text(x.name), "Amount" to x.amount?.let { Arg.Money(it, x.currency.ifEmpty { null }) }, "Category" to x.categoryId?.let { name(it, c) }, "Account" to x.accountId?.let { place(it, c) }, "Note" to text(x.note))
-        is RecurringItem -> listOf("Name" to Arg.Text(x.name), "Amount" to Arg.Money(x.amount, c.balances.firstOrNull { it.account.id == x.accountId }?.account?.currency), "Category" to x.categoryId?.let { name(it, c) }, "Account" to place(x.accountId, c), "Next date" to Arg.Day(x.nextDate), "Active" to Arg.Term(if (x.active) "On" else "Off"), "Note" to text(x.note))
+        is RecurringItem -> listOf("Name" to Arg.Text(x.name), "Amount" to (x.foreign?.let { Arg.Money(it.amount, it.currency) } ?: Arg.Money(x.amount, c.balances.firstOrNull { it.account.id == x.accountId }?.account?.currency)), "Category" to x.categoryId?.let { name(it, c) }, "Account" to place(x.accountId, c), "To" to x.toAccountId?.let { place(it, c) }, "Repeats" to Arg.Term(rhythm(x.recurrence)), "Next date" to Arg.Day(x.nextDate), "Active" to Arg.Term(if (x.active) "On" else "Off"), "Note" to text(x.note))
         is Category -> listOf("Name" to Arg.Term(x.name), "Inside" to x.parentId?.let { name(it, c) }, "Kind" to Arg.Term(x.bucket.name.lowercase().replaceFirstChar { it.uppercase() }), "Shown in your list" to Arg.Term(if (x.archived) "No" else "Yes"))
         is Goal -> listOf("Name" to Arg.Text(x.name), "Target" to Arg.Money(x.target), "Monthly amount" to x.monthly.takeIf { it > 0 }?.let { Arg.Money(it) }, "Due date" to x.due?.let { Arg.Day(it) })
-        is Debt -> listOf("Name" to Arg.Text(x.name), "Still owed" to Arg.Money(x.balance), "Monthly payment" to x.minimum.takeIf { it > 0 }?.let { Arg.Money(it) })
+        is Debt -> x.currency.takeIf { it.isNotEmpty() && x.own == null }.let { k -> listOf("Name" to Arg.Text(x.name), (if (x.lent) "Owes you" else "Still owed") to Arg.Money(x.balance, k), "Monthly payment" to x.minimum.takeIf { it > 0 }?.let { Arg.Money(it, k) }, "Payments" to x.minimum.takeIf { it > 0 }?.let { Arg.Count((x.balance + it - 1) / it) }, (if (x.minimum > 0 || !x.lent) "Next payment" else "Expected back") to x.nextDue?.let { Arg.Day(it) }) }
         is Account -> listOf("Name" to Arg.Text(x.name), "Balance at the start" to Arg.Money(x.openingBalance, x.currency))
         is ShoppingItem -> listOf("Name" to Arg.Text(x.name), "Price" to x.price?.let { Arg.Money(it) }, "Ticked off" to Arg.Term(if (x.checked) "Yes" else "No"), "Note" to text(x.note))
-        is Installment -> listOf("Whole price" to Arg.Money(x.total, currency(x.accountId, c)), "Parts" to Arg.Count(x.count.toLong()), "Each part" to x.plan.nextAmount?.let { Arg.Money(it, currency(x.accountId, c)) }, "Next date" to Arg.Day(x.every.anchor), "Account" to place(x.accountId, c))
+        is Installment -> listOf("Whole price" to (x.foreign?.let { Arg.Money(it.amount, it.currency) } ?: Arg.Money(x.total, currency(x.accountId, c))), "Parts" to Arg.Count(x.count.toLong()), "Each part" to x.agreed.nextAmount?.let { Arg.Money(it, x.foreign?.currency ?: currency(x.accountId, c)) }, "Next date" to Arg.Day(x.every.anchor), "Account" to place(x.accountId, c))
         is SavingsCircle -> listOf("Each part" to Arg.Money(x.share, currency(x.accountId, c)), "People" to Arg.Count(x.members.toLong()), "Your turn" to Arg.Count(x.turn.toLong()), "Account" to place(x.accountId, c))
         is SplitGroup -> listOf("People" to Arg.Text(x.members.joinToString(", ")))
         is SplitCost -> listOf("Amount" to Arg.Money(x.amount), "Date" to Arg.Day(x.date))
         is Iou -> listOf((if (x.amount >= 0) "Owes you" else "You owe") to Arg.Money(MoneyMath.abs(x.amount), x.currency), "Note" to text(x.note))
-        is Rule -> listOf("Category" to name(x.setCategoryId, c))
+        is Rule -> listOf("When the name contains" to text(x.payeeContains), "Category" to name(x.setCategoryId, c))
         is PlannedPurchase -> listOf("Amount" to Arg.Money(x.amount))
         is CardIdea -> listOf("Number" to Arg.Text(x.code))
         else -> emptyList()
     }
     private fun currency(id: Long, c: FinanceContext) = c.balances.firstOrNull { it.account.id == id }?.account?.currency
+
+    private fun rhythm(r: Recurrence): String = when (r.frequency) { Frequency.DAILY -> "Every day"; Frequency.WEEKLY -> "Every week"; Frequency.MONTHLY -> when (r.interval) { 1 -> "Every month"; 3 -> "Every 3 months"; 6 -> "Every 6 months"; else -> "Every few months" }; Frequency.YEARLY -> "Every year" }
 
     private val SLOTS = listOf("First place", "Second place", "Third place", "Fourth place")
     private fun percent(p: app.mizan.core.math.MoneyPlan): Arg = Arg.Text("${p.needs / 100}/${p.wants / 100}/${p.savings / 100}")
@@ -870,6 +889,8 @@ object Changes {
         is Change.Paint -> listOf(Diff(title(x.any, c), "Color", null, Arg.Term(x.name)))
         is Change.Plan -> listOf(Diff(Arg.Term("Your plan"), "Needs, wants, savings", x.before?.let(::percent), percent(x.after)))
         is Change.Rate -> listOf(Diff(Arg.Term("Exchange rates"), "Price of 100 dollars", null, Arg.Money(x.hundred)))
+        is Change.Loan -> diff(Change.Row(null, x.debt), c, places) + Diff(Arg.Text(x.debt.name), if (x.debt.lent) "Taken from" else "Put into", null, Arg.Text(x.account))
+        is Change.PayDebt -> listOf(Diff(Arg.Text(x.name), if (x.lent) "Came back" else "Paid now", null, Arg.Money(x.amount, x.currency.ifEmpty { null })), Diff(Arg.Text(x.name), "Account", null, Arg.Text(x.account)))
         is Change.Pay -> listOf(Diff(Arg.Text(x.name), "Paid now", null, Arg.Money(x.amount, currency(x.accountId, c))))
         is Change.Setting -> listOf(Diff(Arg.Term(x.key.title), "Setting", setting(x.before), setting(x.after)))
         is Change.Row -> {

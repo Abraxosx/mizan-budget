@@ -333,17 +333,23 @@ internal class AssistantTools(private val h: ToolHost) {
             val name = Regex("""(?:called|named)\s+(\S.*?)(?=\s+\d|\s+with|$)""").find(q)?.let { clean(raw.substring(it.groups[1]!!.range)) } ?: h.shown("Savings circle")
             add(SavingsCircle(name = name, share = h.inside(from, share), members = n, turn = at, every = Recurrence(Frequency.MONTHLY, 1, c.today.plusMonths(1)), accountId = from.id), "circle${word.range.first}"); return true
         }
-        Regex("""\binstall?ments?\b(?: plan)?|بالأقساط|أقساط|تقسيط""").find(q)?.let { word ->
-            val times = Regex("""\b(\d{1,3})\s*(?:monthly\s+)?(?:payments?|months?|parts?|installments?|times|شهر|أشهر|دفعة|دفعات|قسط)\b""").find(q)
-            val n = times?.groupValues?.get(1)?.toInt()
-            val blank = times?.let { q.replaceRange(it.range, " ".repeat(it.value.length)) } ?: q
-            val total = h.figures(blank).firstOrNull { it.amount > 0 }
-            if (n == null || n !in 1..600 || total == null) { h.problem(Msg("Say what it is, the whole price and in how many parts, such as: add an installment iPhone 1,200,000 in 12 months.")); return true }
+        Regex("""\binstall?ments?\b(?: plan)?(?: (?:for|of|called|named))?|بالأقساط|أقساط|تقسيط""").find(q)?.let { word ->
+            val t = Terms.read(q, h::figures)
+            val n = t.months
+            fun v(f: Figure) = f.own?.amount ?: f.amount
+            val base = (t.total ?: t.monthly)
+            if (n == null || base == null) { h.problem(Msg("Say what it is, the whole price and in how many parts, such as: add an installment iPhone 1,200,000 in 12 months.")); return true }
+            // "100,000 a month for 12 months" says the whole price as well.
+            val whole = t.total?.let(::v)?.takeIf { w -> t.monthly == null || w > v(t.monthly) } ?: MoneyMath.mulDiv(v(t.monthly ?: base), n.toLong(), 1)
             var name = raw
-            listOfNotNull(times?.range, total.start until total.end, word.range.takeIf { w -> times?.range?.contains(w.first) != true }).sortedByDescending { it.first }.forEach { name = name.replaceRange(it.first, it.last + 1, " ") }
-            name = name.replace(Regex("""\b(?:in|over|for|of|an?|the|plan|iqd|dinars?|from|my|new|total|with|on)\b|دينار|على|في""", RegexOption.IGNORE_CASE), " ").replace(Regex("\\s+"), " ")
-            if (clean(name).isEmpty()) { h.problem(Msg("Say what it is, the whole price and in how many parts, such as: add an installment iPhone 1,200,000 in 12 months.")); return true }
-            add(Installment(name = clean(name), total = h.inside(from, total.amount), count = n, paid = 0, every = Recurrence(Frequency.MONTHLY, 1, c.today.plusMonths(1)), accountId = from.id), "installment"); return true
+            val gone = listOfNotNull(t.total?.let { it.start until it.end }, t.monthly?.let { it.start until it.end }, word.range) + Regex("""\b\d{1,3}\s*(?:monthly\s+)?(?:payments?|months?|years?|parts?|installments?|times)\b|\d{1,3}\s*(?:شهر|أشهر|اشهر|سنة|سنوات|دفعة|دفعات|قسط)|\b(?:starting|beginning|from|on|due)\b(?: on)?(?: the)? (?:tomorrow|next month|\d{1,2}(?:st|nd|rd|th)?\b.*|[a-z]{3,9} \d{1,2}.*)$""").findAll(q).map { it.range }
+            gone.sortedByDescending { it.first }.fold(Int.MAX_VALUE) { from, x -> if (x.first < name.length) name = name.replaceRange(x.first, minOf(x.last + 1, from, name.length), " "); x.first }
+            name = name.replace(Regex("""\b(?:in|over|for|of|an?|the|plan|iqd|usd|dinars?|dollars?|from|my|new|total|with|on|monthly|per|each|every|month|months|take|pay|paying|deduct|and|starting|me)\b|\$|دينار|دولار|على|في|شهريا|لمدة""", RegexOption.IGNORE_CASE), " ").replace(Regex("\\s+"), " ")
+            if (clean(name).isEmpty()) name = h.shown("Installment")
+            val start = FutureDay.read(Terms.undated(q), c.today)?.takeIf { it > c.today } ?: c.today.plusMonths(1)
+            val own = base.own?.takeIf { it.currency != from.currency }?.copy(amount = whole)
+            val here = if (base.own == null) h.inside(from, whole) else h.inside(from, MoneyMath.mulDiv(whole, base.amount, maxOf(1L, base.own.amount)))
+            add(Installment(name = clean(name), total = here, count = n, paid = 0, every = Recurrence(Frequency.MONTHLY, 1, start), accountId = from.id, foreign = own), "installment"); return true
         }
         // "Add 30,000 dinner to the group Trip": paid by the owner of the phone, shared as always in that group.
         if (figure != null) Regex("""\s(?:to|in|for|into)\s+(?:the |my )?(?:group\s+)?(.+)$""").findAll(q).lastOrNull()?.let { m ->

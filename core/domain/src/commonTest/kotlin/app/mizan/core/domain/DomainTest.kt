@@ -172,8 +172,8 @@ class PlannerTest {
         assertEquals(10_000L, s.input.sinkingFunds)
         assertEquals(210_000L, s.input.spent)
         assertEquals(400_000L, s.total)
-        assertEquals(12, s.daysRemaining)
-        assertEquals(400_000L / 12, s.dailyAllowance)
+        assertEquals(13, s.daysRemaining)
+        assertEquals(400_000L / 13, s.dailyAllowance)
     }
 }
 

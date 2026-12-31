@@ -9,6 +9,7 @@ import app.mizan.core.math.RolloverMode
 import app.mizan.core.math.SafeToSpend
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -80,6 +81,67 @@ class CommandsTest {
         val tv = rent.copy(id = 9, name = "Netflix", amount = 10_000, subscription = true)
         val a = AppTasks.read("how much do my subscriptions cost me", c.copy(recurring = listOf(rent, tv)))!!
         assertEquals(listOf(Arg.Money(10_000), Arg.Money(120_000)), a.messages.single().args)
+    }
+
+    private fun debt(q: String) = assertIs<Debt>(assertIs<Change.Row>(one(q)).after)
+
+    /** "Make me a debt of X and take X monthly for 9 months" was answered with an average of the spending. */
+    @Test fun aDebtInPlainWordsBecomesADebt() {
+        val next = today.plusMonths(1)
+        for (q in listOf("make me a debt of 900,000 IQD and take 100,000 monthly for 9 months", "Make me a debt of 900,000 and take 100,000 a month for 9 months", "add a debt of 900,000 over 9 months", "create a loan 100,000 per month for 9 months", "make me a debt of 100,000 IQD and take 100,000 monthly for 9 months", "please set up a debt of 900,000, 100,000 every month"))
+            debt(q).let { assertEquals(listOf<Any?>(900_000L, 100_000L, next, false, "Debt"), listOf(it.balance, it.minimum, it.nextDue, it.lent, it.name), q) }
+        debt("I borrowed 500,000 from Ahmed and I pay 50,000 a month starting the 5th").let { assertEquals(listOf<Any?>("Ahmed", 500_000L, 50_000L, CalendarDate.parse("2027-01-05"), 5), listOf(it.name, it.balance, it.minimum, it.nextDue, it.dueDay)) }
+        debt("add a car loan of 4,800,000 for 4 years").let { assertEquals(listOf<Any?>("Car loan", 4_800_000L, 100_000L), listOf(it.name, it.balance, it.minimum)) }
+        debt("I lent Sara 200,000 until 5 March").let { assertEquals(listOf<Any?>("Sara", 200_000L, 0L, CalendarDate.parse("2027-03-05"), true), listOf(it.name, it.balance, it.minimum, it.nextDue, it.lent)) }
+        assertEquals(today.plusMonths(2), debt("I lent Omar 60,000, back in 2 months").nextDue)
+        debt("أضف دين 900,000 من أحمد 100,000 شهريا لمدة 9 أشهر").let { assertEquals(listOf<Any?>("أحمد", 900_000L, 100_000L), listOf(it.name, it.balance, it.minimum)) }
+        // Named accounts move the money as well.
+        assertIs<Change.Loan>(one("I lent Sara 200,000 from cash")).let { assertEquals(listOf<Any?>("Sara", 200_000L, 1L), listOf(it.debt.name, it.debt.balance, it.accountId)) }
+        assertNull(ask("how much debt do I have?")); assertNull(ask("what is a loan?"))
+    }
+
+    @Test fun moneyComesBackAndDebtsArePaid() {
+        val sara = Debt(31, "Sara", 200_000, 0, 0, lent = true)
+        fun pay(q: String) = assertIs<Change.PayDebt>(assertNotNull(book.commands.read(q, context, records.copy(lent = listOf(sara)), null, ::figures), q).changes.single())
+        assertEquals(listOf<Any>(31L, 50_000L, true, 1L), pay("Sara paid me back 50,000").let { listOf(it.id, it.amount, it.lent, it.accountId) })
+        assertEquals(200_000L, pay("mark Sara as repaid").amount); assertEquals(200_000L, pay("Sara returned the money").amount); assertEquals(200_000L, pay("Sara paid me back 900,000").amount)
+        assertEquals(listOf<Any>(6L, 300_000L, false, 2L), pay("pay 300,000 off my car loan from FIB bank").let { listOf(it.id, it.amount, it.lent, it.accountId) })
+        assertEquals(200_000L, pay("pay my car loan").amount)
+    }
+
+    @Test fun installmentsSayTheirPartsStartAndCurrency() {
+        fun new(q: String) = assertIs<Installment>(assertIs<Change.Row>(one(q)).after)
+        new("make me an installment iPhone 100,000 a month for 12 months").let { assertEquals(listOf<Any>("iPhone", 1_200_000L, 12), listOf(it.name, it.total, it.count)) }
+        new("create an installment for Fridge of 600,000 in 6 months starting the 10th").let { assertEquals(listOf<Any>("Fridge", 600_000L, 6, CalendarDate.parse("2027-01-10")), listOf(it.name, it.total, it.count, it.every.anchor)) }
+        // 1,200 dollars at 1,300: kept in dollars, counted in dinars.
+        val dollars = { s: String -> figures(s).map { Figure(it.amount * 1_300, it.start, it.end, Foreign(it.amount * 100, "USD")) } }
+        val x = assertIs<Installment>(assertIs<Change.Row>(book.commands.read("add an installment Laptop 1,200 in 12 months", context, records, null, dollars)!!.changes.single()).after)
+        assertEquals(Foreign(120_000, "USD"), x.foreign); assertEquals(1_560_000L, x.total); assertEquals(10_000L, x.agreed.nextAmount)
+        val d = assertIs<Debt>(assertIs<Change.Row>(book.commands.read("make me a debt of 900 and take 100 monthly for 9 months", context, records, null, dollars)!!.changes.single()).after)
+        assertEquals(listOf<Any>(90_000L, 10_000L, "USD"), listOf(d.balance, d.minimum, d.currency))
+    }
+
+    @Test fun rulesInPlainWords() {
+        fun rule(q: String) = assertIs<Rule>(assertIs<Change.Row>(one(q)).after).let { it.payeeContains to it.setCategoryId }
+        for (q in listOf("Whenever I pay at Careem, put it under Transport", "when I buy something from Careem categorize it as Transport", "categorize Careem as Transport from now on", "create a rule: Careem -> Transport", "make me a rule that Careem goes to Transport", "always put Careem under Transport", "every time the payee is Careem, file it in Transport")) assertEquals("Careem" to 12L as Long?, rule(q), q)
+        fun repeated(q: String) = assertIs<RecurringItem>(assertIs<Change.Row>(one(q)).after)
+        repeated("every month on the 5th move 100,000 to savings").let { assertEquals(listOf<Any?>(TxType.TRANSFER, 100_000L, 3L, CalendarDate.parse("2027-01-05"), true), listOf(it.type, it.amount, it.toAccountId, it.nextDate, it.autoPost)) }
+        repeated("pay 25,000 internet every month").let { assertEquals(listOf<Any?>(TxType.EXPENSE, "Internet", 25_000L, Frequency.MONTHLY), listOf(it.type, it.name, it.amount, it.recurrence.frequency)) }
+        repeated("transfer 20,000 to my savings every week").let { assertEquals(Frequency.WEEKLY, it.recurrence.frequency) }
+    }
+
+    /** What nobody understood stays a question back, with examples. It is never an average. */
+    @Test fun anOrderIsNeverAnsweredWithAverages() {
+        for (q in listOf("make me a debt", "set up monthly something for my bills", "deduct from my account monthly", "create an installment", "take some monthly for 9 months")) assertTrue(book.answer(q, context).open, q)
+        for (q in listOf("make me a chart of my expenses", "how much do I spend monthly on average?", "how much debt do I have?", "make a plan for my limits")) assertFalse(book.ordered(q), q)
+    }
+
+    @Test fun theDailyFigureLeadsTheAnswer() {
+        val a = book.answer("How much can I spend today?", context)
+        val s = context.safe
+        assertTrue(a.lead)
+        if (s.total > 0) { assertEquals(Msg("%1 today", Arg.Money(s.dailyAllowance)), a.messages[0]); assertEquals(Arg.Money(s.total), a.messages[1].args[0]); assertEquals(Arg.Count(s.daysRemaining.toLong()), a.messages[1].args[2]) }
+        else assertEquals("Nothing left for today", a.messages[0].key)
     }
 
     @Test fun theExamplesOfTheOwner() {
