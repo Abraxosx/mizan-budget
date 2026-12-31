@@ -65,6 +65,7 @@ interface LedgerDao {
     fun categories(): Flow<List<CategoryEntity>>
 
     @Upsert suspend fun upsertCategory(c: CategoryEntity): Long
+    @Query("SELECT id FROM categories WHERE archived = 1 AND id = (SELECT parentId FROM categories WHERE id = :child)") suspend fun hiddenParent(child: Long): Long?
     @Query("UPDATE categories SET archived = :archived WHERE id = :id") suspend fun archiveOne(id: Long, archived: Boolean)
     @Query("UPDATE categories SET archived = :archived WHERE id = :id OR parentId = :id") suspend fun archiveCategory(id: Long, archived: Boolean)
     @Query("SELECT * FROM categories WHERE deletedAt IS NULL") suspend fun categoriesNow(): List<CategoryEntity>

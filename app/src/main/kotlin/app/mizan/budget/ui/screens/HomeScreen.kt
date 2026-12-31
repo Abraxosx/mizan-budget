@@ -129,6 +129,7 @@ import app.mizan.core.math.BudgetLevel
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Period
+import app.mizan.core.theme.MonthBox
 import app.mizan.core.math.StatsMath
 import app.mizan.core.math.TimeRanges
 import kotlinx.collections.immutable.toImmutableList
@@ -427,42 +428,42 @@ private fun MonthCard(s: FinanceState, p: Period, quick: QuickAddViewModel, comp
     // What is really there, not only what is left of this month's income: money from before counts too.
     val left = remember(s, p) { s.leftAt(p) }
     fun part(v: Long) = if (income > 0) MoneyMath.ratioBps(v, income) else null
-    val c = moneyColors
     val cells: List<@Composable RowScope.() -> Unit> = listOf(
-        { Figure(t("Income"), Icons.Rounded.SouthWest, c.income, income, null, change(0), true, compact, "pill_income") { if (income == 0L) quick.openSalary() else if (s.analytics.opened(p) == income) go("accounts") else go("transactions?type=INCOME&$range") } },
-        { Figure(t("Expenses"), Icons.Rounded.NorthEast, c.expense, spent, part(spent), change(1), false, compact, "pill_expenses") { if (spent == 0L) quick.openNew() else go("transactions?type=EXPENSE&$range") } },
-        { Figure(t("Savings"), Icons.Rounded.Savings, c.savings, saved, part(saved), change(2), true, compact, "pill_savings") { if (saved == 0L) quick.openSavings() else go("savings") } },
-        { Figure(t("Remaining"), Icons.Rounded.AccountBalanceWallet, c.left, left, null, null, true, compact, "pill_remaining") { go("transactions?$range") } },
+        { Figure(t("Income"), Icons.Rounded.SouthWest, MonthBox.INCOME, income, null, change(0), true, compact, "pill_income") { if (income == 0L) quick.openSalary() else if (s.analytics.opened(p) == income) go("accounts") else go("transactions?type=INCOME&$range") } },
+        { Figure(t("Expenses"), Icons.Rounded.NorthEast, MonthBox.EXPENSES, spent, part(spent), change(1), false, compact, "pill_expenses") { if (spent == 0L) quick.openNew() else go("transactions?type=EXPENSE&$range") } },
+        { Figure(t("Savings"), Icons.Rounded.Savings, MonthBox.SAVINGS, saved, part(saved), change(2), true, compact, "pill_savings") { if (saved == 0L) quick.openSavings() else go("savings") } },
+        { Figure(t("Remaining"), Icons.Rounded.AccountBalanceWallet, MonthBox.REMAINING, left, null, null, true, compact, "pill_remaining") { go("transactions?$range") } },
     )
     val gap = if (compact) 8.dp else 10.dp
     Column(verticalArrangement = Arrangement.spacedBy(gap)) { cells.chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(gap)) { row.forEach { it() } } } }
 }
 
-/** One figure in its own colour, with the part of the income it takes. */
+/** One figure on its own gradient, with the part of the income it takes. Everything on it takes the ink that can be read there. */
 @Composable
-private fun RowScope.Figure(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, amount: Long, share: Long?, change: Long?, goodWhenUp: Boolean, compact: Boolean, tag: String, onClick: () -> Unit) {
-    val dark = moneyColors.dark
-    val base = MaterialTheme.colorScheme.surfaceContainerLow
+private fun RowScope.Figure(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, box: MonthBox, amount: Long, share: Long?, change: Long?, goodWhenUp: Boolean, compact: Boolean, tag: String, onClick: () -> Unit) {
     val st = app.mizan.budget.ui.style
-    // On a screen that switches its pixels off, a breath of the colour is enough.
-    val black = st.tokens.amoled
-    val brush = remember(tint, base, dark, black) { androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint.copy(alpha = if (black) 0.13f else if (dark) 0.24f else 0.18f).compositeOver(base), tint.copy(alpha = if (black) 0.03f else if (dark) 0.10f else 0.06f).compositeOver(base))) }
-    val edge = st.border?.let { androidx.compose.foundation.BorderStroke(it.width, tint.copy(alpha = 0.28f)) }
-    val alarm = amount < 0
+    // Less than nothing left is an alarm, whatever the box is called.
+    val paint = if (amount < 0) st.alarm else st.boxes.getValue(box)
+    val ink = paint.ink
+    val shape = MaterialTheme.shapes.large
     Column(
-        Modifier.weight(1f).clip(MaterialTheme.shapes.large).background(brush).let { m -> if (edge != null) m.border(edge, MaterialTheme.shapes.large) else m }.clickable(role = Role.Button, onClick = onClick).testTag(tag).padding(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 8.dp else 14.dp),
+        Modifier.weight(1f).clip(shape).background(paint.brush).border(0.8.dp, ink.copy(alpha = 0.18f), shape).clickable(role = Role.Button, onClick = onClick).testTag(tag).padding(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 8.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 5.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val mark = if (compact) 20.dp else 24.dp
-            Box(Modifier.size(mark).clip(androidx.compose.foundation.shape.CircleShape).background(tint.copy(alpha = if (dark) 0.26f else 0.18f)), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(mark * 0.58f), tint = tint) }
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge.upTo(1.3f), color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (change != null && change != 0L && !largeText) Text(fmt.percent(change, signed = true), style = MaterialTheme.typography.labelSmall.upTo(1.2f), color = if ((change > 0) == goodWhenUp) moneyColors.income else moneyColors.expense, maxLines = 1)
+            Box(Modifier.size(mark).clip(androidx.compose.foundation.shape.CircleShape).background(ink.copy(alpha = 0.20f)), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(mark * 0.58f), tint = ink) }
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge.upTo(1.3f), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // An arrow says up or down. Whether that is good is said aloud, because red on red could not be read.
+            if (change != null && change != 0L && !largeText) {
+                val spoken = fmt.percent(change, signed = true) + ", " + if ((change > 0) == goodWhenUp) t("better than before") else t("worse than before")
+                Text(fmt.percent(change, signed = true), Modifier.clearAndSetSemantics { contentDescription = spoken }, style = MaterialTheme.typography.labelSmall.upTo(1.2f), color = ink, maxLines = 1)
+            }
         }
         // Income and what remains are the whole and the rest: a bar under them would say nothing new.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FitMoney(amount, Modifier.weight(1f), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, color = if (alarm) moneyColors.expense else MaterialTheme.colorScheme.onSurface)
-            if (share != null) { val spoken = t("%1 of income", fmt.percent(share)); Text(fmt.percent(share), Modifier.testTag(tag + "_share").clearAndSetSemantics { contentDescription = spoken }, style = MaterialTheme.typography.labelMedium.upTo(1.2f), color = tint, maxLines = 1) }
+            FitMoney(amount, Modifier.weight(1f), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, color = ink)
+            if (share != null) { val spoken = t("%1 of income", fmt.percent(share)); Text(fmt.percent(share), Modifier.testTag(tag + "_share").clearAndSetSemantics { contentDescription = spoken }, style = MaterialTheme.typography.labelMedium.upTo(1.2f), color = ink, maxLines = 1) }
         }
     }
 }

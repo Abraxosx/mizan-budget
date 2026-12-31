@@ -167,6 +167,8 @@ import app.mizan.budget.ui.screens.RulesScreen
 import app.mizan.budget.ui.screens.SalaryQuestion
 import app.mizan.budget.ui.screens.SavingsScreen
 import app.mizan.budget.ui.screens.SecurityScreen
+import app.mizan.budget.ui.screens.ReportScreen
+import app.mizan.budget.ui.screens.ReportViewModel
 import app.mizan.budget.ui.screens.SettingsScreen
 import app.mizan.budget.ui.screens.SetupScreen
 import app.mizan.budget.ui.screens.ShareViewModel
@@ -217,7 +219,7 @@ private val mainTabs = listOf(
 private val short = mapOf(
     "lists" to "Shopping", "family" to "Family", "divide" to "Divide", "recurring" to "Bills", "commitments" to "Installments", "goals" to "Goals", "categories" to "Categories", "whatif" to "Can I buy it?", "monthcost" to "Month cost",
     "blueprints" to "Plans", "planned" to "Wait-first", "shortcuts" to "Shortcuts", "scenarios" to "Futures", "year" to "Year", "scan" to "Scan", "receipts" to "Receipts", "outings" to "Outings", "groups" to "Groups", "ious" to "IOUs",
-    "claims" to "Claims", "business" to "Business", "cards" to "Cards", "backup" to "Backup", "vault" to "IDs", "attachments" to "Files", "undo" to "Undo", "desktop" to "Computer", "rules" to "Rules", "rates" to "Rates",
+    "claims" to "Claims", "business" to "Business", "cards" to "Cards", "backup" to "Backup", "vault" to "IDs", "attachments" to "Files", "undo" to "Undo", "desktop" to "Computer", "rules" to "Rules", "report" to "Report", "rates" to "Rates",
 )
 
 /** Every place that can stand on the bar. The names in full are the ones of [barPlaces]. */
@@ -514,6 +516,7 @@ private fun Graph(
         composable("business") { BusinessScreen(s, plan, back, go) }
         composable("receipts") { ReceiptsScreen(s, plan, back, { quick.openNew(ask = QuickAddUi.AskFor.PHOTO) }, go) }
         composable("trash") { TrashScreen(plan, back) }
+        composable("report") { ReportScreen(s.settings, koinViewModel<ReportViewModel>(), back, go) }
         composable("undo") { UndoHistoryScreen(s, koinViewModel<ExtrasViewModel>(), back) }
         composable("inbox") { InboxScreen(s, plan, back, go) }
         composable("zakat") { ZakatScreen(s, app, koinViewModel<ExtrasViewModel>(), back) }
@@ -544,7 +547,7 @@ private fun Graph(
         composable("look") { AppearanceStudio(s.settings, app, koinViewModel<LooksViewModel>(), back, go) }
         composable("themes") { ThemesScreen(s.settings, koinViewModel<LooksViewModel>(), back, go) }
         composable("theme/{id}") { e -> ThemeStudio(e.arguments?.getString("id").orEmpty(), s.settings, koinViewModel<LooksViewModel>(), back) }
-        composable("security") { SecurityScreen(s, app, tools, back) }
+        composable("security") { SecurityScreen(s, app, tools, back, go) }
         composable("alerts") { AlertsScreen(s, app, tools, back, go) }
         composable("assistant") { AssistantScreen(s, app, tools, back) }
         composable("licenses") { LicensesScreen(back) }

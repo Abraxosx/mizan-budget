@@ -26,10 +26,10 @@ object Themes {
         val up = raised ?: if (dark) Argb.mix(surface, if (line == SLATE) c(SLATE) else c(muted), 0.11) else Argb.mix(surface, ink, 0.05)
         return ThemeTokens(
             id = name.lowercase().replace(' ', '_'), name = name, group = group, dark = dark, background = bg, topBar = bg, navBar = nav ?: if (bg == Argb.BLACK) bg else Argb.mix(bg, surface, if (dark) 1.0 else 0.35),
-            card = surface, raised = up, sheet = if (bg == Argb.BLACK) c(0x090C0F) else if (dark) surface else bg, line = c(line), lineWidth = lineWidth, lineAlpha = lineAlpha,
+            card = surface, raised = up, sheet = if (bg == Argb.BLACK) c(0x050607) else if (dark) surface else bg, line = c(line), lineWidth = lineWidth, lineAlpha = lineAlpha,
             primary = a, secondary = c(second), button = c(button), onButton = Contrast.ink(listOf(c(button))), navActive = a, fab = c(button), onFab = Contrast.ink(listOf(c(button))), selected = Argb.mix(surface, a, if (dark) 0.20 else 0.13), focus = a,
             text = ink, muted = c(muted), hint = Argb.mix(c(muted), surface, 0.22), heroInk = Contrast.ink(hero), income = c(money.income), expense = c(money.expense), savings = c(money.savings), warning = c(money.warning), over = c(money.expense), transfer = c(money.transfer),
-            chart = chart, track = Argb.mix(surface, ink, if (dark) 0.13 else 0.10), marker = ink, hero = Gradient(hero, angle, type), action = action?.let { Gradient(it, 90) }, progress = progress?.let { Gradient(it, 90) }, look = look, glow = glow, dynamic = dynamic,
+            chart = chart, track = Argb.mix(surface, ink, if (dark) 0.13 else 0.10), marker = ink, hero = Vivid.rich(Gradient(hero, angle, type)), action = action?.let { Gradient(it, 90) } ?: Vivid.flow(c(button)), progress = progress?.let { Gradient(it, 90) } ?: Vivid.flow(a), look = look, glow = glow, dynamic = dynamic,
         ).readable()
     }
 
@@ -39,7 +39,7 @@ object Themes {
     private val G = ThemeGroup.GRADIENT; private val X = ThemeGroup.LUXURY; private val V = ThemeGroup.VIBRANT; private val A = ThemeGroup.AMOLED; private val K = ThemeGroup.CLASSIC
 
     private fun amoled(name: String, card: Long, accent: Long, hero: List<Int>, second: Long = accent, line: Long = accent, lineAlpha: Int = 22, text: Long = 0xF1F3F4, muted: Long = 0xA3A9AC, money: Money = onDark, chart: List<Int> = chartDark, action: List<Int>? = null, progress: List<Int>? = null, angle: Int = 120) =
-        make(name, A, true, 0x000000, card, accent, hero, second, raised = Argb.mix(c(card), c(accent), 0.05), text = text, muted = muted, line = line, lineAlpha = lineAlpha, lineWidth = 7, look = CardLook.HAIRLINE, money = money, chart = chart, action = action, progress = progress, angle = angle)
+        make(name, A, true, 0x000000, card, accent, hero, second, raised = Argb.mix(c(card), c(accent), 0.02), text = text, muted = muted, line = line, lineAlpha = lineAlpha, lineWidth = 7, look = CardLook.HAIRLINE, money = money, chart = chart, action = action, progress = progress, angle = angle)
 
     val all: List<ThemeTokens> = listOf(
         // Classic and dark precision

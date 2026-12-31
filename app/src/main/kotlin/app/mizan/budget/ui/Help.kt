@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Payments
@@ -195,6 +196,7 @@ private fun HelpSheet(page: HelpPage, onDismiss: () -> Unit) {
                 }
             }
             FilledTonalButton({ leave { help.go("copilot") } }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("help_ask")) { Icon(Icons.Rounded.AutoAwesome, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(t("Ask the assistant")) }
+            TextButton({ leave { help.go("report") } }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("help_report")) { Icon(Icons.Rounded.BugReport, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(t("Report a bug")) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 androidx.compose.material3.OutlinedButton({ leave { help.fullTour() } }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("help_full_tour")) { Text(t("Full tour"), maxLines = 1) }
                 TextButton({ leave { help.tour() } }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("help_tour")) { Text(t("Short tour"), maxLines = 1) }

@@ -257,3 +257,18 @@ object LoansAndCoins : Migration(13, 14) {
         "UPDATE recurring SET active = 1 WHERE active = 0 AND subscription = 1 AND id IN (SELECT recurringId FROM subscriptions WHERE pausedOn IS NULL AND endsOn > date('now', 'localtime'))",
     )
 }
+
+/** Version 15: several families side by side, each with a look of its own, and the reports that wait for a connection. */
+object FamiliesAndReports : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS.forEach(db::execSQL)
+
+    private val STATEMENTS = listOf(
+        "ALTER TABLE `family_groups` ADD COLUMN `opened` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `family_groups` ADD COLUMN `color` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `family_groups` ADD COLUMN `icon` TEXT NOT NULL DEFAULT ''",
+        "UPDATE shopping_lists SET sharedId = 'mizan-kids:' || familyId WHERE sharedId = 'mizan-kids' AND familyId IS NOT NULL",
+        // Subcategories that were brought back while their category stayed hidden, so nobody could see them.
+        "UPDATE categories SET archived = 0 WHERE archived = 1 AND parentId IS NULL AND deletedAt IS NULL AND id IN (SELECT parentId FROM categories WHERE archived = 0 AND deletedAt IS NULL AND parentId IS NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `outbox` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `body` TEXT NOT NULL, `at` INTEGER NOT NULL, `tries` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
+    )
+}

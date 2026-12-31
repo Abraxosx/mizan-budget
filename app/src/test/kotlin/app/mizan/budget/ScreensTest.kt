@@ -1802,6 +1802,7 @@ class ScreensTest {
         rule.waitUntil(WAIT) { rule.waitForIdle(); "Food" !in order() }
         rule.waitUntil(WAIT) { rule.waitForIdle(); runCatching { list.performScrollToNode(hasTestTag("unhide_Food")) }.isSuccess }; rule.onNodeWithTag("unhide_Food").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); "Food" in order() }
+        assertTrue(all().let { l -> l.filter { x -> x.parentId == l.first { it.name == "Food" }.id }.let { p -> p.isNotEmpty() && p.none { it.archived } } })
     }
 
     @Test

@@ -51,6 +51,9 @@ data class FamilyPage(val role: String?, val packets: List<FamilyPacket>, val cu
  */
 data class FamilySpace(val id: String, val myId: String, val state: FamilyState, val role: FamilyRole?, val demo: Boolean, val linked: Boolean, val access: FamilyAccess, val waiting: Int, val lastSync: Long)
 
+/** One of the families on this phone, as the switcher shows it. */
+data class FamilyHead(val id: String, val name: String, val currency: String, val color: Int, val icon: String, val demo: Boolean, val access: FamilyAccess, val open: Boolean, val role: FamilyRole?)
+
 enum class FamilyAccess {
     OPEN,
     /** The owner removed this phone. */
@@ -63,9 +66,13 @@ enum class FamilyAccess {
 
 /** Personal data never goes through here. Only [record] puts something into the shared space, field by field. */
 interface FamilySyncRepository {
+    /** The family that is open. Every other one keeps its own keys, members and history and is not touched by it. */
     val space: Flow<FamilySpace?>
+    val families: Flow<List<FamilyHead>>
+    suspend fun open(familyId: String)
     suspend fun create(name: String, myName: String, currency: String): String
-    suspend fun record(op: FamilyOp, target: String, fields: Map<String, String>): String
+    /** Goes into the open family, unless another one is named. */
+    suspend fun record(op: FamilyOp, target: String, fields: Map<String, String>, familyId: String? = null): String
     suspend fun sync(): Boolean
     suspend fun leave()
 }

@@ -1,0 +1,6 @@
+• Several families, each with its own members, budgets and lists. Switch at the top of Family budget
+• Hidden categories are sorted under their category and come back together
+• AMOLED themes are black everywhere, without grey panels
+• The four boxes on Home glow in colour
+• Report a bug from Settings, Tools or any help page. It waits if you are offline
+• You decide whether crash reports or beta figures go to the developer. Both are off

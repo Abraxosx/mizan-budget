@@ -188,7 +188,7 @@ class FamilyTest {
         assertEquals(link, mum.family.invite(FamilyRole.ADULT), "the same code again while nobody used it")
         dad.family.join(link.text, "Dad")
         refused("This invitation was used already.") { thief.family.join(link.text, "Thief") }; assertNull(thief.family.space.first())
-        refused("Leave the current family first.") { dad.family.create("Other", "Dad", "IQD") }; refused("You are in this family already.") { dad.family.join(link.text, "Dad") }
+        refused("You are in this family already.") { dad.family.join(link.text, "Dad") }
         val next = mum.family.invite(FamilyRole.ADULT); assertFalse(next == link)
         val fresh = mum.family.invite(FamilyRole.ADULT, fresh = true); assertFalse(next == fresh)
         mum.family.revokeInvites()
@@ -338,6 +338,33 @@ class FamilyTest {
         assertTrue(mum.shopping.history().first().any { it.name == "Rice" && it.boughtOn != null })
     }
 
+    /** Two families on one phone share nothing but the phone. */
+    @Test
+    fun twoFamiliesStayApart() = runBlocking<Unit> {
+        val me = Phone(); val brother = Phone(); val parent = Phone()
+        me.family.create("Family A", "Ali", "IQD", 0xFF0F766E.toInt(), "home"); val a = me.space().id
+        brother.join(me, "Brother", FamilyRole.ADULT)
+        me.family.create("Family B", "Ali", "USD", 0xFFAD5389.toInt(), "heart"); val b = me.space().id
+        assertFalse(a == b); parent.join(me, "Parent", FamilyRole.ADULT); sync(me, parent, brother)
+        assertEquals(setOf("Family A" to "IQD", "Family B" to "USD"), me.family.families.first().map { it.name to it.currency }.toSet())
+        // A key for each, and neither opens the other.
+        val keys = me.db.modules().groups().first().map { FamilySecrets.fromJson(it.secrets) }; assertEquals(2, keys.map { it.toString() }.distinct().size)
+        me.family.add(FamilyOp.ENTRY, entry(222, me.space().myId, "Dates"))
+        me.family.open(a); assertEquals("Family A", me.space().state.name); assertTrue(me.space().state.entries.isEmpty())
+        me.family.add(FamilyOp.ENTRY, entry(111, me.space().myId, "Rice"))
+        me.shopping.saveItem(ShoppingItem(listId = me.shopping.saveList(ShoppingList(name = "List A", familyId = a)), name = "Tea"))
+        sync(me, brother, parent)
+        assertEquals(listOf(111L), brother.space().state.entries.map { it.amount }); assertEquals(listOf(222L), parent.space().state.entries.map { it.amount })
+        assertEquals(listOf("List A"), brother.shopping.lists().first().map { it.name }); assertTrue(parent.shopping.lists().first().isEmpty())
+        assertEquals(setOf("Ali", "Brother"), brother.names().toSet()); assertEquals(setOf("Ali", "Parent"), parent.names().toSet())
+        // An entry for a family that is not the one on the screen goes where it belongs.
+        me.shopping.saveItem(ShoppingItem(listId = me.shopping.lists().first().first { it.name == "List A" }.id, name = "Milk")); me.family.open(b); sync(me, brother, parent)
+        assertEquals(setOf("Tea", "Milk"), brother.shopping.items().first().map { it.name }.toSet()); assertTrue(parent.shopping.items().first().isEmpty())
+        // Leaving one leaves the other as it is.
+        me.family.leave(); assertEquals("Family A", me.space().state.name); assertEquals(listOf(111L), me.space().state.entries.map { it.amount })
+        assertTrue(me.db.modules().eventsNow(b).isEmpty())
+    }
+
     /** Nobody asks for anything here: one phone writes, and the other one has it a moment later. */
     @Test
     fun newsArriveByThemselves() = runBlocking<Unit> {
@@ -346,12 +373,12 @@ class FamilyTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val lines = listOf(mum, dad).map { p -> FamilySync(testContext(), p.family, scope) { Socket(it.host, it.port) }.also { s -> p.changed = s::now; s.start() } }
-            withTimeout(40_000) { lines.forEach { l -> l.live.first { it } } }
+            withTimeout(40_000) { lines.forEach { l -> l.live.first { it.isNotEmpty() } } }
             val began = System.currentTimeMillis()
             mum.family.add(FamilyOp.ENTRY, entry(77, mum.space().myId))
             withTimeout(15_000) { dad.family.space.first { x -> x!!.state.entries.any { it.amount == 77L } } }
             println("arrived after ${System.currentTimeMillis() - began} ms")
-            withTimeout(15_000) { lines[0].status.first { it is SyncStatus.Synced } }
+            withTimeout(15_000) { lines[0].statuses.first { m -> m.values.any { it is SyncStatus.Synced } } }
             // Closing the app has to end the line, although it is waiting for news.
             lines.forEach { it.stop() }; withTimeout(10_000) { scope.coroutineContext[kotlinx.coroutines.Job]!!.children.toList().let { l -> while (l.count { it.isActive } > 2) kotlinx.coroutines.delay(50) } }
         } finally { scope.cancel() }

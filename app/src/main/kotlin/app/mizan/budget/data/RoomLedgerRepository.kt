@@ -177,7 +177,13 @@ class RoomLedgerRepository(
         b.archived.forEach { (id, was) -> dao.archiveOne(id, was) }
     }
 
-    override suspend fun setCategoryArchived(id: Long, archived: Boolean) = dao.archiveCategory(id, archived)
+    override suspend fun setCategoryArchived(id: Long, archived: Boolean) = db.withTransaction {
+        if (!archived) dao.hiddenParent(id)?.let { dao.archiveOne(it, false) }
+        dao.archiveCategory(id, archived)
+    }
+
+    /** Puts every category in [seen] into the state that stands there, in one step. */
+    suspend fun setSeen(seen: Map<Long, Boolean>) = db.withTransaction { seen.forEach { (id, on) -> dao.archiveOne(id, !on) } }
 
     /** Undoes an import completely. Entries left in the trash would still count as "already in Mizan" the next time. */
     suspend fun erase(ids: Set<Long>): Int = db.withTransaction { ids.chunked(900).sumOf { dao.eraseTransactions(it) } }

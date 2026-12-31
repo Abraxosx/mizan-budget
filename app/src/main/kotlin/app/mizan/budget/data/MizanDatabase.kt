@@ -18,7 +18,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         DebtEntity::class, RecurringEntity::class, QuickShortcutEntity::class, IouEntity::class, RuleEntity::class, TripEntity::class, InvoiceEntity::class,
         PlannedPurchaseEntity::class, FxRateEntity::class, ImportMappingEntity::class, SuggestionEntity::class,
         ShoppingListEntity::class, ShoppingItemEntity::class, AllocationEntity::class, FamilyGroupEntity::class, FamilyEventEntity::class, FamilyMemberEntity::class,
-        FamilyTransactionEntity::class, FamilyContributionEntity::class, FamilyGoalEntity::class, FamilyBudgetEntity::class, FamilyBudgetAlertEntity::class,
+        FamilyTransactionEntity::class, FamilyContributionEntity::class, FamilyGoalEntity::class, FamilyBudgetEntity::class, FamilyBudgetAlertEntity::class, OutboxEntity::class,
         HoldingEntity::class, AssetDayEntity::class, SplitGroupEntity::class, SplitCostEntity::class, LoyaltyCardEntity::class, ChangeLogEntity::class,
         InstallmentEntity::class, SavingsCircleEntity::class, OutingEntity::class, OutingItemEntity::class, OutingParticipantEntity::class, OutingPaymentEntity::class,
         SubscriptionEntity::class, RecurringPriceEntity::class, ReceiptTextEntity::class, GiftUseEntity::class, IdItemEntity::class, SharedSpaceEntity::class, SharedValueEntity::class,
@@ -37,17 +37,18 @@ abstract class MizanDatabase : RoomDatabase() {
     abstract fun sharing(): ShareDao
     abstract fun looks(): LooksDao
     abstract fun links(): LinksDao
+    abstract fun outbox(): OutboxDao
     abstract fun documents(): app.mizan.budget.vault.IdDao
 
     companion object {
-        const val VERSION = 14
+        const val VERSION = 15
         const val FILE = "mizan.db"
 
         /**
          * One entry per schema step. MigrationTest fails the build when [VERSION] goes up without a
          * matching migration, and there is deliberately no destructive fallback.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(ModulesMigration, WealthMigration, SavingsMigration, DebtMigration, ShortcutsMigration, TogetherMigration, ShareMigration, PagesMigration, VaultMigration, LooksMigration, LinksMigration, AccountsAndFood, LoansAndCoins)
+        val MIGRATIONS: Array<Migration> = arrayOf(ModulesMigration, WealthMigration, SavingsMigration, DebtMigration, ShortcutsMigration, TogetherMigration, ShareMigration, PagesMigration, VaultMigration, LooksMigration, LinksMigration, AccountsAndFood, LoansAndCoins, FamiliesAndReports)
 
         /** Parents first, so a restore never trips a foreign key. */
         val TABLES = listOf(
@@ -60,7 +61,7 @@ abstract class MizanDatabase : RoomDatabase() {
             "installments", "savings_circles", "outings", "outing_items", "outing_participants", "outing_payments",
             "subscriptions", "recurring_prices", "receipt_ocr_index", "id_vault_items", "shared_spaces", "shared_values",
             "custom_themes", "item_styles", "entry_links", "attachments", "ocr_words", "undo_log",
-            "debt_payments", "asset_trades", "asset_market", "asset_prices", "asset_watch",
+            "debt_payments", "asset_trades", "asset_market", "asset_prices", "asset_watch", "outbox",
         )
 
         /** Names that tables had in older backups. */

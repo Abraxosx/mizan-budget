@@ -467,7 +467,7 @@ class BackupManager(
 
     companion object {
         /** Rates and worths of a day are worked out on every phone. */
-        private val OWN = setOf("fx_rates", "asset_days", "undo_log", "asset_market", "asset_prices")
+        private val OWN = setOf("fx_rates", "asset_days", "undo_log", "asset_market", "asset_prices", "outbox")
         /** The family has a sync of its own. */
         private val FAMILY = MizanDatabase.TABLES.filter { it.startsWith("family_") }.toSet()
         const val EXPORT = "export.tmp"

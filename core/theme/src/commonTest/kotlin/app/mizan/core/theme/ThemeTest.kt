@@ -41,6 +41,24 @@ class ThemeTest {
         assertEquals(0xFFE6C17A.toInt(), Themes.of("liquid_titanium_gold")!!.button); assertEquals(0xFFFFB300.toInt(), Themes.of("stealth_amber_terminal")!!.primary)
     }
 
+    /** Keypad, chips, tabs and sheets of the seven: black, or so close to it that no grey is seen. */
+    @Test fun amoledThemesHaveNoGrayPanels() {
+        for (t in Themes.all.filter { it.group == ThemeGroup.AMOLED }) {
+            assertEquals(Argb.BLACK, t.background, t.name)
+            for ((n, x) in listOf("card" to t.card, "sheet" to t.sheet, "raised" to t.raised)) assertTrue(maxOf(Argb.red(x), Argb.green(x), Argb.blue(x)) <= 0x14, "${t.name} $n ${Argb.hex(x)}")
+        }
+    }
+
+    /** The four boxes of the month on Home, in every theme and at every strength of the gradients. */
+    @Test fun theBoxesOfTheMonthAreReadableAndColorful() {
+        for (t in Themes.all) for (b in MonthBox.entries) for (strength in listOf(0, 40, 70, 100)) {
+            val (g, ink) = t.box(b, strength)
+            assertTrue(g.colors.all { Argb.contrast(ink, it) >= Contrast.AA }, "${t.name} $b at $strength")
+            if (strength == 100) { assertTrue(g.colors.distinct().size >= 2, "${t.name} $b is flat"); assertTrue(g.colors.all { Argb.hsl(it).second >= 0.25 }, "${t.name} $b is grey") }
+        }
+        for (t in Themes.all) assertEquals(4, MonthBox.entries.map { t.box(it, 100).first.colors }.distinct().size, t.name)
+    }
+
     @Test fun aPoorChoiceIsNoticedAndRepaired() {
         val t = Themes.blank(dark = false).copy(text = 0xFFDDDDDD.toInt(), button = 0xFFFFE680.toInt(), onButton = Argb.WHITE, autoInk = false)
         assertTrue(t.hardToRead().map { it.ink }.containsAll(listOf("text", "onButton")))

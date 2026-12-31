@@ -115,6 +115,7 @@ internal val tourTexts: Map<String, String> = mapOf(
     "undo" to "Every change of the last weeks. Take back any one of them.",
     "desktop" to "Open your reports in the browser of a computer on the same Wi-Fi. Nothing leaves your home.",
     "rules" to "Say once which category a shop belongs to, and it is filled in from then on.",
+    "report" to "Tell the developer what went wrong. It is sent when you are online again, if you are not now.",
     "copilot" to "Ask about your money, about any page, or about finance in general. Tell it to change something, and it does. It also likes a joke.",
     "settings" to "The look, the language, the lock, alerts and everything about your data.",
     "setup" to "Begin again with a ready set of categories and accounts. What you have stays.",

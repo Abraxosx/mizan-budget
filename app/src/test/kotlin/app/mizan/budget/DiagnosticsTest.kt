@@ -46,7 +46,7 @@ class DiagnosticsTest {
         assertEquals("crash", e.getString("name")); assertEquals("java.io.IOException", e.getJSONArray("types").getString(1))
         assertTrue(e.getJSONArray("frames").getString(0).startsWith("app.mizan.budget.DiagnosticsTest.failure(DiagnosticsTest.kt:"))
         val p = JSONArray(waiting).getJSONObject(0)
-        assertEquals(setOf("version", "sdk", "model", "kind", "types", "frames", "steps"), p.keys().asSequence().toSet())
+        assertEquals(setOf("id", "at", "kind", "types", "frames", "steps", "version", "build", "screen", "theme", "online"), p.keys().asSequence().toSet())
         assertEquals(listOf("screen:transactions", "action:quick_add_saved"), p.getJSONArray("steps").let { a -> List(a.length(), a::getString) }.takeLast(2))
     }
 

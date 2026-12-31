@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.RequestQuote
 import androidx.compose.material.icons.rounded.VolunteerActivism
@@ -151,7 +152,7 @@ private val hints = mapOf(
     "business" to "Work, tax and trips", "cards" to "Show them at the checkout", "vault" to "Passport, ID and papers", "import" to "Bring in a bank file",
     "export" to "Excel, CSV or PDF", "backup" to "So nothing gets lost", "rules" to "Categories filled in for you", "copilot" to "Ask about your money",
     "settings" to "Look, lock and language", "zakat" to "What is due on savings", "undo" to "Take back any change", "scenarios" to "See where two plans lead",
-    "claims" to "A PDF for the accountant", "attachments" to "Contracts, PDFs and voice notes", "desktop" to "See your reports in a browser",
+    "claims" to "A PDF for the accountant", "report" to "Tell us what went wrong", "attachments" to "Contracts, PDFs and voice notes", "desktop" to "See your reports in a browser",
 )
 
 /** Every part of the app, the ones used most first. How the app itself behaves is under [settingPlaces]. */
@@ -208,6 +209,7 @@ val toolGroups: List<Pair<String, List<Place>>> = listOf(
         Place("On your computer", "desktop", Icons.Rounded.Computer, QUIET, "browser web pc laptop big screen حاسوب متصفح"),
         Place("Automatic rules", "rules", Icons.Rounded.AutoFixHigh, QUIET, "engine قاعدة"),
         Place("Ask Mizan", "copilot", Icons.Rounded.AutoAwesome, QUIET, "help question assistant ai chart graph chat joke support مساعدة دردشة رسم"),
+        Place("Report a bug", "report", Icons.Rounded.BugReport, QUIET, "problem error crash feedback contact developer خطأ مشكلة بلاغ"),
         Place("Settings", "settings", Icons.Rounded.Settings, QUIET, "language security appearance إعدادات"),
     ),
 )
@@ -236,7 +238,10 @@ val settingPlaces: List<Pair<String, List<Place>>> = listOf(
         Place("Check the ledger", "integrity", Icons.Rounded.Verified, 0xFF2F8F5B, "repair"),
         Place("Trash", "trash", Icons.Rounded.Delete, 0xFF5F6F79, "deleted undo"),
     ),
-    "Help" to listOf(Place("Help", "copilot", Icons.AutoMirrored.Rounded.HelpOutline, 0xFF577590)),
+    "Help and feedback" to listOf(
+        Place("Report a bug", "report", Icons.Rounded.BugReport, 0xFFC4683C, "problem error crash feedback contact developer خطأ مشكلة بلاغ"),
+        Place("Help", "copilot", Icons.AutoMirrored.Rounded.HelpOutline, 0xFF577590),
+    ),
 )
 
 /** The last tab: all of the app on one page, with a search that also knows the settings. */

@@ -501,6 +501,10 @@ data class FamilyGroupEntity(
     val lastSync: Long,
     val demo: Boolean,
     val createdAt: Long,
+    /** When it was looked at last. The newest is the one that is open. */
+    @ColumnInfo(defaultValue = "0") val opened: Long = 0,
+    @ColumnInfo(defaultValue = "0") val color: Int = 0,
+    @ColumnInfo(defaultValue = "''") val icon: String = "",
 )
 
 /** The signed history. The other family tables are worked out from it and can be rebuilt at any time. */
@@ -685,3 +689,7 @@ data class OutingItemEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, v
 @Entity(tableName = "outing_participants", indices = [Index("outingId")], foreignKeys = [ForeignKey(entity = OutingEntity::class, parentColumns = ["id"], childColumns = ["outingId"], onDelete = ForeignKey.CASCADE)])
 data class OutingParticipantEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val outingId: Long, val place: Int, val name: String, val paid: Boolean, val paidEntry: Long?,
     @ColumnInfo(defaultValue = "") val tags: String = "", val fixed: Long? = null, @ColumnInfo(defaultValue = "0") val put: Long = 0, @ColumnInfo(defaultValue = "") val uid: String = "")
+
+/** A report that waits for a connection. The number makes sure that sending it twice counts once. */
+@Entity(tableName = "outbox")
+data class OutboxEntity(@PrimaryKey val id: String, val kind: String, val body: String, val at: Long, @ColumnInfo(defaultValue = "0") val tries: Int = 0)

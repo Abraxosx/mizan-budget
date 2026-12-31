@@ -798,7 +798,7 @@ class AccountRepository(
     private suspend fun expired(): Nothing { settings.update { it.copy(accountProblem = true) }; throw LedgerException("Log in again to go on.") }
 
     /** For the background: true when it is worth trying again soon. */
-    suspend fun backUpQuietly(): Boolean = try { meet(); false } catch (e: CancellationException) { throw e } catch (e: LedgerException) { e.key == AccountService.OFFLINE } catch (_: Exception) { false }
+    suspend fun backUpQuietly(): Boolean = try { meet(); false } catch (e: CancellationException) { throw e } catch (e: LedgerException) { e.key == AccountService.OFFLINE } catch (e: Exception) { app.mizan.budget.platform.Diagnostics.error(app.mizan.core.domain.ErrorKind.ACCOUNT, e); false }
 
     /** While the app is in front: has another phone written something? */
     suspend fun lookQuietly() { val c = settings.now(); if (c.accountReady && c.accountBackup && !c.accountProblem && c.onboarded && !c.demo) try { meet(send = false) } catch (e: CancellationException) { throw e } catch (_: Exception) { } }

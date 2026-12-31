@@ -136,6 +136,20 @@ class MigrationTest {
         }
     }
 
+    /** Subcategories nobody could reach are seen again once their category is, shared lists keep their family, and reports get a place to wait. */
+    @Test
+    fun familiesAndReportsGetTheirPlace() {
+        val helper = androidx.room.testing.MigrationTestHelper(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(), MizanDatabase::class.java)
+        helper.createDatabase("migration-fifteen", 14).use { old ->
+            for ((id, parent, hidden) in listOf(Triple(1, "NULL", 1), Triple(2, "1", 0), Triple(3, "NULL", 1), Triple(4, "3", 1)))
+                old.execSQL("INSERT INTO categories (id, parentId, name, kind, bucket, icon, color, includeInStats, includeInSafeToSpend, archived, sortOrder, pinned) VALUES ($id, $parent, 'C$id', 'EXPENSE', 'NEEDS', 'food', 0, 1, 1, $hidden, $id, 0)")
+        }
+        helper.runMigrationsAndValidate("migration-fifteen", 15, true, *MizanDatabase.MIGRATIONS).use { new ->
+            new.query("SELECT archived FROM categories ORDER BY id").use { c -> assertEquals(listOf("0", "0", "1", "1"), buildList { while (c.moveToNext()) add(c.getString(0)) }) }
+            new.query("SELECT COUNT(*) FROM outbox").use { c -> c.moveToNext(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
     @Test
     fun theTableListMatchesTheDatabase() {
         val internal = setOf("android_metadata", "room_master_table", "sqlite_sequence")

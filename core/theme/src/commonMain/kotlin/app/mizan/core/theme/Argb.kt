@@ -69,6 +69,29 @@ object Argb {
     }
 }
 
+/** Makes colours livelier without losing what they are. Quiet colours, such as the white of Phantom Void, stay quiet. */
+object Vivid {
+    private const val QUIET = 0.12
+
+    /** The neighbour of [c] on the colour wheel, a little stronger. */
+    fun shift(c: Int, degrees: Double, strength: Double = 1.12, light: Double = 1.0): Int {
+        val (h, s, l) = Argb.hsl(c)
+        return if (s < QUIET) Argb.ofHsl(h, s, (l * light).coerceIn(0.0, 1.0)) else Argb.ofHsl(h + degrees, (s * strength).coerceAtMost(1.0), (l * light).coerceIn(0.0, 1.0))
+    }
+
+    /** What a button and a bar flow through when a theme names only one accent. */
+    fun flow(c: Int): Gradient = Gradient(listOf(shift(c, -14.0), c, shift(c, 24.0)), 90)
+
+    /** Two colours become three, with a brighter beginning. A gradient that is strong already is left alone. */
+    fun rich(g: Gradient): Gradient {
+        if (g.colors.size != 2) return g
+        val (a, b) = g.colors
+        if (Argb.hsl(a).second.let { it < QUIET || it > 0.95 && Argb.hsl(a).third > 0.45 }) return g
+        val bright = shift(a, -8.0, 1.2, if (Argb.hsl(a).third < 0.45) 1.32 else 1.04)
+        return Gradient(listOf(bright, shift(Argb.mix(a, b, 0.4), 14.0, 1.25), b), g.angle, g.type)
+    }
+}
+
 /** Finds colours that can be read. [AA] is what WCAG asks of normal text, [LARGE] of big figures, icons and hints. */
 object Contrast {
     const val AA = 4.5

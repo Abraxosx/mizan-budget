@@ -140,6 +140,9 @@ data class AppSettings(
     val crashReports: Boolean = false,
     /** The question after a crash is asked once. */
     val crashAsked: Boolean = false,
+    /** Takes part in the beta: once a day the developer gets the figures, without names and notes, under the login of the account. */
+    val betaShare: Boolean = false,
+    val lastBetaAt: Long = 0,
     val smsUpTo: Long = 0,
     val lastDigestAt: Long = 0,
     /** Hours of the day between which no notification is shown. */
@@ -456,6 +459,8 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             p[LLM_URL] = s.llmUrl
             p[CRASH] = s.crashReports
             p[CRASH_ASKED] = s.crashAsked
+            p[BETA] = s.betaShare
+            p[BETA_AT] = s.lastBetaAt
             p[SMS] = s.smsUpTo
             p[LAST_DIGEST] = s.lastDigestAt
         }
@@ -505,6 +510,12 @@ class SettingsStore(private val context: Context, private val store: androidx.da
     }
 
     /** Tells the copies of several phones apart. It is random and says nothing about the phone. */
+    /** A number for reports. It has nothing to do with any other number, and is a new one after a reinstall. */
+    suspend fun reportId(): String {
+        store.edit { p -> if (p[REPORT_ID] == null) p[REPORT_ID] = java.util.UUID.randomUUID().toString() }
+        return store.data.first()[REPORT_ID]!!
+    }
+
     suspend fun phoneId(): String {
         store.data.first()[PHONE]?.let { return it }
         store.edit { p -> if (p[PHONE] == null) p[PHONE] = java.util.UUID.randomUUID().toString().take(8) }
@@ -662,6 +673,8 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             llmUrl = p[LLM_URL] ?: d.llmUrl,
             crashReports = p[CRASH] ?: d.crashReports,
             crashAsked = p[CRASH_ASKED] ?: d.crashAsked,
+            betaShare = p[BETA] ?: d.betaShare,
+            lastBetaAt = p[BETA_AT] ?: d.lastBetaAt,
             smsUpTo = p[SMS] ?: d.smsUpTo,
             lastDigestAt = p[LAST_DIGEST] ?: d.lastDigestAt,
         )
@@ -821,8 +834,12 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val SEEN = int("seen")
         val LLM = boolean("llm")
         val LLM_URL = string("llm_url")
-        val CRASH = boolean("crash")
-        val CRASH_ASKED = boolean("crash_asked")
+        // Reports say more since 2.7, so a yes to the earlier ones is not a yes to these.
+        val CRASH = boolean("crash_2")
+        val CRASH_ASKED = boolean("crash_asked_2")
+        val BETA = boolean("beta_share")
+        val BETA_AT = long("beta_at")
+        val REPORT_ID = string("report_id")
         val SMS = long("sms")
         val LAST_DIGEST = long("last_digest")
         val FAILURES = int("failures")

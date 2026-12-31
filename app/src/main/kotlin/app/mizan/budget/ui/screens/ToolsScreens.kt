@@ -484,7 +484,7 @@ fun CycleEditor(cycle: BudgetCycle, today: app.mizan.core.math.CalendarDate, onC
 }
 
 @Composable
-fun SecurityScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack: () -> Unit) {
+fun SecurityScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBack: () -> Unit, go: (String) -> Unit) {
     val f = fmt
     val c = s.settings
     val context = LocalContext.current
@@ -511,9 +511,13 @@ fun SecurityScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBac
                 SwitchRow(t("Block screenshots"), c.secureScreen, t("Also hides what Mizan shows in the list of recent apps")) { v -> app.update { it.copy(secureScreen = v) } }
                 Box(Modifier.testTag("own_scanner")) { SwitchRow(t("Scan with Mizan's own camera"), c.ownScanner, t("Instead of the scanner of Google Play services. Both straighten the photo on the phone.")) { v -> app.update { it.copy(ownScanner = v) } } }
                 SwitchRow(t("Hide balances"), c.hideBalances) { v -> app.update { it.copy(hideBalances = v) } }
-                Box(Modifier.testTag("diagnostics")) { SwitchRow(t("Share anonymous crash and usage diagnostics"), c.crashReports, t("Sends the type of error, the lines of code, the last screens, and the model of the phone. Never amounts, names, notes or accounts.")) { v -> app.update { it.copy(crashReports = v, crashAsked = true) } } }
-                LinkButton({ scope.launch { shareLog(context) } }, Modifier.testTag("export_log")) { Text(t("Export debug log")) }
                 Hint(t("Your data is encrypted with a key kept in this phone's secure hardware. There are no ads, and copies in your account or on Google Drive are encrypted before they leave the phone."))
+            } }
+            item { SectionCard {
+                CardTitle(t("Shared with the developer"))
+                ShareChoices(c, { v -> app.update { it.copy(crashReports = v, crashAsked = true) } }) { v -> app.update { it.copy(betaShare = v) } }
+                LinkButton({ go("report") }, Modifier.testTag("open_report")) { Text(t("Report a bug")) }
+                LinkButton({ scope.launch { shareLog(context) } }, Modifier.testTag("export_log")) { Text(t("Export debug log")) }
             } }
             item { SectionCard { CardTitle(t("Delete all data")); Hint(t("Deletes all entries, photos, safety copies, settings and encryption keys from this phone. Backup files, exported files and Google Drive backups are kept.")); LinkButton({ wiping = true }) { Text(t("Delete everything"), color = MaterialTheme.colorScheme.error) } } }
         }
@@ -869,7 +873,7 @@ private suspend fun shareLog(context: Context) {
 fun CrashQuestion(answer: (Boolean) -> Unit) {
     MizanDialog(
         { answer(false) }, title = { Text(t("Mizan closed by itself last time")) }, modifier = Modifier.testTag("crash_question"),
-        text = { Text(t("May Mizan send a report, now and if it happens again? It holds the type of error, the lines of code, the last screens and the model of the phone. Never amounts, names, notes or accounts. You can change this under Security and privacy.")) },
+        text = { Text(t("May Mizan send a report, now and if it happens again? It goes to the developer and holds the type of error, the lines of code, the last pages, the theme, and the model and language of the phone. Never amounts, names or notes. You can change this under Security and privacy.")) },
         confirmButton = { TextButton({ answer(true) }) { Text(t("Send reports")) } }, dismissButton = { TextButton({ answer(false) }) { Text(t("No, thanks")) } },
     )
 }

@@ -14,6 +14,14 @@ data class Gradient(val colors: List<Int>, val angle: Int = 135, val type: Gradi
     companion object { fun even(n: Int): List<Int> = List(n) { if (n < 2) 0 else it * 100 / (n - 1) } }
 }
 
+/** The four figures of a month. Each keeps its own family of colours in every theme, so that it is known at a glance. */
+enum class MonthBox(internal val from: Int, internal val over: Int, internal val to: Int) {
+    INCOME(0xFF12B76A.toInt(), 0xFF0E9F8E.toInt(), 0xFF0B7F86.toInt()),
+    EXPENSES(0xFFFF6B57.toInt(), 0xFFDC2F45.toInt(), 0xFFD9791E.toInt()),
+    SAVINGS(0xFF2456E6.toInt(), 0xFF139AD6.toInt(), 0xFF4A45D9.toInt()),
+    REMAINING(0xFF7A3BEA.toInt(), 0xFFB948C9.toInt(), 0xFF2F7FC1.toInt()),
+}
+
 /** Every colour and measure of a look. Colours are 0xAARRGGBB. */
 data class ThemeTokens(
     val id: String, val name: String, val group: ThemeGroup, val dark: Boolean,
@@ -46,6 +54,31 @@ data class ThemeTokens(
         if (!autoInk && toned.colors.all { Argb.contrast(heroInk, it) >= Contrast.LARGE }) return toned to heroInk
         val ink = Contrast.ink(toned.colors)
         return toned.copy(colors = Contrast.under(ink, toned.colors)) to ink
+    }
+
+    /** One of the four boxes as it is painted, and the text colour for it. At 0 it is a plain card with a breath of its colour. */
+    fun box(b: MonthBox, intensity: Int): Pair<Gradient, Int> {
+        fun own(c: Int) = Argb.mix(Argb.mix(c, primary, if (Argb.hsl(primary).second < 0.12) 0.0 else 0.08), Argb.BLACK, if (amoled) 0.24 else if (dark) 0.16 else 0.0)
+        val full = Gradient(listOf(own(b.from), own(b.over), own(b.to)), 125)
+        val calm = Argb.mix(card, own(b.over), if (dark) 0.24 else 0.16)
+        return painted(full.toned(intensity, calm).copy(strength = 100), 100)
+    }
+
+    /**
+     * On a screen that switches its pixels off a gray surface looks like a lamp behind a curtain. Surfaces without a colour of their own
+     * go down to almost black and take a breath of the accent; the hairline around them does the rest.
+     */
+    internal fun nearBlack(): ThemeTokens {
+        if (!amoled) return this
+        fun deep(c: Int, most: Int): Int {
+            val top = maxOf(Argb.red(c), Argb.green(c), Argb.blue(c))
+            if (top <= most) return c
+            // A colour that somebody chose on purpose is not gray and stays.
+            if (top - minOf(Argb.red(c), Argb.green(c), Argb.blue(c)) >= 24) return c
+            val tint = Argb.mix(Argb.BLACK, primary, 0.045); val high = maxOf(Argb.red(tint), Argb.green(tint), Argb.blue(tint), 1)
+            return Argb.rgb(Argb.red(tint) * most / high, Argb.green(tint) * most / high, Argb.blue(tint) * most / high)
+        }
+        return copy(card = deep(card, 0x0F), raised = deep(raised, 0x0F), sheet = deep(sheet, 0x0B), topBar = deep(topBar, 0x0B), navBar = deep(navBar, 0x0B), track = if (Argb.hsl(track).second < 0.25) Argb.mix(card, primary, 0.17) else track)
     }
 
     /** The pairs that have to be readable, with the ratio each of them needs. */
@@ -91,12 +124,12 @@ data class ThemeTokens(
             dark = pole == Argb.WHITE, card = card, raised = raised, sheet = sheet, topBar = topBar, text = ink, selected = chosen, navBar = nav, muted = Contrast.fix(muted, listOf(background, card, raised, nav)), hint = Contrast.fix(hint, listOf(background, card), Contrast.LARGE), primary = Contrast.fix(primary, listOf(background, card)),
             secondary = Contrast.fix(secondary, listOf(background, card), Contrast.LARGE), onButton = Contrast.fix(if (autoInk) Contrast.ink(listOf(button)) else onButton, listOf(button)), onFab = Contrast.fix(if (autoInk) Contrast.ink(listOf(fab)) else onFab, listOf(fab)),
             navActive = Contrast.fix(navActive, listOf(nav)), income = money(income), expense = money(expense), savings = money(savings), warning = money(warning), over = money(over), transfer = money(transfer),
-        )
+        ).nearBlack()
     }
 
     /** The accent somebody chose before there were themes, or picked for a theme of the app. */
     fun withAccent(c: Int): ThemeTokens = copy(primary = if (dark) Argb.mix(c, Argb.WHITE, 0.45) else c, secondary = if (dark) Argb.mix(c, Argb.WHITE, 0.45) else c, button = if (dark) Argb.mix(c, Argb.WHITE, 0.45) else c, navActive = if (dark) Argb.mix(c, Argb.WHITE, 0.45) else c,
-        fab = if (dark) Argb.mix(c, Argb.WHITE, 0.45) else c, focus = c, selected = Argb.mix(card, c, if (dark) 0.28 else 0.12), hero = Gradient(listOf(if (dark) Argb.mix(c, Argb.BLACK, 0.3) else c, Argb.mix(c, Argb.BLACK, if (dark) 0.62 else 0.3)))).readable()
+        fab = if (dark) Argb.mix(c, Argb.WHITE, 0.45) else c, focus = c, selected = Argb.mix(card, c, if (dark) 0.28 else 0.12), action = Vivid.flow(if (dark) Argb.mix(c, Argb.WHITE, 0.45) else c), progress = Vivid.flow(if (dark) Argb.mix(c, Argb.WHITE, 0.45) else c), hero = Vivid.rich(Gradient(listOf(if (dark) Argb.mix(c, Argb.BLACK, 0.3) else c, Argb.mix(c, Argb.BLACK, if (dark) 0.62 else 0.3))))).readable()
 }
 
 data class Pairing(val ink: String, val on: String, val color: Int, val paper: Int, val needed: Double) { val ratio: Double get() = Argb.contrast(color, paper) }

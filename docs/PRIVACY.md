@@ -4,14 +4,14 @@ This privacy policy covers the Android app **Mizan** (package `app.mizan.budget`
 
 - Developer: **[Abraxosx](https://github.com/Abraxosx)** on GitHub
 - Privacy contact: [open an issue](https://github.com/Abraxosx/mizan-budget/issues). Issues are public, so leave out private details.
-- Last updated: 29 December 2026
+- Last updated: 1 January 2027
 
 ## The short version
 
 - Your budget data stays on your phone, in an encrypted database.
 - An account is optional. It keeps copies that are encrypted on your phone before they leave it. The key is random and lies next to the copies, sealed up to three times: with your password, with a recovery code only you have, and, for email recovery, with a random secret on the account server.
 - **Email recovery is on for new accounts, and it has a price.** The server hands that secret out only within 15 minutes after you proved who you are with Google, a phone code or the link in an email. But whoever runs the server holds both the secret and the sealed key, so they could technically open your copies. If you do not want that, turn on **Zero-knowledge only** under Account. The secret is deleted, and then nobody but you can open them, not even after a lost password. Accounts from before version 2.3 have no such secret until you turn email recovery on.
-- There are no ads. The developer does not use any analytics service.
+- There are no ads. There is no analytics service of another company. Reports to the developer are off until you switch them on or write one yourself; see "What the developer gets".
 - Only exchange rates are downloaded from the start, and you can turn that off. Nothing about you is sent with it. Every other online feature is off until you use it.
 - Two Google libraries inside the app send technical usage numbers to Google when you use them. They never send your photos, text or amounts. See "Technical numbers sent to Google".
 
@@ -93,7 +93,9 @@ Mizan connects only over HTTPS with TLS 1.3. The features below need Android 10 
 | Language model | You tap "Download on Wi-Fi" | [Hugging Face](https://huggingface.co/privacy), or another address that you type | A request for the model file. The model then runs on your phone. Your questions stay on the phone. |
 | Google Drive backup | You connect Google Drive | Google | The backup file, already encrypted with your password, and its name, which contains the date. |
 | Family sync | You create or join a family | The Supabase project of whoever built the app | Encrypted packets. See "Family space". |
-| Crash and usage diagnostics | You turn them on, or say yes when Mizan asks after a crash | The Supabase project of the developer, and Google Firebase Crashlytics in versions that have it | See below. |
+| Crash and error reports | You turn them on, or say yes when Mizan asks after a crash | The Supabase project of the developer, and Google Firebase Crashlytics in versions that have it | See "What the developer gets". |
+| Report a bug | You write a report and tap Send | The Supabase project of the developer | See "What the developer gets". |
+| Figures for the beta | You turn on "Share my figures for the beta" and have an account | The Supabase project of the developer | See "What the developer gets". |
 
 ### Google Drive backup
 
@@ -112,21 +114,25 @@ Mizan contains two Google libraries that work on the phone: ML Kit, which reads 
 
 This can happen when you scan a receipt or use the language model. Mizan has no switch for it. To avoid it, do not use these two features. Google explains it here: [ML Kit data](https://developers.google.com/ml-kit/android-data-disclosure), [MediaPipe privacy](https://developers.google.com/edge/mediapipe/solutions/privacy), [Google privacy policy](https://policies.google.com/privacy).
 
-### Crash and usage diagnostics
+### What the developer gets
 
-Mizan keeps a small log on your phone, `diagnostic_log.json`. It holds the names of screens you opened, names of actions such as "entry saved", types of errors and the lines of program code where they happened. It never holds amounts, balances, shops, notes, categories, accounts, passwords, keys, email addresses, phone numbers or the text of messages: every line passes a filter that lets only names from fixed lists and lines of code through. It is limited to 64 KB, and old lines are dropped. You can look at it with "Export debug log" in Settings, Security and privacy.
+Three things can go to the developer. Each has its own switch or button, all of them are off at first, and they never include the IDs Vault, document numbers, photos of documents, files, names, shops, notes, passwords, tokens or keys. The app only sends fields from a fixed list, and the server refuses a message that contains any other of these.
 
-The log stays on your phone. The switch "Share anonymous crash and usage diagnostics" is off until you turn it on, or until you say yes when Mizan asks once after a crash. Then Mizan sends, for each error:
+**1. Crash and error reports** (switch "Send crash and error reports"). Mizan keeps a small log on your phone, `diagnostic_log.json`, at most 64 KB: names of screens you opened, names of actions such as "entry saved", types of errors and the lines of program code where they happened. With the switch on, Mizan sends for each error, and once for each start of the app:
 
-- the type of error and the lines of code
-- the names of the last screens and actions before it
-- the version of Mizan, the version of Android and the model of the phone
+- the type of error, the lines of code, and the names of the last screens and actions before it
+- the version of Mizan, the theme, the version of Android, the model and the language of the phone, whether it was online, and the time
+- a random number of this installation. If "Share my figures for the beta" is on as well and you have an account, its email address or phone number stands in its place
 
-It goes to a database of the developer at [Supabase](https://supabase.com/privacy). The database counts how often the same error happened. It stores no user, no identifier, no IP address and no time of day, and removes an error 180 days after it was last seen. Like every server, Supabase sees the IP address of the phone while the report arrives. Because nothing connects a report with you, it cannot be deleted for one person.
+They are deleted after 180 days. Some versions also contain Google Firebase Crashlytics, which then gets the same errors without their text.
 
-Some versions also contain Google Firebase Crashlytics. With the switch on, the same information goes there too, together with technical details of the phone and an identifier of the installation. Mizan replaces the text of every error before that, because it could contain an amount, a shop or a note.
+**2. A report you write** (Report a bug). It holds your text, the kind of problem, the details above, and the last errors of the log. A screenshot is added only if you choose one; it is drawn anew, so place and time in the file are gone, but it shows what you see on it. Your login is added only if its switch is on. Without a connection the report waits in the encrypted database.
 
-Turning the switch off stops both at once and deletes what was still waiting on the phone.
+**3. Figures for the beta** (switch "Share my figures for the beta", only with an account). Once a day, under the email address or phone number of the account: accounts, categories, limits, entries, subscriptions, installments and goals with their amounts, currencies and dates, and settings such as language, currency and theme. No names you typed, no shops, no notes. Only the newest state is kept.
+
+All of it goes to a database of the developer at [Supabase](https://supabase.com/privacy). Nobody else can read it: phones can only add to it. Like every server, Supabase sees the IP address of the phone while something arrives; it is not stored with it. A count of each error without any number, name or time of day is public, because it is turned into issues on GitHub.
+
+Turning a switch off deletes what waits on the phone and what was sent because of it. Deleting your account deletes everything stored under it, also your reports. To have a report without a login deleted, contact the developer.
 
 ### Family space (optional)
 

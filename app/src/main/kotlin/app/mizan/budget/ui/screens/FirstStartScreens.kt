@@ -94,7 +94,7 @@ import app.mizan.core.math.SmallNotes
 import kotlinx.coroutines.launch
 
 /** The first start, one thing per page: log in or not, what the app does, then one choice at a time. */
-private enum class FirstPage { WELCOME, ENTRIES, BUDGETS, GOALS, CURRENCY, ACCOUNTS, MODE, CATEGORIES, PAYDAY }
+private enum class FirstPage { WELCOME, ENTRIES, BUDGETS, GOALS, CURRENCY, ACCOUNTS, MODE, CATEGORIES, SHARING, PAYDAY }
 
 private val introduction = setOf(FirstPage.ENTRIES, FirstPage.BUDGETS, FirstPage.GOALS)
 
@@ -177,6 +177,9 @@ fun OnboardingScreen(settings: AppSettings, app: AppViewModel, onAccount: () -> 
                                 TextBox(typed, { typed = it.take(40) }, t("New category"), Modifier.weight(1f).testTag("onboarding_category"))
                                 LinkButton({ add() }, enabled = typed.isNotBlank()) { Text(t("Add")) }
                             }
+                        }
+                        FirstPage.SHARING -> Page(page, t("Help Mizan get better?"), t("Mizan is new. Both of these are off, and you can change your mind any time under Security and privacy."), ::next) {
+                            ShareChoices(settings, { v -> app.update { it.copy(crashReports = v, crashAsked = true) } }) { v -> app.update { it.copy(betaShare = v) } }
                         }
                         FirstPage.PAYDAY -> Page(page, t("When do you get paid?"), t("Your budgets start again on that day."), {
                             if (pager.settledPage == page.ordinal) {

@@ -29,7 +29,7 @@ class RoomShoppingRepository(private val db: MizanDatabase, private val ledger: 
         if (l.name.isBlank()) throw LedgerException("Give it a name.")
         val old = if (l.id != 0L) dao.list(l.id) else null
         val shared = old?.sharedId ?: l.familyId?.let { UUID.randomUUID().toString() }
-        if (l.familyId != null && old?.name != l.name.trim()) family().record(FamilyOp.LIST, shared!!, mapOf("name" to l.name.trim()))
+        if (l.familyId != null && old?.name != l.name.trim()) family().record(FamilyOp.LIST, shared!!, mapOf("name" to l.name.trim()), l.familyId)
         // The family event has just written the row, so the private choices are put on top of it.
         val row = shared?.let { dao.sharedList(it) } ?: old
         val e = ShoppingListEntity(row?.id ?: 0, l.name.trim(), l.categoryId, l.sort, l.familyId, shared, l.archived, row?.createdAt ?: Clock.now())
@@ -38,7 +38,7 @@ class RoomShoppingRepository(private val db: MizanDatabase, private val ledger: 
 
     override suspend fun deleteList(id: Long) {
         val l = dao.list(id) ?: return
-        if (l.familyId != null && l.sharedId != null) family().record(FamilyOp.LIST_DELETE, l.sharedId)
+        if (l.familyId != null && l.sharedId != null) family().record(FamilyOp.LIST_DELETE, l.sharedId, emptyMap(), l.familyId)
         db.withTransaction { dao.deleteOpenItemsOf(id); dao.deleteList(id) }
     }
 
@@ -50,17 +50,19 @@ class RoomShoppingRepository(private val db: MizanDatabase, private val ledger: 
         val item = i.copy(name = i.name.trim(), note = i.note.trim(), sharedId = old?.sharedId ?: if (list.familyId != null) UUID.randomUUID().toString() else null)
         if (list.familyId != null) {
             val shared = item.sharedId!!
-            if (old != null && old.copy(checked = item.checked).toDomain() == item) family().record(FamilyOp.TICK, shared, mapOf("checked" to if (item.checked) "1" else "0"))
-            else family().record(FamilyOp.ITEM, shared, FamilyRepository.itemFields(list.sharedId!!, item))
+            if (old != null && old.copy(checked = item.checked).toDomain() == item) family().record(FamilyOp.TICK, shared, mapOf("checked" to if (item.checked) "1" else "0"), list.familyId)
+            else family().record(FamilyOp.ITEM, shared, FamilyRepository.itemFields(list.sharedId!!, item), list.familyId)
         }
         val row = item.sharedId?.let { dao.sharedItem(it) } ?: old
         val e = item.copy(id = row?.id ?: 0).toEntity()
         return dao.upsertItem(e).let { if (e.id != 0L) e.id else it }
     }
 
+    private suspend fun familyOf(i: ShoppingItemEntity): String? = i.listId?.let { dao.list(it) }?.familyId
+
     override suspend fun deleteItem(id: Long) {
         val i = dao.item(id) ?: return
-        if (i.sharedId != null && i.boughtOn == null) family().record(FamilyOp.ITEM_DELETE, i.sharedId)
+        if (i.sharedId != null && i.boughtOn == null) family().record(FamilyOp.ITEM_DELETE, i.sharedId, emptyMap(), familyOf(i))
         dao.deleteItem(id)
     }
 
@@ -70,7 +72,7 @@ class RoomShoppingRepository(private val db: MizanDatabase, private val ledger: 
         // On the family's phones the bought things simply leave the list; the history stays with the buyer.
         val rows = dao.itemsById(ids.toList())
         dao.setBought(ids.toList(), on)
-        for (r in rows) r.sharedId?.let { family().record(FamilyOp.ITEM_DELETE, it) }
+        for (r in rows) r.sharedId?.let { family().record(FamilyOp.ITEM_DELETE, it, emptyMap(), familyOf(r)) }
     }
 
     override suspend fun unfinish(ids: Set<Long>) = dao.setBought(ids.toList(), null)
@@ -82,7 +84,7 @@ class RoomShoppingRepository(private val db: MizanDatabase, private val ledger: 
             dao.setBought(ids.toList(), on)
             entries
         }
-        for (r in dao.itemsById(ids.toList())) r.sharedId?.let { family().record(FamilyOp.ITEM_DELETE, it) }
+        for (r in dao.itemsById(ids.toList())) r.sharedId?.let { family().record(FamilyOp.ITEM_DELETE, it, emptyMap(), familyOf(r)) }
         return saved
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -124,6 +125,14 @@ class Style(val tokens: ThemeTokens, val look: Appearance, rtl: Boolean) {
     val alarm: Paint = paint(Gradient(listOf(Argb.mix(tokens.expense, 0xFFB5483A.toInt(), 0.75), Argb.mix(0xFFB5483A.toInt(), Argb.BLACK, if (tokens.dark) 0.45 else 0.3))))
     val action: Paint? = tokens.action?.takeIf { look.gradients > 0 }?.let(::paint)
     val progress: Brush? = tokens.progress?.takeIf { look.gradients > 0 }?.let { it.toned(it.strength * look.gradients / 100, it.colors[it.colors.size / 2]).brush(rtl) }
+    /** The four figures of a month. */
+    val boxes: Map<app.mizan.core.theme.MonthBox, Paint> = app.mizan.core.theme.MonthBox.entries.associateWith { b -> tokens.box(b, look.gradients).let { (p, ink) -> Paint(p.brush(mirrored), Color(ink), p.colors.map(::Color)) } }
+    /** Behind what is chosen in a row of chips or tabs: the accent, flowing into the second colour of the theme. */
+    val chosen: Brush = Gradient(listOf(Argb.mix(tokens.card, tokens.primary, if (tokens.dark) 0.34 else 0.20), Argb.mix(tokens.card, tokens.secondary, if (tokens.dark) 0.20 else 0.12)), 90)
+        .let { g -> if (look.gradients > 0) g else g.copy(colors = List(2) { tokens.selected }) }.let { g -> g.copy(colors = Contrast.under(tokens.text, g.colors)) }.brush(rtl)
+    val chosenEdge: BorderStroke = BorderStroke(1.dp, Color(tokens.primary).copy(alpha = if (tokens.dark) 0.62f else 0.45f))
+    /** On a black page surfaces are almost black as well, and this line tells them apart. */
+    val hair: BorderStroke? = if (tokens.amoled) BorderStroke(0.8.dp, Color(Argb.withAlpha(if (tokens.line == Argb.WHITE) tokens.line else Argb.mix(tokens.line, tokens.primary, 0.35), tokens.lineAlpha.coerceIn(16, 30)))) else null
     val chart: List<Color> = tokens.chart.map(::Color)
     val card: CardLook = look.look ?: tokens.look
     val border: BorderStroke? = when (card) {
@@ -147,6 +156,10 @@ class Style(val tokens: ThemeTokens, val look: Appearance, rtl: Boolean) {
         glow?.let { drawRect(Brush.radialGradient(listOf(it, Color.Transparent), Offset(size.width / 2, 0f), size.width * 0.95f), size = Size(size.width, size.width * 0.95f)) }
     }
 }
+
+/** The line around a surface that is as dark as the page. Lighter themes need none. */
+@Composable
+fun Modifier.hairline(shape: androidx.compose.ui.graphics.Shape): Modifier = LocalStyle.current.hair?.let { border(it, shape) } ?: this
 
 val LocalStyle = staticCompositionLocalOf { Style(Themes.of(Themes.LIGHT)!!, Appearance(), false) }
 /** The own colours of accounts, categories and so on. */
@@ -204,7 +217,7 @@ val AccentChoices = listOf(0xFF0F766E, 0xFF2F6F4E, 0xFF2B6CB0, 0xFF4F5BA6, 0xFF7
 internal fun scheme(t: ThemeTokens): ColorScheme {
     fun c(x: Int) = Color(x)
     fun ink(x: Int) = c(Contrast.ink(listOf(x)))
-    val raisedMore = if (t.dark) Argb.mix(t.raised, if (t.line == t.text || t.line == 0xFFFFFFFF.toInt()) t.muted else Argb.mix(t.muted, t.line, 0.5), 0.09) else Argb.mix(t.raised, t.text, 0.03)
+    val raisedMore = if (t.amoled) Argb.mix(t.raised, t.primary, 0.05) else if (t.dark) Argb.mix(t.raised, if (t.line == t.text || t.line == 0xFFFFFFFF.toInt()) t.muted else Argb.mix(t.muted, t.line, 0.5), 0.09) else Argb.mix(t.raised, t.text, 0.03)
     val note = if (t.dark) Argb.mix(raisedMore, t.muted, 0.08) else t.text
     val soft = Argb.mix(t.card, t.primary, if (t.dark) 0.28 else 0.16)
     val bad = Argb.mix(t.card, t.expense, if (t.dark) 0.24 else 0.14)
@@ -281,7 +294,7 @@ fun Look(t: ThemeTokens, a: Appearance, compact: Boolean = false, content: @Comp
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val colors = remember(t) { scheme(t) }
     val money = remember(t) { moneyScheme(t) }
-    val style = remember(t, a, rtl) { Style(t, a, rtl) }
+    val style = remember(t, a, rtl) { app.mizan.budget.platform.Diagnostics.look(t.id); Style(t, a, rtl) }
     val type = remember(t.font, a.font, a.figures) { typography(fontOf(t.font.ifEmpty { a.font }), a.figures) }
     val round = if (a.radius > 0) a.radius else if (t.radius > 0) t.radius else 20
     val shapes = remember(round) { shapes(round) }

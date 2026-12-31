@@ -30,12 +30,12 @@ class Merger(private val db: SupportSQLiteDatabase) {
         val byTable = rows.groupBy { it.table }
         val numbers = HashMap<String, HashMap<Long, Long>>()
         val same = HashMap<String, HashSet<Long>>()
-        // A phone can only be in one family. The one of the account stays.
-        val family = count("family_groups") > 0
+        // A family that both have stays as the account has it, because its history goes on there. Another one comes along as a whole.
+        val families = db.query("SELECT id FROM family_groups").use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
         var added = 0
         for (table in ORDER + (byTable.keys - ORDER.toSet())) {
-            val l = byTable[table] ?: continue
-            if (table == "fx_rates" || table == "undo_log" || table == "import_mappings" || family && table.startsWith("family_")) { l.forEach { if (table != "fx_rates" && table != "undo_log" && !table.startsWith("family_")) db.insert(table, SQLiteDatabase.CONFLICT_IGNORE, it.values) }; continue }
+            val l = byTable[table]?.let { x -> if (table.startsWith("family_")) x.filter { r -> r.values.getAsString(if (table == "family_groups") "id" else "familyId") !in families } else x }?.ifEmpty { null } ?: continue
+            if (table == "fx_rates" || table == "undo_log" || table == "import_mappings") { l.forEach { if (table != "fx_rates" && table != "undo_log") db.insert(table, SQLiteDatabase.CONFLICT_IGNORE, it.values) }; continue }
             val numbered = l.first().values.let { it.containsKey("id") && it.get("id") is Long }
             val there = HashMap<String, Long>()
             db.query("SELECT * FROM `$table`").use { c -> while (c.moveToNext()) row(c).let { v -> there[key(table, v)] = if (numbered) v.getAsLong("id") else 0L } }

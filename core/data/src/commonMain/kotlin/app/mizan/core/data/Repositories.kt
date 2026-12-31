@@ -60,6 +60,7 @@ interface LedgerRepository {
     suspend fun saveAccount(a: Account): Long
     suspend fun setAccountArchived(id: Long, archived: Boolean)
     suspend fun saveCategory(c: Category): Long
+    /** A category takes its subcategories along. A subcategory that comes back brings the category it is in, or nobody would see it. */
     suspend fun setCategoryArchived(id: Long, archived: Boolean)
     suspend fun saveTag(t: Tag): Long
 

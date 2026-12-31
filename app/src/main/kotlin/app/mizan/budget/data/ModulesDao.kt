@@ -11,10 +11,10 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ModulesDao {
     // Shopping
-    @Query("SELECT * FROM shopping_lists WHERE archived = 0 AND (sharedId IS NULL OR sharedId <> 'mizan-kids') ORDER BY createdAt, id") fun lists(): Flow<List<ShoppingListEntity>>
+    @Query("SELECT * FROM shopping_lists WHERE archived = 0 AND (sharedId IS NULL OR sharedId NOT LIKE 'mizan-kids%') ORDER BY createdAt, id") fun lists(): Flow<List<ShoppingListEntity>>
     @Query("SELECT * FROM shopping_lists WHERE id = :id") suspend fun list(id: Long): ShoppingListEntity?
     @Query("SELECT * FROM shopping_lists WHERE sharedId = :id") suspend fun sharedList(id: String): ShoppingListEntity?
-    @Query("SELECT * FROM shopping_lists WHERE familyId IS NOT NULL") suspend fun familyLists(): List<ShoppingListEntity>
+    @Query("SELECT * FROM shopping_lists WHERE familyId = :family") suspend fun familyLists(family: String): List<ShoppingListEntity>
     @Upsert suspend fun upsertList(l: ShoppingListEntity): Long
     @Query("DELETE FROM shopping_lists WHERE id = :id") suspend fun deleteList(id: Long)
     @Query("DELETE FROM shopping_items WHERE listId = :id AND boughtOn IS NULL") suspend fun deleteOpenItemsOf(id: Long)
@@ -25,8 +25,8 @@ interface ModulesDao {
     @Query("SELECT * FROM shopping_items WHERE id IN (:ids)") suspend fun itemsById(ids: List<Long>): List<ShoppingItemEntity>
     @Query("SELECT * FROM shopping_items WHERE sharedId = :id") suspend fun sharedItem(id: String): ShoppingItemEntity?
     /** Chores and the rules for a child, which share the way of a list and are shown elsewhere. */
-    @Query("SELECT i.* FROM shopping_items i JOIN shopping_lists l ON l.id = i.listId WHERE l.sharedId = 'mizan-kids'") fun kids(): Flow<List<ShoppingItemEntity>>
-    @Query("SELECT * FROM shopping_items WHERE sharedId IS NOT NULL AND boughtOn IS NULL") suspend fun sharedItems(): List<ShoppingItemEntity>
+    @Query("SELECT i.* FROM shopping_items i JOIN shopping_lists l ON l.id = i.listId WHERE l.familyId = :family AND l.sharedId LIKE 'mizan-kids%'") fun kids(family: String): Flow<List<ShoppingItemEntity>>
+    @Query("SELECT i.* FROM shopping_items i JOIN shopping_lists l ON l.id = i.listId WHERE l.familyId = :family AND i.sharedId IS NOT NULL AND i.boughtOn IS NULL") suspend fun sharedItems(family: String): List<ShoppingItemEntity>
     @Upsert suspend fun upsertItem(i: ShoppingItemEntity): Long
     @Query("DELETE FROM shopping_items WHERE id = :id") suspend fun deleteItem(id: Long)
     @Query("UPDATE shopping_items SET favorite = :favorite WHERE LOWER(TRIM(name)) = LOWER(TRIM(:name))") suspend fun setFavorite(name: String, favorite: Boolean)
@@ -39,9 +39,13 @@ interface ModulesDao {
     @Query("SELECT * FROM goal_contributions") fun goalContributions(): Flow<List<GoalContributionEntity>>
 
     // Family
-    @Query("SELECT * FROM family_groups ORDER BY createdAt LIMIT 1") fun group(): Flow<FamilyGroupEntity?>
+    /** The family that was opened last. */
+    @Query("SELECT * FROM family_groups ORDER BY opened DESC, createdAt DESC, id LIMIT 1") fun group(): Flow<FamilyGroupEntity?>
+    @Query("SELECT * FROM family_groups ORDER BY createdAt, id") fun groups(): Flow<List<FamilyGroupEntity>>
+    @Query("SELECT * FROM family_groups ORDER BY createdAt, id") suspend fun allGroups(): List<FamilyGroupEntity>
+    @Query("UPDATE family_groups SET opened = :at WHERE id = :id") suspend fun openGroup(id: String, at: Long)
     @Query("SELECT * FROM family_groups WHERE id = :id") suspend fun groupNow(id: String): FamilyGroupEntity?
-    @Query("SELECT * FROM family_groups ORDER BY createdAt LIMIT 1") suspend fun firstGroup(): FamilyGroupEntity?
+    @Query("SELECT * FROM family_groups ORDER BY opened DESC, createdAt DESC, id LIMIT 1") suspend fun firstGroup(): FamilyGroupEntity?
     @Upsert suspend fun upsertGroup(g: FamilyGroupEntity)
     @Query("DELETE FROM family_groups WHERE id = :id") suspend fun deleteGroup(id: String)
 
@@ -60,6 +64,7 @@ interface ModulesDao {
     @Query("SELECT * FROM family_contributions WHERE familyId = :family ORDER BY date DESC, at DESC, id") fun contributions(family: String): Flow<List<FamilyContributionEntity>>
     @Query("SELECT * FROM family_budgets WHERE familyId = :family") fun budgets(family: String): Flow<List<FamilyBudgetEntity>>
     @Query("SELECT * FROM family_goals WHERE familyId = :family") fun goals(family: String): Flow<List<FamilyGoalEntity>>
+    @Query("SELECT * FROM family_members") fun allMembers(): Flow<List<FamilyMemberEntity>>
     @Insert suspend fun insertMembers(l: List<FamilyMemberEntity>)
     @Insert suspend fun insertEntries(l: List<FamilyTransactionEntity>)
     @Insert suspend fun insertContributions(l: List<FamilyContributionEntity>)

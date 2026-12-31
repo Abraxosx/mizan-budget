@@ -136,6 +136,8 @@ data class QuickAddUi(
     val typing: Boolean = false,
     /** Puts a copy of this entry into the family space. */
     val familyShare: Boolean = false,
+    /** Which family gets it. Null is the one that is open. */
+    val familyId: String? = null,
     val familyOwnMoney: Boolean = true,
     val familyPayee: Boolean = false,
     /** Money is put aside: into [toAccountId], into [goalId], or into a first savings account when both are empty. */
@@ -196,6 +198,7 @@ class QuickAddViewModel(
     private var voiceJob: Job? = null
     private var scanJob: Job? = null
     val space: StateFlow<FamilySpace?> = family.space.keep(null)
+    val families: StateFlow<List<app.mizan.core.data.FamilyHead>> = family.families.keep(emptyList())
 
     /** False after the process was restored, when an open form has to be started again from its intent. */
     var started = false
@@ -430,7 +433,7 @@ class QuickAddViewModel(
         val settled = ious.any { it.settledOn != null }
         val even = shared && (asNew || !settled)
         val fromFile = t.source in setOf(TxSource.IMPORT, TxSource.ALERT, TxSource.RECEIPT, TxSource.VOICE)
-        val familyId = if (asNew) null else family.sharedIdOf(id)
+        val sharedWith = if (asNew) null else family.sharedIn(id).keys.firstOrNull()
         show(QuickAddUi(
             open = true, editId = if (asNew) 0 else from.id, type = t.type, accountId = account, toAccountId = to?.accountId,
             toAmount = to?.amount?.takeIf { to.currency != from.currency && !asNew },
@@ -439,7 +442,7 @@ class QuickAddViewModel(
             splits = if (even) emptyList() else t.splits.map { SplitRow(categoryId = it.categoryId, amount = it.amount, note = it.note, tagId = it.tagId, excluded = it.excluded) },
             tagIds = t.tagIds, business = t.scope == TxScope.BUSINESS, taxDeductible = t.taxDeductible, excludeFromStats = t.excludeFromStats && t.type != TxType.TRANSFER,
             rate = if (!asNew && foreign != null) Fx.formatRate(foreign.fxRateNanos) else "", shareWays = if (even) ious.size + 1 else 1, sharePeople = if (even) ious.joinToString { it.person } else "",
-            rebuildShares = asNew || !settled, more = t.splits.isNotEmpty(), familyShare = familyId != null && family.exists(familyId),
+            rebuildShares = asNew || !settled, more = t.splits.isNotEmpty(), familyShare = sharedWith != null, familyId = sharedWith,
             // Correcting an imported entry teaches the same lesson as correcting a new one.
             parsed = if (!asNew && fromFile) EntryDraft(type = t.type, accountId = from.accountId, amount = total, date = t.date, utcMillis = t.utcMillis, categoryId = t.categoryId, payee = t.payee) else null,
         ))
@@ -832,7 +835,7 @@ class QuickAddViewModel(
         if (u.receipt != null && u.pages.isNotEmpty() && u.editId == 0L) planning.saveReceiptText(app.mizan.budget.data.ReceiptTextEntity(transactionId = id, merchant = u.payee.ifBlank { u.receipt.parsed.merchant.orEmpty() }, date = u.date, amount = amount, currency = account.currency, note = "", text = u.receipt.text, warrantyUntil = null, createdAt = now))
         val shared = shareWithFamily(u, s, id, account.currency, shares.firstOrNull() ?: amount)
         Diagnostics.event(TelemetryEvent.ENTRY_SAVED)
-        if (u.editId == 0L) Messages.show("Saved", undo = { ledger.trashTransactions(setOf(id)); shared?.let { family.record(FamilyOp.ENTRY_DELETE, it) } }) else Messages.show("Changes saved")
+        if (u.editId == 0L) Messages.show("Saved", undo = { ledger.trashTransactions(setOf(id)); shared?.let { (f, x) -> family.record(FamilyOp.ENTRY_DELETE, x, emptyMap(), f) } }) else Messages.show("Changes saved")
     }
 
     private suspend fun putAside(u: QuickAddUi, s: FinanceState, from: Long, amount: Long) {
@@ -851,18 +854,19 @@ class QuickAddViewModel(
     }
 
     /** Copies amount, day and category into the family space, and the payee only when asked. Nothing else leaves the ledger. */
-    private suspend fun shareWithFamily(u: QuickAddUi, s: FinanceState, id: Long, currency: String, mine: Long): String? {
-        val target = family.sharedIdOf(id) ?: return null
-        val there = u.editId != 0L && family.exists(target)
-        if (!u.familyShare || (u.type != TxType.EXPENSE && u.type != TxType.INCOME)) { if (there) family.record(FamilyOp.ENTRY_DELETE, target); return null }
-        val space = family.space.first() ?: return null
-        val to = Currencies.of(space.state.currency)
+    private suspend fun shareWithFamily(u: QuickAddUi, s: FinanceState, id: Long, currency: String, mine: Long): Pair<String, String>? {
+        val there = if (u.editId != 0L) family.sharedIn(id) else emptyMap()
+        val chosen = if (!u.familyShare || (u.type != TxType.EXPENSE && u.type != TxType.INCOME)) null else family.families.first().let { l -> l.firstOrNull { it.id == u.familyId } ?: l.firstOrNull { it.open } }
+        // Moved to another family, or not shared any more: it leaves the ones where it was.
+        for ((f, target) in there) if (f != chosen?.id) family.record(FamilyOp.ENTRY_DELETE, target, emptyMap(), f)
+        val target = family.sharedIdOf(id, chosen?.id ?: return null) ?: return null
+        val to = Currencies.of(chosen.currency)
         val amount = if (to.code == currency) mine else Fx.convert(mine, Currencies.of(currency), to, fx.rate(currency, to.code, u.date) ?: throw LedgerException("Add an exchange rate for this currency first."))
         val category = s.category(u.categoryId)
         val top = category?.parentId?.let(s::category) ?: category
         val kind = if (u.type == TxType.INCOME) FamilyKind.INCOME else FamilyKind.EXPENSE
-        family.record(FamilyOp.ENTRY, target, FamilyPrivacy.share(amount, kind, u.date, top?.name.orEmpty(), if (category != top) category?.name.orEmpty() else "", u.payee.takeIf { u.familyPayee }, space.myId, u.familyOwnMoney))
-        return target
+        family.record(FamilyOp.ENTRY, target, FamilyPrivacy.share(amount, kind, u.date, top?.name.orEmpty(), if (category != top) category?.name.orEmpty() else "", u.payee.takeIf { u.familyPayee }, family.me(chosen.id), u.familyOwnMoney), chosen.id)
+        return chosen.id to target
     }
 
     private val saving = AtomicBoolean(false)

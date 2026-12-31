@@ -21,10 +21,12 @@ object FreshRates {
     suspend fun run(settings: SettingsStore, fx: FxRepository, now: Long = Clock.now(), metals: suspend () -> Boolean = { true }, street: suspend (SettingsStore, FxRepository) -> StreetRateCheck.Result = { s, f -> StreetRateCheck.run(s, f) }): Boolean = one.withLock {
         var well = true
         val s = settings.now()
-        if (s.fxAuto && now - s.lastFxAt >= LIST) { if (fx.refresh(s.baseCurrency)) settings.update { it.copy(lastFxAt = now) } else well = false }
+        if (s.fxAuto && now - s.lastFxAt >= LIST) { if (refreshed(fx, s.baseCurrency)) settings.update { it.copy(lastFxAt = now) } else well = false }
         if (s.streetOn && now - s.lastStreetAt >= MARKET && street(settings, fx) == StreetRateCheck.Result.OFFLINE) well = false
         // Only for somebody who has looked at metal prices before.
         if (s.metalsAt > 0 && now - s.metalsAt >= LIST && !metals()) well = false
         well
     }
+
+    private suspend fun refreshed(fx: FxRepository, base: String): Boolean = try { fx.refresh(base) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Diagnostics.error(app.mizan.core.domain.ErrorKind.RATES, e); false }
 }

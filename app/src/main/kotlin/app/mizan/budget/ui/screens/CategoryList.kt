@@ -90,7 +90,7 @@ import org.koin.androidx.compose.koinViewModel
 fun CategoryBox(s: FinanceState, options: List<Category>, selected: Category?, modifier: Modifier = Modifier, label: String = t("Category"), none: String? = null, onSelect: (Category?) -> Unit) {
     val f = fmt
     var open by rememberSaveable { mutableStateOf(false) }
-    Surface({ open = true }, modifier.fillMaxWidth().testTag("category_box").semantics { role = Role.DropdownList }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface({ open = true }, modifier.fillMaxWidth().testTag("category_box").semantics { role = Role.DropdownList }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh, border = app.mizan.budget.ui.style.hair) {
         Row(Modifier.heightIn(min = 60.dp).padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CategoryDot(selected?.icon, selected?.color ?: 0, size = 38.dp, id = selected?.id)
             Column(Modifier.weight(1f)) {
@@ -122,6 +122,13 @@ class CategoryViewModel(private val ledger: RoomLedgerRepository, private val se
     fun order(ids: List<Long>) = work { ledger.orderCategories(ids) }
     /** Its entries, limits and place stay. */
     fun hide(c: Category, on: Boolean) = work { ledger.setCategoryArchived(c.id, on); Messages.show(if (on) "Hidden" else "Shown again", undo = { ledger.setCategoryArchived(c.id, !on) }) }
+
+    /** Brings back a hidden category with everything in it, or with what was [chosen]. */
+    fun restore(groups: List<app.mizan.core.domain.HiddenGroup>, chosen: Set<Long>? = null) = work {
+        val H = app.mizan.core.domain.HiddenCategories
+        ledger.setSeen(groups.fold(emptyMap()) { m, g -> m + H.restore(g, chosen) })
+        Messages.show("Shown again", undo = { ledger.setSeen(groups.fold(emptyMap()) { m, g -> m + H.before(g) }) })
+    }
 
     /** Exactly the ready categories that are ticked, saved at once. */
     fun ready(categories: List<Category>, left: List<String>, done: () -> Unit) = work(done) {

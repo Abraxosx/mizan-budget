@@ -120,6 +120,14 @@ object Schedule {
         )
     }
 
+    /** What waits for the developer leaves within seconds, or as soon as there is a connection. */
+    fun reports(context: Context) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "reports", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<ReportWorker>().setInitialDelay(3, TimeUnit.SECONDS).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build(),
+        )
+    }
+
     /** Runs as soon as there is a connection and keeps retrying until it works. */
     fun onlineNow(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(
@@ -279,6 +287,7 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     private val drive: DriveBlobStore by inject()
     private val assets: AssetUpdater by inject()
     private val gate: StartupGate by inject()
+    private val reports: ReportCenter by inject()
 
     override suspend fun doWork(): Result {
         if (!gate.isReady()) return Result.success()
@@ -314,7 +323,7 @@ class OnlineWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 failed = true
             }
         }
-        if (s.crashReports) Diagnostics.send()
+        try { reports.collect(); reports.snapshot(); reports.flush() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Diagnostics.error(ErrorKind.OTHER, e) }
         if (s.accountReady && s.accountBackup && now - s.lastAccountBackupAt > NEARLY_A_DAY) Schedule.accountCopy(applicationContext, 0)
         return if (failed && runAttemptCount < 8) Result.retry() else Result.success()
     }
@@ -386,7 +395,7 @@ class FamilyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             familyAlerts(applicationContext, family, f)
         }
         // What is written on the server's side does not get better by asking again and again.
-        return if (synced || runAttemptCount >= 8 || sync.status.value is SyncStatus.Problem) Result.success() else Result.retry()
+        return if (synced || runAttemptCount >= 8 || sync.statuses.value.values.all { it is SyncStatus.Problem || it is SyncStatus.Synced || it is SyncStatus.Unknown }) Result.success() else Result.retry()
     }
 }
 
@@ -411,5 +420,17 @@ class ShareWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         if (!gate.isReady()) return Result.success()
         runCatching { letters() }
         return try { share.syncAll(); Result.success() } catch (e: IOException) { if (runAttemptCount >= 8) Result.success() else Result.retry() } catch (_: app.mizan.core.data.LedgerException) { Result.success() }
+    }
+}
+
+/** Sends what waits for the developer. Nothing waits unless somebody wrote a report or allowed it. */
+class ReportWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+    private val reports: ReportCenter by inject()
+    private val gate: StartupGate by inject()
+
+    override suspend fun doWork(): Result {
+        if (!gate.isReady() || !reports.configured) return Result.success()
+        reports.collect()
+        return if (reports.flush() || runAttemptCount >= 8) Result.success() else Result.retry()
     }
 }

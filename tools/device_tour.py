@@ -740,7 +740,7 @@ def home():
 TOOLS = {  # in the order of the page, so that one way down passes all of them
     "Shopping lists": "lists", "Savings": "savings", "Family budget": "family", "Accounts": "accounts", "Subscriptions": "subscriptions", "Bills and income": "recurring", "Installments and circles": "commitments", "Debts": "debts", "Goals and saving for bills": "goals",
     "Outlook": "outlook", "What a month costs": "monthcost", "Wait-first list": "planned", "1-tap shortcuts": "shortcuts", "Compare futures": "scenarios", "Cash check": "cash",
-    "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Investments": "assets", "Zakat": "zakat", "Exchange rates": "rates",
+    "Report a bug": "report", "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Investments": "assets", "Zakat": "zakat", "Exchange rates": "rates",
     "My outings": "outings", "Group costs": "groups", "Shared bills and IOUs": "ious", "Expense claim": "claims", "Business and tax": "business", "Loyalty & gift cards": "cards", "IDs Vault": "vault", "Files and voice notes": "attachments", "Undo history": "undo", "On your computer": "desktop", "Ask Mizan": "copilot",
 }
 
@@ -2565,6 +2565,189 @@ def looks():
     time.sleep(2)
 
 
+def apart():
+    """Hidden categories, two families, no grey in the AMOLED themes, the boxes of the month, and a report without a connection."""
+    add("1500000", "Salary", income=True)
+    add("85000", "Groceries")
+
+    # A category goes with everything in it, and comes back with everything in it.
+    setting("Categories")
+    time.sleep(1)
+    down_to("#open_Food")
+    time.sleep(1)
+    down_to("#hide_Food")
+    time.sleep(1.5)
+    for _ in range(16):
+        if (n := find("#open_hidden_Food")) is not None and box(n)[3] < 1900:
+            break
+        shell("input swipe 540 1700 540 1100 250")
+        time.sleep(0.6)
+    tap("#open_hidden_Food")
+    time.sleep(1)
+    shot("apart_hidden_open")
+    if find("#choose_hidden_Coffee", exact=False) is None and find("Coffee", exact=False) is None:
+        problems.append("the hidden subcategories are not under their category")
+    tap("#unhide_Food", scroll=3)
+    time.sleep(1.5)
+    down_to("#open_Food")
+    time.sleep(1)
+    shot("apart_hidden_back")
+    if find("#hide_Food", exact=True) is None:
+        swipe_up()
+    if find("#hide_Food") is None:
+        problems.append("Food did not come back")
+
+    # Two families of the same person.
+    setting("Family budget")
+    time.sleep(1)
+    tap("#family_create")
+    time.sleep(1)
+    tap("#family_me")
+    shell("input text 'Ali'")
+    time.sleep(0.8)
+    tap("#form_save", scroll=2)
+    if wait_for("#invite_qr", 40) is None:
+        problems.append("no code after the first family")
+    back()
+    time.sleep(1)
+    up()
+    shot("apart_family_one")
+    tap("#family_switcher")
+    time.sleep(1)
+    shot("apart_switcher_one")
+    tap("#family_add")
+    time.sleep(1)
+    tap("#family_name")
+    shell("input keycombination 113 29; input keyevent 67; input text 'Parents'")
+    time.sleep(0.8)
+    tap("#family_me", scroll=2)
+    shell("input text 'Ali'")
+    hide_keyboard()
+    tap("#family_icon_2", scroll=2)
+    time.sleep(0.5)
+    shot("apart_family_create")
+    tap("#form_save", scroll=3)
+    if wait_for("#invite_qr", 40) is None:
+        problems.append("no code after the second family")
+    back()
+    time.sleep(1)
+    up()
+    expect("Parents", "the new family is not open")
+    shot("apart_family_two")
+    tap("#family_switcher")
+    time.sleep(1)
+    shot("apart_switcher_two")
+    others = [n.get("resource-id", "") for n in nodes() if "family_open_" in n.get("resource-id", "")]
+    if len(others) != 2:
+        problems.append(f"not two families: {others}")
+    tap("#" + next((o.split("/")[-1] for o in others if "Parents" not in o), "family_open_"))
+    time.sleep(1.5)
+    if find("Parents") is not None:
+        problems.append("the switch did not change the family")
+    shot("apart_family_back")
+    for i in range(2):  # both go again, also on the server
+        tap("#family_members", scroll=3)
+        time.sleep(1)
+        tap("Delete the family", scroll=8)
+        time.sleep(1)
+        shot("apart_family_delete") if i == 0 else None
+        tap_named("Delete the family") if find("Delete the family") is not None else tap_named("Delete")
+        time.sleep(4)
+
+    # Black stays black, and nothing on top of it is grey.
+    import cv2
+
+    def gray(name):
+        """The share of the picture that is flat dark grey: no black, no colour, and too dark for a text."""
+        img = cv2.imread(str(OUT / f"{name}.png"))[140:2300].astype("int16")
+        top, low = img.max(axis=2), img.min(axis=2)
+        return float(((top > 24) & (top < 90) & (top - low < 8)).mean())
+
+    def wear(group, tag):
+        setting("Appearance")
+        tap("All themes")
+        time.sleep(1)
+        up()
+        for _ in range(8):
+            if (row := find(f"#themes_{group}")) is not None and box(row)[3] < 2150:
+                break
+            shell("input swipe 540 1500 540 900 300")
+            time.sleep(0.7)
+        for _ in range(8):
+            if (n := find(f"#theme_{tag}")) is not None and box(n)[2] - box(n)[0] > 250:
+                break
+            y = sum(box(find(f"#themes_{group}"))[1::2]) // 2
+            shell(f"input swipe 900 {y} 330 {y} 300")
+            time.sleep(0.7)
+        tap(f"#theme_{tag}")
+        time.sleep(1.2)
+
+    for group, tag in (("AMOLED", "hyper_emerald_pulse"), ("AMOLED", "liquid_titanium_gold"), ("GRADIENT", "aurora_borealis"), ("CLASSIC", "alabaster_light")):
+        wear(group, tag)
+        home()
+        up()
+        for _ in range(6):
+            if (n := find("#pill_income")) is None or box(n)[3] > 2000:
+                shell("input swipe 540 1500 540 1100 300")
+                time.sleep(0.6)
+        shot("apart_home_" + tag)
+        if group != "AMOLED":
+            continue
+        tap("#add")
+        time.sleep(1.5)
+        shot("apart_add_" + tag)
+        back()
+        home()
+        tap("#tab_insights")
+        time.sleep(1.5)
+        shot("apart_insights_" + tag)
+        for name in ("apart_add_" + tag, "apart_insights_" + tag):
+            share = gray(name)
+            print(f"grey in {name}: {share:.4f}")
+            if share > 0.03:
+                problems.append(f"{name} has grey panels: {share:.3f}")
+
+    # A report without a connection waits. The data is deleted before the connection returns, so nothing reaches the real list.
+    wear("AMOLED", "hyper_emerald_pulse")
+    shell("svc wifi disable; svc data disable; cmd connectivity airplane-mode enable")
+    time.sleep(3)
+    setting("Report a bug")
+    time.sleep(1)
+    shot("apart_report")
+    expect("are sent to the developer", "the note about reports is missing")
+    tap("#report_text")
+    shell("input text 'The%stotal%sis%swrong'")
+    hide_keyboard()
+    time.sleep(0.6)
+    tap("#report_math")
+    tap("#report_details", scroll=3)
+    time.sleep(0.6)
+    shot("apart_report_filled")
+    tap("#report_send", scroll=5)
+    time.sleep(3)
+    up()
+    shot("apart_report_waiting")
+    if find("#report_waiting") is None:
+        problems.append("the report does not wait for a connection")
+    tap("#report_copy", scroll=5)
+    home()
+    tap("#help")
+    time.sleep(1)
+    shot("apart_help")
+    if find("#help_report") is None:
+        swipe_up()
+    if find("#help_report") is None:
+        problems.append("no way to a report from the help")
+    back()
+    setting("Security and privacy")
+    down_to("#export_log")
+    time.sleep(1.5)
+    shot("apart_privacy")
+    back()
+    shell(f"pm clear {PKG}")
+    shell("cmd connectivity airplane-mode disable; svc wifi enable; svc data enable")
+
+
 def read_code(name, kind="family"):
     """Takes a picture of the screen and reads the QR code in it the way another phone would."""
     import cv2
@@ -3064,6 +3247,8 @@ if "control" in PARTS:
     control()
 if "looks" in PARTS:
     looks()
+if "apart" in PARTS:
+    apart()
 if "upgrade" in PARTS:
     upgrade()
 if "family" in PARTS:

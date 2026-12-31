@@ -84,7 +84,7 @@ class ExplorerTest {
     }
 
     @Test fun theFamilyByMember() {
-        val f = FamilyState("Home", "IQD", "a", mapOf("a" to member("a", "Sara"), "b" to member("b", "Ali")), entries = listOf(shared("1", "a", "2026-12-02", 50_000, "Food"), shared("2", "b", "2026-12-04", 80_000, "Home"), shared("3", "a", "2026-11-04", 10_000, "Food")))
+        val f = FamilyState("Home", "IQD", "a", members = mapOf("a" to member("a", "Sara"), "b" to member("b", "Ali")), entries = listOf(shared("1", "a", "2026-12-02", 50_000, "Food"), shared("2", "b", "2026-12-04", 80_000, "Home"), shared("3", "a", "2026-11-04", 10_000, "Food")))
         val c = chart("bar chart of family spending by member", Records(family = f)); assertEquals(listOf("Ali" to 80_000L, "Sara" to 50_000L), c.points.map { it.label to it.value })
         val months = chart("family spending by member and month", Records(family = f)); assertEquals(listOf("Ali", "Sara"), months.names); assertEquals(listOf(listOf(0L, 10_000L), listOf(80_000L, 50_000L)), months.points.map { it.parts })
         assertEquals(listOf("Home", "Food"), chart("family spending by category", Records(family = f)).points.map { it.label })

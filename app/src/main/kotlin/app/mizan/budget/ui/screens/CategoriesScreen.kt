@@ -39,6 +39,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.fillMaxWidth
 import app.mizan.budget.data.FinanceState
 import app.mizan.budget.ui.AddAction
 import app.mizan.budget.ui.CategoryDot
@@ -61,6 +63,8 @@ import app.mizan.budget.ui.reorderItem
 import app.mizan.budget.ui.t
 import app.mizan.core.domain.Category
 import app.mizan.core.domain.CategoryKind
+import app.mizan.core.domain.HiddenCategories
+import app.mizan.core.domain.HiddenGroup
 import app.mizan.core.domain.ReadyCategories
 import org.koin.androidx.compose.koinViewModel
 
@@ -76,7 +80,7 @@ fun CategoriesScreen(s: FinanceState, plan: PlanViewModel, onBack: (() -> Unit)?
     var choosing by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf(listOf<Long>()) }
     val tops = remember(s.categories, kind) { s.categories.filter { it.kind == kind && it.parentId == null && !it.archived } }
-    val hidden = remember(s.categories, kind) { s.categories.filter { it.kind == kind && it.archived } }
+    val hidden = remember(s.categories, kind) { HiddenCategories.groups(s.categories, kind) }
     val inside = remember(s.categories) { s.categories.filter { it.parentId != null && !it.archived }.groupBy { it.parentId } }
     val byId = remember(tops) { tops.associateBy { it.id } }
     val fresh = Category(name = "", kind = kind, color = AccountColors[s.categories.size % AccountColors.size], sortOrder = s.categories.size)
@@ -131,24 +135,53 @@ fun CategoriesScreen(s: FinanceState, plan: PlanViewModel, onBack: (() -> Unit)?
                     }
                 }
             }
-            if (hidden.isNotEmpty()) item(key = "hidden") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionLabel(t("Hidden"))
-                    SectionCard {
-                        hidden.forEach { c ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CategoryName(c, s.category(c.parentId)?.let { f.t(it.name) }, Modifier.weight(1f)) { editing = c }
-                                LinkButton({ vm.hide(c, false) }, Modifier.testTag("unhide_${c.name}")) { Text(t("Show")) }
-                            }
-                        }
+            if (hidden.isNotEmpty()) {
+                item(key = "hidden") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionLabel(t("Hidden categories"), Modifier.weight(1f))
+                        if (hidden.size > 1) LinkButton({ vm.restore(hidden) }, Modifier.testTag("restore_everything")) { Text(t("Restore everything")) }
                     }
                 }
+                hidden.forEach { g -> item(key = "hidden${g.parent.id}", contentType = "hidden") { HiddenRow(g, vm) { editing = it } } }
             }
             if (kind == CategoryKind.EXPENSE) item(key = "limits") { LinkButton({ go("budgets") }, Modifier.testTag("to_limits")) { Text(t("What each may cost is on the Limits page")) } }
         }
     }
     if (choosing) HideCategories(s, CategoryKind.entries.toSet()) { choosing = false }
     editing?.let { c -> androidx.compose.runtime.key(c.id, c.parentId) { CategoryForm(c, s, plan) { editing = null } } }
+}
+
+/** A hidden category, or one with hidden parts. One tap brings back all of it; opened, it lets one choose. */
+@Composable
+private fun HiddenRow(g: HiddenGroup, vm: CategoryViewModel, onEdit: (Category) -> Unit) {
+    val f = fmt
+    var open by rememberSaveable(g.parent.id) { mutableStateOf(false) }
+    var chosen by rememberSaveable(g.parent.id) { mutableStateOf(listOf<Long>()) }
+    val name = g.parent.name
+    SectionCard(Modifier.testTag("hidden_$name")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CategoryName(g.parent, if (g.whole) t("Hidden with %1 subcategories", f.digits("${g.parts.size}")) else t("%1 hidden subcategories", f.digits("${g.parts.size}")), Modifier.weight(1f)) { onEdit(g.parent) }
+            if (g.parts.isNotEmpty()) IconButton({ open = !open }, Modifier.testTag("open_hidden_$name")) { Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, t("Subcategories of %1", f.t(name))) }
+        }
+        if (open) {
+            g.parts.forEach { c ->
+                val on = c.id in chosen
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp).clip(MaterialTheme.shapes.medium).testTag("choose_hidden_${c.name}").toggleable(on, role = androidx.compose.ui.semantics.Role.Checkbox) { chosen = if (it) chosen + c.id else chosen - c.id }.heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.Checkbox(on, null) }
+                    CategoryDot(c.icon, c.color, size = 30.dp, id = c.id)
+                    Text(f.t(c.name), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+            val some = chosen.filter { id -> g.parts.any { it.id == id } }.toSet()
+            if (some.isNotEmpty() || g.whole) androidx.compose.material3.OutlinedButton({ vm.restore(listOf(g), some) }, Modifier.fillMaxWidth().padding(top = 6.dp).testTag("restore_chosen_$name")) {
+                Text(if (some.isEmpty()) t("Restore only %1 itself", f.t(name)) else t("Restore the %1 chosen", f.digits("${some.size}")))
+            }
+        }
+        app.mizan.budget.ui.Button({ vm.restore(listOf(g)) }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("unhide_$name")) { Text(if (g.whole && g.parts.isEmpty()) t("Unhide category") else t("Restore all")) }
+    }
 }
 
 @Composable

@@ -395,7 +395,9 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
             turn(id) { it.copy(done = index to batch) }
             Diagnostics.event(TelemetryEvent.ASSISTANT_APPLIED)
             null
-        } catch (e: LedgerException) { f.t(e.key).also { m -> turn(id) { it.copy(problem = m) } } } finally { turn(id) { it.copy(busy = false) } }
+        } catch (e: LedgerException) { f.t(e.key).also { m -> turn(id) { it.copy(problem = m) } }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) { Diagnostics.error(app.mizan.core.domain.ErrorKind.ASSISTANT, e); f.t("Something went wrong. Check whether your last change was saved, then try again.").also { m -> turn(id) { it.copy(problem = m) } } } finally { turn(id) { it.copy(busy = false) } }
     }
 
     fun undo(id: Int) = work {

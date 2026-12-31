@@ -108,6 +108,7 @@ import app.mizan.budget.ui.Hint
 import app.mizan.budget.ui.Messages
 import app.mizan.budget.ui.Picker
 import app.mizan.budget.ui.Segments
+import app.mizan.budget.ui.hairline
 import app.mizan.budget.ui.SheetMessages
 import app.mizan.budget.ui.SwitchRow
 import app.mizan.budget.ui.TextBox
@@ -172,7 +173,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
     }
     val capture = rememberCapture(vm, s.settings.voiceNoticeSeen)
     if (ui.batch.isNotEmpty()) return BatchForm(ui, s, vm, onDone)
-    val space by vm.space.collectAsStateWithLifecycle()
+    val families by vm.families.collectAsStateWithLifecycle()
 
     LaunchedEffect(ui.askFor) {
         when (ui.askFor) {
@@ -260,7 +261,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             }
             if (!noteFirst && (ui.more || ui.savings || ui.note.isNotBlank())) note()
             if (!ui.savings) Chip(if (ui.more) t("Less") else t("More"), icon = if (ui.more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, modifier = Modifier.testTag("quick_more")) { vm.set { it.copy(more = !it.more) } }
-            AnimatedVisibility(ui.more && !ui.savings) { MoreOptions(ui, s, vm, currency, amount, space) }
+            AnimatedVisibility(ui.more && !ui.savings) { MoreOptions(ui, s, vm, currency, amount, families) }
         }
         // Two keyboards on top of each other leave no room for what is being typed.
         if (!keyboardOpen()) Keypad(vm::key)
@@ -482,7 +483,7 @@ private fun SentenceBox(onDone: (String) -> Unit) {
 }
 
 @Composable
-private fun MoreOptions(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, currency: String, amount: Long?, space: FamilySpace?) {
+private fun MoreOptions(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, currency: String, amount: Long?, families: List<app.mizan.core.data.FamilyHead>) {
     val f = fmt
     var tagName by rememberSaveable { mutableStateOf("") }
     var naming by remember { mutableStateOf(false) }
@@ -512,8 +513,11 @@ private fun MoreOptions(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
             SwitchRow(t("Tax-deductible"), ui.taxDeductible) { v -> vm.set { it.copy(taxDeductible = v) } }
             SwitchRow(t("Leave out of statistics"), ui.excludeFromStats) { v -> vm.set { it.copy(excludeFromStats = v) } }
         }
-        if (space != null && ui.type != TxType.TRANSFER && FamilyRepository.can(space.role, if (ui.type == TxType.INCOME) FamilyAction.ADD_INCOME else FamilyAction.ADD_EXPENSE)) {
-            SwitchRow(t("Share with family"), ui.familyShare, t("Copies the amount, the day and the category to %1. Your accounts stay private.", space.state.name)) { v -> vm.set { it.copy(familyShare = v) } }
+        val open = families.filter { FamilyRepository.can(it.role, if (ui.type == TxType.INCOME) FamilyAction.ADD_INCOME else FamilyAction.ADD_EXPENSE) }
+        val chosen = open.firstOrNull { it.id == ui.familyId } ?: open.firstOrNull { it.open } ?: open.firstOrNull()
+        if (chosen != null && ui.type != TxType.TRANSFER) {
+            SwitchRow(t("Share with family"), ui.familyShare, t("Copies the amount, the day and the category to %1. Your accounts stay private.", chosen.name)) { v -> vm.set { it.copy(familyShare = v, familyId = chosen.id) } }
+            if (ui.familyShare && open.size > 1) ChoiceChips(open, chosen, { it.name }) { x -> vm.set { it.copy(familyId = x.id) } }
             if (ui.familyShare) {
                 if (ui.type == TxType.EXPENSE) SwitchRow(t("Paid with my own money"), ui.familyOwnMoney, t("Counts as your contribution")) { v -> vm.set { it.copy(familyOwnMoney = v) } }
                 SwitchRow(t("Also show who was paid"), ui.familyPayee) { v -> vm.set { it.copy(familyPayee = v) } }
@@ -546,7 +550,7 @@ private fun SplitEditor(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel, 
     Text(t("Split across categories"), style = MaterialTheme.typography.titleSmall)
     ui.splits.forEach { row ->
         fun change(edit: (SplitRow) -> SplitRow) = vm.set { u -> u.copy(splits = u.splits.map { if (it.key == row.key) edit(it) else it }) }
-        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer, border = app.mizan.budget.ui.style.hair) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CategoryBox(s, categories, s.category(row.categoryId), Modifier.weight(1f), none = t("Uncategorized")) { c -> change { it.copy(categoryId = c?.id) } }
@@ -595,7 +599,7 @@ internal fun Keypad(onKey: (String) -> Unit) {
                         val operator = k in "÷×-+C⌫"
                         Box(
                             Modifier.weight(if (row.size == 4) 1.25f else 1f).height(48.dp).clip(MaterialTheme.shapes.small)
-                                .background(if (operator) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                                .background(if (operator) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer).hairline(MaterialTheme.shapes.small)
                                 .clickable { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onKey(k) }
                                 .semantics { spoken[k]?.let { contentDescription = it } }.testTag("key_$k"),
                             contentAlignment = Alignment.Center,

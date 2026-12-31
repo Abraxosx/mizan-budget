@@ -97,7 +97,7 @@ class ShoppingViewModel(private val shopping: RoomShoppingRepository, private va
     val lists: StateFlow<List<ShoppingList>?> = shopping.lists().keepNull()
     val items: StateFlow<List<ShoppingItem>> = shopping.items().keep(emptyList())
     val history: StateFlow<List<ShoppingItem>> = shopping.history().keep(emptyList())
-    val space: StateFlow<FamilySpace?> = family.space.keep(null)
+    val families: StateFlow<List<app.mizan.core.data.FamilyHead>> = family.families.keep(emptyList())
 
     private fun <T : Any> kotlinx.coroutines.flow.Flow<T>.keepNull(): StateFlow<T?> = (this as kotlinx.coroutines.flow.Flow<T?>).keep(null)
 
@@ -138,14 +138,14 @@ class ShoppingViewModel(private val shopping: RoomShoppingRepository, private va
     }
 
     private suspend fun share(list: ShoppingList, drafts: List<EntryDraft>, currency: String, s: FinanceState) {
-        val space = space.value ?: return
-        val to = Currencies.of(space.state.currency)
+        val home = families.value.let { l -> l.firstOrNull { it.id == list.familyId } ?: l.firstOrNull { it.open } } ?: return
+        val to = Currencies.of(home.currency); val me = family.me(home.id)
         for (d in drafts) {
             val base = s.context.toBase(d.accountId, d.amount)
             val amount = if (to.code == currency) d.amount else if (to.code == s.settings.baseCurrency) base else throw LedgerException("Add an exchange rate for this currency first.")
             val c = s.category(d.categoryId ?: list.categoryId)
             val top = c?.parentId?.let(s::category) ?: c
-            family.add(FamilyOp.ENTRY, FamilyPrivacy.share(amount, FamilyKind.EXPENSE, d.date, top?.name.orEmpty(), if (c != top) c?.name.orEmpty() else "", list.name, space.myId, ownMoney = true))
+            family.add(FamilyOp.ENTRY, FamilyPrivacy.share(amount, FamilyKind.EXPENSE, d.date, top?.name.orEmpty(), if (c != top) c?.name.orEmpty() else "", list.name, me, ownMoney = true), home.id)
         }
     }
 
@@ -183,17 +183,21 @@ fun ShoppingListsScreen(s: FinanceState, vm: ShoppingViewModel, onBack: () -> Un
 @Composable
 private fun ListForm(l: ShoppingList, s: FinanceState, vm: ShoppingViewModel, onDismiss: () -> Unit, onSaved: (Long) -> Unit) {
     val f = fmt
-    val space by vm.space.collectAsStateWithLifecycle()
+    val families by vm.families.collectAsStateWithLifecycle()
+    val open = families.filter { FamilyRepository.can(it.role, FamilyAction.MANAGE_LISTS) }
+    var target by rememberSaveable { mutableStateOf<String?>(null) }
+    val chosen = open.firstOrNull { it.id == target } ?: open.firstOrNull { it.open } ?: open.firstOrNull()
     var name by rememberSaveable { mutableStateOf(l.name) }
     var category by rememberSaveable { mutableStateOf(l.categoryId) }
     var shared by rememberSaveable { mutableStateOf(l.familyId != null) }
     var deleting by remember { mutableStateOf(false) }
     val categories = QuickAddViewModel.categoriesFor(s.activeCategories, TxType.EXPENSE)
-    FormSheet(if (l.id == 0L) t("New list") else t("Edit list"), onDismiss, t("Save"), name.isNotBlank(), { vm.saveList(l.copy(name = name, categoryId = category, familyId = if (shared) space?.id else null, createdAt = l.createdAt), onSaved) }, if (l.id == 0L) null else ({ deleting = true })) {
+    FormSheet(if (l.id == 0L) t("New list") else t("Edit list"), onDismiss, t("Save"), name.isNotBlank(), { vm.saveList(l.copy(name = name, categoryId = category, familyId = l.familyId ?: if (shared) chosen?.id else null, createdAt = l.createdAt), onSaved) }, if (l.id == 0L) null else ({ deleting = true })) {
         TextBox(name, { name = it }, t("Name"))
         if (l.id == 0L) Row(Modifier.sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Weekly bazaar", "Supermarket", "Household", "Trip").forEach { x -> f.t(x).let { v -> Chip(v) { name = v } } } }
         CategoryBox(s, categories, s.category(category), label = t("Paid from this category"), none = t("Uncategorized")) { category = it?.id }
-        if (l.id == 0L && FamilyRepository.can(space?.role, FamilyAction.MANAGE_LISTS)) SwitchRow(t("Share with family"), shared, t("Everyone in the family sees this list and can tick things off")) { shared = it }
+        if (l.id == 0L && chosen != null) SwitchRow(t("Share with family"), shared, t("Everyone in the family sees this list and can tick things off")) { shared = it }
+        if (l.id == 0L && shared && open.size > 1) ChoiceChips(open, chosen, { it.name }) { target = it.id }
     }
     if (deleting) ConfirmDialog(t("Delete this list?"), t("What you bought from it stays in the history."), t("Delete"), { deleting = false }, danger = true) { vm.deleteList(l) { onSaved(0) } }
 }
@@ -205,15 +209,17 @@ fun ShoppingListScreen(id: Long, s: FinanceState, vm: ShoppingViewModel, onBack:
     val lists by vm.lists.collectAsStateWithLifecycle()
     val all by vm.items.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
-    val space by vm.space.collectAsStateWithLifecycle()
+    val families by vm.families.collectAsStateWithLifecycle()
     val list = lists?.firstOrNull { it.id == id }
+    // The family the list belongs to, or the one that is open.
+    val home = families.firstOrNull { it.id == list?.familyId } ?: families.firstOrNull { it.open }
     var text by rememberSaveable { mutableStateOf("") }
     var editing by remember { mutableStateOf<ShoppingItem?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var finishing by rememberSaveable { mutableStateOf(false) }
     val items = remember(all, list?.sort) { Shopping.sorted(all.filter { it.listId == id }, list?.sort ?: ShoppingSort.UNCHECKED_FIRST) { c -> s.category(c ?: list?.categoryId)?.let { f.t(it.name) }.orEmpty() } }
     val prices = remember(history) { Prices.index(history) }
-    val manage = list?.familyId == null || FamilyRepository.can(space?.role, FamilyAction.MANAGE_LISTS)
+    val manage = list?.familyId == null || FamilyRepository.can(home?.role, FamilyAction.MANAGE_LISTS)
 
     Screen(
         list?.name.orEmpty(), onBack, help = HelpPage.SHOPPING,
@@ -261,7 +267,7 @@ fun ShoppingListScreen(id: Long, s: FinanceState, vm: ShoppingViewModel, onBack:
     }
     if (list != null && settings) ListForm(list, s, vm, { settings = false }) { saved -> settings = false; if (saved == 0L) onBack() }
     editing?.let { i -> ItemForm(i, s, vm, prices) { editing = null } }
-    if (list != null && finishing) FinishForm(list, items, s, vm, space, { finishing = false }) { finishing = false }
+    if (list != null && finishing) FinishForm(list, items, s, vm, home, { finishing = false }) { finishing = false }
 }
 
 /** "25% more than on 12/12", or nothing when the price has not changed. */
@@ -356,7 +362,7 @@ private fun ItemForm(i: ShoppingItem, s: FinanceState, vm: ShoppingViewModel, pr
 }
 
 @Composable
-private fun FinishForm(list: ShoppingList, items: List<ShoppingItem>, s: FinanceState, vm: ShoppingViewModel, space: FamilySpace?, onDismiss: () -> Unit, onDone: () -> Unit) {
+private fun FinishForm(list: ShoppingList, items: List<ShoppingItem>, s: FinanceState, vm: ShoppingViewModel, home: app.mizan.core.data.FamilyHead?, onDismiss: () -> Unit, onDone: () -> Unit) {
     val f = fmt
     val bought = items.filter { it.checked }.ifEmpty { items }
     val accounts = s.activeAccounts.filter { !it.type.liability }
@@ -380,7 +386,7 @@ private fun FinishForm(list: ShoppingList, items: List<ShoppingItem>, s: Finance
             val b = s.bucketOf(c)
             Hint(if (b != null) t("%1: taken from a bucket with %2 left", name, f.money(b.remaining)) else t("Booked under %1", name))
         }
-        if (FamilyRepository.can(space?.role, FamilyAction.ADD_EXPENSE)) SwitchRow(t("Share with family"), share, t("Paid with my own money")) { share = it }
+        if (FamilyRepository.can(home?.role, FamilyAction.ADD_EXPENSE)) SwitchRow(t("Share with family"), share, t("Paid with my own money")) { share = it }
     }
 }
 

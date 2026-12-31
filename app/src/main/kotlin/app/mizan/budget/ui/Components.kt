@@ -14,6 +14,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -304,11 +305,13 @@ fun HeroButton(label: String, icon: ImageVector, modifier: Modifier = Modifier, 
 /** Two or three views of one page. */
 @Composable
 fun <T> Segments(options: List<T>, selected: T, label: @Composable (T) -> String, tag: (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
-    Row(modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val st = LocalStyle.current
+    // On a black page the track is black too, with a hairline around it.
+    Row(modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(if (st.tokens.amoled) st.background else MaterialTheme.colorScheme.surfaceContainerHigh).hairline(MaterialTheme.shapes.medium).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEach { o ->
             val on = o == selected
             Box(
-                Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(if (on) MaterialTheme.colorScheme.surfaceContainerLowest.let { if (moneyColors.dark) MaterialTheme.colorScheme.surfaceContainerHighest else it } else Color.Transparent)
+                Modifier.weight(1f).clip(MaterialTheme.shapes.small).let { if (on) it.background(st.chosen).border(st.chosenEdge, MaterialTheme.shapes.small) else it }
                     .selectable(on, role = Role.Tab) { onSelect(o) }.testTag(tag(o)).heightIn(min = 48.dp).padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(label(o), style = MaterialTheme.typography.labelLarge.upTo(if (options.size > 3) 1.1f else 1.35f), color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -607,8 +610,11 @@ fun <T> ChoiceChips(options: List<T>, selected: T?, label: @Composable (T) -> St
 
 @Composable
 fun Chip(label: String, selected: Boolean = false, icon: ImageVector? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val st = LocalStyle.current
     FilterChip(
-        selected, onClick, { Text(label, maxLines = 1) }, modifier.heightIn(min = 48.dp), shape = MaterialTheme.shapes.small,
+        selected, onClick, { Text(label, maxLines = 1) }, modifier.heightIn(min = 48.dp).let { if (selected) it.background(st.chosen, MaterialTheme.shapes.small) else it }, shape = MaterialTheme.shapes.small,
+        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(containerColor = Color.Transparent, selectedContainerColor = Color.Transparent, labelColor = MaterialTheme.colorScheme.onSurfaceVariant, iconColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onSurface, selectedLeadingIconColor = MaterialTheme.colorScheme.primary),
+        border = if (selected) st.chosenEdge else st.hair ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         leadingIcon = when {
             icon != null -> ({ Icon(icon, null, Modifier.size(18.dp)) })
             selected -> ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) })

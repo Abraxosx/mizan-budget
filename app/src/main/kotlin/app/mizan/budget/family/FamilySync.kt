@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -55,11 +56,12 @@ class FamilySync(
     private val connect: (URI) -> Socket = { SecureHttp.socket(it.host, if (it.port > 0) it.port else 443) },
 ) {
     private val network = context.getSystemService(ConnectivityManager::class.java)
-    private val state = MutableStateFlow<SyncStatus>(SyncStatus.Unknown)
-    val status: StateFlow<SyncStatus> = state.asStateFlow()
-    /** True while the server can tell this phone about news by itself. */
-    private val open = MutableStateFlow(false)
-    val live: StateFlow<Boolean> = open.asStateFlow()
+    /** Every family has a line of its own. Trouble in one says nothing about the others. */
+    private val states = MutableStateFlow<Map<String, SyncStatus>>(emptyMap())
+    val statuses: StateFlow<Map<String, SyncStatus>> = states.asStateFlow()
+    /** The families whose news the server tells this phone by itself. */
+    private val open = MutableStateFlow<Set<String>>(emptySet())
+    val live: StateFlow<Set<String>> = open.asStateFlow()
 
     private val wanted = Channel<Unit>(Channel.CONFLATED)
     private var line: Job? = null
@@ -71,46 +73,55 @@ class FamilySync(
     /** Asks for a sync and returns at once. Several wishes in a row become one. */
     fun now() { wanted.trySend(Unit) }
 
-    /** One exchange with the server. The result is in [status], and true means that everything went through. */
+    /** One exchange with the server for every family. True means that everything went through. */
     suspend fun once(): Boolean {
+        val ids = family.ids()
+        states.update { m -> m.filterKeys { it in ids } }
         // Without any network the answer is known at once. A try would say "Syncing" until it runs out of time.
-        if (cutOff()) { state.value = SyncStatus.Offline; return false }
-        val before = state.value
-        state.value = SyncStatus.Syncing
+        if (cutOff()) { offline(ids); return false }
+        return ids.map { once(it) }.all { it }
+    }
+
+    private fun offline(ids: List<String>) = states.update { m -> m + ids.associateWith { SyncStatus.Offline } }
+    private fun set(id: String, x: SyncStatus) = states.update { it + (id to x) }
+
+    private suspend fun once(id: String): Boolean {
+        val before = states.value[id] ?: SyncStatus.Unknown
+        set(id, SyncStatus.Syncing)
         return try {
-            if (family.sync()) { state.value = SyncStatus.Synced(Clock.now()); true } else { state.value = SyncStatus.Unknown; true }
-        } catch (e: CancellationException) { state.value = before; throw e
-        } catch (e: FamilySetupException) { state.value = SyncStatus.Problem(e.key, setup = true); false
-        } catch (e: LedgerException) { state.value = SyncStatus.Problem(e.key, setup = false); false
-        } catch (e: IOException) { state.value = SyncStatus.Offline; false
-        } catch (e: Exception) { Diagnostics.error(ErrorKind.FAMILY, e); state.value = SyncStatus.Problem("Family sync stopped because of an error. It is tried again later.", setup = false); false }
+            set(id, if (family.sync(id)) SyncStatus.Synced(Clock.now()) else SyncStatus.Unknown); true
+        } catch (e: CancellationException) { set(id, before); throw e
+        } catch (e: FamilySetupException) { set(id, SyncStatus.Problem(e.key, setup = true)); false
+        } catch (e: LedgerException) { set(id, SyncStatus.Problem(e.key, setup = false)); false
+        } catch (e: IOException) { set(id, SyncStatus.Offline); false
+        } catch (e: Exception) { Diagnostics.error(ErrorKind.FAMILY, e); set(id, SyncStatus.Problem("Family sync stopped because of an error. It is tried again later.", setup = false)); false }
     }
 
     /** While the app is in front. */
     fun start() {
         if (line?.isActive == true) return
         line = scope.launch(Dispatchers.IO) {
-            // Only a family that is on the server needs any of this.
-            family.space.map { x -> x != null && !x.demo && x.access == FamilyAccess.OPEN }.distinctUntilChanged().collectLatest { wants -> if (wants) coroutineScope { launch { watchNetwork() }; launch { listen() } } }
+            // Only families that are on the server need any of this.
+            family.families.map { l -> l.filter { !it.demo && it.access == FamilyAccess.OPEN }.map { it.id }.toSet() }.distinctUntilChanged().collectLatest { ids -> if (ids.isNotEmpty()) coroutineScope { launch { watchNetwork(ids) }; ids.forEach { id -> launch { listen(id) } } } }
         }
     }
 
-    fun stop() { line?.cancel(); line = null; open.value = false }
+    fun stop() { line?.cancel(); line = null; open.value = emptySet() }
 
-    private suspend fun watchNetwork() {
-        val callback = object : ConnectivityManager.NetworkCallback() { override fun onAvailable(n: Network) = now(); override fun onLost(n: Network) { if (cutOff()) state.value = SyncStatus.Offline } }
+    private suspend fun watchNetwork(ids: Set<String>) {
+        val callback = object : ConnectivityManager.NetworkCallback() { override fun onAvailable(n: Network) = now(); override fun onLost(n: Network) { if (cutOff()) offline(ids.toList()) } }
         val asked = runCatching { network?.registerNetworkCallback(NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), callback) }.isSuccess
         // Without that right the first sync still has to happen.
         now()
-        try { while (true) { delay(POLL); if (!open.value) now() } } finally { if (asked) runCatching { network?.unregisterNetworkCallback(callback) } }
+        try { while (true) { delay(POLL); if (!open.value.containsAll(ids)) now() } } finally { if (asked) runCatching { network?.unregisterNetworkCallback(callback) } }
     }
 
     /** Stays connected and asks for a sync whenever the server mentions a new packet. */
-    private suspend fun listen() {
+    private suspend fun listen(id: String) {
         var pause = 2_000L
         while (true) {
             val began = Clock.now()
-            try { family.liveLine()?.let { Announcements(connect).hold(it, { open.value = true; now() }, ::now) } } catch (e: CancellationException) { throw e } catch (_: Exception) { } finally { open.value = false }
+            try { family.liveLine(id)?.let { Announcements(connect).hold(it, { open.update { l -> l + id }; now() }, ::now) } } catch (e: CancellationException) { throw e } catch (_: Exception) { } finally { open.update { l -> l - id } }
             // Long talks end because the sign-in runs out. Those may go on at once.
             if (Clock.now() - began > 60_000) pause = 2_000L
             delay(pause); pause = minOf(pause * 2, 60_000L)

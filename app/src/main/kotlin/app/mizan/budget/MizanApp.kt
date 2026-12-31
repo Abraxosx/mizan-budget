@@ -39,6 +39,7 @@ import app.mizan.budget.platform.AlertIntake
 import app.mizan.budget.platform.AssetUpdater
 import app.mizan.budget.platform.CrashReports
 import app.mizan.budget.platform.Diagnostics
+import app.mizan.budget.platform.ReportCenter
 import app.mizan.budget.platform.MoneyWidgets
 import app.mizan.budget.platform.Notices
 import app.mizan.budget.platform.OneTap
@@ -117,6 +118,10 @@ val appModule: Module = module {
         FamilyRepository(get(), address = { AccountRepository.address(settings.now()) }) { koin.get<FamilySync>().now(); Schedule.familyNow(context) }
     } bind FamilySyncRepository::class
     single { FamilySync(androidContext(), get(), get()) }
+    single {
+        val context = androidContext(); val koin = getKoin(); val settings = get<SettingsStore>()
+        ReportCenter(context, get(), settings, login = { if (settings.now().accountReady) koin.get<AccountRepository>().online { _, token -> token } else null }, wake = { Schedule.reports(context) })
+    }
     single { RoomShoppingRepository(get(), get()) { get() } } bind ShoppingRepository::class
     single { RoomWealthRepository(get(), get()) }
     single {
@@ -170,6 +175,7 @@ val appModule: Module = module {
     viewModel { app.mizan.budget.ui.screens.VaultViewModel(get(), get(), get(), get()) }
     viewModel { FamilyViewModel(get(), get(), get()) }
     viewModel { ImportViewModel(get(), get(), get(), get(), get()) }
+    viewModel { app.mizan.budget.ui.screens.ReportViewModel(get()) }
     viewModel { ToolsViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
 }
 
@@ -257,7 +263,23 @@ class MizanApp : Application() {
         scope.launch(Dispatchers.IO) {
             koin.get<SettingsStore>().settings.map { it.crashReports to it.crashAsked }.distinctUntilChanged().collect { (on, asked) ->
                 Diagnostics.allow(on)
-                if (on) Diagnostics.send() else if (asked) Diagnostics.forget()
+                if (on) Schedule.reports(this@MizanApp) else if (asked) Diagnostics.forget()
+            }
+        }
+        // Whoever takes a yes back also takes back what was sent because of it.
+        scope.launch {
+            val gate = koin.get<StartupGate>(); gate.open()
+            if (!gate.isReady()) return@launch
+            val reports = koin.get<ReportCenter>()
+            var before: Pair<Boolean, Boolean>? = null
+            koin.get<SettingsStore>().settings.map { it.crashReports to it.betaShare }.distinctUntilChanged().collect { now ->
+                val was = before; before = now
+                if (was == null) return@collect
+                runCatching {
+                    if (was.first && !now.first) reports.forget(ReportCenter.TELEMETRY)
+                    if (was.second && !now.second) reports.forget(ReportCenter.SNAPSHOT)
+                    if (!was.second && now.second) { reports.snapshot(force = true); Schedule.reports(this@MizanApp) }
+                }
             }
         }
         // The widget follows the ledger without the app being on screen.
@@ -266,6 +288,11 @@ class MizanApp : Application() {
             gate.open()
             if (!gate.isReady()) return@launch
             runCatching { koin.get<app.mizan.budget.data.RoomLedgerRepository>().tidy() }
+            launch {
+                runCatching { koin.get<ReportCenter>().run { collect(); started(); snapshot() } }
+                Schedule.reports(this@MizanApp)
+                Diagnostics.noticed = { Schedule.reports(this@MizanApp) }
+            }
             koin.get<app.mizan.budget.data.Journal>().start(this)
             launch { copyAfterChanges(koin.get(), koin.get()) }
             launch { livePrices(koin.get(), koin.get()) }

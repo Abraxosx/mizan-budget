@@ -33,7 +33,7 @@ SKIP = {
     "Aa", "MainActivity", "IconOledGold", "IconPhantom", "IconAurora", "IconLight", "IconRose", "Mizan ", "Date", "HmacSha256", "Authorization", "Content-Type", "Bearer ", "Drive access has to be approved first", "Color.", "Range", "Location",
     "Only HTTPS is allowed", "HmacSHA256", "SHA-256", "Accept", "User-Agent", "Excel", "PDF", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "YYYY", "DD", "MM", "HH:mm", "TLSv1.3", "no file", "Arabic", "Central Kurdish", "Tax deductible", "Amount in main currency", "Google Drive", "Google", "Binance", "Bybit", "GBp", "price", "value", "usd", "regularMarketPrice",
 }
-EXTRA = ["24 hours", "7 days", "30 days", "1 year", "All time", "days", "weeks", "months", "Watchlist changed", "Debt changed", "For your safety, locks and passwords are only changed in Settings.", "Sulaymaniyah", "Baghdad", "Erbil", "K", "M", "B", "km", "pcs", "kg", "g", "L", "pack", "box", "bunch", "dozen", "New bank alerts to review", "Open Mizan to confirm them.", "OK", "Undo", "Date", "Mizan", "Amount", "Category", "Account", "Payee", "Note", "Status"]
+EXTRA = ["Crash or freeze", "Wrong math", "Sync or cloud", "Look and theme", "Assistant or scanner", "Something else", "online", "offline", "Last page", "Theme", "24 hours", "7 days", "30 days", "1 year", "All time", "days", "weeks", "months", "Watchlist changed", "Debt changed", "For your safety, locks and passwords are only changed in Settings.", "Sulaymaniyah", "Baghdad", "Erbil", "K", "M", "B", "km", "pcs", "kg", "g", "L", "pack", "box", "bunch", "dozen", "New bank alerts to review", "Open Mizan to confirm them.", "OK", "Undo", "Date", "Mizan", "Amount", "Category", "Account", "Payee", "Note", "Status"]
 
 
 def domain_queries(text):
