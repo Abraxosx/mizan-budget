@@ -378,7 +378,7 @@ def core():
     shot("core_help")
     tap("#help_do", scroll=1)
     time.sleep(1.5)
-    for _ in range(12):
+    for _ in range(20):
         if find("Transportation") is not None:
             break
         swipe_up()
@@ -2116,6 +2116,8 @@ def loans():
     # A form that is left, also when the app is closed, comes back.
     setting("Installments and circles")
     tap("#add_commitment")
+    time.sleep(1)
+    tap("#preset_own")
     time.sleep(1)
     type_in("#plan_name", "Laptop")
     keyboard_down()

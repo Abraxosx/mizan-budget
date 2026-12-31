@@ -128,10 +128,8 @@ fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, gold: Boolean = fals
                 item(key = "none") { EmptyState(Icons.Rounded.TrendingUp, t("Nothing here yet"), t("Add coins, gold, shares, a home or a car. Prices of coins, gold and shares update by themselves, for free.")) }
                 if (!gold) item(key = "metals") { MetalCard(s, org.koin.androidx.compose.koinViewModel()) }
                 item(key = "watch") { WatchCard(watched, market, vm) { watching = it } }
-                item(key = "watch") { WatchCard(watched, market, vm) { watching = it } }
-            if (trades.isNotEmpty()) item(key = "log") { TradeLog(trades, vm) }
-            if (!gold) item(key = "metals") { MetalCard(s, org.koin.androidx.compose.koinViewModel()) }
-            item(key = "link") { SectionCard { app.mizan.budget.ui.NavRow(t("Link a wallet or an exchange"), Icons.Rounded.Link, t("Mizan reads the balance and never moves money")) { linking = true } } }
+                if (trades.isNotEmpty()) item(key = "log") { TradeLog(trades, vm) }
+                item(key = "link") { SectionCard { app.mizan.budget.ui.NavRow(t("Link a wallet or an exchange"), Icons.Rounded.Link, t("Mizan reads the balance and never moves money")) { linking = true } } }
                 return@ScreenList
             }
             item(key = "total") {

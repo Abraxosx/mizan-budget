@@ -312,8 +312,8 @@ private fun SubscriptionForm(r: RecurringItem, info: SubscriptionInfo, s: Financ
         paid?.takeIf { pages.isNotEmpty() && (amount ?: 0) > 0 }?.let { d -> SwitchRow(t("Write it down as paid"), book, t("%1 on %2, tied to this subscription", f.money(amount ?: 0, currency, reveal = true), f.date(d))) { book = it } }
         TextBox(name, { name = it.take(60) }, t("Name"), Modifier.testTag("sub_name"))
         AmountBox(amount, { amount = it }, t("Price"), currency, Modifier.testTag("sub_amount"))
-        app.mizan.budget.ui.CurrencyChips(currency, s, here, "sub_currency") { own = it.takeIf { c -> c != here } }
         (amount ?: 0).takeIf { it > 0 }?.let { Hint(t("This costs you %1 per year.", f.money(BillInsight.yearly(it, rhythm), currency)), Modifier.testTag("sub_year")) }
+        app.mizan.budget.ui.CurrencyChips(currency, s, here, "sub_currency") { own = it.takeIf { c -> c != here } }
         ChoiceChips(listOf(Frequency.MONTHLY to 1, Frequency.YEARLY to 1, Frequency.MONTHLY to 3, Frequency.MONTHLY to 6, Frequency.WEEKLY to 1), frequency to interval, { (x, n) -> f.t(frequencyName(x, n), f.digits("$n")) }) { (x, n) -> frequency = x; interval = n }
         SwitchRow(t("Free trial"), trial, t("You are told two days and one day before it starts to cost money.")) { trial = it }
         if (trial) {

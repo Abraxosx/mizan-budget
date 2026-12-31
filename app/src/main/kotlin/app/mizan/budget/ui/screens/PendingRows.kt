@@ -42,7 +42,8 @@ import app.mizan.core.domain.BillPresets
 import app.mizan.core.domain.DueBill
 
 private const val NEAR = 7
-private const val FAR = 31
+// The same day of the next month is in it too.
+private const val FAR = 32
 
 /** What waits to be paid, on top of the entries: subscriptions, bills, installments, mortgages and debts. One tap pays a row. */
 @Composable

@@ -260,5 +260,11 @@ class BackupTest {
         db.looks().save(app.mizan.budget.data.CustomThemeEntity("own_1", "ليلي \"أنا\"", app.mizan.core.theme.ThemeCode.write(app.mizan.core.theme.Themes.blank(true).copy(name = "ليلي")), 1, 2))
         db.looks().save(app.mizan.budget.data.ItemStyleEntity("ACCOUNT", cash, app.mizan.core.theme.ItemStyle(second = -5).write()))
         app.mizan.budget.data.RoomBucketRepository(db).save(listOf(Allocation(food, day, 300_000, -5, true)))
+        db.planning().upsertDebtPayment(app.mizan.budget.data.DebtPaymentEntity(debtId = 1, amount = 50_000, date = day, due = true))
+        val gold = app.mizan.core.domain.AssetKind.GOLD
+        db.wealth().upsertTrade(app.mizan.budget.data.AssetTradeEntity(accountId = dollars, kind = gold, symbol = "XAU", name = "خاتم 💍", side = app.mizan.core.domain.TradeSide.SELL, quantity = 5, amount = 7, currency = "USD", realized = -2, date = day, note = "بيع \"أ\"", transactionId = null, createdAt = 3))
+        db.wealth().upsertMarket(listOf(app.mizan.budget.data.AssetMarketEntity(gold, "XAU", 1, "USD", 2, 3, 4, 5, 6, 7, 8, 9)))
+        db.wealth().upsertPrices(listOf(app.mizan.budget.data.AssetPriceEntity(gold, "XAU", day, 11, "USD")))
+        db.wealth().upsertWatch(app.mizan.budget.data.AssetWatchEntity(gold, "XAU", "ذهب", 100, null, "", 4))
     }
 }

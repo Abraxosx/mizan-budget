@@ -70,7 +70,7 @@ class AssetPricesTest {
         val c = p.coins()
         assertEquals(50_000_000_000_000, c.getValue("BTC").price)
         assertEquals(40_000_000_000_000, c.getValue("BTC").before)
-        c.getValue("BTC").earlier!!.let { assertEquals(listOf(62_500_000_000_000, 0L, 25_000_000_000_000, 126_000_000_000_000, 1_000_000_000_000L, 1), listOf(it.week, it.month, it.year, it.high, it.cap, it.rank)) }
+        c.getValue("BTC").earlier!!.let { assertEquals(listOf(62_500_000_000_000, 0L, 25_000_000_000_000, 126_000_000_000_000, 1_000_000_000_000L, 1L), listOf(it.week, it.month, it.year, it.high, it.cap, it.rank.toLong())) }
         assertEquals(listOf(40_000_500_000_000, 41_000_000_000_000), p.coinYear("bitcoin").map { it.second })
         assertEquals(3_190, c.getValue("SHIB").price)
         assertEquals(800_000_000, c.getValue("TON").price)

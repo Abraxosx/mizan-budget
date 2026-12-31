@@ -95,7 +95,7 @@ class LoansTest {
         assertEquals(2, s.context.safe.daysRemaining); assertEquals(500_000L, s.context.safe.dailyAllowance)
         val f = Formatter(Strings.load(testContext(), "en"), s.settings)
         val answer = Copilot(KnowledgeBase(emptyList())).answer("How much can I spend today?", s.context)
-        assertEquals("${f.money(500_000)} today", f.plainMessage(answer.messages[0]).replace("\u2066", "").replace("\u2069", "").let { x -> x.ifEmpty { "" } })
+        assertEquals("${f.money(500_000)} today", f.plainMessage(answer.messages[0]))
         assertTrue(f.money(1_000_000) in f.plainMessage(answer.messages[1])); assertTrue(f.money(500_000) in allowanceText(s, f))
     }
 
