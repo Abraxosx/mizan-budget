@@ -97,18 +97,19 @@ fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, o
             item(key = "total") {
                 HeroCard {
                     HeroText(t("Saved in total"), style = MaterialTheme.typography.titleMedium)
-                    BigMoney(total, Modifier.testTag("savings_total"), color = androidx.compose.material3.LocalContentColor.current)
+                    s.shown("savings", total, s.settings.baseCurrency).let { (v, c) -> BigMoney(v, Modifier.testTag("savings_total"), currency = c, color = androidx.compose.material3.LocalContentColor.current) }
                     VSpace(12.dp)
                     HeroButton(t("Put in savings"), Icons.Rounded.Savings, Modifier.testTag("savings_add"), onAdd)
                 }
             }
+            item(key = "view") { Row { app.mizan.budget.ui.ViewCurrency("savings", s, go) } }
             if (plan != null) item(key = "plan") { YourPlanCard(s, plan, go) }
             item(key = "rate") { RateCard(s, finished, onGoal) }
             item(key = "places") {
                 SectionCard {
                     CardTitle(t("Where it is kept"))
-                    s.balances.filter { it.account.savings && !it.account.archived }.forEach { b -> ListRow(b.account.name, subtitle = t("Account"), leading = { AccountMark(b.account, s) }, trailing = { PartOf(b.base, total) }) }
-                    SavingsAnalytics.countedGoals(s.context.goals, s.accounts).filter { it.saved != 0L }.forEach { g -> ListRow(g.name, subtitle = t("Goal"), trailing = { PartOf(g.saved, total) }) }
+                    s.balances.filter { it.account.savings && !it.account.archived }.forEach { b -> ListRow(b.account.name, subtitle = t("Account"), leading = { AccountMark(b.account, s) }, trailing = { PartOf(b.base, total, app.mizan.budget.ui.sectionMoney(s, "savings", b.current, b.account.currency)) }) }
+                    SavingsAnalytics.countedGoals(s.context.goals, s.accounts).filter { it.saved != 0L }.forEach { g -> ListRow(g.name, subtitle = t("Goal"), trailing = { PartOf(g.saved, total, app.mizan.budget.ui.sectionMoney(s, "savings", g.saved, s.settings.baseCurrency)) }) }
                     if (!marked) Hint(t("Mark an account as savings, or start a goal, and it is counted here."))
                     Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { LinkButton({ go("accounts") }) { Text(t("Accounts")) }; LinkButton({ go("goals") }) { Text(t("Goals")) } }
                 }
@@ -218,10 +219,10 @@ private fun shareNow(amount: Long, income: Long): Long? = if (income > 0 && amou
 
 /** An amount with its part of all savings. */
 @Composable
-private fun PartOf(amount: Long, total: Long) {
+private fun PartOf(amount: Long, total: Long, text: String) {
     val f = fmt
     Column(horizontalAlignment = Alignment.End) {
-        Text(f.money(amount), style = MaterialTheme.typography.titleSmall)
+        Text(text, style = MaterialTheme.typography.titleSmall)
         if (total > 0) MoneyMath.ratioBps(maxOf(0L, amount), total)?.let { Text(f.percent(it), style = MaterialTheme.typography.labelMedium, color = moneyColors.savings) }
     }
 }

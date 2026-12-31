@@ -371,7 +371,7 @@ private fun SafeCard(s: FinanceState, period: Period, compact: Boolean, onFormul
             MathLine(t("Money you have now"), f.money(safe.input.atHand)), MathLine(t("Bills before payday"), f.money(-safe.input.upcomingBills)), MathLine(t("Still to save"), f.money(-safe.input.savingsToGo)),
             MathLine(t("Still to set aside for bills"), f.money(-safe.input.fundsToGo)), MathLine(t("Kept for goals"), f.money(-safe.input.promised)), MathLine(t("Safe to spend"), f.money(safe.total), strong = true),
         ).filterIndexed { i, x -> i == 0 || x.strong || x.amount != f.money(0) },
-        t("Divided by the %1 days until your salary on %2, counting today, this gives %3 a day.", f.digits("${safe.daysRemaining}"), f.date(safe.nextSalary), f.money(safe.dailyAllowance)),
+        t("Divided by %1 days, with today and your payday on %2 included, this gives %3 a day.", f.digits("${safe.daysRemaining}"), f.date(safe.nextSalary), f.money(safe.dailyAllowance)),
     ) { math = false }
 }
 

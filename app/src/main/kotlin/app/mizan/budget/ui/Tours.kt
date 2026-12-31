@@ -66,7 +66,7 @@ private const val FIRST = "The basics"
 private val basics = listOf(
     TourStop("Home", "Safe to spend, your accounts and your latest entries. Hold a card to move or hide it, and add others with the pencil at the top.", Icons.Rounded.Edit, 0xFF1F8A5F, "home", FIRST),
     TourStop("Add an entry", "Tap the + for an expense. Hold it for income, savings, a transfer, your voice, a photo of a receipt, or a shared bill.", Icons.Rounded.Add, 0xFF1F8A5F, "add", FIRST),
-    TourStop("Entries", "Everything you wrote down, the newest first. Search by word or amount, filter by date or category, and tap an entry to change it.", Icons.AutoMirrored.Rounded.List, 0xFF4A6FA5, "transactions", FIRST),
+    TourStop("Entries", "Everything you wrote down, the newest first, with bills that wait to be paid at the top. Search by word or amount, filter by date or category, and tap an entry to change it.", Icons.AutoMirrored.Rounded.List, 0xFF4A6FA5, "transactions", FIRST),
     TourStop("Payday", "On your payday Mizan asks whether the salary is in. One tap adds it, pays what is due and puts savings aside. Late this month? Give the new day, and it asks again then.", Icons.Rounded.Payments, 0xFF1F8A5F, "payday", FIRST),
     TourStop("Bottom bar", "Four places of your choice, two on each side of the +. Hold any of them to exchange it for another page or tool.", Icons.Rounded.SwapHoriz, 0xFF4A6FA5, "bottombar", FIRST),
 )
@@ -81,7 +81,7 @@ internal val tourTexts: Map<String, String> = mapOf(
     "subscriptions" to "Everything that renews: price, next day, end day and several reminders. Attach an invoice and Mizan reads it, writes the payment down and helps you renew.",
     "recurring" to "Salary, rent, generator, internet. Write them down once, and Mizan keeps the money for them out of Safe to spend.",
     "commitments" to "Things you pay in parts, and savings circles where each month somebody else gets the pot.",
-    "debts" to "What you owe, what it costs, and when it is gone. Compare paying the smallest first with paying the most expensive first.",
+    "debts" to "What you owe and what others owe you, with every payment. Pay a part or mark it repaid with one tap, and compare which debt to clear first.",
     "goals" to "Save for something you want, or spread a yearly bill over the months before it.",
     "categories" to "What your categories are called, how they look, their order, and which of them you see. Add ready ones with one tap.",
     "whatif" to "Type a price and see what is left to spend after it, and whether your balance holds for a month.",
@@ -98,7 +98,7 @@ internal val tourTexts: Map<String, String> = mapOf(
     "year" to "Your year on one page, with a picture you can share. It shows no amounts.",
     "scan" to "Take a photo of a receipt. Shop, date, amount and category are read on your phone, and nothing is uploaded.",
     "receipts" to "All receipts in one place, searchable by any word on them, with a reminder before a warranty ends.",
-    "assets" to "Gold by karat, silver, coins and shares with live prices, as part of what you own.",
+    "assets" to "Coins, gold, silver and shares with live prices: what you gained, what you paid on average, your purchases and sales, and alerts for a price.",
     "zakat" to "Nisab, what counts, what you owe, and the Hijri day it is due.",
     "rates" to "The official rate and the one of the street market. Accounts in other currencies follow the one you choose.",
     "outings" to "Share a restaurant bill with tax, tip and discounts, and see who pays whom.",

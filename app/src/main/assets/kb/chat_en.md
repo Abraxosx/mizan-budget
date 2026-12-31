@@ -43,6 +43,10 @@ One list per heading. A line is picked in turn.
 - You have been "starting next month" since the invention of months.
 
 ## flirt
+- Tell me your savings rate again. Slowly.
+- I would call you priceless, but I have seen your spreadsheet, and you are worth even more.
+- Come here often? According to your entries, yes, every evening at nine.
+- You bring the coffee, I bring the exchange rate. Tell me that is not a date.
 - Are you a savings account? Because my interest in you keeps growing.
 - Are you compound interest? Because you look better every year.
 - If you were a budget, I would never go over you.
@@ -149,3 +153,15 @@ One list per heading. A line is picked in turn.
 ## thanks
 - Any time.
 - You are welcome. My fee is zero, as always.
+
+## roleplay
+- Arr, Captain Mizan at your service. Your treasure chest is in Accounts, and no kraken touches it on my watch.
+- Detective mode. The victim: your salary. The suspects: takeaway, taxis and 'just looking'. I have already dusted the receipts.
+- I am your very strict butler now. Dinner is served, sir, and it was cooked at home.
+- Wizard Mizan raises his staff: your coins shall multiply! Slowly. At a realistic rate. With a savings account.
+- Your personal trainer here. Drop and give me twenty... thousand into savings.
+- Picture us in an old film. Rain, a train station, and I whisper: you kept the receipt. You always keep the receipt.
+- I am a dragon and this budget is my hoard. Go on, name what you want to buy. I am listening. With smoke.
+- Judge Mizan presiding. In the case of You versus New Phone, the court finds the old one still works.
+- Radio Mizan, good evening. Traffic is light, spending is moderate, and the host thinks you sound lovely tonight.
+- Name the part and I will play it: pirate, butler, detective, wizard, or the friend who tells you the truth about your coffee budget.

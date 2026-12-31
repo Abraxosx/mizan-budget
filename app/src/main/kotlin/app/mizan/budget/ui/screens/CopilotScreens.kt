@@ -162,6 +162,8 @@ data class ChatTurn(
     val id: Int, val question: String, val answer: CopilotAnswer? = null, val reworded: String? = null, val asked: String = question, val free: Boolean = false,
     /** What was carried out: the place of the button and the name under which it can be taken back. */
     val done: Pair<Int, String>? = null, val undone: Boolean = false, val busy: Boolean = false, val problem: String? = null,
+    /** A question about the world that Wikipedia may know, and what it said. */
+    val lookup: Boolean = false, val source: String? = null,
 )
 
 /** Where a spoken conversation stands. */
@@ -242,6 +244,10 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
                 set { it.copy(answer = CopilotAnswer(listOf(Msg("I can do that when you name the thing, and the amount if there is one. For example:")), proposals = about, next = tries)) }
                 return@work
             }
+            // Anything else about the world can be looked up, once somebody wants that.
+            val world = copilot.general(question) && copilot.defined(question) == null && (answer.open || answer.articles.isNotEmpty() || answer.breakdown.isEmpty() && answer.entries.isEmpty() && answer.chart == null && answer.go == null)
+            if (world && answer.open && s.settings.webAnswers && look(id, question, f)) return@work
+            if (world) set { it.copy(lookup = true) }
             before = full
             // A page of the help was the closest thing to an order. Then the ways to say it stand below.
             val ordered = answer.articles.isNotEmpty() && answer.next.isEmpty() && WISH.find(Numerals.clean(question).trim())?.range?.first == 0
@@ -252,6 +258,20 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
             if (!s.settings.hideBalances) llm.reword(question, facts, language)?.let { text -> set { it.copy(reworded = text) } }
         }
     }
+
+    /** One question goes to Wikipedia, and only that question. After the first time by hand it happens by itself. */
+    fun lookUp(id: Int, f: Formatter) = work {
+        val t = state.value.firstOrNull { it.id == id } ?: return@work
+        state.update { l -> l.map { if (it.id == id) it.copy(lookup = false, busy = true) else it } }
+        settings.update { it.copy(webAnswers = true) }
+        try { if (!look(id, t.question, f)) app.mizan.budget.ui.Messages.show("Wikipedia knows nothing about this. Try other words.") } finally { state.update { l -> l.map { if (it.id == id) it.copy(busy = false) else it } } }
+    }
+    private suspend fun look(id: Int, question: String, f: Formatter): Boolean {
+        val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { web.look(question, f.strings.language) } ?: return false
+        state.update { l -> l.map { if (it.id == id) it.copy(answer = CopilotAnswer(emptyList()), reworded = found.text, source = found.title, lookup = false) else it } }
+        return true
+    }
+    private val web = app.mizan.budget.platform.WebAnswers()
 
     // ---- talking
 
@@ -351,7 +371,7 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
         is RecurringItem -> s.context.recurring.firstOrNull { it.id == x.id }
         is Category -> s.category(x.id)
         is Goal -> s.context.goals.firstOrNull { it.id == x.id }
-        is Debt -> s.context.debts.firstOrNull { it.id == x.id }
+        is Debt -> (s.context.debts + s.lent).firstOrNull { it.id == x.id }
         is Account -> s.account(x.id)
         is ShoppingItem -> r.items.firstOrNull { it.id == x.id }
         else -> null
@@ -564,6 +584,8 @@ fun AnswerCard(a: CopilotAnswer, reworded: String?, f: Formatter, plan: PlanView
             ListRow(x.payee.ifBlank { x.note.ifBlank { f.t(if (x.type == TxType.TRANSFER) "Transfer" else "Entry") } }, Modifier.testTag("answer_entry"), subtitle = listOfNotNull(f.date(x.date), note).joinToString(" · "), onClick = { go("tx/${x.id}") }, trailing = { Text(f.money(x.amount, x.currency), style = MaterialTheme.typography.titleSmall) })
         }
         a.look?.let { x -> VSpace(8.dp); OutlinedButton({ open(x) }, Modifier.fillMaxWidth().testTag("answer_all")) { Text(t("Show all of them")) } }
+        turn?.source?.let { Hint(t("From Wikipedia: %1", it), Modifier.padding(top = 8.dp).testTag("answer_source")) }
+        if (turn?.lookup == true && vm != null) { VSpace(8.dp); OutlinedButton({ vm.lookUp(turn.id, f) }, Modifier.fillMaxWidth().testTag("look_up")) { Text(t("Look it up on Wikipedia")) }; Hint(t("Only this question is sent, never your figures.")) }
         a.proposals.forEachIndexed { i, p ->
             VSpace(8.dp)
             if (p is ActionProposal.Apply) { if (turn != null && vm != null) ApplyCard(p, i, a.proposals.count { it is ActionProposal.Apply } > 1, turn, vm, f, go); return@forEachIndexed }

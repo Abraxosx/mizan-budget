@@ -807,6 +807,7 @@ fun AssistantScreen(s: FinanceState, app: AppViewModel, vm: ToolsViewModel, onBa
     Screen(t("Assistant"), onBack, help = HelpPage.ASSISTANT) { inner ->
         ScreenList(inner) {
             item { SectionCard { CardTitle(t("Built-in assistant")); Text(t("Always on. It answers from your own entries and the built-in help, with exact calculations, draws the charts you ask for and tells jokes. Nothing to download."), style = MaterialTheme.typography.bodyMedium) } }
+            item { SectionCard { SwitchRow(t("Look things up on Wikipedia"), s.settings.webAnswers, t("Questions about the world are answered from there. Only the question itself is sent, never your figures.")) { v -> app.update { it.copy(webAnswers = v) } } } }
             item { SectionCard {
                 CardTitle(t("Free chat (optional)"))
                 Text(t("Turns the assistant into a free chat partner for any question, from finance to fun facts. It runs on this phone, so nobody reads along. It needs about 1.6 GB of storage and is downloaded from Hugging Face, on Wi-Fi only. Mizan still works out every figure about your money itself."), style = MaterialTheme.typography.bodyMedium)

@@ -118,6 +118,24 @@ class MigrationTest {
         }
     }
 
+    /** Debts keep what is owed, and what an older version switched off by mistake is on again. What was paused or is over stays off. */
+    @Test
+    fun loansAndCoinsGetTheirTables() {
+        val helper = androidx.room.testing.MigrationTestHelper(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(), MizanDatabase::class.java)
+        val today = app.mizan.budget.data.Clock.today()
+        helper.createDatabase("migration-fourteen", 13).use { old ->
+            old.execSQL("INSERT INTO accounts (id, name, type, currency, openingBalance, color, archived, includeInNetWorth, includeInSafeToSpend, includeInStats, sortOrder, pinned, savings) VALUES (1, 'Cash', 'CASH', 'IQD', 100, 0, 0, 1, 1, 1, 0, 0, 0)")
+            for (i in 1..3) old.execSQL("INSERT INTO recurring (id, name, type, amount, accountId, frequency, intervalCount, anchor, nextDate, autoPost, subscription, active, note, averaging) VALUES ($i, 'S$i', 'EXPENSE', 9, 1, 'MONTHLY', 1, '2026-01-01', '2027-01-01', 1, 1, 0, '', 0)")
+            for ((i, paused, end) in listOf(Triple(1, "NULL", today.plusDays(9)), Triple(2, "'2026-12-01'", today.plusDays(9)), Triple(3, "NULL", today.plusDays(-9)))) old.execSQL("INSERT INTO subscriptions (recurringId, preset, pausedOn, remindDays, endsOn, reminders) VALUES ($i, '', $paused, 0, '$end', '')")
+            old.execSQL("INSERT INTO debts (id, name, balance, aprBps, minimum, original) VALUES (1, 'Car', 900, 0, 50, 1000)")
+        }
+        helper.runMigrationsAndValidate("migration-fourteen", 14, true, *MizanDatabase.MIGRATIONS).use { new ->
+            new.query("SELECT active FROM recurring ORDER BY id").use { c -> assertEquals(listOf("1", "0", "0"), buildList { while (c.moveToNext()) add(c.getString(0)) }) }
+            new.query("SELECT balance, original, lent, currency FROM debts").use { c -> c.moveToNext(); assertEquals(listOf("900", "1000", "0", ""), List(4, c::getString)) }
+            for (t in listOf("debt_payments", "asset_trades", "asset_market", "asset_prices", "asset_watch")) new.query("SELECT COUNT(*) FROM $t").use { c -> c.moveToNext(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
     @Test
     fun theTableListMatchesTheDatabase() {
         val internal = setOf("android_metadata", "room_master_table", "sqlite_sequence")

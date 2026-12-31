@@ -10,7 +10,7 @@ class SmallTalk(text: String) {
     }
 
     enum class Topic(val list: String, /** The model never answers these, however it is set up. */ val fixed: Boolean = false) {
-        CRISIS("crisis", true), SEXUAL("sexual", true), COIN("coin", true), DICE("dice", true), SWEAR("swear"), ROAST("roast"), FLIRT("flirt"), JOKE("joke"), FACT("fact"), RIDDLE("riddle"), BORED("bored"),
+        CRISIS("crisis", true), SEXUAL("sexual", true), COIN("coin", true), DICE("dice", true), SWEAR("swear"), ROAST("roast"), FLIRT("flirt"), ROLEPLAY("roleplay"), JOKE("joke"), FACT("fact"), RIDDLE("riddle"), BORED("bored"),
         LOVE("love"), HOW("how"), WHO("who"), MORNING("morning"), NIGHT("night"), SAD("sad"), COMPLIMENT("compliment"), MOTIVATE("motivate"), THANKS("thanks"),
     }
 
@@ -44,6 +44,7 @@ class SmallTalk(text: String) {
             Topic.SWEAR to listOf("swear", "curse", "cuss", "swear at me", "curse at me", "use bad words", "bad words", "اشتم", "اشتمني", "سبني"),
             Topic.ROAST to listOf("roast", "roast me", "insult me", "make fun of me", "be mean", "be brutal", "brutally honest", "انتقدني", "اسخر مني"),
             Topic.FLIRT to listOf("flirt", "flirt with me", "pick up line", "pickup line", "pick-up line", "hit on me", "you're cute", "you are cute", "youre cute", "hey handsome", "hey beautiful", "hey gorgeous", "hey babe", "date me", "go on a date", "miss me", "do you like me", "are you single", "wink", "غازلني", "أنت حلو", "انت حلو", "يا حلو", "يا جميل", "غازل"),
+            Topic.ROLEPLAY to listOf("roleplay", "role play", "role-play", "pretend to be", "pretend you are", "pretend you're", "act like", "act as", "be a pirate", "play a character", "let's play a role", "تقمص", "مثل دور", "العب دور", "تظاهر بأنك"),
             Topic.JOKE to listOf("joke", "jokes", "make me laugh", "something funny", "be funny", "نكتة", "نكته", "اضحكني", "أضحكني"),
             Topic.FACT to listOf("fun fact", "fun facts", "a fact", "random fact", "did you know", "something interesting", "معلومة", "معلومه", "حقيقة ممتعة"),
             Topic.RIDDLE to listOf("riddle", "riddles", "لغز", "حزورة", "فزورة"),

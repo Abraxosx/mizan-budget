@@ -258,6 +258,8 @@ data class AppSettings(
     val viewCurrencies: String = "",
     /** Whether a year of prices is loaded for the coins somebody has. This asks the price list for each coin by its name. */
     val coinHistory: Boolean = false,
+    /** Whether questions about the world are looked up in Wikipedia at once. Off until somebody has done it once by hand. */
+    val webAnswers: Boolean = false,
     /** Which money the big card on Home counts: ALL, CASH or BANK. */
     val heroScope: String = "ALL",
     /** The assistant says its answers out loud in voice chat. */
@@ -399,6 +401,7 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             p[K_HIDDEN_TOOLS] = s.hiddenTools
             p[K_VIEW_CURRENCIES] = s.viewCurrencies
             p[K_COIN_HISTORY] = s.coinHistory
+            p[K_WEB_ANSWERS] = s.webAnswers
             p[K_HERO] = s.heroScope
             p[K_VOICE] = s.voiceReplies
             p[K_RATE] = s.speechRate
@@ -604,6 +607,7 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             hiddenTools = p[K_HIDDEN_TOOLS] ?: d.hiddenTools,
             viewCurrencies = p[K_VIEW_CURRENCIES] ?: d.viewCurrencies,
             coinHistory = p[K_COIN_HISTORY] ?: d.coinHistory,
+            webAnswers = p[K_WEB_ANSWERS] ?: d.webAnswers,
             heroScope = p[K_HERO] ?: d.heroScope,
             voiceReplies = p[K_VOICE] ?: d.voiceReplies,
             speechRate = p[K_RATE] ?: d.speechRate,
@@ -745,6 +749,7 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val K_MONEY_PLAN = string("money_plan")
         val K_HIDDEN_TOOLS = string("hidden_tools")
         val K_VIEW_CURRENCIES = string("view_currencies")
+        private val K_WEB_ANSWERS = booleanPreferencesKey("web_answers")
         private val K_COIN_HISTORY = booleanPreferencesKey("coin_history")
         val K_HERO = string("hero_scope")
         val K_VOICE = boolean("voice_replies")

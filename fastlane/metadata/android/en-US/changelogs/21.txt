@@ -1,0 +1,8 @@
+The daily figure now counts today and payday.
+- Ask Mizan does what you say: "make me a debt of 900 USD and take 100 monthly".
+- Debts and money lent, with part payments and one-tap Mark repaid.
+- Bills that wait are in Entries. One tap pays them.
+- Any currency for entries, plans, debts and subscriptions.
+- Investments: gains, average price, trade log, alerts.
+- Subscriptions keep their dates. Trials of any length.
+- Unfinished forms come back.

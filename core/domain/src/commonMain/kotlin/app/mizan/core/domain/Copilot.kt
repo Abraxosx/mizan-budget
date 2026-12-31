@@ -264,13 +264,19 @@ class Copilot(knowledge: KnowledgeBase) {
 
     /** [amount] is the figure found in the question, if any (for "can I buy a 300,000 phone"). */
     /** "What is depreciation?" and "the difference between budgets and categories" ask for an explanation, not for figures. */
-    internal fun defined(question: String): Article? {
+    fun defined(question: String): Article? {
         val q = KnowledgeBase.fold(question.lowercase().replace('’', '\'')).trim(' ', '?', '؟', '!', '.')
         if (Regex("\\b(?:my|i|this|last|next)\\b").containsMatchIn(q)) return null
         val tags = knowledge.articles.flatMap { a -> (a.tags + a.title).map { KnowledgeBase.fold(it.lowercase()).trim(' ', '?', '؟') to a } }
         if (COMPARING.containsMatchIn(q)) return tags.filter { (t, _) -> ' ' in t && hits(q, t, true) }.maxByOrNull { it.first.length }?.second
-        val what = MEANING.find(q)?.let { q.substring(it.range.last + 1).removeSuffix(" mean").trim() }?.takeIf { it.isNotEmpty() } ?: return null
+        val what = MEANING.find(q)?.let { q.substring(it.range.last + 1).removeSuffix(" mean").removeSuffix(" work").removeSuffix(" to me").trim() }?.takeIf { it.isNotEmpty() } ?: return null
         return tags.firstOrNull { it.first == what }?.second
+    }
+
+    /** "Who invented paper?": a question about the world, which neither the figures nor the help can answer. */
+    fun general(question: String): Boolean {
+        val q = question.lowercase().trim()
+        return WORLD.containsMatchIn(q) && !OWN.containsMatchIn(q)
     }
 
     /** "Make me a debt", "set up a rule", "take 50,000 a month": something is to be done, not told. */
@@ -897,9 +903,11 @@ class Copilot(knowledge: KnowledgeBase) {
 
     internal companion object {
         private val ORDERED = Regex("""^(?:please |can you |could you |i want(?: you)? to |من فضلك )*(?:make|create|add|set up|setup|set|delete|remove|cancel|edit|change|update|rename|pause|resume|reactivate|deduct|take|transfer|schedule|automate|register|always|whenever|when i|every (?:month|week|day|year)|أضف|اضف|أنشئ|انشئ|احذف|امسح|غيّر|غير|عدّل|عدل|اجعل|سوي|كل ما|كلما)(?![\p{L}])(?=.*\b(?:debts?|loans?|installments?|mortgage|rules?|subscriptions?|bills?|expenses?|incomes?|entry|entries|accounts?|categor(?:y|ies)|goals?|limits?|shortcuts?|monthly|months|reminders?|circles?|theme|toolbar|home)\b|.*(?:دين|قرض|قسط|أقساط|قاعدة|اشتراك|فاتورة|مصروف|حساب|فئة|هدف|حد|شهر))""")
+        private val WORLD = Regex("""^(?:who|what|when|where|why|how|which|is|are|was|were|does|did|can|tell me|من|ما|متى|أين|اين|لماذا|كيف|كم|هل)(?![\p{L}])""")
+        private val OWN = Regex("""\b(?:my|mine|me|i|i'm|we|our|mizan|app|today|spend|spent|budget|limit|account|entry|entries)\b|ميزان|راتبي|حسابي|صرفت|عندي""")
         private val TOLD = Regex("""\b(?:chart|graph|pie|plot|report|joke|laugh|sense|up my mind|plan|summary|forecast|sure|unused|50/30/20|budgets? for me|difference)\b|رسم|مخطط|تقرير|نكتة""")
-        private val COMPARING = Regex("difference between|differ from|\\bvs\\b|\\bversus\\b|الفرق بين")
-        private val MEANING = Regex("^(?:what is|what's|whats|what are|what does|define|explain|meaning of|ما هو|ما هي|ما معني|اشرح|عرف)(?: an?| the)? ")
+        private val COMPARING = Regex("difference between|(?:credit|debit) card or|differ from|\\bvs\\b|\\bversus\\b|الفرق بين")
+        private val MEANING = Regex("^(?:what is|what's|whats|what are|what does|how does|how do|tell me about|teach me about|define|explain|meaning of|ما هو|ما هي|ما معني|اشرح|عرف)(?: an?| the)? ")
         private val MONTHS = listOf("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
         private val GREETINGS = setOf("hi", "hello", "hey", "thanks", "thank you", "help", "what can you do", "what can i ask")
         private val ENTRY = Regex("""^(?:i\s+)?(?:paid|bought|spent|add)\b.*\d""")

@@ -105,10 +105,11 @@ fun AccountsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go:
                 val counted = active.filter { it.account.includeInNetWorth }
                 HeroCard {
                     HeroText(t("Net worth"), style = MaterialTheme.typography.titleMedium)
-                    BigMoney(s.context.netWorth, Modifier.testTag("net_worth"), color = LocalContentColor.current)
-                    HeroText(t("You own %1 and owe %2.", f.money(counted.filter { it.base > 0 }.sumOf { it.base }), f.money(-counted.filter { it.base < 0 }.sumOf { it.base })))
+                    s.shown("accounts", s.context.netWorth, s.settings.baseCurrency).let { (v, c) -> BigMoney(v, Modifier.testTag("net_worth"), currency = c, color = LocalContentColor.current) }
+                    HeroText(t("You own %1 and owe %2.", app.mizan.budget.ui.sectionMoney(s, "accounts", counted.filter { it.base > 0 }.sumOf { it.base }, s.settings.baseCurrency), app.mizan.budget.ui.sectionMoney(s, "accounts", -counted.filter { it.base < 0 }.sumOf { it.base }, s.settings.baseCurrency)))
                     if (history.size > 2) TrendChart(history, f.month(s.today.withDayClamped(1).plusMonths(1 - history.size)), t("Now"), Modifier.padding(top = 12.dp), 80.dp, color = LocalContentColor.current)
                 }
+                Row(Modifier.padding(top = 10.dp)) { app.mizan.budget.ui.ViewCurrency("accounts", s, go) }
             }
             if (groups.count { (_, l) -> l.sumOf { it.base } > 0 } > 1) item(key = "shares") {
                 SectionCard {
@@ -158,7 +159,7 @@ private fun AccountRow(b: AccountBalance, s: FinanceState, onClick: () -> Unit) 
         b.account.name, onClick = onClick,
         subtitle = listOfNotNull(f.t(accountTypeName(b.account.type)), if (b.projected != b.current) f.t("After pending entries: %1", f.money(b.projected, b.account.currency)) else null, day?.let { f.t("today %1", f.money(it, b.account.currency, signed = true)) }).joinToString(" · "),
         leading = { AccountMark(b.account, s) },
-        trailing = { Column(horizontalAlignment = Alignment.End) { MoneyText(b.current, currency = b.account.currency, color = if (b.current < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface); if (b.account.currency != s.settings.baseCurrency) Hint(f.money(b.base)) } },
+        trailing = { Column(horizontalAlignment = Alignment.End) { val shown = s.shown("accounts", b.current, b.account.currency); MoneyText(shown.first, currency = shown.second, color = if (b.current < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface); if (shown.second != b.account.currency) Hint(f.money(b.current, b.account.currency)) else if (b.account.currency != s.settings.baseCurrency) Hint(f.money(b.base)) } },
     )
 }
 

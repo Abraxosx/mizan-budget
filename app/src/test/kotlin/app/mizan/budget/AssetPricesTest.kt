@@ -38,11 +38,12 @@ import org.robolectric.annotation.Config
 object FakePrices : Web {
     var online = true
     override fun load(url: String, body: String?, headers: Map<String, String>): String = if (!online) throw IOException("offline") else when {
-        "coingecko" in url -> """{"bitcoin":{"usd":50000,"usd_24h_change":25.0},"shiba-inu":{"usd":3.19e-6,"usd_24h_change":-1.5}}"""
+        "market_chart" in url -> """{"prices":[[1764547200000,40000.5],[1764633600000,41000]]}"""
+        "coingecko" in url -> """[{"id":"bitcoin","name":"Bitcoin","current_price":50000,"market_cap":1000000000000,"market_cap_rank":1,"ath":126000,"price_change_percentage_24h":24.0,"price_change_percentage_24h_in_currency":25.0,"price_change_percentage_7d_in_currency":-20.0,"price_change_percentage_30d_in_currency":null,"price_change_percentage_1y_in_currency":100.0},{"id":"shiba-inu","current_price":3.19e-6,"price_change_percentage_24h":-1.5}]"""
         "coinbase" in url -> """{"data":{"currency":"USD","rates":{"BTC":"0.0000201","TON":"1.25","NOPE":"0"}}}"""
         "gold-api.com/price/XAU" in url -> """{"currency":"USD","name":"Gold","price":3110.34768,"symbol":"XAU"}"""
         "gold-api.com/price/XAG" in url -> """{"currency":"USD","name":"Silver","price":31.1034768,"symbol":"XAG"}"""
-        "chart/AAPL" in url -> """{"chart":{"result":[{"meta":{"currency":"USD","symbol":"AAPL","regularMarketPrice":330.0,"regularMarketChangePercent":10.0,"longName":"Apple Inc."}}]}}"""
+        "chart/AAPL" in url -> """{"chart":{"result":[{"meta":{"currency":"USD","symbol":"AAPL","regularMarketPrice":330.0,"regularMarketChangePercent":10.0,"longName":"Apple Inc."},"timestamp":[1735600000,1764500000,1766400000,1766900000],"indicators":{"quote":[{"close":[200.0,300.0,null,310.5]}]}}]}}"""
         "chart/VOD.L" in url -> """{"chart":{"result":[{"meta":{"currency":"GBp","regularMarketPrice":95.5}}]}}"""
         "chart/" in url -> throw SecureHttp.HttpException(404)
         "mempool" in url || "litecoinspace" in url -> """{"chain_stats":{"funded_txo_sum":1687988597,"spent_txo_sum":1287005839}}"""
@@ -69,6 +70,8 @@ class AssetPricesTest {
         val c = p.coins()
         assertEquals(50_000_000_000_000, c.getValue("BTC").price)
         assertEquals(40_000_000_000_000, c.getValue("BTC").before)
+        c.getValue("BTC").earlier!!.let { assertEquals(listOf(62_500_000_000_000, 0L, 25_000_000_000_000, 126_000_000_000_000, 1_000_000_000_000L, 1), listOf(it.week, it.month, it.year, it.high, it.cap, it.rank)) }
+        assertEquals(listOf(40_000_500_000_000, 41_000_000_000_000), p.coinYear("bitcoin").map { it.second })
         assertEquals(3_190, c.getValue("SHIB").price)
         assertEquals(800_000_000, c.getValue("TON").price)
         assertTrue("NOPE" !in c)
@@ -76,6 +79,7 @@ class AssetPricesTest {
         assertEquals(1_000_000_000, p.metal("XAG").price)
         assertEquals("Apple Inc.", p.stock("AAPL")!!.name)
         assertEquals(300_000_000_000, p.stock("AAPL")!!.before)
+        assertEquals(listOf(200L, 300L, 310L), p.stock("AAPL")!!.days.map { it.second / 1_000_000_000 })
         assertEquals("GBP" to 955_000_000L, p.stock("VOD.L")!!.let { it.currency to it.price })
         assertNull(p.stock("../secret"))
     }

@@ -372,10 +372,11 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, settings: app.mizan.budget
     var editing by remember { mutableStateOf<app.mizan.core.domain.Goal?>(null) }
     var adding by remember { mutableStateOf<app.mizan.core.domain.Goal?>(null) }
     var aiming by remember { mutableStateOf<app.mizan.core.domain.Goal?>(null) }
-    aiming?.let { g -> NumberSheet(t("Target") + " · " + g.name, g.target, s.settings.baseCurrency, { aiming = null }) { v -> plan.saveGoal(g.copy(target = v)) {} } }
+    aiming?.let { g -> val own = g.foreign; NumberSheet(t("Target") + " · " + g.name, own?.amount ?: g.target, own?.currency ?: s.settings.baseCurrency, { aiming = null }) { v -> plan.saveGoal(if (own != null) g.copy(foreign = own.copy(amount = v), target = s.convert(v, own.currency, s.settings.baseCurrency) ?: g.target) else g.copy(target = v)) {} } }
     val fresh = app.mizan.core.domain.Goal(name = "", kind = app.mizan.core.domain.GoalKind.SAVINGS, target = 0, accountId = s.activeAccounts.firstOrNull { it.savings }?.id)
     Screen(t("Goals"), onBack, help = HelpPage.SAVINGS, add = AddAction("Add goal", "page_add") { editing = fresh }) { inner ->
         ScreenList(inner) {
+            if (editing == null) item(key = "draft") { app.mizan.budget.ui.DraftCard("goal:0") { editing = fresh } }
             if (s.context.goals.isEmpty()) item { EmptyState(Icons.Rounded.Flag, t("No goals yet"), t("Save for something you want, or spread a yearly bill over the months before it.")) }
             s.context.goals.forEach { g ->
                 item(key = g.id) {
@@ -387,7 +388,7 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, settings: app.mizan.budget
                         VSpace(8.dp)
                         BudgetBar(MoneyMath.ratioBps(g.saved, g.target) ?: 0, null, BudgetLevel.OK, own = app.mizan.budget.ui.itemStyle(app.mizan.budget.data.Styled.GOAL, g.id).let { o -> (o?.color?.takeIf { it != 0 } ?: g.color.takeIf { it != 0 })?.let { barPaint(Color(it), o) } })
                         VSpace(4.dp)
-                        Text(t("%1 of %2", f.money(g.saved), f.money(g.target)), Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = f.t("Change the target")) { aiming = g }.padding(vertical = 4.dp).testTag("goal_target_${g.name}"), style = MaterialTheme.typography.bodyMedium)
+                        Text(g.foreign.let { x -> t("%1 of %2", if (x == null) f.money(g.saved) else f.money(s.convert(g.saved, s.settings.baseCurrency, x.currency) ?: 0, x.currency), if (x == null) f.money(g.target) else f.money(x.amount, x.currency)) }, Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = f.t("Change the target")) { aiming = g }.padding(vertical = 4.dp).testTag("goal_target_${g.name}"), style = MaterialTheme.typography.bodyMedium)
                         milestone(MoneyMath.ratioBps(g.saved, g.target) ?: 0)?.let { Text(t(it), style = MaterialTheme.typography.labelLarge, color = moneyColors.income) }
                         if (g.saved < g.target) Hint(if (monthly > 0 && eta != null) t("%1 a month gets you there in %2", f.money(monthly), f.month(eta)) else t("Set a monthly amount or a due date to see when you get there."))
                         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { LinkButton({ onSave(g.id) }) { Text(t("Put in savings")) }; LinkButton({ adding = g }) { Text(t("Correct the amount")) } }
@@ -399,25 +400,28 @@ fun GoalsScreen(s: FinanceState, plan: PlanViewModel, settings: app.mizan.budget
             item { SectionCard { CardTitle(t("Save up for your bills"), action = t("Set up"), onAction = { plan.planSinkingFunds {} }); Hint(t("Sets money aside every month for each bill that is due less often than monthly.")) } }
         }
     }
-    editing?.let { g ->
+    editing?.let { g -> app.mizan.budget.ui.DraftForm("goal:${g.id}") { draft ->
+        val base = s.settings.baseCurrency
+        var currency by rememberSaveable { mutableStateOf(g.foreign?.currency ?: base) }
         var name by rememberSaveable { mutableStateOf(g.name) }
         var kind by rememberSaveable { mutableStateOf(g.kind) }
-        var target by rememberSaveable { mutableStateOf<Long?>(g.target) }
-        var monthly by rememberSaveable { mutableStateOf<Long?>(g.monthly) }
-        var due by remember { mutableStateOf(g.due) }
+        var target by rememberSaveable { mutableStateOf<Long?>(g.foreign?.amount ?: g.target) }
+        var monthly by rememberSaveable { mutableStateOf<Long?>(s.convert(g.monthly, base, g.foreign?.currency ?: base) ?: g.monthly) }
+        var due by rememberSaveable(stateSaver = app.mizan.budget.ui.DaySaver) { mutableStateOf(g.due) }
         var account by rememberSaveable { mutableStateOf(g.accountId) }
-        FormSheet(if (g.id == 0L) t("Add goal") else t("Edit goal"), { editing = null }, t("Save"), name.isNotBlank() && (target ?: 0) > 0, { plan.saveGoal(g.copy(name = name, kind = kind, target = target ?: 0, monthly = monthly ?: 0, due = due, accountId = account)) { editing = null } }, if (g.id == 0L) null else ({ plan.trash(TrashKind.GOAL, g.id, g.name); editing = null })) {
+        FormSheet(if (g.id == 0L) t("Add goal") else t("Edit goal"), { draft.leave { editing = null } }, t("Save"), name.isNotBlank() && (target ?: 0) > 0, { plan.saveGoal(g.copy(name = name, kind = kind, target = s.convert(target ?: 0, currency, base) ?: target ?: 0, monthly = s.convert(monthly ?: 0, currency, base) ?: monthly ?: 0, foreign = if (currency == base) null else app.mizan.core.domain.Foreign(target ?: 0, currency), due = due, accountId = account)) { draft.done { editing = null } } }, if (g.id == 0L) null else ({ plan.trash(TrashKind.GOAL, g.id, g.name); draft.done { editing = null } })) {
             TextBox(name, { name = it }, t("Name"))
             if (g.id == 0L && name.isBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { app.mizan.core.domain.Presets.goals.forEach { (n, icon, k) -> Chip(f.t(n), false, CategoryIcons.of(icon), Modifier.testTag("goal_$n")) { name = f.t(n); kind = k } } }
             app.mizan.budget.ui.look.StyleSection(app.mizan.budget.data.Styled.GOAL, g.id, g.color, name, ownColor = true)
             ChoiceChips(app.mizan.core.domain.GoalKind.entries.toList(), kind, { f.t(kindName(it)) }) { kind = it }
-            AmountBox(target, { target = it }, t("Target"), s.settings.baseCurrency)
-            AmountBox(monthly, { monthly = it }, t("Monthly amount (optional)"), s.settings.baseCurrency)
+            AmountBox(target, { target = it }, t("Target"), currency, Modifier.testTag("goal_target"))
+            app.mizan.budget.ui.CurrencyChips(currency, s) { currency = it }
+            AmountBox(monthly, { monthly = it }, t("Monthly amount (optional)"), currency)
             app.mizan.budget.ui.DateBox(t("Due date (optional)"), due, clearable = true) { due = it }
             app.mizan.budget.ui.Picker(t("Where is this money kept?"), s.activeAccounts, s.account(account), { it.name }, none = t("Not decided")) { account = it?.id }
             Hint(t("If it lies in a savings account, the savings total counts it only once."))
         }
-    }
+    } }
     adding?.let { g ->
         var amount by rememberSaveable { mutableStateOf<Long?>(null) }
         var note by rememberSaveable { mutableStateOf("") }

@@ -11,10 +11,10 @@ Four tabs around the +, of which each can be any page or tool; Home, Entries, In
 - **Ledger:** accounts in any currency, transfers, splits, shared bills, pending entries, receipts, tags, trash, audit log and an integrity check.
 - **Categories:** 30 ready ones with over 200 subcategories, such as fuel, leasing, parking and insurance under Car. Pick what fits, rename it, or add your own.
 - **Safe to spend** starts from the money that is really in the accounts, less what is due before the next salary, and says how much that is a day until then.
-- **Limits:** as an amount or as a percentage of the income, periods that follow your payday, rollover, sinking funds, goals, debts (snowball and avalanche), bills, and comparisons with 50/30/20, zero-based and pay-yourself-first.
+- **Limits:** as an amount or as a percentage of the income, periods that follow your payday, rollover, sinking funds, goals, debts and money lent with partial payments (snowball and avalanche), bills, and comparisons with 50/30/20, zero-based and pay-yourself-first.
 - **Shopping lists:** for the bazaar or the supermarket, with prices checked against the money that is left, and one tap to turn them into an expense.
 - **Buckets:** divide money across categories and subcategories. Every expense shows which bucket it comes out of, and a short one can be covered from another.
-- **Investments:** coins, gold (gram or mithqal, by karat), silver and shares with free live prices, homes and cars, gains, and read-only links to ten kinds of wallets and three exchanges.
+- **Investments:** coins, gold (gram or mithqal, by karat), silver and shares with free live prices, homes and cars, gains and average price, a log of purchases and sales, price alerts, and read-only links to ten kinds of wallets and three exchanges.
 - **Reports:** any span from this month to all time or your own dates: month by month with the change, categories, subcategories with their shares, and the exact entries behind every figure, with search, sorting and export.
 - **My outings:** a restaurant bill from a photo with quantities, tax, service, tip and discount, checked against its total. Tap who had what, by plate, share, percent or amount; several people can have paid; tags such as No alcohol; the fewest payments, also in parts. Share it live and everybody taps their own dishes on their own phone, end-to-end encrypted.
 - **Subscriptions:** ready names, cost in a year, a calendar of renewals, free trials, price increases, pause and resume.

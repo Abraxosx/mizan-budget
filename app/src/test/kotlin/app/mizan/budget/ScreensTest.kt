@@ -123,6 +123,7 @@ import app.mizan.budget.ui.screens.CardsScreen
 import app.mizan.budget.ui.screens.CashCheckScreen
 import app.mizan.budget.ui.screens.ChangesScreen
 import app.mizan.budget.ui.screens.CommitmentsScreen
+import app.mizan.budget.ui.screens.DebtsScreen
 import app.mizan.budget.ui.screens.CopilotScreen
 import app.mizan.budget.ui.screens.CopilotViewModel
 import app.mizan.budget.ui.screens.CrashQuestion
@@ -752,9 +753,9 @@ class ScreensTest {
 
     @Test
     fun investmentsCountInTheNetWorth() {
-        val wealth = WealthViewModel(application.koin.get(), AssetUpdater(testContext(), application.koin.get(), ledger, application.koin.get<RoomFxRepository>(), settings, FakePrices, NoSeal), ledger, settings, application.koin.get<RoomFxRepository>(), application.koin.get(), application.koin.get())
+        val wealth = WealthViewModel(application.koin.get(), AssetUpdater(testContext(), application.koin.get(), ledger, application.koin.get<RoomFxRepository>(), settings, FakePrices, NoSeal), ledger, settings, application.koin.get<RoomFxRepository>(), application.koin.get(), application.koin.get(), testContext())
         val before = waitState().context.netWorth
-        show { s -> InvestmentsScreen(s, wealth) {} }
+        show { s -> InvestmentsScreen(s, wealth, onBack = {}) }
         sees("Nothing here yet")
         rule.onNodeWithTag("add_asset").performClick()
         waitFor(hasTestTag("coin_search"))
@@ -1837,7 +1838,7 @@ class ScreensTest {
         rule.onNodeWithTag("salary_in_3").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); !open && app.ui.value!!.finance!!.settings.nextSalaryPromptDate == today.plusDays(3).epochDay }
         val s = app.ui.value!!.finance!!
-        assertEquals(false, s.asksForSalary); assertEquals(today.plusDays(3), s.context.safe.nextSalary); assertEquals(3, s.context.safe.daysRemaining); assertEquals(maxOf(0L, s.context.safe.total) / 3, s.context.safe.dailyAllowance)
+        assertEquals(false, s.asksForSalary); assertEquals(today.plusDays(3), s.context.safe.nextSalary); assertEquals(4, s.context.safe.daysRemaining); assertEquals(maxOf(0L, s.context.safe.total) / 4, s.context.safe.dailyAllowance)
     }
 
     @Test
@@ -1853,14 +1854,58 @@ class ScreensTest {
         rule.onNodeWithTag("form_save").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.let { s -> s.subscriptions[s.context.recurring.first { it.name == "Phone plan" }.id]?.endsOn != null } }
         val s = app.ui.value!!.finance!!; val r = s.context.recurring.first { it.name == "Phone plan" }
-        assertEquals(setOf(7, 3, 1, 0), s.subscriptions.getValue(r.id).reminders); assertEquals(false, r.active)
-        // Renewed with one tap: the payment is there and the next time begins.
+        assertEquals(setOf(7, 3, 1, 0), s.subscriptions.getValue(r.id).reminders); assertEquals(true, r.active)
+        fun plan() = app.ui.value!!.finance!!.context.recurring.first { it.name == "Phone plan" }
+        // Paused and only reactivated: on again, with the same day, and nothing is paid.
         val before = balanceOf("Bank account")
         roll("pause_Phone plan"); rule.onNodeWithTag("pause_Phone plan").performClick()
-        waitFor(hasTestTag("renew_pay")); rule.saveScreenshot("subscription_renew")
+        rule.waitUntil(WAIT) { rule.waitForIdle(); !plan().active }
+        roll("pause_Phone plan"); rule.onNodeWithTag("pause_Phone plan").performClick()
+        waitFor(hasTestTag("renew_free")); rule.saveScreenshot("subscription_renew")
+        rule.onNodeWithTag("renew_free").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); plan().active }
+        assertEquals(r.nextDate, plan().nextDate); assertEquals(before, balanceOf("Bank account"))
+        // With a payment: it is there, and the next time begins.
+        roll("pause_Phone plan"); rule.onNodeWithTag("pause_Phone plan").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); !plan().active }
+        roll("pause_Phone plan"); rule.onNodeWithTag("pause_Phone plan").performClick()
+        waitFor(hasTestTag("renew_pay"))
         rule.onNodeWithTag("renew_pay").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); balanceOf("Bank account") == before - 25_000L }
         assertEquals(r.id, runBlocking { ledger.transactions().first() }.first { it.amount == -25_000L && it.date == Clock.today() }.recurringId)
+    }
+
+    /** What was typed into a long form waits, also when its page is left. Quick Add starts fresh every time. */
+    @Test
+    fun aFormThatWasLeftComesBackAndQuickAddDoesNot() {
+        var there by mutableStateOf(true)
+        show { s -> if (there) DebtsScreen(s, plan, {}); QuickAddHost(quick, s) }
+        waitFor(hasTestTag("add_debt")); rule.onNodeWithTag("add_debt").performClick()
+        waitFor(hasTestTag("debt_name")); rule.waitUntil(WAIT) { rule.mainClock.advanceTimeBy(300); true }
+        rule.onNodeWithTag("debt_name").performScrollTo().performTextInput("Ahmed"); rule.onNodeWithTag("debt_amount").performScrollTo().performTextInput("250000")
+        rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle()
+        rule.runOnIdle { there = false }; rule.waitForIdle(); rule.runOnIdle { there = true }
+        waitFor(hasTestTag("draft_card")); rule.saveScreenshot("draft_waits"); rule.onNodeWithTag("draft_card").performClick()
+        waitFor(hasTestTag("clear_draft")); sees("Ahmed"); rule.saveScreenshot("draft_back")
+        rule.onNodeWithTag("clear_draft").performScrollTo().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); rule.onAllNodes(hasText("Ahmed")).fetchSemanticsNodes().isEmpty() }
+        rule.runOnIdle { there = false }; rule.waitForIdle()
+
+        rule.runOnIdle { quick.openNew() }; waitFor(hasTestTag("quick_save")); type(listOf("4", "5", "000"))
+        rule.runOnIdle { quick.close() }; rule.waitUntil(WAIT) { rule.waitForIdle(); !quick.ui.value.open }
+        rule.runOnIdle { quick.openNew() }; waitFor(hasTestTag("quick_save")); rule.runOnIdle { assertEquals("", quick.ui.value.expression) }
+    }
+
+    @Test
+    fun aBillThatWaitsIsPaidFromTheEntries() {
+        runBlocking { application.koin.get<RoomPlanningRepository>().saveRecurring(RecurringItem(name = "Water", type = TxType.EXPENSE, amount = 15_000, accountId = waitState().accounts.first { it.name == "Bank account" }.id, recurrence = Recurrence(Frequency.MONTHLY, 1, Clock.today().plusDays(1)), nextDate = Clock.today().plusDays(1), autoPost = false)) }
+        val before = balanceOf("Bank account")
+        show { s -> TransactionsScreen(s, transactions, quick, PaddingValues(), wide = false, onBack = null, plan = plan) {} }
+        waitFor(hasTestTag("pay_now_Water")); inBothThemes("entries_pending")
+        rule.onNodeWithTag("pay_now_Water").performScrollTo().performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); balanceOf("Bank account") == before - 15_000L || rule.onAllNodesWithTag("form_save").fetchSemanticsNodes().isNotEmpty() }
+        if (balanceOf("Bank account") == before) rule.onNodeWithTag("form_save").performClick()
+        rule.waitUntil(WAIT) { rule.waitForIdle(); balanceOf("Bank account") == before - 15_000L }
     }
 
     @Test

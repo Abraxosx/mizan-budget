@@ -73,7 +73,7 @@ class LedgerRepositoryTest {
         db = inMemoryDatabase()
         fx = RoomFxRepository(db) { day }
         ledger = RoomLedgerRepository(db, fx, base) { ++tick }
-        planning = RoomPlanningRepository(db, ledger)
+        planning = RoomPlanningRepository(db, ledger, fx)
     }
 
     @After

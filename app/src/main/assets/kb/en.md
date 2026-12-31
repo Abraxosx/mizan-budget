@@ -8,7 +8,7 @@ Write down the money you have: add your accounts, each with what is in it now. I
 
 ## safe-to-spend | How Safe to spend works
 tags: safe to spend, formula, allowance, daily, hero, why is safe to spend, what is safe to spend, how is it calculated
-Safe to spend = the money in your everyday accounts right now − bills due before your next salary − savings you still plan to put aside − money you still set aside for coming bills − money already promised to goals. It makes no difference whether the money came as a starting balance, as an entry, or is left over from last month. A salary that has not arrived is not counted. The daily figure is Safe to spend divided by the days until your next salary, counting today. If the salary comes on another day this month, tell Mizan the new day and the daily figure changes at once. Tap the big figure to see the formula with your own numbers.
+Safe to spend = the money in your everyday accounts right now − bills due before your next salary − savings you still plan to put aside − money you still set aside for coming bills − money already promised to goals. It makes no difference whether the money came as a starting balance, as an entry, or is left over from last month. A salary that has not arrived is not counted. The daily figure is Safe to spend divided by the days it has to last, counting both today and the payday: with 100,000 and the salary tomorrow it is 50,000 today and 50,000 tomorrow. If the salary comes on another day this month, tell Mizan the new day and the daily figure changes at once. Tap the big figure to see the formula with your own numbers.
 
 ## budgets | Monthly limits and the today marker
 tags: budget, limit, bar, pace, marker, overspent, add budget, set a budget, set budget, delete budget, change budget, edit budget, budget limit, monthly limit, set limit, category limit, set a monthly limit
@@ -512,7 +512,7 @@ Tap Split a bill, say where you were and who was there. Photograph the bill: Miz
 ## installments | Installment plans
 tags: installment, installments, pay in parts, phone plan, car payments, remaining payments, payment plan
 open: commitments | Open Installments and circles
-Type the total, the number of payments, how many are paid and when the first one was. Mizan works out each part, shows what is left and when the next one is due, and keeps the money out of Safe to spend. Tap Paid when you pay: it writes the entry and counts down. You are reminded two days before.
+Type the total, the number of payments, how many are paid and when the first one was. Mizan works out each part, shows what is left and when the next one is due, and keeps the money out of Safe to spend. Tap Paid when you pay, or Pay in Entries: it writes the entry and counts down. You are reminded two days before. The price can be in any currency, and a form you leave halfway is still there when you come back.
 
 ## circles | Savings circles
 tags: savings circle, gameya, gam'eya, jamiya, rosca, money circle, committee, payout, my turn
@@ -540,7 +540,7 @@ Once a week, on Friday morning unless you choose another day and hour, Mizan sum
 ## subscriptions | Subscriptions
 tags: subscription, subscriptions, netflix, spotify, streaming, free trial, trial, renewal, renew, cancel subscription, pause subscription, price increase, yearly cost
 open: subscriptions | Subscriptions
-Open Tools, Subscriptions and tap what you pay for: Netflix, Spotify, iCloud, a gym and many more are ready. Or attach a photo or PDF of the invoice, and Mizan reads the name, price and dates from it on your phone. Each payment is taken out of your account by itself on its day, as an entry tied to the subscription. Switch on It has an end date if it stops or has to be renewed. Choose as many reminders as you like: 14, 7, 3 or 1 days before, the same morning, or a number of your own. When it has ended, tap Reactivate: one tap writes the payment down and begins the next period. Pause stops the payments and keeps everything else. Mizan keeps track, but only the company itself can cancel a subscription.
+Open Tools, Subscriptions and tap what you pay for: Netflix, Spotify, iCloud, a gym and many more are ready. Or attach a photo or PDF of the invoice, and Mizan reads the name, price and dates from it on your phone. Each payment is taken out of your account by itself on its day, as an entry tied to the subscription. Switch on It has an end date if it stops or has to be renewed. Choose as many reminders as you like: 14, 7, 3 or 1 days before, the same morning, or a number of your own. For a free trial choose 7, 14 or 30 days, 3 months, or any length of your own. Pause stops the payments and keeps everything else, also the days you set. To go on, tap play: Only reactivate switches it on with exactly the next payment day you see there, and Reactivate and add also writes a payment down today. Mizan keeps track, but only the company itself can cancel a subscription.
 
 ## payday | Payday in one go
 tags: payday, pay day, salary day, pay bills at once, salary arrived, pay everything
@@ -738,3 +738,102 @@ The difference between what you planned and what really happened is the variance
 ## islamic-finance | Riba, murabaha and Islamic finance
 tags: riba, murabaha, islamic finance, halal, haram interest, sukuk, islamic bank, ربا
 Riba is interest on a loan, which Islam forbids. Islamic banks work with trade and shared risk instead. In a murabaha the bank buys the thing and sells it to you at a higher price that is agreed on and paid in parts. In a musharaka both own it together. Sukuk are shares in something real that pays rent. You can write a murabaha down in Mizan as an installment plan. For a ruling, ask a scholar you trust.
+
+## card-types | Credit card, debit card and prepaid card
+tags: credit card vs debit card, credit card and debit card, credit card or debit card, credit and debit card, credit card and a debit card, debit card, credit card, prepaid card, charge card, card types
+A debit card takes the money from your bank account at once, so you can only spend what you have. A credit card lets the bank pay first: you get one bill a month, and if you pay all of it by its due date it costs nothing extra. If you pay only a part, interest of often 20 to 40% a year runs on the rest. A prepaid card holds only what you loaded onto it. Credit cards usually give better protection when a shop cheats you; debit cards keep you from owing. In Mizan, add a credit card as an account of the type Card: what you buy counts as spent on the day you buy it, and paying the bill is a transfer.
+
+## credit-score | Credit score
+tags: credit score, credit rating, credit history, credit report, fico
+A credit score is a number that tells lenders how reliably you paid so far. Paying on time counts most, then how much of your card limits you use (below 30% is good), how long you have had credit and how often you asked for new credit. A better score means cheaper loans. Not every country has one; in many places the bank looks at your salary and your account instead.
+
+## stocks-bonds | Stocks, bonds and funds
+tags: stock, stocks, bond, bonds, stocks vs bonds, stocks and bonds, etf, index fund, mutual fund, etf vs mutual fund, dividend, dividends, share
+A stock is a small part of a company: it can grow a lot, fall a lot, and some pay a dividend from the profit. A bond is a loan to a state or a company that pays interest and is calmer. A fund holds many of them at once. An index fund or ETF simply follows a whole market at a very low yearly cost, which is why it is often used for long terms. The usual order is: emergency fund, expensive debts, then investing only what you will not need for five years or more.
+
+## bitcoin | Bitcoin
+tags: bitcoin, btc, satoshi, sats, bitcoin halving, halving, digital gold
+open: assets | Investments
+Bitcoin is money that no state and no bank controls. Thousands of computers keep the same list of all payments, the blockchain, and there will never be more than 21 million coins. About every four years the reward for new blocks is halved, so fewer new ones appear. You can own a small part: one coin is 100 million satoshi. Its price moves strongly, and falls of 50 to 80% have happened several times. Payments cannot be taken back, and whoever has the secret phrase has the coins.
+
+## altcoins | Altcoins and Ethereum
+tags: altcoin, altcoins, ethereum, eth, solana, bitcoin vs ethereum, coin vs token, token, tokens, meme coin, memecoin, shitcoin
+Every coin that is not Bitcoin is called an altcoin. Ethereum is the largest: programs, so-called smart contracts, run on it, and most other tokens live there. Solana, BNB Chain and Tron do similar things with lower fees and fewer independent computers. A coin has a network of its own; a token uses that of another. Meme coins have no use beyond the joke and often lose nearly everything. The smaller a coin, the easier a few people can move its price.
+
+## blockchain | Blockchain
+tags: blockchain, block chain, distributed ledger, smart contract, smart contracts, proof of work, proof of stake, mining, crypto mining, consensus
+A blockchain is a list of payments that many computers keep together. New payments are packed into blocks, and each block carries a fingerprint of the one before, so nobody can change the past unnoticed. With proof of work, computers compete with electricity for the next block; that is mining. With proof of stake, those who lock up coins take turns and lose some of them when they cheat. A smart contract is a program on a blockchain that carries itself out.
+
+## crypto-wallets | Crypto wallets and cold storage
+tags: crypto wallet, wallet types, hot wallet, cold wallet, cold storage, hardware wallet, hot vs cold wallet, seed phrase, private key, public key, public address, custody, not your keys
+A wallet does not hold coins, it holds the key to them. A hot wallet is an app that is online: handy for small amounts. Cold storage keeps the key offline, usually on a small device, and suits what you want to keep for long. On an exchange, the exchange has the key. The seed phrase of 12 or 24 words is the key: write it on paper, never as a photo, and never give it to anybody, also not to support. Nobody honest asks for it. The public address is safe to share, and it is all Mizan needs to read a balance.
+
+## gas-fees | Gas and network fees
+tags: gas, gas fee, gas fees, network fee, gwei, transaction fee, high fees, crypto fees
+Every payment on a blockchain costs a small fee for the computers that process it. On Ethereum it is called gas and depends on how busy the network is, not on how much you send. Sending 10 dollars can cost as much as sending 10,000. Tron, Solana, BNB Chain and networks on top of Ethereum such as Arbitrum are much cheaper. Always check that the other side takes the same network: coins sent on the wrong one can be lost.
+
+## staking | Staking
+tags: staking, stake coins, staking rewards, validator, liquid staking, unstaking, yield on crypto
+open: assets | Investments
+Staking means locking coins of a proof-of-stake network to help run it, and being paid for it, often 2 to 8% a year. The reward comes in the same coin, so a price fall of 30% weighs far more than 5% of reward. Coins can be locked for days or weeks, and an exchange that stakes for you holds your coins. Offers far above 10% usually hide a risk. In Mizan, open the coin, tap Transfer or staking and choose Staking reward: the amount grows and the cost stays, so your profit is right.
+
+## defi | DeFi
+tags: defi, decentralized finance, dex, liquidity pool, yield farming, impermanent loss, cex vs dex, lending protocol, uniswap
+DeFi is lending, trading and earning interest through programs on a blockchain instead of through a bank. On a DEX you swap coins straight from your wallet; the coins come from pools that other people filled for a fee. The risks are real: faults in the program, stolen pools, and impermanent loss when the two coins of a pool move apart. There is no hotline and no deposit insurance. Try it only with money whose loss you could shrug off.
+
+## dca | Dollar-cost averaging
+tags: dca, dollar cost averaging, dollar-cost averaging, buy regularly, lump sum vs dca, average cost, average buy price
+open: assets | Investments
+DCA means buying for the same amount at fixed times, whatever the price is. You buy more when it is cheap and less when it is dear, and you never have to guess the right day. When prices mostly rise, buying all at once has often done better; DCA wins on calm nerves. It does not protect you when something falls for good. In Mizan, Investments shows the average price you paid for each holding.
+
+## market-cap | Market cap
+tags: market cap, market capitalization, market capitalisation, circulating supply, fully diluted value, fdv, coin supply
+open: assets | Investments
+Market cap is the price of one times how many there are. A coin at 0.01 dollar is not cheap when there are a trillion of them. Compare sizes by market cap, never by the price of one. Fully diluted value also counts coins that will only be released later; when it is far above the market cap, new coins will press on the price. In Mizan, tap a coin to see its market cap and rank.
+
+## stablecoins | Stablecoins
+tags: stablecoin, stablecoins, usdt, tether, usdc, dai, usdt vs usdc, depeg
+A stablecoin follows a currency, mostly the dollar, one for one. USDT and USDC promise a dollar in reserve for each coin; DAI is backed by other coins. They are handy for sending dollars at any hour, but they are not a bank deposit: if the reserves are not there, the coin can lose its peg, as TerraUSD did in 2022 when it fell to nearly nothing. Mizan counts them at their real price of the day.
+
+## crypto-risks | Risks and scams with crypto
+tags: crypto risk, crypto risks, is crypto safe, crypto scam, crypto scams, rug pull, pump and dump, phishing, ponzi, pyramid scheme, crypto safety, volatility
+Prices can halve in weeks, exchanges can fail, and nobody brings back what was sent to the wrong address. Typical scams: guaranteed profit, a friend from the internet who shows you a trading site, a gift that doubles what you send, fake support that asks for your seed phrase, and new coins whose makers vanish with the money. Good habits: only money you can lose, a small part of what you own, an exchange with a known name, two-step login by app, and cold storage for larger sums. A promise of certain profit is always a lie.
+
+## exchanges | Crypto exchanges and P2P
+tags: crypto exchange, crypto exchanges, how to buy crypto, how to buy bitcoin, p2p, p2p trading, spread, kyc, limit order, market order
+An exchange brings buyers and sellers together and asks for your ID (KYC). A market order buys at once at the best price there is; a limit order waits for yours. The spread between buying and selling is a hidden cost. With P2P you pay a person directly, by transfer or cash: use only the escrow of the platform, check the name on the account, and never release coins before the money is really there. The law differs by country, so look up what is allowed where you live.
+
+## leverage | Leverage, futures and options
+tags: leverage, margin trading, futures, liquidation, short selling, options trading, perpetuals, long vs short
+Leverage trades with borrowed money. With 10 times leverage a move of 10% against you takes everything, and the position is closed by force: that is liquidation. Short selling earns when a price falls, and its loss has no limit. Most private people lose money with it. It is a bet on the next hours, not saving.
+
+## bull-bear | Bull and bear markets
+tags: bull market, bear market, bull vs bear, all time high, ath, correction, market crash, hodl, fomo
+In a bull market prices rise for months, in a bear market they fall by 20% or more. ATH is the highest price ever. A correction is a fall of about 10%. FOMO is buying because everybody else does, usually late. Hodl means simply keeping. Nobody knows the turning point beforehand, so decide how much and for how long before you buy, not while the price moves.
+
+## nft | NFTs
+tags: nft, nfts, non fungible token, digital collectible
+An NFT is an entry on a blockchain that says who owns one certain thing, mostly a picture or an item in a game. It does not give you the copyright, and the picture itself often lies on an ordinary server. Prices of most collections have fallen by more than 90% since 2021. Buy one because you like it, not as savings.
+
+## loan-lending | Write down loans, lent money and repayments
+tags: i owe, owed to me, money lent, lend money, lent money, borrow money, borrowed, someone owes me, track a debt, track a loan, repay, mark repaid, partial repayment, loan payments, mortgage, monthly debt payment
+open: debts | Debts and loans
+Tools, Debts has three parts. I owe: a loan with its currency, what is left, what you pay each month and the next date. Owed to me: who has your money, how much, and when it should be back. Calculator: ways to pay off, and what a new loan costs. When you add one, Mizan can move the money in an account too, or only keep track. A payment lowers the debt, moves the account and writes an entry in one step; delete the entry and the debt goes back up. Mark repaid takes the money in, all of it or a part. Or just say it: make me a debt of 900,000 and take 100,000 monthly for 9 months.
+
+## pay-pending | Pay what is waiting in Entries
+tags: pending payments, pay now, waiting to be paid, upcoming payments, one tap pay, pay a bill, pay subscription, due payments
+open: transactions | Entries
+On top of Entries you see what waits to be paid: subscriptions, bills, installments, mortgages and debts. Pay takes the money from the account of that bill, writes the entry and moves the next date on, all in one tap. Tap the row itself to pay from another account or another amount. Undo puts everything back.
+
+## any-currency | Every amount in its own currency
+tags: currency per entry, different currencies, pay in dollars, savings in dollars, change currency of an entry, mixed currencies, show in dollars, view currency, foreign currency
+You never have to switch the whole app to another currency. In Quick Add, tap the currency under the amount and type dollars, euros or lira; it leaves your account at today's rate and the note keeps what you typed. Bills, subscriptions, installments, circles, goals and debts have their own currency too, and each payment follows the rate of its day. Accounts, Savings, Investments, Debts, Subscriptions and Installments have Shown in: each amount in its own currency, or all of that page in one. It changes only that page.
+
+## drafts | A form I did not finish
+tags: draft, drafts, unfinished form, lost my form, clear draft, form not saved, restore form
+Long forms keep what you typed: installments, circles, bills, subscriptions, debts and goals. Leave the page or close the app, and the next time the form is as you left it, with Clear draft to empty it. Add expense always starts fresh. Drafts are encrypted and stay on this phone.
+
+## portfolio | Portfolio statistics, watchlist and price alerts
+tags: portfolio stats, portfolio value, unrealized, realized, profit and loss, p&l, pnl, cost basis, allocation, price alert, price alerts, watchlist, crypto stats, transaction log, 24h change
+open: assets | Investments
+Investments shows what everything is worth and how it changed over 24 hours, 7 days, 30 days, a year and all time. Not sold yet is the profit that is only on paper; From sales is what you took. Each holding shows its average buy price, its changes, highest price and market cap. The ring shows how it is spread, the curve how the value moved, and the log every purchase, sale, transfer and staking reward. Follow a price without owning it and set an upper and a lower mark: Mizan looks about once an hour and tells you once. Prices come from free public lists; without a connection the last ones stay, with their time.

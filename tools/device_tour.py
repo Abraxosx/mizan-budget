@@ -2079,6 +2079,126 @@ def one_balance():
     time.sleep(1)
 
 
+def loans():
+    """What was added in 2.6: the daily figure, orders in plain words, debts and loans, waiting bills, drafts, currencies, trials and the log of investments."""
+    home()
+    up()
+    shot("loan_home")
+    # The sheet behind Safe to spend and the assistant name the same amount.
+    n = find("until salary on", exact=False)
+    daily = plain(n.get("text", "") or n.get("content-desc", "")) if n is not None else ""
+    figure_a_day = re.search(r"[\d,]{3,}", daily)
+    setting("Ask Mizan")
+    ask("how much can i spend today")
+    shot("loan_daily")
+    if figure_a_day is None or find(f"{figure_a_day.group(0)} today", exact=False) is None and find(figure_a_day.group(0), exact=False) is None:
+        problems.append(f"the assistant and Home name different daily figures: {daily}")
+    ask("make me a debt of 900000 IQD and take 100000 monthly for 9 months")
+    shot("loan_asked")
+    ask("i lent Sara 50000")
+    shot("loan_lent_asked")
+    setting("Debts")
+    shot("loan_debts")
+    expect("900,000", "the assistant did not write the debt down")
+    tap("#debts_lent")
+    time.sleep(1)
+    shot("loan_owed_to_me")
+    expect("Sara", "the assistant did not write down the money that was lent")
+    tap("#repaid_Sara", scroll=3)
+    time.sleep(1.5)
+    shot("loan_repaid_sheet")
+    tap("#form_save", scroll=3)
+    time.sleep(2)
+    shot("loan_repaid")
+    if find("#repaid_Sara") is not None:
+        problems.append("Mark repaid did not settle the loan")
+
+    # A form that is left, also when the app is closed, comes back.
+    setting("Installments and circles")
+    tap("#add_commitment")
+    time.sleep(1)
+    type_in("#plan_name", "Laptop")
+    keyboard_down()
+    time.sleep(2)
+    shot("loan_installment_form")
+    shell(f"am force-stop {PKG}")
+    shell(f"am start -W -n {PKG}/.AppActivity")
+    time.sleep(4)
+    setting("Installments and circles")
+    shot("loan_draft")
+    if find("#draft_card") is None:
+        problems.append("the unfinished installment was lost")
+    else:
+        tap("#draft_card")
+        time.sleep(1)
+        expect("Laptop", "the draft came back empty")
+        shot("loan_draft_open")
+        tap("#clear_draft", scroll=2)
+        time.sleep(1)
+        if find("Laptop") is not None:
+            problems.append("Clear draft kept the text")
+        back()
+
+    # A free trial of any length, then paused and only switched on again.
+    setting("Subscriptions")
+    tap("#preset_netflix", scroll=1)
+    time.sleep(1)
+    fill("#sub_amount", "13000", in_sheet=True)
+    keyboard_down()
+    tap("#form_save", scroll=10)
+    time.sleep(1.5)
+    tap("#pause_Netflix", scroll=3)
+    time.sleep(1.5)
+    tap("#pause_Netflix", scroll=3)
+    time.sleep(1.5)
+    shot("loan_reactivate")
+    tap("#renew_free", scroll=2)
+    time.sleep(1.5)
+    shot("loan_reactivated")
+    if find("Paused") is not None:
+        problems.append("Only reactivate left the subscription paused")
+
+    # What waits stands in Entries, and one tap pays it.
+    home()
+    tap("#tab_transactions")
+    time.sleep(2)
+    up()
+    shot("loan_pending")
+    if find("#pending_card") is None:
+        problems.append("nothing that waits is shown in Entries")
+    else:
+        if find("#pay_now_Netflix") is None and find("#pending_all") is not None:
+            tap("#pending_all")
+            time.sleep(1)
+        tap("#pay_now_Netflix", scroll=4)
+        time.sleep(2)
+        if find("#form_save") is not None:
+            shot("loan_pay_sheet")
+            tap("#form_save")
+            time.sleep(2)
+        shot("loan_paid")
+        expect("Netflix", "the payment is not among the entries")
+
+    # Bought, sold and watched.
+    setting("Investments")
+    tap("#add_asset")
+    time.sleep(1.5)
+    shot("loan_asset_form")
+    fill("#coin_search", "btc", in_sheet=True)
+    keyboard_down()
+    tap("#asset_quantity", scroll=4)
+    shell("input text 0.5")
+    keyboard_down()
+    tap("#form_save", scroll=8)
+    time.sleep(5)
+    up()
+    shot("loan_portfolio")
+    swipe_up()
+    shot("loan_portfolio_2")
+    swipe_up()
+    shot("loan_portfolio_3")
+
+
 def control():
     """What was added in 2.4: the first look, the new Home, the bar of one's own, ready categories, and an assistant that does it all."""
     import cv2
@@ -2924,6 +3044,9 @@ if "balance" in PARTS:
     add("1500000", "Salary", income=True)
     add("85000", "Groceries")
     one_balance()
+if "loans" in PARTS:
+    add("1500000", "Salary", income=True)
+    loans()
 if "control" in PARTS:
     control()
 if "looks" in PARTS:

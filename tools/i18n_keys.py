@@ -19,12 +19,13 @@ LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 TOKENS = re.compile(r'"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|//[^\n]*|/\*[\s\S]*?\*/')
 # Files whose strings are labels or sentences shown through t(), Msg(), Messages.show() or an exception key.
 FILES = [*sorted((APP / "ui").rglob("*.kt")), *sorted((APP / "platform").glob("*.kt")), *sorted((APP / "backup").glob("*.kt")), *sorted((APP / "account").glob("*.kt")),
-         *sorted((APP / "data").glob("Room*.kt")), APP / "data/ChangeExecutor.kt", APP / "data/Together.kt", APP / "data/Demo.kt", APP / "data/ShareRepository.kt", APP / "data/PeopleRepository.kt", APP / "data/PaydayRepository.kt", APP / "data/Wealth.kt", APP / "vault/IdVault.kt", APP / "ai/Capture.kt", *sorted((APP / "scan").glob("*.kt")), *sorted((APP / "family").glob("*.kt")), APP / "data/FamilyRepository.kt", *(DOMAIN / f for f in ("Copilot.kt", "Commands.kt", "Explorer.kt", "ChartMaker.kt", "Analytics.kt", "Starter.kt", "Everyday.kt", "Outlook.kt", "Recap.kt", "Together.kt", "Bills.kt", "Presets.kt", "Voice.kt"))]
+         *sorted((APP / "data").glob("Room*.kt")), APP / "data/ChangeExecutor.kt", APP / "data/Together.kt", APP / "data/Demo.kt", APP / "data/ShareRepository.kt", APP / "data/PeopleRepository.kt", APP / "data/PaydayRepository.kt", APP / "data/DebtRepository.kt", APP / "data/Wealth.kt", APP / "vault/IdVault.kt", APP / "ai/Capture.kt", *sorted((APP / "scan").glob("*.kt")), *sorted((APP / "family").glob("*.kt")), APP / "data/FamilyRepository.kt", *(DOMAIN / f for f in ("Copilot.kt", "Commands.kt", "Explorer.kt", "ChartMaker.kt", "Analytics.kt", "Starter.kt", "Everyday.kt", "Outlook.kt", "Recap.kt", "Together.kt", "Bills.kt", "Presets.kt", "Voice.kt"))]
 THEME = ROOT / "core/theme/src/commonMain/kotlin/app/mizan/core/theme"
 FILES += [THEME / "Themes.kt", THEME / "ThemeTokens.kt", THEME / "ThemeCode.kt"]
 CALLS = re.compile(r'(?:\bt|\.t|Msg|show|Exception|Failed|get|MathLine|chip|named|subtitle)\(\s*(?:if \([^"]*\)\s*)?$')
 NOT_TEXT = re.compile(r'^(?:0x[0-9a-fA-F]+|X-[A-Z-]+|OK-ACCESS-[A-Z]+|[A-Z]+_[0-9]+|[A-Za-z0-9]{30,}|[a-z_/{}$.:?&=0-9%-]+|https?:.*|.*\$\{?.*|SELECT .*|UPDATE .*|PRAGMA .*|DELETE .*|[A-Z_]+|[A-Z]{3}|\W*)$')
 SKIP = {
+    "GC=F", "SI=F",
     "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", "42P01", "Invalid API key", "No API key", "PGRST106", "PGRST202", "PGRST205", "Prefer", "SHA-1", "header too long", "message too long", "seq taken", "wrong host",
     "NativeCrash", "NotResponding", "Names of screens and lines of code only. No amounts, names, notes or accounts.",
     "50 30 20", "too large", "unreadable image",
@@ -32,7 +33,7 @@ SKIP = {
     "Aa", "MainActivity", "IconOledGold", "IconPhantom", "IconAurora", "IconLight", "IconRose", "Mizan ", "Date", "HmacSha256", "Authorization", "Content-Type", "Bearer ", "Drive access has to be approved first", "Color.", "Range", "Location",
     "Only HTTPS is allowed", "HmacSHA256", "SHA-256", "Accept", "User-Agent", "Excel", "PDF", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD", "YYYY", "DD", "MM", "HH:mm", "TLSv1.3", "no file", "Arabic", "Central Kurdish", "Tax deductible", "Amount in main currency", "Google Drive", "Google", "Binance", "Bybit", "GBp", "price", "value", "usd", "regularMarketPrice",
 }
-EXTRA = ["For your safety, locks and passwords are only changed in Settings.", "Sulaymaniyah", "Baghdad", "Erbil", "K", "M", "B", "km", "pcs", "kg", "g", "L", "pack", "box", "bunch", "dozen", "New bank alerts to review", "Open Mizan to confirm them.", "OK", "Undo", "Date", "Mizan", "Amount", "Category", "Account", "Payee", "Note", "Status"]
+EXTRA = ["24 hours", "7 days", "30 days", "1 year", "All time", "days", "weeks", "months", "Watchlist changed", "Debt changed", "For your safety, locks and passwords are only changed in Settings.", "Sulaymaniyah", "Baghdad", "Erbil", "K", "M", "B", "km", "pcs", "kg", "g", "L", "pack", "box", "bunch", "dozen", "New bank alerts to review", "Open Mizan to confirm them.", "OK", "Undo", "Date", "Mizan", "Amount", "Category", "Account", "Payee", "Note", "Status"]
 
 
 def domain_queries(text):
