@@ -11,7 +11,6 @@ import androidx.compose.material.icons.rounded.CreditScore
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.MoneyOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.mizan.budget.data.FinanceState
+import app.mizan.budget.ui.Button
 import app.mizan.budget.ui.AmountBox
 import app.mizan.budget.ui.CategoryDot
 import app.mizan.budget.ui.FormSheet

@@ -274,7 +274,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             if (ui.editId == 0L && !largeText) OutlinedButton({ vm.save(andNew = true) }, Modifier.heightIn(min = 52.dp), enabled = ready) { Text(t("Save and add another")) }
             val haptics = LocalHapticFeedback.current
             Button({ haptics.performHapticFeedback(HapticFeedbackType.Confirm); if (vm.isImpulse(ui, s)) impulse = true else vm.save(onDone = onDone) }, Modifier.weight(1f).heightIn(min = 52.dp).testTag("quick_save"), enabled = ready) {
-                // A gray button that keeps quiet leaves people guessing.
+                // A button that keeps quiet leaves people guessing.
                 Text(when { ready || ui.saving -> t("Save"); amount == null -> t("Type an amount"); ui.accountId == null -> t("Choose an account"); ui.type == TxType.TRANSFER && !ui.savings && ui.toAccountId == null -> t("Choose where it goes"); else -> t("Save") }, maxLines = 1)
             }
         }

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -46,6 +45,7 @@ import androidx.lifecycle.viewModelScope
 import app.mizan.budget.data.AppSettings
 import app.mizan.budget.platform.Diagnostics
 import app.mizan.budget.platform.ReportCenter
+import app.mizan.budget.ui.Button
 import app.mizan.budget.ui.CardTitle
 import app.mizan.budget.ui.Chip
 import app.mizan.budget.ui.Hint

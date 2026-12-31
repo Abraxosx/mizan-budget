@@ -286,7 +286,10 @@ fun Button(
 ) {
     val t = LocalStyle.current
     val paint = t.action?.takeIf { colors == null && enabled }
-    val own = colors ?: if (paint != null) androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = paint.ink) else androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(t.tokens.button), contentColor = Color(t.tokens.onButton))
+    // Not ready yet is a shade of the theme and not a grey plate.
+    val off = Color(app.mizan.core.theme.Argb.mix(t.tokens.card, t.tokens.primary, 0.16)); val offInk = MaterialTheme.colorScheme.onSurfaceVariant
+    val own = colors ?: if (paint != null) androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = paint.ink)
+    else androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(t.tokens.button), contentColor = Color(t.tokens.onButton), disabledContainerColor = off, disabledContentColor = offInk)
     androidx.compose.material3.Button(onClick, if (paint != null) modifier.background(paint.brush, shape) else modifier, enabled, shape, own, contentPadding = contentPadding, content = content)
 }
 

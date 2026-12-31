@@ -266,5 +266,6 @@ class BackupTest {
         db.wealth().upsertMarket(listOf(app.mizan.budget.data.AssetMarketEntity(gold, "XAU", 1, "USD", 2, 3, 4, 5, 6, 7, 8, 9)))
         db.wealth().upsertPrices(listOf(app.mizan.budget.data.AssetPriceEntity(gold, "XAU", day, 11, "USD")))
         db.wealth().upsertWatch(app.mizan.budget.data.AssetWatchEntity(gold, "XAU", "ذهب", 100, null, "", 4))
+        db.outbox().put(app.mizan.budget.data.OutboxEntity("r-1", "bug", "{\"named\":false,\"body\":{}}", 5))
     }
 }

@@ -2621,7 +2621,7 @@ def apart():
     tap("#family_me", scroll=2)
     shell("input text 'Ali'")
     hide_keyboard()
-    tap("#family_icon_2", scroll=2)
+    tap("#family_icon_heart", scroll=2)
     time.sleep(0.5)
     shot("apart_family_create")
     tap("#form_save", scroll=3)
@@ -2644,13 +2644,15 @@ def apart():
         problems.append("the switch did not change the family")
     shot("apart_family_back")
     for i in range(2):  # both go again, also on the server
-        tap("#family_members", scroll=3)
+        tap("#family_members", scroll=1)
         time.sleep(1)
         tap("Delete the family", scroll=8)
         time.sleep(1)
         shot("apart_family_delete") if i == 0 else None
-        tap_named("Delete the family") if find("Delete the family") is not None else tap_named("Delete")
-        time.sleep(4)
+        tap("Delete for everybody")
+        time.sleep(5)
+        setting("Family budget")
+        time.sleep(1)
 
     # Black stays black, and nothing on top of it is grey.
     import cv2
