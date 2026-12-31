@@ -87,6 +87,7 @@ class Merger(private val db: SupportSQLiteDatabase) {
             "attachments" -> s("file")
             "ocr_words" -> s("wrong")
             "undo_log" -> s("atUtcMillis")
+            "asset_market", "asset_watch", "asset_prices" -> s("kind") + "|" + s("symbol") + "|" + s("day")
             "category_allocations", "subscriptions", "asset_days", "transaction_tags", "entry_links" -> (LINKS[table].orEmpty().keys + setOf("periodStart", "day")).joinToString("|") { s(it) }
             else -> v.keySet().sorted().filter { it !in LOOSE }.joinToString("|") { it + "=" + s(it) }
         }
@@ -103,18 +104,18 @@ class Merger(private val db: SupportSQLiteDatabase) {
         val PARENT = mapOf(
             "splits" to ("transactionId" to "transactions"), "transaction_tags" to ("transactionId" to "transactions"), "audit_log" to ("transactionId" to "transactions"), "budget_adjustments" to ("budgetId" to "budgets"),
             "goal_contributions" to ("goalId" to "goals"), "split_costs" to ("groupId" to "split_groups"), "outing_items" to ("outingId" to "outings"), "outing_participants" to ("outingId" to "outings"), "outing_payments" to ("outingId" to "outings"),
-            "subscriptions" to ("recurringId" to "recurring"), "recurring_prices" to ("recurringId" to "recurring"), "gift_card_uses" to ("cardId" to "loyalty_gift_cards"), "category_allocations" to ("categoryId" to "categories"), "asset_days" to ("accountId" to "accounts"), "entry_links" to ("transactionId" to "transactions"),
+            "subscriptions" to ("recurringId" to "recurring"), "recurring_prices" to ("recurringId" to "recurring"), "gift_card_uses" to ("cardId" to "loyalty_gift_cards"), "category_allocations" to ("categoryId" to "categories"), "asset_days" to ("accountId" to "accounts"), "asset_trades" to ("accountId" to "accounts"), "debt_payments" to ("debtId" to "debts"), "entry_links" to ("transactionId" to "transactions"),
         )
         /** What the kinds of [app.mizan.budget.data.Styled] stand for. */
         val STYLED = mapOf("ACCOUNT" to "accounts", "CATEGORY" to "categories", "GOAL" to "goals", "CARD" to "loyalty_gift_cards", "OUTING" to "outings", "GROUP" to "split_groups")
         /** What an entry can pay for, and what a file can belong to. */
-        val LINKED = mapOf("INSTALLMENT" to "installments", "CIRCLE" to "savings_circles", "POT" to "savings_circles", "DEBT" to "debts", "INVOICE" to "invoices", "IOU" to "ious", "GROUP" to "split_costs", "ROUNDUP" to "goals", "SWEEP" to "goals", "ENTRY" to "transactions", "BILL" to "recurring")
+        val LINKED = mapOf("INSTALLMENT" to "installments", "CIRCLE" to "savings_circles", "POT" to "savings_circles", "DEBT" to "debts", "DEBT_DUE" to "debts", "LOAN" to "debts", "INVOICE" to "invoices", "IOU" to "ious", "GROUP" to "split_costs", "ROUNDUP" to "goals", "SWEEP" to "goals", "ENTRY" to "transactions", "BILL" to "recurring")
         private const val A = "accounts"; private const val C = "categories"; private const val T = "transactions"
         /** Every column that holds the number of a row in another table. A test compares this with the foreign keys of the schema. */
         val LINKS: Map<String, Map<String, String>> = mapOf(
             "categories" to mapOf("parentId" to C), "transactions" to mapOf("accountId" to A, "categoryId" to C, "recurringId" to "recurring"), "splits" to mapOf("transactionId" to T, "categoryId" to C, "tagId" to "tags"),
             "transaction_tags" to mapOf("transactionId" to T, "tagId" to "tags"), "audit_log" to mapOf("transactionId" to T), "receipts" to mapOf("transactionId" to T, "outingId" to "outings", "textId" to "receipt_ocr_index"),
-            "budget_adjustments" to mapOf("budgetId" to "budgets"), "goals" to mapOf("accountId" to A), "goal_contributions" to mapOf("goalId" to "goals"), "debts" to mapOf("accountId" to A),
+            "budget_adjustments" to mapOf("budgetId" to "budgets"), "goals" to mapOf("accountId" to A), "goal_contributions" to mapOf("goalId" to "goals"), "debts" to mapOf("accountId" to A, "payAccountId" to A), "debt_payments" to mapOf("debtId" to "debts"), "asset_trades" to mapOf("accountId" to A, "transactionId" to T),
             "recurring" to mapOf("accountId" to A, "toAccountId" to A, "categoryId" to C), "quick_shortcuts" to mapOf("accountId" to A, "toAccountId" to A, "goalId" to "goals", "categoryId" to C), "ious" to mapOf("transactionId" to T),
             "rules" to mapOf("accountId" to A, "setCategoryId" to C, "setTagId" to "tags", "splitCategoryId" to C), "shopping_lists" to mapOf("categoryId" to C), "shopping_items" to mapOf("listId" to "shopping_lists", "categoryId" to C),
             "category_allocations" to mapOf("categoryId" to C), "holdings" to mapOf("accountId" to A), "asset_days" to mapOf("accountId" to A), "split_costs" to mapOf("groupId" to "split_groups", "transactionId" to T),

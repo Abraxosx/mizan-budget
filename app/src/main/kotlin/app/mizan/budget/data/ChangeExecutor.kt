@@ -58,7 +58,7 @@ class LoggedLine(val title: String, val field: String, val before: String, val a
  */
 class ChangeExecutor(
     private val db: MizanDatabase, private val ledger: RoomLedgerRepository, private val planning: RoomPlanningRepository, private val shopping: RoomShoppingRepository,
-    private val family: FamilySyncRepository, private val settings: SettingsStore, private val fx: FxRepository, private val together: RoomTogetherRepository, private val wealth: RoomWealthRepository, private val looks: LooksRepository,
+    private val family: FamilySyncRepository, private val settings: SettingsStore, private val fx: FxRepository, private val together: RoomTogetherRepository, private val wealth: RoomWealthRepository, private val looks: LooksRepository, private val loans: DebtRepository,
 ) {
     private val undos = ConcurrentHashMap<String, List<suspend () -> Unit>>()
 
@@ -69,7 +69,7 @@ class ChangeExecutor(
             s.allShortcuts, shopping.lists().first(), shopping.items().first(),
             mapOf(AppSetting.THEME to x.theme.name, AppSetting.HIDE_BALANCES to "${x.hideBalances}", AppSetting.LANGUAGE to x.language, AppSetting.SUMMARY to x.digest.name, AppSetting.SIMPLE to "${x.simpleMode}", AppSetting.DIGITS to "${x.easternDigits}", AppSetting.COMPACT to "${x.compact}"),
             s.goalContributions, family.space.first()?.let { FamilyPrivacy.viewFor(it.state, it.myId) },
-            app, together.installments.first(), together.circles.first(), wealth.groups().first(),
+            app, together.installments.first(), together.circles.first(), wealth.groups().first(), s.lent, s.subscriptions,
         )
     }
 
@@ -81,7 +81,7 @@ class ChangeExecutor(
             MoneyFinder.find(text, base).filter { m -> !NO_AMOUNT.containsMatchIn(text.substring(m.end)) && !(m.start > 0 && text[m.start - 1] == '-') && m.amount > 0 }.mapNotNull { m ->
                 val currency = m.currency ?: base
                 val amount = if (currency == base) m.amount else rates[currency]?.let { Fx.convert(m.amount, Currencies.of(currency), s.base, it) }
-                amount?.let { Figure(it, m.start, m.end) }
+                amount?.let { Figure(it, m.start, m.end, if (currency == base) null else app.mizan.core.domain.Foreign(m.amount, currency)) }
             }
         }
     }
@@ -137,7 +137,7 @@ class ChangeExecutor(
                 back += { planning.undoLimits(before) }
             }
             for (x in changes) when (x) {
-                is Change.Row -> row(x, back)
+                is Change.Row -> row(x, back, s)
                 is Change.Balance -> ledger.reconcile(x.account.id, x.after, Clock.today(), x.note)?.let { id -> back += { ledger.trashTransactions(setOf(id)) } }
                 is Change.Move -> {
                     val draft = EntryDraft(type = TxType.TRANSFER, accountId = x.from.id, amount = x.amount, date = Clock.today(), utcMillis = Clock.now(), note = x.note, toAccountId = x.to?.id)
@@ -158,6 +158,8 @@ class ChangeExecutor(
                     back += { ledger.trashTransactions(setOf(id)) }
                 }
                 is Change.Paint -> paint(x, back)
+                is Change.Loan -> { val o = loans.open(x.debt, x.accountId, Clock.now()); back += { loans.undo(o) } }
+                is Change.PayDebt -> { val p = loans.pay(x.id, x.amount, x.accountId, Clock.today(), Clock.now()); back += { loans.undo(p) } }
                 is Change.Pay -> {
                     val now = Clock.now()
                     if (x.kind == Change.Pay.INSTALLMENT) { val id = together.payInstallment(x.id, Clock.today(), now); back += { together.unpayInstallment(x.id, id) } }
@@ -245,7 +247,7 @@ class ChangeExecutor(
     /** What was shown as "before" has to be what is there now. */
     private fun same(ok: Boolean) { if (!ok) throw LedgerException("This has changed in the meantime. Ask me once more.") }
 
-    private suspend fun row(x: Change.Row, back: MutableList<suspend () -> Unit>) {
+    private suspend fun row(x: Change.Row, back: MutableList<suspend () -> Unit>, s: FinanceState) {
         val old = x.before
         val new = x.after
         suspend fun trash(kind: TrashKind, id: Long) { ledger.moveToTrash(kind, id); back += { ledger.restore(ledger.trash().first().first { it.kind == kind && it.id == id }) } }
@@ -263,8 +265,10 @@ class ChangeExecutor(
                 else { val id = planning.saveShortcut(any); back += { if (old == null) planning.deleteShortcut(id) else planning.saveShortcut(old as QuickShortcut) } }
             }
             is RecurringItem -> {
-                if (old != null) same(planning.recurring().first().any { it == old })
+                if (old != null) same(planning.recurring().first().any { it == (old as RecurringItem).stored() })
                 if (new == null) { planning.deleteRecurring(any.id); back += { planning.saveRecurring(any) } }
+                // Pausing and going on also change what belongs to the subscription.
+                else if (old != null && any.subscription && any.active != (old as RecurringItem).active) { val info = s.subscriptions[any.id] ?: app.mizan.core.domain.SubscriptionInfo(any.id); planning.pause(any.id, !any.active, Clock.today()); back += { planning.saveSubscription(old, info) } }
                 else { val id = planning.saveRecurring(any); back += { if (old == null) planning.deleteRecurring(id) else planning.saveRecurring(old as RecurringItem) } }
             }
             is Category -> {
@@ -275,12 +279,13 @@ class ChangeExecutor(
                 else { val id = planning.changeCategory(any); back += { if (old == null) ledger.moveToTrash(TrashKind.CATEGORY, id) else planning.changeCategory(old as Category) } }
             }
             is Goal -> {
-                if (old != null) same(planning.goals().first().any { it == old })
+                if (old != null) same(planning.goals().first().any { it.copy(target = 0) == (old as Goal).copy(target = 0) })
                 if (new == null) trash(TrashKind.GOAL, any.id)
                 else { val id = planning.saveGoal(any); back += { if (old == null) ledger.moveToTrash(TrashKind.GOAL, id) else planning.saveGoal(old as Goal) } }
             }
             is Debt -> {
-                if (new == null) { planning.deleteDebt(any.id); back += { planning.saveDebt(any) } }
+                if (new == null) back += loans.delete(any.id)
+                else if (old == null) { val o = loans.open(any, null, Clock.now()); back += { loans.undo(o) } }
                 else { val id = planning.saveDebt(any); back += { if (old == null) planning.deleteDebt(id) else planning.saveDebt(old as Debt) } }
             }
             is Account -> {

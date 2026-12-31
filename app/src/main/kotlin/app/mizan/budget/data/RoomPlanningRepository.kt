@@ -23,6 +23,7 @@ import app.mizan.core.domain.MileageTrip
 import app.mizan.core.domain.PlannedPurchase
 import app.mizan.core.domain.QuickShortcut
 import app.mizan.core.domain.Receipt
+import app.mizan.core.domain.Renewals
 import app.mizan.core.domain.RecurringItem
 import app.mizan.core.domain.Rule
 import app.mizan.core.domain.SavingsAnalytics
@@ -40,7 +41,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
-class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: LedgerRepository) : PlanningRepository {
+class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: LedgerRepository, private val fx: app.mizan.core.data.FxRepository) : PlanningRepository {
     private val dao = db.planning()
 
     private fun <A, B> Flow<List<A>>.each(f: (A) -> B): Flow<List<B>> = map { l -> l.map(f) }.flowOn(Dispatchers.IO)
@@ -192,12 +193,14 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
     override suspend fun saveDebt(d: Debt): Long {
         named(d.name)
         if (d.balance < 0 || d.aprBps < 0 || d.minimum < 0) throw LedgerException("Amounts cannot be negative.")
-        return dao.upsertDebt(d.toEntity())
+        return dao.upsertDebt(d.toEntity()).let { if (d.id != 0L) d.id else it }
     }
     override suspend fun deleteDebt(id: Long) = dao.deleteDebt(id)
 
     override fun recurring(): Flow<List<RecurringItem>> = dao.recurring().each { it.toDomain() }
-    override suspend fun saveRecurring(r: RecurringItem): Long {
+    override suspend fun saveRecurring(item: RecurringItem): Long {
+        // A guess or the rate of today is only shown. What was typed is what is stored.
+        val r = item.stored()
         named(r.name)
         if (r.amount <= 0) throw LedgerException("Enter an amount above zero.")
         return db.withTransaction {
@@ -224,8 +227,9 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
     /** Stops the payments and keeps everything else, or goes on with the next payment that is not over yet. */
     suspend fun pause(id: Long, on: Boolean, today: CalendarDate) = db.withTransaction {
         val r = dao.recurringNow(id)?.toDomain() ?: throw LedgerException("This no longer exists.")
-        dao.upsertRecurring((if (on) r.copy(active = false) else BillInsight.resume(r, today)).toEntity())
-        dao.subscription(id)?.let { dao.upsertSubscription(it.copy(pausedOn = if (on) today else null)) }
+        val info = dao.subscription(id)
+        if (on || info == null) { dao.upsertRecurring((if (on) r.copy(active = false) else BillInsight.resume(r, today)).toEntity()); info?.let { dao.upsertSubscription(it.copy(pausedOn = today)) } }
+        else Renewals.resume(r, info.toDomain(), today).let { (x, i) -> dao.upsertRecurring(x.toEntity()); dao.upsertSubscription(i.toEntity()) }
         Unit
     }
 
@@ -249,6 +253,7 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
 
     override suspend fun postDueItems(today: CalendarDate, nowUtc: Long): Int {
         var posted = 0
+        dao.endSubscriptions(today)
         for (row in dao.due(today)) {
             // One transaction per item: a missing exchange rate on one bill must not block the others.
             posted += runCatching {
@@ -257,11 +262,14 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
                     val item = dao.stillDue(row.id, today)?.toDomain() ?: return@withTransaction 0
                     var next: CalendarDate? = item.nextDate
                     var n = 0
+                    val last = item.recurrence.until
+                    // With an end before the next payment nothing is paid any more.
+                    if (item.subscription && last != null && item.nextDate > last) return@withTransaction 0
                     while (next != null && next <= today && n < MAX_CATCH_UP) {
                         val due = next
                         ledger.save(
                             EntryDraft(
-                                type = item.type, accountId = item.accountId, toAccountId = item.toAccountId, amount = item.amount, date = due,
+                                type = item.type, accountId = item.accountId, toAccountId = item.toAccountId, amount = priceNow(item, due), date = due,
                                 utcMillis = nowUtc - due.daysUntil(today) * 86_400_000L, categoryId = item.categoryId, payee = item.name, note = item.note,
                                 status = if (item.autoPost) TxStatus.CLEARED else TxStatus.PENDING, source = TxSource.RECURRING, recurringId = item.id,
                             ),
@@ -269,12 +277,23 @@ class RoomPlanningRepository(private val db: MizanDatabase, private val ledger: 
                         n++
                         next = item.recurrence.nextOnOrAfter(due.plusDays(1))
                     }
-                    dao.upsertRecurring(item.copy(nextDate = next ?: item.nextDate, active = next != null).toEntity())
+                    // A subscription runs until its end day, also after the last payment.
+                    val rest = if (next == null && item.subscription) item.recurrence.copy(until = null).nextOnOrAfter(today.plusDays(1)) else null
+                    dao.upsertRecurring(item.copy(nextDate = next ?: rest ?: item.nextDate, active = next != null || rest != null).toEntity())
                     n
                 }
             }.getOrDefault(0)
         }
         return posted
+    }
+
+    /** What a bill costs in the account that pays it. One in dollars follows the rate of its day. */
+    suspend fun priceNow(r: RecurringItem, day: CalendarDate, account: Long = r.accountId): Long {
+        val to = db.ledger().openAccount(account)?.currency ?: throw LedgerException("Choose an account.")
+        val (amount, from) = r.foreign?.let { it.amount to it.currency } ?: (r.amount to (db.ledger().openAccount(r.accountId)?.currency ?: to))
+        if (from == to) return amount
+        val rate = fx.rate(from, to, day) ?: fx.rough(from, to) ?: return if (account == r.accountId) r.amount else throw LedgerException("Add an exchange rate for this currency first.")
+        return app.mizan.core.math.Fx.convert(amount, app.mizan.core.math.Currencies.of(from), app.mizan.core.math.Currencies.of(to), rate)
     }
 
     /** Everything that is stored, also the guesses that were dismissed. [app.mizan.core.domain.Shortcuts.own] leaves those out. */

@@ -13,7 +13,7 @@ import app.mizan.core.math.MoneyMath
 import kotlinx.coroutines.flow.Flow
 
 /** Which tool wrote an entry. */
-enum class LinkKind { INSTALLMENT, CIRCLE, POT, DEBT, INVOICE, IOU, GROUP, ROUNDUP, SWEEP }
+enum class LinkKind { INSTALLMENT, CIRCLE, POT, DEBT, /** A payment that was due, so the next one moves on. */ DEBT_DUE, /** The money of a loan itself. */ LOAN, INVOICE, IOU, GROUP, ROUNDUP, SWEEP }
 
 /** Ties an entry to what it paid for. Whoever deletes, restores or changes the entry anywhere moves the other side along. */
 @Entity(
@@ -39,6 +39,7 @@ interface LinksDao {
     @Upsert suspend fun link(x: EntryLinkEntity)
     @Query("SELECT * FROM entry_links") fun links(): Flow<List<EntryLinkEntity>>
     @Query("SELECT * FROM entry_links WHERE transactionId = :id") suspend fun linkOf(id: Long): EntryLinkEntity?
+    @Query("SELECT l.* FROM entry_links l JOIN transactions t ON t.id = l.transactionId WHERE l.kind IN ('DEBT', 'DEBT_DUE', 'LOAN') AND t.deletedAt IS NULL") fun debtLinks(): Flow<List<EntryLinkEntity>>
     @Query("SELECT id FROM transactions WHERE id IN (:ids) AND deletedAt IS NOT NULL") suspend fun deleted(ids: List<Long>): List<Long>
     @Query("UPDATE invoices SET paidOn = :on WHERE id = :id") suspend fun payInvoice(id: Long, on: String?)
     @Query("UPDATE ious SET settledOn = :on WHERE id = :id") suspend fun settleIou(id: Long, on: String?)
@@ -73,7 +74,12 @@ internal suspend fun MizanDatabase.followLinks(ids: Collection<Long>, back: Bool
             LinkKind.INSTALLMENT -> together().installment(x.refId)?.let { together().upsertInstallment(it.copy(paid = (it.paid + sign).coerceIn(0, it.count))) }
             LinkKind.CIRCLE -> together().circle(x.refId)?.let { together().upsertCircle(it.copy(paid = (it.paid + sign).coerceIn(0, it.members))) }
             LinkKind.POT -> together().circle(x.refId)?.let { together().upsertCircle(it.copy(received = back)) }
-            LinkKind.DEBT -> planning().debtNow(x.refId)?.let { planning().upsertDebt(it.copy(balance = maxOf(0L, MoneyMath.sub(it.balance, sign * x.amount)))) }
+            LinkKind.DEBT, LinkKind.DEBT_DUE -> planning().debtNow(x.refId)?.let { d ->
+                val next = d.toDomain().let { q -> if (x.kind == LinkKind.DEBT_DUE.name) q.nextDue?.let { q.after(it, sign) } else q.nextDue }
+                planning().upsertDebt(d.copy(balance = maxOf(0L, MoneyMath.sub(d.balance, sign * x.amount)), nextDue = next))
+            }
+            // The debt stays when the entry of its money goes: it is still owed.
+            LinkKind.LOAN -> Unit
             LinkKind.INVOICE -> links().payInvoice(x.refId, if (back) day?.toString() else null)
             LinkKind.IOU -> links().settleIou(x.refId, if (back) day?.toString() else null)
             // A settlement that never happened leaves the group as well.
@@ -84,11 +90,12 @@ internal suspend fun MizanDatabase.followLinks(ids: Collection<Long>, back: Bool
     }
 }
 
-/** The amount of a linked entry was corrected: the debt it paid follows. */
-internal suspend fun MizanDatabase.linkChanged(id: Long, amount: Long) {
+/** An entry was corrected from [before] to [now], both in the main currency: the debt it paid follows, in its own currency. */
+internal suspend fun MizanDatabase.linkChanged(id: Long, before: Long, now: Long) {
     val x = links().linkOf(id) ?: return
+    val amount = if (x.amount == before || before <= 0) now else MoneyMath.mulDiv(x.amount, now, before)
     // What was rounded up once stays as it was.
-    if (x.amount == amount || x.kind == LinkKind.ROUNDUP.name || x.kind == LinkKind.SWEEP.name) return
-    if (x.kind == LinkKind.DEBT.name) planning().debtNow(x.refId)?.let { planning().upsertDebt(it.copy(balance = maxOf(0L, MoneyMath.add(it.balance, x.amount - amount)))) }
+    if (x.amount == amount || x.kind == LinkKind.LOAN.name || x.kind == LinkKind.ROUNDUP.name || x.kind == LinkKind.SWEEP.name) return
+    if (x.kind == LinkKind.DEBT.name || x.kind == LinkKind.DEBT_DUE.name) planning().debtNow(x.refId)?.let { planning().upsertDebt(it.copy(balance = maxOf(0L, MoneyMath.add(it.balance, x.amount - amount)))) }
     links().link(x.copy(amount = amount))
 }

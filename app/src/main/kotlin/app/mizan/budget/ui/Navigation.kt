@@ -469,8 +469,8 @@ private fun Graph(
         popExitTransition = { slideOutHorizontally(tween(Motion.EXIT)) { sign * it / 8 } + fadeOut(tween(Motion.EXIT)) },
     ) {
         composable("home") { HomeScreen(s, app, plan, quick, padding, go) }
-        composable("transactions") { Shared(this) { TransactionsScreen(s, ledger, quick, padding, wide, null, go) } }
-        composable("entries") { Shared(this) { TransactionsScreen(s, ledger, quick, padding, wide, back, go) } }
+        composable("transactions") { Shared(this) { TransactionsScreen(s, ledger, quick, padding, wide, null, plan, go) } }
+        composable("entries") { Shared(this) { TransactionsScreen(s, ledger, quick, padding, wide, back, plan, go) } }
         composable("budgets") { BudgetsScreen(s, plan, buckets, PaddingValues(bottom = padding.calculateBottomPadding()), if ("budgets" in bar) null else back, go) }
         composable("lists") { ShoppingListsScreen(s, koinViewModel<ShoppingViewModel>(), back, go) }
         composable("list/{id}") { e -> ShoppingListScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, koinViewModel<ShoppingViewModel>(), back, go) }
@@ -483,7 +483,7 @@ private fun Graph(
         composable("tx/{id}") { e -> Shared(this) { TransactionScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, ledger, quick, back) } }
         composable("accounts") { AccountsScreen(s, plan, back, go) }
         composable("accountpage/{id}") { e -> AccountPage(e.arguments?.getString("id")?.toLongOrNull() ?: 0, s, plan, koinViewModel<WealthViewModel>(), back, go) }
-        composable("assets?focus={focus}") { e -> InvestmentsScreen(s, koinViewModel<WealthViewModel>(), e.arguments?.getString("focus") == "gold", back) }
+        composable("assets?focus={focus}") { e -> InvestmentsScreen(s, koinViewModel<WealthViewModel>(), e.arguments?.getString("focus") == "gold", back, go) }
         composable("monthcost") { MonthCostScreen(s, back, go) }
         composable("outlook") { OutlookScreen(s, back, go) }
         composable("records?from={from}&to={to}&income={income}&all={all}&exact={exact}&category={category}") { e ->
@@ -499,7 +499,7 @@ private fun Graph(
         composable("vault") { VaultScreen(s.settings, koinViewModel<VaultViewModel>(), back, go) }
         composable("categories") { CategoriesScreen(s, plan, if ("categories" in bar) null else back, go) }
         composable("goals") { GoalsScreen(s, plan, app, back) { quick.openSavings(it) } }
-        composable("debts") { DebtsScreen(s, plan, back) }
+        composable("debts") { DebtsScreen(s, plan, back, go) }
         composable("recurring") { RecurringScreen(s, plan, back, go) }
         composable("payday") { RecurringScreen(s, plan, back, go, payday = true) }
         composable("subscriptions") { SubscriptionsScreen(s, plan, back, go) }

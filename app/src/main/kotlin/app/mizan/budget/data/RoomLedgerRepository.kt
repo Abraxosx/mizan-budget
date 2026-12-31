@@ -238,7 +238,7 @@ class RoomLedgerRepository(
             dao.insertAudit(changes(old.tx, entity, stamp))
             dao.clearSplits(d.id)
             dao.clearTags(d.id)
-            db.linkChanged(d.id, MoneyMath.abs(entity.baseAmount))
+            db.linkChanged(d.id, MoneyMath.abs(old.tx.baseAmount), MoneyMath.abs(entity.baseAmount))
             d.id
         }
         if (d.splits.isNotEmpty()) dao.insertSplits(d.splits.map { SplitEntity(0, id, it.categoryId, it.amount, it.note, it.tagId, it.excluded) })
@@ -428,9 +428,9 @@ class RoomLedgerRepository(
     }
 
     /** An entry that pays for something a tool keeps track of. Both change together, also when the entry is deleted or corrected later. */
-    suspend fun saveLinked(draft: EntryDraft, kind: LinkKind, ref: Long): Long = db.withTransaction {
+    suspend fun saveLinked(draft: EntryDraft, kind: LinkKind, ref: Long, amount: Long? = null): Long = db.withTransaction {
         val id = save(draft)
-        db.links().link(EntryLinkEntity(id, kind.name, ref, MoneyMath.abs(dao.transaction(id)!!.tx.baseAmount)))
+        db.links().link(EntryLinkEntity(id, kind.name, ref, amount ?: MoneyMath.abs(dao.transaction(id)!!.tx.baseAmount)))
         db.followLinks(listOf(id), back = true)
         id
     }
@@ -492,7 +492,7 @@ class RoomLedgerRepository(
         p.updateAdjustments(adjustments.map { it.copy(amount = it.amount.moved()) })
         p.updateGoals(goals.map { it.copy(target = it.target.moved(), saved = it.saved.moved(), monthly = it.monthly.moved()) })
         p.updateContributions(contributions.map { it.copy(amount = it.amount.moved()) })
-        p.updateDebts(debts.map { it.copy(balance = it.balance.moved(), minimum = it.minimum.moved(), original = it.original.moved()) })
+        p.updateDebts(debts.map { if (it.currency == newBase) it.copy(currency = "") else if (it.currency.isNotEmpty()) it else it.copy(balance = it.balance.moved(), minimum = it.minimum.moved(), original = it.original.moved()) })
         p.updatePlanned(planned.map { it.copy(amount = it.amount.moved()) })
         p.updateTrips(trips.map { it.copy(ratePerKm = it.ratePerKm.moved()) })
     }

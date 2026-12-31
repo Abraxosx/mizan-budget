@@ -109,7 +109,7 @@ val appModule: Module = module {
     single { ReceiptVault(get()) }
     single { RoomFxRepository(get()) { Clock.today() } } bind FxRepository::class
     single { RoomLedgerRepository(get(), get(), get<SettingsStore>().baseCurrency) } bind LedgerRepository::class
-    single { RoomPlanningRepository(get(), get()) } bind PlanningRepository::class
+    single { RoomPlanningRepository(get(), get(), get()) } bind PlanningRepository::class
     single { RoomBucketRepository(get()) } bind BucketRepository::class
     single {
         val context = androidContext(); val settings = get<SettingsStore>(); val koin = getKoin()
@@ -119,10 +119,17 @@ val appModule: Module = module {
     single { FamilySync(androidContext(), get(), get()) }
     single { RoomShoppingRepository(get(), get()) { get() } } bind ShoppingRepository::class
     single { RoomWealthRepository(get(), get()) }
-    single { AssetUpdater(get(), get(), get(), get(), get()) }
-    single { RoomTogetherRepository(get(), get()) }
-    single { app.mizan.budget.data.PaydayRepository(get(), get(), get(), get()) }
-    single { FinanceStore(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single {
+        val context = androidContext(); val settings = get<SettingsStore>()
+        AssetUpdater(get(), get(), get(), get(), get()) { l ->
+            val f = app.mizan.budget.ui.Strings.load(context, settings.now().language)
+            l.forEach { a -> app.mizan.budget.platform.Notices(context).nudge(9_000 + (a.watch.symbol.hashCode() and 511), a.watch.name.ifBlank { a.watch.symbol }, f.get(if (a.above) "The price is above the one you set." else "The price is below the one you set."), "assets") }
+        }
+    }
+    single { RoomTogetherRepository(get(), get(), get()) }
+    single { app.mizan.budget.data.DebtRepository(get(), get(), get(), get<SettingsStore>().baseCurrency) }
+    single { app.mizan.budget.data.PaydayRepository(get(), get(), get(), get(), get()) }
+    single { FinanceStore(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { app.mizan.budget.data.LooksRepository(get(), get(), get()) }
     single { VaultKeys(get()) }
     single { IdVault(get(), get(), get()) }
@@ -141,7 +148,8 @@ val appModule: Module = module {
     single { PinHasher() }
     single { DemoHousehold(get(), get(), get(), get(), get(), get(), get()) }
     single { OneTap(get(), get()) }
-    single { ChangeExecutor(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { app.mizan.budget.data.FormDrafts(androidContext()) }
+    single { ChangeExecutor(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { AppLock(get(), get(), get(), get()) }
     single { Copilot(knowledge(get(), Strings.resolve(""))).also { it.talk = smallTalk(get(), Strings.resolve("")) } }
     viewModel { ScanViewModel(get(), get(), get()) }
@@ -150,10 +158,10 @@ val appModule: Module = module {
     viewModel { AppViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { QuickAddViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { TransactionsViewModel(get(), get(), get(), get(), get()) }
-    viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { PlanViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { CopilotViewModel(get(), get(), get(), get(), get(), get(), get(), app.mizan.budget.ai.Speaker(androidContext()), get()) }
     viewModel { app.mizan.budget.ui.screens.ExtrasViewModel(get<MizanDatabase>().links(), get(), get(), get(), get(), get(), get(), get()) }
-    viewModel { WealthViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { WealthViewModel(get(), get(), get(), get(), get(), get(), get(), androidContext()) }
     viewModel { ShoppingViewModel(get(), get(), get(), get()) }
     viewModel { BucketsViewModel(get(), get()) }
     viewModel { CategoryViewModel(get(), get()) }

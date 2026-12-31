@@ -88,9 +88,9 @@ import app.mizan.core.math.MoneyMath
 import app.mizan.core.parsing.AmountParser
 import kotlinx.collections.immutable.toImmutableList
 
-private fun kindName(k: AssetKind) = when (k) { AssetKind.CRYPTO -> "Crypto"; AssetKind.GOLD -> "Gold"; AssetKind.SILVER -> "Silver"; AssetKind.STOCK -> "Shares and funds"; AssetKind.PROPERTY -> "Property"; AssetKind.VEHICLE -> "Vehicle"; AssetKind.OTHER -> "Something else" }
-private fun kindIcon(k: AssetKind) = when (k) { AssetKind.CRYPTO -> Icons.Rounded.CurrencyBitcoin; AssetKind.GOLD -> Icons.Rounded.Diamond; AssetKind.SILVER -> Icons.Rounded.Paid; AssetKind.STOCK -> Icons.Rounded.TrendingUp; AssetKind.PROPERTY -> Icons.Rounded.Home; AssetKind.VEHICLE -> Icons.Rounded.DirectionsCar; AssetKind.OTHER -> Icons.Rounded.Inventory2 }
-private fun kindColor(k: AssetKind): Long = when (k) { AssetKind.CRYPTO -> 0xFFC4683C; AssetKind.GOLD -> 0xFFB0892F; AssetKind.SILVER -> 0xFF5F6F79; AssetKind.STOCK -> 0xFF2B6CB0; AssetKind.PROPERTY -> 0xFF0F766E; AssetKind.VEHICLE -> 0xFF7A6BC4; AssetKind.OTHER -> 0xFF577590 }
+internal fun kindName(k: AssetKind) = when (k) { AssetKind.CRYPTO -> "Crypto"; AssetKind.GOLD -> "Gold"; AssetKind.SILVER -> "Silver"; AssetKind.STOCK -> "Shares and funds"; AssetKind.PROPERTY -> "Property"; AssetKind.VEHICLE -> "Vehicle"; AssetKind.OTHER -> "Something else" }
+internal fun kindIcon(k: AssetKind) = when (k) { AssetKind.CRYPTO -> Icons.Rounded.CurrencyBitcoin; AssetKind.GOLD -> Icons.Rounded.Diamond; AssetKind.SILVER -> Icons.Rounded.Paid; AssetKind.STOCK -> Icons.Rounded.TrendingUp; AssetKind.PROPERTY -> Icons.Rounded.Home; AssetKind.VEHICLE -> Icons.Rounded.DirectionsCar; AssetKind.OTHER -> Icons.Rounded.Inventory2 }
+internal fun kindColor(k: AssetKind): Long = when (k) { AssetKind.CRYPTO -> 0xFFC4683C; AssetKind.GOLD -> 0xFFB0892F; AssetKind.SILVER -> 0xFF5F6F79; AssetKind.STOCK -> 0xFF2B6CB0; AssetKind.PROPERTY -> 0xFF0F766E; AssetKind.VEHICLE -> 0xFF7A6BC4; AssetKind.OTHER -> 0xFF577590 }
 
 /** "0.05", never "0.05000000". */
 fun plainUnits(v: Long): String = AmountParser.toPlain(v, 8).trimEnd('0').trimEnd('.')
@@ -103,7 +103,13 @@ private fun amountOf(h: Holding, f: Formatter): String = when (h.kind) {
 
 /** Everything with a price, wherever it is kept. */
 @Composable
-fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, gold: Boolean = false, onBack: () -> Unit) {
+fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, gold: Boolean = false, onBack: () -> Unit, go: (String) -> Unit = {}) {
+    val trades by vm.trades.collectAsStateWithLifecycle()
+    val market by vm.market.collectAsStateWithLifecycle()
+    val history by vm.history.collectAsStateWithLifecycle()
+    val watched by vm.watched.collectAsStateWithLifecycle()
+    var watching by remember { mutableStateOf<app.mizan.core.domain.AssetWatch?>(null) }
+    var span by rememberSaveable { mutableStateOf(app.mizan.core.domain.Span.DAY) }
     val f = fmt
     val busy by vm.busy.collectAsStateWithLifecycle()
     val views = remember(s.assets) { s.assets.values.flatMap { it.views }.sortedByDescending { it.base } }
@@ -121,21 +127,18 @@ fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, gold: Boolean = fals
             if (views.isEmpty()) {
                 item(key = "none") { EmptyState(Icons.Rounded.TrendingUp, t("Nothing here yet"), t("Add coins, gold, shares, a home or a car. Prices of coins, gold and shares update by themselves, for free.")) }
                 if (!gold) item(key = "metals") { MetalCard(s, org.koin.androidx.compose.koinViewModel()) }
-                item(key = "link") { SectionCard { app.mizan.budget.ui.NavRow(t("Link a wallet or an exchange"), Icons.Rounded.Link, t("Mizan reads the balance and never moves money")) { linking = true } } }
+                item(key = "watch") { WatchCard(watched, market, vm) { watching = it } }
+                item(key = "watch") { WatchCard(watched, market, vm) { watching = it } }
+            if (trades.isNotEmpty()) item(key = "log") { TradeLog(trades, vm) }
+            if (!gold) item(key = "metals") { MetalCard(s, org.koin.androidx.compose.koinViewModel()) }
+            item(key = "link") { SectionCard { app.mizan.budget.ui.NavRow(t("Link a wallet or an exchange"), Icons.Rounded.Link, t("Mizan reads the balance and never moves money")) { linking = true } } }
                 return@ScreenList
             }
-            if (!gold) item(key = "metals") { MetalCard(s, org.koin.androidx.compose.koinViewModel()) }
             item(key = "total") {
-                val total = views.sumOf { it.base }
-                val today = views.sumOf { v -> v.holding.changeBps?.let { c -> MoneyMath.mulDiv(v.base, c, MoneyMath.BPS + c) } ?: 0L }
-                val gain = s.assets.entries.mapNotNull { (id, a) -> a.views.mapNotNull { it.gain }.takeIf { it.isNotEmpty() }?.let { s.context.toBase(id, it.sum()) } }.takeIf { it.isNotEmpty() }?.sum()
-                HeroCard {
-                    HeroText(t("Worth today"), style = MaterialTheme.typography.titleMedium)
-                    BigMoney(total, Modifier.testTag("assets_total"), color = LocalContentColor.current)
-                    if (today != 0L) HeroText(t("Since yesterday: %1", f.money(today, signed = true) + (MoneyMath.deltaBps(total, total - today)?.let { " (" + f.percent(it, signed = true) + ")" } ?: "")))
-                    if (gain != null) HeroText(t("Since you bought: %1", f.money(gain, signed = true)))
-                }
+                PortfolioHero(s, views, trades, market, span, go) { span = it }
             }
+            item(key = "curve") { PortfolioCurve(s, views, trades, history, span, vm, busy) }
+            item(key = "stats") { PortfolioStats(s, views, trades) }
             val kinds = views.groupBy { it.holding.kind }.mapValues { (_, l) -> l.sumOf { it.base } }.filterValues { it > 0 }
             val slices = (if (kinds.size > 1) kinds.map { (k, v) -> RingSlice(k.ordinal.toLong(), f.t(kindName(k)), v, androidx.compose.ui.graphics.Color(kindColor(k))) } else views.filter { it.base > 0 }.take(7).mapIndexed { i, v -> RingSlice(v.holding.id, v.holding.symbol.ifEmpty { v.holding.name }, v.base, app.mizan.budget.ui.ChartPalette[i % app.mizan.budget.ui.ChartPalette.size]) })
             if (slices.size > 1) item(key = "ring") {
@@ -154,6 +157,7 @@ fun InvestmentsScreen(s: FinanceState, vm: WealthViewModel, gold: Boolean = fals
         }
     }
     if (adding) HoldingForm(null, s, vm) { adding = false }
+    watching?.let { w -> WatchForm(w, vm, market) { watching = null } }
     if (linking) LinkForm(null, s, vm) { linking = false }
     opened?.let { v -> HoldingSheet(v, s, vm) { opened = null } }
 }
@@ -187,7 +191,7 @@ private fun HoldingRow(v: HoldingView, s: FinanceState, onClick: () -> Unit) {
     ListRow(
         h.name.ifBlank { h.symbol }, onClick = onClick, subtitle = listOf(amountOf(h, f), if (h.linked) f.t("linked") else "").filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null },
         leading = { IconTile(kindIcon(h.kind), kindColor(h.kind)) },
-        trailing = { Column(horizontalAlignment = Alignment.End) { Text(f.money(v.value, s.account(h.accountId)?.currency ?: s.settings.baseCurrency), style = MaterialTheme.typography.titleSmall); if (h.changeBps != null) DeltaChip(h.changeBps, goodWhenUp = true) else if (h.kind.live && h.price == 0L) Hint(f.t("no price yet")) } },
+        trailing = { Column(horizontalAlignment = Alignment.End) { Text(app.mizan.budget.ui.sectionMoney(s, "investments", v.value, s.account(h.accountId)?.currency ?: s.settings.baseCurrency), style = MaterialTheme.typography.titleSmall); if (h.changeBps != null) DeltaChip(h.changeBps, goodWhenUp = true) else if (h.kind.live && h.price == 0L) Hint(f.t("no price yet")) } },
     )
 }
 
@@ -200,6 +204,8 @@ private fun HoldingSheet(v: HoldingView, s: FinanceState, vm: WealthViewModel, o
     var trade by rememberSaveable { mutableStateOf(0) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var unlinking by rememberSaveable { mutableStateOf(false) }
+    var moving by rememberSaveable { mutableStateOf(false) }
+    if (moving) { ShiftForm(v, s, vm) { moving = false; onDismiss() }; return }
     if (editing) { HoldingForm(s.account(h.accountId), s, vm, h) { editing = false; onDismiss() }; return }
     if (trade != 0) { TradeForm(v, s, vm, buying = trade == 1) { trade = 0; onDismiss() }; return }
     FormSheet(h.name.ifBlank { h.symbol }, onDismiss) {
@@ -208,8 +214,10 @@ private fun HoldingSheet(v: HoldingView, s: FinanceState, vm: WealthViewModel, o
             amountOf(h, f).takeIf { it.isNotEmpty() }?.let { ListRow(t("You have"), trailing = { Text(it, style = MaterialTheme.typography.titleSmall) }) }
             if (h.price > 0 && h.kind.live) ListRow(if (h.kind == AssetKind.GOLD || h.kind == AssetKind.SILVER) t("Price of a pure gram") else t("Price"), trailing = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { DeltaChip(h.changeBps, goodWhenUp = true); Text(priceText(h, f), style = MaterialTheme.typography.titleSmall) } })
             h.cost?.let { c -> ListRow(t("You paid"), trailing = { Text(f.money(c, currency), style = MaterialTheme.typography.titleSmall) }) }
+            app.mizan.core.domain.Portfolio.averagePrice(h, Currencies.of(currency).decimals)?.takeIf { h.kind.live }?.let { a -> ListRow(t("Average buy price"), trailing = { Text(unitPrice(a, currency, f), Modifier.testTag("average_price"), style = MaterialTheme.typography.titleSmall) }) }
             v.gain?.let { g -> ListRow(if (g >= 0) t("Gain") else t("Loss"), trailing = { Text(f.money(g, currency, signed = true) + (v.gainBps?.let { " · " + f.percent(it, signed = true) } ?: ""), style = MaterialTheme.typography.titleSmall, color = if (g >= 0) moneyColors.income else moneyColors.expense) }) }
         }
+        MarketRows(h, vm, f)
         if (h.linked) {
             Hint(if (':' in h.source) t("Read from the public address %1.", h.source.substringAfter(':')) else t("Read from %1.", Exchange.valueOf(h.source).title))
             OutlinedButton({ editing = true }) { Text(t("Enter what you paid")) }
@@ -217,18 +225,20 @@ private fun HoldingSheet(v: HoldingView, s: FinanceState, vm: WealthViewModel, o
         } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ trade = 1 }) { Text(t("Buy more")) }
             OutlinedButton({ trade = -1 }) { Text(t("Sell")) }
+            OutlinedButton({ moving = true }, Modifier.testTag("asset_move")) { Text(t("Transfer or staking")) }
             LinkButton({ editing = true }) { Text(t("Edit")) }
         }
     }
     if (unlinking) ConfirmDialog(t("Unlink?"), t("Mizan forgets this address or key and removes what it read. Your coins stay where they are."), t("Unlink"), { unlinking = false }) { vm.delete(h); onDismiss() }
 }
 
-private fun priceText(h: Holding, f: Formatter): String {
-    val c = Currencies.of(h.priceCurrency)
+private fun priceText(h: Holding, f: Formatter): String = unitPrice(h.price, h.priceCurrency, f)
+
+/** One unit, given times 10^9. A coin worth a fraction of a cent needs more digits than money has. */
+internal fun unitPrice(price: Long, currency: String, f: Formatter): String {
     var unit = 1L
-    repeat(9 - c.decimals) { unit *= 10 }
-    // A coin worth a fraction of a cent needs more digits than money has.
-    return if (h.price >= unit * 100) f.money(MoneyMath.mulDiv(h.price, 1, unit), h.priceCurrency, reveal = true) else f.digits(Fx.formatRate(h.price)) + " " + h.priceCurrency
+    repeat(9 - Currencies.of(currency).decimals) { unit *= 10 }
+    return if (price >= unit * 100) f.money(MoneyMath.mulDiv(price, 1, unit), currency, reveal = true) else f.digits(Fx.formatRate(price)) + " " + currency
 }
 
 /** The account a new holding goes to: the one given, one of the right kind, or a new one. */

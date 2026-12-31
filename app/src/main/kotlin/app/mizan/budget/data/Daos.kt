@@ -223,12 +223,18 @@ interface PlanningDao {
     @Query("SELECT * FROM debts ORDER BY id") fun debts(): Flow<List<DebtEntity>>
     @Query("SELECT * FROM debts WHERE id = :id") suspend fun debtNow(id: Long): DebtEntity?
     @Upsert suspend fun upsertDebt(d: DebtEntity): Long
+    @Query("SELECT * FROM debt_payments ORDER BY date DESC, id DESC") fun debtPayments(): Flow<List<DebtPaymentEntity>>
+    @Query("SELECT * FROM debt_payments WHERE debtId = :id") suspend fun debtPaymentsNow(id: Long): List<DebtPaymentEntity>
+    @Upsert suspend fun upsertDebtPayment(x: DebtPaymentEntity): Long
+    @Query("DELETE FROM debt_payments WHERE id = :id") suspend fun deleteDebtPayment(id: Long)
     @Query("DELETE FROM debts WHERE id = :id") suspend fun deleteDebt(id: Long)
 
     @Query("SELECT * FROM recurring ORDER BY nextDate") fun recurring(): Flow<List<RecurringEntity>>
     @Query("SELECT * FROM recurring WHERE id = :id AND active = 1 AND nextDate <= :today") suspend fun stillDue(id: Long, today: CalendarDate): RecurringEntity?
     @Query("SELECT * FROM recurring WHERE active = 1 AND nextDate <= :today") suspend fun due(today: CalendarDate): List<RecurringEntity>
     @Upsert suspend fun upsertRecurring(r: RecurringEntity): Long
+    /** Subscriptions whose end has come. */
+    @Query("UPDATE recurring SET active = 0 WHERE active = 1 AND id IN (SELECT recurringId FROM subscriptions WHERE endsOn IS NOT NULL AND endsOn <= :today)") suspend fun endSubscriptions(today: CalendarDate)
     @Query("DELETE FROM recurring WHERE id = :id") suspend fun deleteRecurring(id: Long)
     @Query("SELECT * FROM recurring WHERE id = :id") suspend fun recurringNow(id: Long): RecurringEntity?
     @Query("SELECT * FROM subscriptions") fun subscriptions(): Flow<List<SubscriptionEntity>>

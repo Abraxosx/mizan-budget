@@ -23,6 +23,8 @@ import app.mizan.core.math.BillItem
 import app.mizan.core.math.SplitMode
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.Currencies
+import app.mizan.core.math.Fx
 import app.mizan.core.math.MoneyMath
 import app.mizan.core.math.Recurrence
 import kotlinx.coroutines.Dispatchers
@@ -63,10 +65,10 @@ interface TogetherDao {
     @Query("UPDATE outings SET transactionId = :entry WHERE id = :id") suspend fun setEntry(id: Long, entry: Long?)
 }
 
-fun InstallmentEntity.toDomain() = Installment(id, name, total, count, paid, Recurrence(frequency, every, firstDue), accountId, categoryId, note, remind)
-fun Installment.toEntity() = InstallmentEntity(id, name.trim(), total, count, paid, every.frequency, every.interval, every.anchor, accountId, categoryId, note.trim(), remind)
-fun SavingsCircleEntity.toDomain() = SavingsCircle(id, name, share, members, turn, paid, received, Recurrence(frequency, every, firstDue), accountId, note, remind)
-fun SavingsCircle.toEntity() = SavingsCircleEntity(id, name.trim(), share, members, turn, paid, received, every.frequency, every.interval, every.anchor, accountId, note.trim(), remind)
+fun InstallmentEntity.toDomain() = Installment(id, name, total, count, paid, Recurrence(frequency, every, firstDue), accountId, categoryId, note, remind, foreign(foreignAmount, foreignCurrency))
+fun Installment.toEntity() = InstallmentEntity(id, name.trim(), total, count, paid, every.frequency, every.interval, every.anchor, accountId, categoryId, note.trim(), remind, foreign?.amount, foreign?.currency.orEmpty())
+fun SavingsCircleEntity.toDomain() = SavingsCircle(id, name, share, members, turn, paid, received, Recurrence(frequency, every, firstDue), accountId, note, remind, foreign(foreignAmount, foreignCurrency))
+fun SavingsCircle.toEntity() = SavingsCircleEntity(id, name.trim(), share, members, turn, paid, received, every.frequency, every.interval, every.anchor, accountId, note.trim(), remind, foreign?.amount, foreign?.currency.orEmpty())
 
 /** Names people and lines of a shared bill the same on every phone. */
 object Uid { fun new(): String = java.util.UUID.randomUUID().toString().replace("-", "").take(16) }
@@ -83,7 +85,7 @@ fun OutingEntity.toDomain(people: List<OutingParticipantEntity>, items: List<Out
 )
 
 /** Installments, savings circles and shared bills. Whatever costs money here is an ordinary entry of the ledger. */
-class RoomTogetherRepository(private val db: MizanDatabase, private val ledger: RoomLedgerRepository) {
+class RoomTogetherRepository(private val db: MizanDatabase, private val ledger: RoomLedgerRepository, private val fx: app.mizan.core.data.FxRepository) {
     private val dao = db.together()
 
     val installments: Flow<List<Installment>> = dao.installments().map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.IO)
@@ -109,11 +111,21 @@ class RoomTogetherRepository(private val db: MizanDatabase, private val ledger: 
     suspend fun deleteInstallment(id: Long) = dao.deleteInstallment(id)
 
     /** Books the next part and counts it, both or neither. Returns the entry. */
-    suspend fun payInstallment(id: Long, today: CalendarDate, now: Long): Long = db.withTransaction {
+    suspend fun payInstallment(id: Long, today: CalendarDate, now: Long, from: Long? = null): Long = db.withTransaction {
         val x = dao.installment(id)?.toDomain() ?: throw LedgerException("This no longer exists.")
-        val amount = x.plan.nextAmount ?: throw LedgerException("Everything is paid already.")
-        ledger.saveLinked(EntryDraft(type = TxType.EXPENSE, accountId = x.accountId, amount = amount, date = today, utcMillis = now, categoryId = x.categoryId, payee = x.name, note = x.note.ifBlank { "${x.paid + 1}/${x.count}" }), LinkKind.INSTALLMENT, id)
+        val part = x.agreed.nextAmount ?: throw LedgerException("Everything is paid already.")
+        val account = from ?: x.accountId
+        val amount = inAccount(part, x.foreign?.currency ?: db.ledger().openAccount(x.accountId)?.currency, account)
+        ledger.saveLinked(EntryDraft(type = TxType.EXPENSE, accountId = account, amount = amount, date = today, utcMillis = now, categoryId = x.categoryId, payee = x.name, note = x.note.ifBlank { "${x.paid + 1}/${x.count}" }), LinkKind.INSTALLMENT, id)
     }
+    /** [amount] of [currency] at today's rate, in the currency of the account that pays. */
+    private suspend fun inAccount(amount: Long, currency: String?, account: Long): Long {
+        val to = db.ledger().openAccount(account)?.currency ?: throw LedgerException("Choose an account.")
+        if (currency == null || currency == to) return amount
+        val rate = fx.rate(currency, to) ?: fx.rough(currency, to) ?: throw LedgerException("Add an exchange rate for this currency first.")
+        return Fx.convert(amount, Currencies.of(currency), Currencies.of(to), rate)
+    }
+
     suspend fun unpayInstallment(id: Long, entry: Long) = db.withTransaction {
         // Entries from before they were linked do not take the payment back by themselves.
         val linked = db.links().linkOf(entry) != null
@@ -132,18 +144,18 @@ class RoomTogetherRepository(private val db: MizanDatabase, private val ledger: 
     suspend fun deleteCircle(id: Long) = dao.deleteCircle(id)
 
     /** What goes into the circle is put aside, not spent, so it is booked under Savings. */
-    suspend fun payCircle(id: Long, today: CalendarDate, now: Long): Long = db.withTransaction {
+    suspend fun payCircle(id: Long, today: CalendarDate, now: Long, from: Long? = null): Long = db.withTransaction {
         val x = dao.circle(id)?.toDomain() ?: throw LedgerException("This no longer exists.")
         if (x.paid >= x.members) throw LedgerException("Everything is paid already.")
         val there = db.ledger().categoriesNow().map { it.toDomain() }
         val savings = SavingsAnalytics.category(there)?.id ?: ledger.saveCategory(Category(name = "Savings", kind = CategoryKind.EXPENSE, bucket = Bucket.SAVINGS, icon = "savings", color = 0xFF2A9D8F.toInt(), sortOrder = there.size))
-        ledger.saveLinked(EntryDraft(type = TxType.EXPENSE, accountId = x.accountId, amount = x.share, date = today, utcMillis = now, categoryId = savings, payee = x.name, note = x.note.ifBlank { "${x.paid + 1}/${x.members}" }), LinkKind.CIRCLE, id)
+        ledger.saveLinked(EntryDraft(type = TxType.EXPENSE, accountId = from ?: x.accountId, amount = inAccount(x.foreign?.amount ?: x.share, x.foreign?.currency ?: db.ledger().openAccount(x.accountId)?.currency, from ?: x.accountId), date = today, utcMillis = now, categoryId = savings, payee = x.name, note = x.note.ifBlank { "${x.paid + 1}/${x.members}" }), LinkKind.CIRCLE, id)
     }
     /** The pot is one's own money and that of others, not an income. */
     suspend fun receiveCircle(id: Long, today: CalendarDate, now: Long): Long = db.withTransaction {
         val x = dao.circle(id)?.toDomain() ?: throw LedgerException("This no longer exists.")
         if (x.received) throw LedgerException("You have received this already.")
-        ledger.saveLinked(EntryDraft(type = TxType.INCOME, accountId = x.accountId, amount = x.plan.payout, date = today, utcMillis = now, payee = x.name, note = x.note, excludeFromStats = true), LinkKind.POT, id)
+        ledger.saveLinked(EntryDraft(type = TxType.INCOME, accountId = x.accountId, amount = inAccount(x.foreign?.let { it.amount * x.members } ?: x.plan.payout, x.foreign?.currency, x.accountId), date = today, utcMillis = now, payee = x.name, note = x.note, excludeFromStats = true), LinkKind.POT, id)
     }
     suspend fun undoCircle(id: Long, entry: Long, payout: Boolean) = db.withTransaction {
         val linked = db.links().linkOf(entry) != null

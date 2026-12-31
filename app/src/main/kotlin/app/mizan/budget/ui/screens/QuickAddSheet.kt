@@ -1,5 +1,7 @@
 package app.mizan.budget.ui.screens
 
+import app.mizan.budget.ui.usualCurrencies
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import app.mizan.budget.ui.MizanDialog
 import app.mizan.budget.ui.LinkButton
 import android.Manifest
@@ -217,7 +219,8 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             }
             if (ui.deposit) Text(t("Which account?"), style = MaterialTheme.typography.titleSmall)
 
-            AmountDisplay(ui, currency, amount)
+            AmountDisplay(ui, ui.currency ?: currency, ui.currency?.let { vm.said(ui, it) } ?: amount, s) { vm.typeIn(it) }
+            if (ui.currency != null && ui.currency != currency && amount != null) Hint(t("That is %1 from %2, at today's rate.", f.money(amount, currency, reveal = true), s.account(ui.accountId)?.name.orEmpty()), Modifier.fillMaxWidth().testTag("qa_converted"))
             if (ui.shareWays > 1 && ui.splits.isEmpty() && amount != null) Hint(t("Shared by %1. Only your share counts as spending: %2", f.digits("${ui.shareWays}"), f.money(MoneyMath.splitEvenly(amount, ui.shareWays)[0], currency)), Modifier.fillMaxWidth().testTag("shared_hint"))
 
             // Above the long list of categories, where it is seen before saving.
@@ -226,7 +229,7 @@ private fun QuickAddForm(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
             // Nothing to add a tip to or to share before there is an amount.
             if (ui.expression.isNotEmpty()) Row(Modifier.fillMaxWidth().sideScroll(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // "25" in dinars is nearly always 25 000.
-                if (ui.expression.all(Char::isDigit)) amount?.let { SmallNotes.thousands(it, currency) }?.let { v ->
+                if (ui.currency == null && ui.expression.all(Char::isDigit)) amount?.let { SmallNotes.thousands(it, currency) }?.let { v ->
                     Chip(f.money(v, currency, reveal = true), selected = true, icon = Icons.Rounded.Bolt, modifier = Modifier.testTag("thousands")) { vm.set { it.copy(expression = it.expression + "000") } }
                 }
                 if (!noteFirst) Chip(ui.note.ifBlank { t("Note") }.let { if (it.length > 18) it.take(17) + "…" else it }, selected = ui.note.isNotBlank(), icon = Icons.AutoMirrored.Rounded.Notes, modifier = Modifier.testTag("note_chip")) { noteFirst = true }
@@ -373,7 +376,9 @@ private fun NewGoal(s: FinanceState, vm: QuickAddViewModel, onDismiss: () -> Uni
 }
 
 @Composable
-private fun AmountDisplay(ui: QuickAddUi, currency: String, amount: Long?) {
+private fun AmountDisplay(ui: QuickAddUi, currency: String, amount: Long?, s: FinanceState, onCurrency: (String) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    var other by remember { mutableStateOf(false) }
     val f = fmt
     val c = Currencies.of(currency)
     val isSum = Calculator.isExpression(ui.expression)
@@ -386,10 +391,17 @@ private fun AmountDisplay(ui: QuickAddUi, currency: String, amount: Long?) {
                 maxLines = 1, autoSize = TextAutoSize.StepBased(16.sp, 40.sp, 1.sp),
             )
         }
-        Text(
-            if (isSum && amount != null) "= " + f.money(amount, currency, reveal = true) else c.code,
-            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Box {
+            Row(Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = t("Currency")) { choosing = true }.padding(horizontal = 12.dp, vertical = 6.dp).testTag("qa_currency"), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (isSum && amount != null) "= " + f.money(amount, currency, reveal = true) else c.code, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(androidx.compose.material.icons.Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.DropdownMenu(choosing, { choosing = false }) {
+                s.usualCurrencies(currency).forEach { x -> androidx.compose.material3.DropdownMenuItem({ Text(x) }, { choosing = false; onCurrency(x) }, Modifier.testTag("qa_in_$x")) }
+                androidx.compose.material3.DropdownMenuItem({ Text(t("Other")) }, { choosing = false; other = true })
+            }
+        }
+        if (other) app.mizan.budget.ui.CurrencyDialog({ other = false }) { other = false; onCurrency(it) }
     }
 }
 

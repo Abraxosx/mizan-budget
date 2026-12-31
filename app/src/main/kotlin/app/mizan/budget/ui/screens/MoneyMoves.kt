@@ -27,14 +27,16 @@ import app.mizan.budget.ui.t
  * any other, tied to what it paid for. Whoever only keeps track switches that off.
  */
 @Composable
-fun MoneyMoveSheet(s: FinanceState, title: String, amount: Long, currency: String, into: Boolean, fixed: Boolean = false, max: Long? = null, onDismiss: () -> Unit, onDone: (amount: Long, account: Long?) -> Unit) {
+fun MoneyMoveSheet(s: FinanceState, title: String, amount: Long, currency: String, into: Boolean, fixed: Boolean = false, max: Long? = null, /** The other side can convert it at the rate of the day. */ anyCurrency: Boolean = false, first: Long? = null, onDismiss: () -> Unit, onDone: (amount: Long, account: Long?) -> Unit) {
     val f = fmt
     // The same currency first, because there nothing has to be converted.
-    val accounts = s.activeAccounts.filter { it.type.liquid && it.currency == currency }.ifEmpty { s.activeAccounts.filter { it.type.liquid } }
+    val accounts = s.activeAccounts.filter { it.type.liquid }.sortedBy { it.currency != currency }.let { l -> if (anyCurrency) l else l.filter { it.currency == currency }.ifEmpty { l } }
     var value by rememberSaveable { mutableStateOf<Long?>(amount) }
-    var account by rememberSaveable { mutableStateOf(accounts.firstOrNull { it.id == s.usualAccount }?.id ?: accounts.firstOrNull()?.id) }
+    var account by rememberSaveable { mutableStateOf(accounts.firstOrNull { it.id == first }?.id ?: accounts.firstOrNull { it.id == s.usualAccount }?.id ?: accounts.firstOrNull()?.id) }
     var record by rememberSaveable { mutableStateOf(accounts.isNotEmpty()) }
-    val fits = accounts.any { it.id == account && it.currency == currency }
+    val chosen = accounts.firstOrNull { it.id == account }
+    val converted = chosen?.takeIf { it.currency != currency && anyCurrency }?.let { s.convert(value ?: 0, currency, it.currency) }
+    val fits = chosen != null && (chosen.currency == currency || converted != null)
     FormSheet(title, onDismiss, t("Save"), (value ?: 0) > 0 && (max == null || value!! <= max) && (!record || fits), { onDone(value!!, account.takeIf { record }) }) {
         if (fixed) Text(f.money(amount, currency), style = MaterialTheme.typography.headlineMedium)
         else AmountBox(value, { value = it }, t("Amount"), currency, Modifier.testTag("move_amount"))
@@ -43,7 +45,9 @@ fun MoneyMoveSheet(s: FinanceState, title: String, amount: Long, currency: Strin
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 accounts.forEach { a -> Chip(a.name + if (accounts.any { it.currency != currency }) " · " + a.currency else "", a.id == account, CategoryIcons.account(a.type), Modifier.testTag("move_account_${a.id}")) { account = a.id } }
             }
-            if (!fits) Hint(t("Add an account in %1 to write this down, or only keep track of it.", currency))
+            if (converted != null) Hint(t("That is about %1 in %2.", f.money(converted, chosen!!.currency), chosen.name))
+            if (!fits && anyCurrency) Hint(t("Add an exchange rate for this currency first."))
+            else if (!fits) Hint(t("Add an account in %1 to write this down, or only keep track of it.", currency))
         }
         SwitchRow(t("Record in balance and transactions"), record, t("Off only keeps track here and changes no balance.")) { record = it && accounts.isNotEmpty() }
     }

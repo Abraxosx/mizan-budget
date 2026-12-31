@@ -550,7 +550,7 @@ fun AnswerCard(a: CopilotAnswer, reworded: String?, f: Formatter, plan: PlanView
     var done by rememberSaveable { mutableStateOf(setOf<Int>()) }
     SectionCard {
         if (reworded != null) Text(reworded, style = MaterialTheme.typography.bodyLarge)
-        else a.messages.forEachIndexed { i, m -> Text(f.message(m), Modifier.padding(top = if (i == 0) 0.dp else 6.dp), style = if (i == 0) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium) }
+        else a.messages.forEachIndexed { i, m -> Text(f.message(m), Modifier.padding(top = if (i == 0) 0.dp else 6.dp), style = if (i == 0 && a.lead) MaterialTheme.typography.headlineSmall else if (i == 0) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium) }
         a.articles.forEachIndexed { i, x -> if (i > 0) VSpace(14.dp); Text(x.title, style = MaterialTheme.typography.titleMedium); VSpace(4.dp); Text(x.body, style = MaterialTheme.typography.bodyMedium) }
         if (a.series.size > 1) { VSpace(10.dp); TrendChart(a.series.toImmutableList(), t("Now"), "", height = 110.dp) }
         a.chart?.let { c -> VSpace(12.dp); if (a.made && turn != null && vm != null) Shareable(turn.asked, { c.table(f) }, { vm.home(turn.asked) }) { AnswerPicture(c, f, legend = a.breakdown.isEmpty(), go = go) } else AnswerPicture(c, f, legend = a.breakdown.isEmpty(), go = go) }

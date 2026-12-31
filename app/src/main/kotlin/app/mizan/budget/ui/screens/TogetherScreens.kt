@@ -209,23 +209,28 @@ fun CommitmentsScreen(s: FinanceState, vm: TogetherViewModel, onBack: () -> Unit
         choosing = false
         account?.let { a -> part = Installment(name = x?.let { f.t(it.name) }.orEmpty(), total = 0, count = 12, paid = 0, every = Recurrence(Frequency.MONTHLY, 1, s.today), accountId = a, categoryId = x?.let { app.mizan.core.domain.BillPresets.categoryFor(it, s.activeCategories) }) } ?: go("accounts")
     }
-    Screen(t("Installments and circles"), onBack, help = HelpPage.COMMITMENTS, add = AddAction("Add", "add_commitment") { choosing = true }) { inner ->
+    val drafts = org.koin.compose.koinInject<app.mizan.budget.data.FormDrafts>()
+    fun add() { if (drafts.read("installment:0") != null) pick(null) else choosing = true }
+    Screen(t("Installments and circles"), onBack, help = HelpPage.COMMITMENTS, add = AddAction("Add", "add_commitment") { add() }) { inner ->
         ScreenList(inner) {
+            if (part == null) item(key = "draft") { app.mizan.budget.ui.DraftCard("installment:0") { pick(null) } }
             if (s.installments.isEmpty() && s.circles.isEmpty()) item(key = "none") { EmptyState(Icons.Rounded.CreditScore, t("Nothing here yet"), t("Add what you pay in parts, such as a phone or a car, or a savings circle with friends. Mizan keeps the money aside and reminds you.")) }
             else item(key = "sum") {
                 HeroCard {
-                    HeroText(t("To pay by the end of this month")); BigMoney(due, Modifier.testTag("commitments_due"), color = LocalContentColor.current)
-                    if (rest > 0) HeroText(t("Left on all installments: %1", f.money(rest)))
+                    HeroText(t("To pay by the end of this month")); s.shown("commitments", due, s.settings.baseCurrency).let { (v, c) -> BigMoney(v, Modifier.testTag("commitments_due"), currency = c, color = LocalContentColor.current) }
+                    if (rest > 0) HeroText(t("Left on all installments: %1", app.mizan.budget.ui.sectionMoney(s, "commitments", rest, s.settings.baseCurrency)))
                 }
+                Row(Modifier.padding(top = 10.dp)) { app.mizan.budget.ui.ViewCurrency("commitments", s, go) }
             }
             if (s.installments.isNotEmpty()) item(key = "l1") { SectionLabel(t("Installments")) }
             s.installments.forEach { x ->
                 item(key = "i${x.id}") {
-                    val p = x.plan
-                    val currency = s.account(x.accountId)?.currency ?: s.settings.baseCurrency
+                    val p = x.agreed
+                    val currency = x.foreign?.currency ?: s.account(x.accountId)?.currency ?: s.settings.baseCurrency
+                    fun money(v: Long) = s.shown("commitments", v, currency).let { (a, c) -> f.money(a, c) }
                     SectionCard(onClick = { part = x }) {
-                        ListRow(x.name, subtitle = if (p.done) t("All paid") else t("Next: %1 on %2", f.money(p.nextAmount!!, currency), f.date(p.nextDue!!)), leading = { IconTile(Icons.Rounded.CreditScore, 0xFF4B6FA5) }, trailing = {
-                            Column(horizontalAlignment = Alignment.End) { Text(f.money(p.remaining, currency), Modifier.testTag("left_${x.name}"), style = MaterialTheme.typography.titleSmall); Hint(t("left")) }
+                        ListRow(x.name, subtitle = if (p.done) t("All paid") else t("Next: %1 on %2", money(p.nextAmount!!), f.date(p.nextDue!!)), leading = { IconTile(Icons.Rounded.CreditScore, 0xFF4B6FA5) }, trailing = {
+                            Column(horizontalAlignment = Alignment.End) { Text(money(p.remaining), Modifier.testTag("left_${x.name}"), style = MaterialTheme.typography.titleSmall); Hint(t("left")) }
                         })
                         BudgetBar(p.paid * 10_000L / p.count, null, BudgetLevel.OK)
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -262,8 +267,8 @@ fun CommitmentsScreen(s: FinanceState, vm: TogetherViewModel, onBack: () -> Unit
         PresetPicker(app.mizan.core.domain.BillPresets.installments, onOwn = { pick(null) }) { pick(it) }
         app.mizan.budget.ui.NavRow(t("A savings circle"), Icons.Rounded.Groups, t("Everybody pays in each month, and one after the other gets the pot")) { choosing = false; account?.let { circle = SavingsCircle(name = "", share = 0, members = 10, turn = 1, every = Recurrence(Frequency.MONTHLY, 1, s.today), accountId = it) } ?: go("accounts") }
     }
-    part?.let { x -> InstallmentForm(x, s, vm) { part = null } }
-    circle?.let { x -> CircleForm(x, s, vm) { circle = null } }
+    part?.let { x -> app.mizan.budget.ui.DraftForm("installment:${x.id}") { d -> InstallmentForm(x, s, vm, { d.done { part = null } }) { d.leave { part = null } } } }
+    circle?.let { x -> app.mizan.budget.ui.DraftForm("circle:${x.id}") { d -> CircleForm(x, s, vm, { d.done { circle = null } }) { d.leave { circle = null } } } }
 }
 
 @Composable
@@ -277,15 +282,16 @@ private fun Rhythm(frequency: Frequency, interval: Int, onChange: (Frequency, In
 }
 
 @Composable
-private fun InstallmentForm(x: Installment, s: FinanceState, vm: TogetherViewModel, onDismiss: () -> Unit) {
+private fun InstallmentForm(x: Installment, s: FinanceState, vm: TogetherViewModel, onDone: () -> Unit, onDismiss: () -> Unit) {
     val f = fmt
     var name by rememberSaveable { mutableStateOf(x.name) }
-    var total by rememberSaveable { mutableStateOf(x.total.takeIf { it > 0 }) }
+    var total by rememberSaveable { mutableStateOf((x.foreign?.amount ?: x.total).takeIf { it > 0 }) }
+    var own by rememberSaveable { mutableStateOf(x.foreign?.currency) }
     var count by rememberSaveable { mutableStateOf("${x.count}") }
     var paid by rememberSaveable { mutableStateOf("${x.paid}") }
     var frequency by rememberSaveable { mutableStateOf(x.every.frequency) }
     var interval by rememberSaveable { mutableStateOf(x.every.interval) }
-    var first by remember { mutableStateOf(x.every.anchor) }
+    var first by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver) { mutableStateOf(x.every.anchor) }
     var account by rememberSaveable { mutableStateOf(x.accountId) }
     var category by rememberSaveable { mutableStateOf(x.categoryId) }
     var note by rememberSaveable { mutableStateOf(x.note) }
@@ -293,12 +299,14 @@ private fun InstallmentForm(x: Installment, s: FinanceState, vm: TogetherViewMod
     val n = count.toIntOrNull() ?: 0
     val done = paid.toIntOrNull() ?: 0
     val ok = name.isNotBlank() && (total ?: 0) > 0 && n in 1..600 && done in 0..n
+    val here = s.account(account)?.currency ?: s.settings.baseCurrency
+    val currency = own ?: here
     FormSheet(if (x.id == 0L) t("Add an installment plan") else t("Edit"), onDismiss, t("Save"), ok, {
-        vm.save(x.copy(name = name.trim(), total = total ?: 0, count = n, paid = done, every = Recurrence(frequency, interval, first), accountId = account, categoryId = category, note = note, remind = remind), onDismiss)
-    }, if (x.id == 0L) null else ({ vm.delete(x, onDismiss) })) {
-        val currency = s.account(account)?.currency ?: s.settings.baseCurrency
+        vm.save(x.copy(name = name.trim(), total = own?.let { s.convert(total ?: 0, it, here) } ?: total ?: 0, count = n, paid = done, every = Recurrence(frequency, interval, first), accountId = account, categoryId = category, note = note, remind = remind, foreign = own?.takeIf { it != here }?.let { app.mizan.core.domain.Foreign(total ?: 0, it) }), onDone)
+    }, if (x.id == 0L) null else ({ vm.delete(x, onDone) })) {
         TextBox(name, { name = it.take(60) }, t("What you are paying off"), Modifier.testTag("plan_name"))
         AmountBox(total, { total = it }, t("Total price"), currency, Modifier.testTag("plan_total"))
+        app.mizan.budget.ui.CurrencyChips(currency, s, here) { own = it.takeIf { c -> c != here } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { CountBox(count, t("Number of payments"), "plan_count", Modifier.weight(1f)) { count = it }; CountBox(paid, t("Already paid"), "plan_paid", Modifier.weight(1f)) { paid = it } }
         if (ok) x.copy(name = "x", total = total!!, count = n, paid = done, every = Recurrence(frequency, interval, first)).plan.let { p -> Hint(t("%1 each time. Left: %2, until %3.", f.money(p.parts.last(), currency), f.money(p.remaining, currency), f.date(p.lastDue))) }
         Rhythm(frequency, interval) { a, b -> frequency = a; interval = b }
@@ -312,17 +320,18 @@ private fun InstallmentForm(x: Installment, s: FinanceState, vm: TogetherViewMod
 }
 
 @Composable
-private fun CircleForm(x: SavingsCircle, s: FinanceState, vm: TogetherViewModel, onDismiss: () -> Unit) {
+private fun CircleForm(x: SavingsCircle, s: FinanceState, vm: TogetherViewModel, onDone: () -> Unit, onDismiss: () -> Unit) {
     val f = fmt
     var name by rememberSaveable { mutableStateOf(x.name) }
-    var share by rememberSaveable { mutableStateOf(x.share.takeIf { it > 0 }) }
+    var share by rememberSaveable { mutableStateOf((x.foreign?.amount ?: x.share).takeIf { it > 0 }) }
+    var own by rememberSaveable { mutableStateOf(x.foreign?.currency) }
     var members by rememberSaveable { mutableStateOf("${x.members}") }
     var turn by rememberSaveable { mutableStateOf("${x.turn}") }
     var paid by rememberSaveable { mutableStateOf("${x.paid}") }
     var received by rememberSaveable { mutableStateOf(x.received) }
     var frequency by rememberSaveable { mutableStateOf(x.every.frequency) }
     var interval by rememberSaveable { mutableStateOf(x.every.interval) }
-    var first by remember { mutableStateOf(x.every.anchor) }
+    var first by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver) { mutableStateOf(x.every.anchor) }
     var account by rememberSaveable { mutableStateOf(x.accountId) }
     var note by rememberSaveable { mutableStateOf(x.note) }
     var remind by rememberSaveable { mutableStateOf(x.remind) }
@@ -330,12 +339,14 @@ private fun CircleForm(x: SavingsCircle, s: FinanceState, vm: TogetherViewModel,
     val mine = turn.toIntOrNull() ?: 0
     val done = paid.toIntOrNull() ?: 0
     val ok = name.isNotBlank() && (share ?: 0) > 0 && m in 2..200 && mine in 1..m && done in 0..m
+    val here = s.account(account)?.currency ?: s.settings.baseCurrency
+    val currency = own ?: here
     FormSheet(if (x.id == 0L) t("Add a savings circle") else t("Edit"), onDismiss, t("Save"), ok, {
-        vm.save(x.copy(name = name.trim(), share = share ?: 0, members = m, turn = mine, paid = done, received = received, every = Recurrence(frequency, interval, first), accountId = account, note = note, remind = remind), onDismiss)
-    }, if (x.id == 0L) null else ({ vm.delete(x, onDismiss) })) {
-        val currency = s.account(account)?.currency ?: s.settings.baseCurrency
+        vm.save(x.copy(name = name.trim(), share = own?.let { s.convert(share ?: 0, it, here) } ?: share ?: 0, members = m, turn = mine, paid = done, received = received, every = Recurrence(frequency, interval, first), accountId = account, note = note, remind = remind, foreign = own?.takeIf { it != here }?.let { app.mizan.core.domain.Foreign(share ?: 0, it) }), onDone)
+    }, if (x.id == 0L) null else ({ vm.delete(x, onDone) })) {
         TextBox(name, { name = it.take(60) }, t("Name, such as Circle at work"), Modifier.testTag("circle_name"))
         AmountBox(share, { share = it }, t("What each person pays every time"), currency, Modifier.testTag("circle_share"))
+        app.mizan.budget.ui.CurrencyChips(currency, s, here) { own = it.takeIf { c -> c != here } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { CountBox(members, t("People"), "circle_members", Modifier.weight(1f)) { members = it }; CountBox(turn, t("Your turn"), "circle_turn", Modifier.weight(1f)) { turn = it }; CountBox(paid, t("Paid"), "circle_paid", Modifier.weight(1f)) { paid = it } }
         if (ok) x.copy(name = "x", share = share!!, members = m, turn = mine, paid = done, every = Recurrence(frequency, interval, first)).plan.let { p -> Hint(t("You get %1 on %2. The last payment is on %3.", f.money(p.payout, currency), f.date(p.payoutDate), f.date(p.lastDue))) }
         Rhythm(frequency, interval) { a, b -> frequency = a; interval = b }

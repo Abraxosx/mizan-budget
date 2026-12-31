@@ -1,5 +1,6 @@
 package app.mizan.budget.ui.screens
 
+import androidx.compose.foundation.verticalScroll
 import app.mizan.budget.ui.LinkButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -208,7 +209,7 @@ class TransactionsViewModel(
 }
 
 @Composable
-fun TransactionsScreen(s: FinanceState, vm: TransactionsViewModel, quick: QuickAddViewModel, padding: PaddingValues, wide: Boolean, onBack: (() -> Unit)?, go: (String) -> Unit) {
+fun TransactionsScreen(s: FinanceState, vm: TransactionsViewModel, quick: QuickAddViewModel, padding: PaddingValues, wide: Boolean, onBack: (() -> Unit)?, plan: PlanViewModel? = null, go: (String) -> Unit) {
     val filter by vm.filter.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
     var calendar by rememberSaveable { mutableStateOf(false) }
@@ -243,7 +244,7 @@ fun TransactionsScreen(s: FinanceState, vm: TransactionsViewModel, quick: QuickA
                 ActiveFilters(filter, s, vm)
                 if (!calendar && selection.isEmpty()) PeriodSums(filter, s)
                 if (calendar) CalendarView(s, body.calculateBottomPadding()) { id -> if (wide) open = id else go("tx/$id") }
-                else LedgerList(s, vm, selection, body.calculateBottomPadding(), onOpen = { id -> if (wide) open = id else go("tx/$id") }, onEdit = { quick.openExisting(it, asNew = false) }, onClone = { quick.openExisting(it, asNew = true) }, onAdd = { quick.openNew() })
+                else LedgerList(s, vm, selection, body.calculateBottomPadding(), plan, go, onOpen = { id -> if (wide) open = id else go("tx/$id") }, onEdit = { quick.openExisting(it, asNew = false) }, onClone = { quick.openExisting(it, asNew = true) }, onAdd = { quick.openNew() })
             }
             if (wide) Surface(Modifier.weight(1f).fillMaxHeight().padding(top = body.calculateTopPadding(), end = 16.dp, bottom = 16.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 val shown = s.transactions.firstOrNull { it.id == open }
@@ -328,7 +329,7 @@ private fun ActiveFilters(f: TransactionFilter, s: FinanceState, vm: Transaction
 }
 
 @Composable
-private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Set<Long>, bottom: androidx.compose.ui.unit.Dp, onOpen: (Long) -> Unit, onEdit: (Long) -> Unit, onClone: (Long) -> Unit, onAdd: () -> Unit) {
+private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Set<Long>, bottom: androidx.compose.ui.unit.Dp, plan: PlanViewModel?, go: (String) -> Unit, onOpen: (Long) -> Unit, onEdit: (Long) -> Unit, onClone: (Long) -> Unit, onAdd: () -> Unit) {
     val rows = vm.rows.collectAsLazyPagingItems()
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -338,13 +339,17 @@ private fun LedgerList(s: FinanceState, vm: TransactionsViewModel, selection: Se
     val shownFilter by vm.filter.collectAsStateWithLifecycle()
     val whole = unfiltered(shownFilter)
     androidx.compose.runtime.SideEffect { vm.names = { f.t(it) } }
+    // What waits belongs to the present, so a month that is over and a search leave it out.
+    val waiting = plan != null && whole && !selecting && shownFilter.period?.let { s.today in it } != false && s.pending(31).isNotEmpty()
     val perDay = remember(s.analytics) { s.analytics.earliest?.let { s.analytics.perDay(Period(it, maxOf(it, s.today))) }.orEmpty() }
     if (rows.itemCount == 0 && rows.loadState.refresh is androidx.paging.LoadState.NotLoading) {
-        EmptyState(Icons.AutoMirrored.Rounded.List, t("No entries here"), if (s.transactions.isEmpty()) t("Tap + to add your first expense.") + " " + keptWhere(s) else t("No entry matches these filters."), action = if (s.transactions.isEmpty()) t("Add your first expense") else t("Clear filters"), onAction = { if (s.transactions.isEmpty()) onAdd() else vm.setFilter { TransactionFilter() } })
+        if (waiting) Column(Modifier.widthIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(ScreenPadding, 4.dp, ScreenPadding, bottom + 96.dp)) { PendingCard(s, plan!!, go) }
+        else EmptyState(Icons.AutoMirrored.Rounded.List, t("No entries here"), if (s.transactions.isEmpty()) t("Tap + to add your first expense.") + " " + keptWhere(s) else t("No entry matches these filters."), action = if (s.transactions.isEmpty()) t("Add your first expense") else t("Clear filters"), onAction = { if (s.transactions.isEmpty()) onAdd() else vm.setFilter { TransactionFilter() } })
         return
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize().testTag("ledger"), list, PaddingValues(ScreenPadding, 4.dp, ScreenPadding, bottom + 96.dp)) {
+            if (waiting) item(key = "pending", contentType = "pending") { PendingCard(s, plan!!, go) }
             items(
                 rows.itemCount,
                 key = rows.itemKey { r -> when (r) { is LedgerRow.Heading -> "h${r.date.epochDay}"; is LedgerRow.Entry -> r.transaction.id } },

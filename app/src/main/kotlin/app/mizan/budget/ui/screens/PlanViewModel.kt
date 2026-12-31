@@ -38,6 +38,7 @@ import app.mizan.core.domain.Rule
 import app.mizan.core.domain.StarterCategory
 import app.mizan.core.domain.SubscriptionInfo
 import app.mizan.core.domain.TxType
+import app.mizan.core.domain.step
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.Frequency
@@ -60,6 +61,7 @@ class PlanViewModel(
     private val fx: RoomFxRepository,
     private val context: android.content.Context,
     private val payday: PaydayRepository,
+    private val loans: app.mizan.budget.data.DebtRepository,
 ) : MizanViewModel() {
     val changes: StateFlow<List<app.mizan.budget.data.ChangeLogEntity>> = planning.changes().keep(emptyList())
     val ious: StateFlow<List<Iou>> = planning.ious().keep(emptyList())
@@ -157,7 +159,7 @@ class PlanViewModel(
         val s = store.current()
         val old = s.context.recurring.firstOrNull { it.id != 0L && it.id == s.settings.generatorItem }
         val amount = GeneratorBill.total(milliamps, price)
-        val item = old?.copy(amount = amount, accountId = accountId, categoryId = categoryId, nextDate = next, active = true, recurrence = if (next == old.nextDate) old.recurrence else Recurrence(Frequency.MONTHLY, 1, next))
+        val item = old?.copy(amount = amount, typed = null, foreign = null, accountId = accountId, categoryId = categoryId, nextDate = next, active = true, recurrence = if (next == old.nextDate) old.recurrence else Recurrence(Frequency.MONTHLY, 1, next))
             ?: RecurringItem(name = name, type = TxType.EXPENSE, amount = amount, accountId = accountId, categoryId = categoryId, recurrence = Recurrence(Frequency.MONTHLY, 1, next), nextDate = next)
         val id = planning.saveRecurring(item)
         settings.update { it.copy(generatorAmps = milliamps, generatorPrice = price, generatorItem = old?.id ?: id) }
@@ -255,22 +257,48 @@ class PlanViewModel(
     fun contribute(g: Goal, amount: Long, note: String, done: () -> Unit) = work(done) { planning.contribute(g.id, amount, Clock.today(), note) }
     fun noteOnContribution(id: Long, note: String) = work { planning.noteOnContribution(id, note) }
     fun saveDebt(d: Debt, done: () -> Unit) = work(done) { planning.saveDebt(d) }
-    fun deleteDebt(d: Debt) = work { planning.deleteDebt(d.id); Messages.show("Deleted", undo = { planning.saveDebt(d) }) }
+    fun deleteDebt(d: Debt) = work { val back = loans.delete(d.id); Messages.show("Deleted", undo = back) }
+    /** A new loan. With [account] the money moves there or comes from there at the same time. */
+    fun openDebt(d: Debt, account: Long?, done: () -> Unit) = work(done) { val o = loans.open(d, account, Clock.now()); Messages.show(if (d.lent) "Money lent is written down" else "Debt saved", undo = { loans.undo(o) }) }
+    /** [amount] is in the currency of the debt. */
+    fun payLoan(d: Debt, amount: Long, account: Long?) = work { val p = loans.pay(d.id, amount, account, Clock.today(), Clock.now()); Messages.show(if (d.lent) "The money is back" else if (account == null) "Payment noted" else "Payment saved", undo = { loans.undo(p) }) }
+    fun unnote(p: app.mizan.core.domain.DebtPayment) = work { loans.unnote(p.id, p.debtId) }
+    /** One tap on a row that waits: the money leaves the account, the entry is written and the next payment moves on. */
+    fun payPending(b: app.mizan.core.domain.DueBill, account: Long? = null, amount: Long? = null) = work {
+        val s = store.current(); val id = b.key.drop(1).toLong(); val today = Clock.today()
+        val from = account ?: b.accountId
+        // Fresh figures: the row may be older than the last change.
+        val now = s.pending(PENDING).firstOrNull { it.key == b.key } ?: throw LedgerException("This has changed in the meantime. Ask me once more.")
+        if (b.key[0] == 'p') {
+            val t = ledger.transaction(id) ?: throw LedgerException("This no longer exists.")
+            if (from != t.accountId || amount != null) {
+                val to = s.account(from)?.currency ?: throw LedgerException("Choose an account.")
+                val own = amount ?: s.convert(MoneyMath.abs(t.amount), t.currency, to) ?: throw LedgerException("Add an exchange rate for this currency first.")
+                ledger.save(app.mizan.core.domain.EntryDraft(id = t.id, type = t.type, accountId = from, amount = own, date = today, utcMillis = Clock.now(), categoryId = t.categoryId, payee = t.payee, note = t.note, tagIds = t.tagIds, scope = t.scope, taxDeductible = t.taxDeductible, excludeFromStats = t.excludeFromStats))
+            } else ledger.bulkEdit(setOf(id), app.mizan.core.data.BulkEdit(date = today, status = app.mizan.core.domain.TxStatus.CLEARED))
+            Messages.show("%1 is paid", b.name, undo = { ledger.restoreState(listOf(t)) }); return@work
+        }
+        val own = amount ?: if (b.key[0] == 'r' && from != b.accountId) planning.priceNow(s.context.recurring.first { it.id == id }, today, from) else now.amount
+        val d = payday.run(null, listOf(now.copy(amount = own, accountId = from).step()), "Savings", s, today, Clock.now())
+        Messages.show("%1 is paid", b.name, undo = { payday.undo(d) })
+    }
     fun saveRecurring(r: RecurringItem, done: () -> Unit) = work(done) { planning.saveRecurring(r); planning.postDueItems(Clock.today(), Clock.now()) }
     fun deleteRecurring(r: RecurringItem) = work { planning.deleteRecurring(r.id); Messages.show("Deleted", undo = { planning.saveRecurring(r) }) }
     /** [paidOn] writes the payment of an invoice down as well, tied to the subscription. [saved] gets its id. */
     fun saveSubscription(r: RecurringItem, info: SubscriptionInfo, paidOn: CalendarDate? = null, saved: (Long) -> Unit = {}, done: () -> Unit) = work(done) {
-        val id = planning.saveSubscription(app.mizan.core.domain.Renewals.settle(r, info), info)
+        val id = planning.saveSubscription(app.mizan.core.domain.Renewals.settle(r, info, Clock.today()), info)
         if (paidOn != null) paid(r.copy(id = id), paidOn)
         saved(id)
         planning.postDueItems(Clock.today(), Clock.now())
     }
     private suspend fun paid(r: RecurringItem, on: CalendarDate): Long = ledger.save(
-        app.mizan.core.domain.EntryDraft(type = TxType.EXPENSE, accountId = r.accountId, amount = r.amount, date = on, utcMillis = Clock.now() - on.daysUntil(Clock.today()) * 86_400_000L, categoryId = r.categoryId, payee = r.name, note = r.note, source = app.mizan.core.domain.TxSource.RECURRING, recurringId = r.id),
+        app.mizan.core.domain.EntryDraft(type = TxType.EXPENSE, accountId = r.accountId, amount = planning.priceNow(r.stored(), on), date = on, utcMillis = Clock.now() - on.daysUntil(Clock.today()) * 86_400_000L, categoryId = r.categoryId, payee = r.name, note = r.note, source = app.mizan.core.domain.TxSource.RECURRING, recurringId = r.id),
     )
     /** One tap: the payment is written down today and the next time begins. One undo takes both back. */
-    fun renew(r: RecurringItem, info: SubscriptionInfo, pay: Boolean = true) = work {
-        val (next, fresh) = app.mizan.core.domain.Renewals.renew(r, info, Clock.today())
+    fun renew(r: RecurringItem, info: SubscriptionInfo, pay: Boolean = true, on: CalendarDate? = null) = work {
+        val today = Clock.today()
+        // Without a payment nothing moves: it is on again, and the next payment is on the day that was chosen.
+        val (next, fresh) = if (pay) app.mizan.core.domain.Renewals.renew(r, info, today) else app.mizan.core.domain.Renewals.resume(r, info, today, on ?: app.mizan.core.domain.Renewals.nextOf(r, today))
         val entry = if (pay) paid(r, Clock.today()) else null
         planning.saveSubscription(next, fresh)
         Messages.show("%1 is active again", r.name, undo = { entry?.let { ledger.trashTransactions(setOf(it)) }; planning.saveSubscription(r, info) })
@@ -299,14 +327,6 @@ class PlanViewModel(
     fun deleteRule(r: Rule) = work { planning.deleteRule(r.id); Messages.show("Deleted", undo = { planning.saveRule(r) }) }
     fun saveTrip(t: MileageTrip, done: () -> Unit) = work(done) { planning.saveTrip(t) }
     fun deleteTrip(t: MileageTrip) = work { planning.deleteTrip(t.id); Messages.show("Deleted", undo = { planning.saveTrip(t) }) }
-    /** What is paid leaves the account and the debt becomes smaller, in one step. A debt that follows an account gets a transfer. */
-    fun payDebt(d: app.mizan.core.domain.Debt, amount: Long, accountId: Long?) = work {
-        val s = store.current(); val today = Clock.today()
-        if (accountId == null) { planning.saveDebt(d.copy(balance = maxOf(0L, d.balance - amount))); Messages.show("Payment noted", undo = { planning.saveDebt(d) }); return@work }
-        val draft = EntryDraft(type = if (d.accountId != null) TxType.TRANSFER else TxType.EXPENSE, accountId = accountId, toAccountId = d.accountId, amount = amount, date = today, utcMillis = Clock.now(), payee = d.name, categoryId = if (d.accountId != null) null else s.categories.firstOrNull { !it.archived && it.parentId == null && it.name == "Debt payments" }?.id)
-        val id = if (d.accountId != null) ledger.save(draft) else ledger.saveLinked(draft, app.mizan.budget.data.LinkKind.DEBT, d.id)
-        Messages.show("Payment saved", undo = { ledger.trashTransactions(setOf(id)) })
-    }
     fun payInvoice(i: Invoice, accountId: Long?) = work {
         val today = Clock.today()
         if (accountId == null) { planning.saveInvoice(i.copy(paidOn = today)); Messages.show("Marked as paid", undo = { planning.saveInvoice(i) }); return@work }
@@ -383,6 +403,8 @@ class PlanViewModel(
     }
 
     private companion object {
+        /** How far ahead a row can be paid. */
+        const val PENDING = 400
         const val FRESH = 4 * 60_000L
         const val OFFICIAL = 20 * 3_600_000L
     }

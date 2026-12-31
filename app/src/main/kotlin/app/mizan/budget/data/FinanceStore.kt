@@ -106,12 +106,30 @@ data class FinanceState(
     /** What subscriptions have beyond their payment, by the id of the bill. */
     val subscriptions: Map<Long, SubscriptionInfo> = emptyMap(),
     val prices: Map<Long, List<BillPrice>> = emptyMap(),
+    /** What is owed and what was lent, each in its own currency. The figures of [context] only know the first, in the main currency. */
+    val debts: List<Debt> = emptyList(),
+    val debtPayments: List<app.mizan.core.domain.DebtPayment> = emptyList(),
 ) {
+    /** What others still owe, in the main currency. */
+    val lent: List<Debt> by lazy { debts.filter { it.lent }.map(::counted) }
+    /** A debt with its amounts in the main currency. */
+    fun counted(d: Debt): Debt = if (d.currency.isEmpty() || d.currency == settings.baseCurrency) d else rateTo(d.currency)?.let { d.inBase(base, it) } ?: d
+    private fun rateTo(from: String): Long? { val c = Currencies.of(from); var one = 1L; repeat(c.decimals) { one *= 10 }; return convert(one * 1_000, from, settings.baseCurrency)?.let { v -> var u = 1L; repeat(base.decimals) { u *= 10 }; MoneyMath.mulDiv(v, Fx.SCALE, u * 1_000) } }
+    /** An amount of the main currency in the currency of an account, the other way round than [FinanceContext.toBase]. */
+    fun fromBase(accountId: Long, amount: Long): Long = account(accountId)?.currency?.takeIf { it != settings.baseCurrency }?.let { convert(amount, settings.baseCurrency, it) } ?: amount
+    /** Everything that waits to be paid in the next [days] days, what is late included. */
+    fun pending(days: Int): List<DueBill> = BillInsight.dueSoon(context.recurring, installments, circles, subscriptions, today, days, transactions, context.debts, usualAccount ?: activeAccounts.firstOrNull { it.type.liquid && !it.savings }?.id, ::fromBase)
+
+    /** The currency a page is shown in, or null when every amount stays as it is kept. */
+    fun viewIn(section: String): String? = settings.viewCurrencies.split(';').firstOrNull { it.substringBefore('=') == section }?.substringAfter('=')?.takeIf { it.isNotEmpty() }
+    /** An amount as the page [section] shows it. Without a rate it stays as it is. */
+    fun shown(section: String, amount: Long, currency: String): Pair<Long, String> = viewIn(section)?.takeIf { it != currency }?.let { to -> convert(amount, currency, to)?.let { it to to } } ?: (amount to currency)
+
     /** Bills that got dearer lately: by a changed price, or by what was really paid. */
-    val hikes: Map<Long, PriceHike> by lazy { context.recurring.filter { it.id > 0 && it.active && it.type == TxType.EXPENSE }.mapNotNull { r -> (BillInsight.hike(prices[r.id].orEmpty(), today) ?: BillInsight.paidMore(r, transactions, today))?.let { r.id to it } }.toMap() }
+    val hikes: Map<Long, PriceHike> by lazy { context.recurring.filter { it.id > 0 && it.active && it.foreign == null && it.type == TxType.EXPENSE }.mapNotNull { r -> (BillInsight.hike(prices[r.id].orEmpty(), today) ?: BillInsight.paidMore(r, transactions, today))?.let { r.id to it } }.toMap() }
     /** What has to be paid within the next week. */
-    val dueSoon: List<DueBill> by lazy { BillInsight.dueSoon(context.recurring, installments, circles, subscriptions, today, waiting = transactions) }
-    fun payday(salary: Long? = null): PaydayPlan = Payday.plan(accounts, categories, transactions, context.recurring, installments, circles, context.budgets.map { it.budget }, savingsCategory?.id, context.period, today, salary)
+    val dueSoon: List<DueBill> by lazy { BillInsight.dueSoon(context.recurring, installments, circles, subscriptions, today, waiting = transactions, debts = context.debts, debtAccount = usualAccount, fromBase = ::fromBase) }
+    fun payday(salary: Long? = null): PaydayPlan = Payday.plan(accounts, categories, transactions, context.recurring, installments, circles, context.budgets.map { it.budget }, savingsCategory?.id, context.period, today, salary, context.debts, ::fromBase)
 
     /** What the person made or kept, in their order. */
     val shortcuts: List<QuickShortcut> = Shortcuts.own(allShortcuts)
@@ -225,6 +243,7 @@ private fun Map<CalendarDate, Long>.inside(p: Period): Long = MoneyMath.sum(filt
 private data class Ledger(val accounts: List<Account>, val balances: List<AccountBalance>, val categories: List<Category>, val tags: List<Tag>, val transactions: List<Transaction>)
 private data class Plans(val goals: List<Goal>, val debts: List<Debt>, val recurring: List<RecurringItem>, val ious: List<Iou>, val shortcuts: List<QuickShortcut>)
 private data class Promised(val installments: List<Installment>, val circles: List<SavingsCircle>, val outings: List<Outing>, val subscriptions: Map<Long, SubscriptionInfo>, val prices: Map<Long, List<BillPrice>>)
+private data class Loans(val payments: List<app.mizan.core.domain.DebtPayment>)
 private data class Divided(val allocations: List<Allocation>, val contributions: List<GoalContribution>, val holdings: List<Holding>, val days: List<AssetDayEntity>)
 
 /** An account that arrived without its day, from an older version on another phone, counts since its first entry. */
@@ -243,6 +262,7 @@ class FinanceStore(
     together: RoomTogetherRepository,
     bills: RoomPlanningRepository,
     settings: SettingsStore,
+    loans: DebtRepository,
     scope: CoroutineScope,
 ) {
     /** Emits again after midnight, so "today" is never stale. */
@@ -256,16 +276,27 @@ class FinanceStore(
     private val ledgerFlow = combine(ledger.accounts(), ledger.balances(), ledger.categories(), ledger.tags(), ledger.transactions(), ::Ledger).map(::dated)
     private val plans = combine(planning.goals(), planning.debts(), planning.recurring(), planning.ious(), planning.shortcuts(), ::Plans)
     private val promised = combine(together.installments, together.circles, together.outings, bills.subscriptionInfo(), bills.billPrices(), ::Promised)
+    private val paid = loans.payments.map(::Loans)
     private val money = combine(divided.allocations(), divided.goalContributions(), wealth.holdings(), wealth.days(), ::Divided)
 
     val state: StateFlow<FinanceState?> = combine(settings.settings, today) { s, d -> s to d }
         .distinctUntilChanged()
         .flatMapLatest { (s, day) ->
             val period = s.cycle.periodContaining(day)
-            combine(ledgerFlow, plans, combine(planning.budgets(), planning.budgetAdjustments(), promised, ::Triple), money, fx.quotes()) { ledgerNow, own, (budgets, adjustments, shared), m, quotes ->
-                val (installments, circles, outings, subscriptions, prices) = shared
+            combine(ledgerFlow, plans, combine(planning.budgets(), planning.budgetAdjustments(), combine(promised, paid, ::Pair), ::Triple), money, fx.quotes()) { ledgerNow, own, (budgets, adjustments, shared), m, quotes ->
+                val (rawInstallments, rawCircles, outings, subscriptions, prices) = shared.first
                 // Bills that cost something else every time count with what they usually cost.
-                val p = own.copy(recurring = own.recurring.map { x -> if (x.averaging == app.mizan.core.domain.Averaging.FIXED) x else x.copy(amount = app.mizan.core.domain.BillGuess.amount(x, ledgerNow.transactions, day)) } + Commitments.scheduled(installments, circles, SavingsAnalytics.category(ledgerNow.categories)?.id, day))
+                // What was agreed on in another currency costs what it costs at today's rate.
+                val near = HashMap<Pair<String, String>, Long?>()
+                suspend fun now(x: app.mizan.core.domain.Foreign, account: Long): Long? { val to = ledgerNow.accounts.firstOrNull { it.id == account }?.currency ?: return null; return if (to == x.currency) x.amount else near.getOrPut(x.currency to to) { fx.rough(x.currency, to) }?.let { Fx.convert(x.amount, Currencies.of(x.currency), Currencies.of(to), it) } }
+                val installments = rawInstallments.map { x -> x.foreign?.let { now(it, x.accountId) }?.let { x.copy(total = it) } ?: x }
+                val circles = rawCircles.map { x -> x.foreign?.let { now(it, x.accountId) }?.let { x.copy(share = it) } ?: x }
+                val bills = own.recurring.map { x -> x.foreign?.let { now(it, x.accountId) }?.let { x.copy(amount = it, typed = x.amount) } ?: if (x.averaging == app.mizan.core.domain.Averaging.FIXED) x else x.copy(amount = app.mizan.core.domain.BillGuess.amount(x, ledgerNow.transactions, day), typed = x.amount) }
+                val goals = own.goals.map { g -> g.foreign?.let { f -> if (f.currency == s.baseCurrency) f.amount else near.getOrPut(f.currency to s.baseCurrency) { fx.rough(f.currency, s.baseCurrency) }?.let { Fx.convert(f.amount, Currencies.of(f.currency), Currencies.of(s.baseCurrency), it) } }?.let { g.copy(target = it) } ?: g }
+                val owed = own.debts.map { d -> if (d.currency.isEmpty() || d.currency == s.baseCurrency) d else near.getOrPut(d.currency to s.baseCurrency) { fx.rough(d.currency, s.baseCurrency) }?.let { d.inBase(Currencies.of(s.baseCurrency), it) } ?: d }
+                val spending = ledgerNow.transactions.firstOrNull { t -> t.type == TxType.EXPENSE && ledgerNow.accounts.any { it.id == t.accountId && !it.archived && it.type.liquid && !it.savings } }?.accountId ?: ledgerNow.accounts.firstOrNull { !it.archived && it.type.liquid && !it.savings }?.id
+                val back = ledgerNow.accounts.associate { a -> a.id to if (a.currency == s.baseCurrency) null else near.getOrPut(s.baseCurrency to a.currency) { fx.rough(s.baseCurrency, a.currency) } }
+                val p = own.copy(goals = goals, debts = owed.filter { !it.lent }, recurring = bills + Commitments.scheduled(installments, circles, SavingsAnalytics.category(ledgerNow.categories)?.id, day, owed.filter { it.accountId == null }, spending, ledgerNow.categories.firstOrNull { !it.archived && it.parentId == null && it.name == "Debt payments" }?.id) { a, v -> back[a]?.let { r -> Fx.convert(v, Currencies.of(s.baseCurrency), Currencies.of(ledgerNow.accounts.first { it.id == a }.currency), r) } ?: v })
                 val pairs = (ledgerNow.accounts.map { it.currency } + m.holdings.map { it.priceCurrency } + s.baseCurrency).distinct()
                 val cross = if (m.holdings.isEmpty()) emptyMap() else pairs.flatMap { a -> pairs.filter { it != a }.map { b -> (a to b) to fx.rough(a, b) } }.toMap()
                 val assets = Wealth.value(m.holdings, ledgerNow.accounts, s.baseCurrency) { a, b -> cross[a to b] }
@@ -309,7 +340,7 @@ class FinanceStore(
                         SafeToSpendPlanner.compute(analytics, l.accounts, p.recurring, p.goals, period, day, savingsPlan, movedDays.inside(period) - funded, toBase, atHand, nextSalary, funded, SavingsAnalytics.promised(l.accounts, p.goals, m.contributions)),
                         l.categories, s.runwayMonths, toBase, s.firstWeekday, rates.filter { (code, rate) -> rate == null || code != s.baseCurrency && quotes.none { it.base == code || it.quote == code } }.keys.toList(), p.ious.filter { it.settledOn == null }, assets, Clock.offset(),
                     ),
-                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } }, adjustments, movedDays, p.shortcuts, installments, circles, outings, subscriptions, prices,
+                    buckets, BucketMath.undivided(atHand, buckets.values), m.contributions, quotes, m.days.groupBy { it.accountId }.mapValues { (_, x) -> x.map { it.day to it.value } }, adjustments, movedDays, p.shortcuts, installments, circles, outings, subscriptions, prices, own.debts.map { d -> if (d.accountId == null) d else debts.firstOrNull { it.id == d.id }?.copy(own = null) ?: d }, shared.second.payments,
                 )
             }
         }

@@ -254,6 +254,10 @@ data class AppSettings(
     val moneyPlan: String = "",
     /** Routes of the tools somebody never wants to see, with commas. */
     val hiddenTools: String = "",
+    /** Which currency a page shows its amounts in: "savings=USD;debts=". A page that is not named shows every amount as it is kept. */
+    val viewCurrencies: String = "",
+    /** Whether a year of prices is loaded for the coins somebody has. This asks the price list for each coin by its name. */
+    val coinHistory: Boolean = false,
     /** Which money the big card on Home counts: ALL, CASH or BANK. */
     val heroScope: String = "ALL",
     /** The assistant says its answers out loud in voice chat. */
@@ -393,6 +397,8 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             p[K_SIMPLE_MODE] = s.simpleMode
             p[K_MONEY_PLAN] = s.moneyPlan
             p[K_HIDDEN_TOOLS] = s.hiddenTools
+            p[K_VIEW_CURRENCIES] = s.viewCurrencies
+            p[K_COIN_HISTORY] = s.coinHistory
             p[K_HERO] = s.heroScope
             p[K_VOICE] = s.voiceReplies
             p[K_RATE] = s.speechRate
@@ -596,6 +602,8 @@ class SettingsStore(private val context: Context, private val store: androidx.da
             simpleMode = p[K_SIMPLE_MODE] ?: d.simpleMode,
             moneyPlan = p[K_MONEY_PLAN] ?: d.moneyPlan,
             hiddenTools = p[K_HIDDEN_TOOLS] ?: d.hiddenTools,
+            viewCurrencies = p[K_VIEW_CURRENCIES] ?: d.viewCurrencies,
+            coinHistory = p[K_COIN_HISTORY] ?: d.coinHistory,
             heroScope = p[K_HERO] ?: d.heroScope,
             voiceReplies = p[K_VOICE] ?: d.voiceReplies,
             speechRate = p[K_RATE] ?: d.speechRate,
@@ -736,6 +744,8 @@ class SettingsStore(private val context: Context, private val store: androidx.da
         val K_SIMPLE_MODE = boolean("simple_mode")
         val K_MONEY_PLAN = string("money_plan")
         val K_HIDDEN_TOOLS = string("hidden_tools")
+        val K_VIEW_CURRENCIES = string("view_currencies")
+        private val K_COIN_HISTORY = booleanPreferencesKey("coin_history")
         val K_HERO = string("hero_scope")
         val K_VOICE = boolean("voice_replies")
         val K_RATE = int("speech_rate")

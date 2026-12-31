@@ -796,6 +796,7 @@ fun FormSheet(title: String, onDismiss: () -> Unit, save: String? = null, enable
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SheetMessages()
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                DraftNote()
                 content()
                 if (onDelete != null) TextButton(onDelete, Modifier.fillMaxWidth()) { Text(t("Delete"), color = MaterialTheme.colorScheme.error) }
             }

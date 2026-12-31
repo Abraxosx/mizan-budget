@@ -96,6 +96,13 @@ object Schedule {
         )
     }
 
+    /** Every hour while somebody waits for a price, and never otherwise. */
+    fun prices(context: Context, on: Boolean) {
+        val work = WorkManager.getInstance(context)
+        if (!on) { work.cancelUniqueWork("prices"); return }
+        work.enqueueUniquePeriodicWork("prices", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<PriceWorker>(1, TimeUnit.HOURS).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
+    }
+
     /** The second try for a change of the family, in case the app was closed or offline when it was made. */
     fun familyNow(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(
@@ -338,6 +345,13 @@ class AccountWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 
     private companion object { const val MIRROR_EVERY = 6 * 3_600_000L }
+}
+
+/** Looks at the prices somebody is waiting for. What was crossed is told once. */
+class PriceWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+    private val gate: StartupGate by inject()
+    private val assets: AssetUpdater by inject()
+    override suspend fun doWork(): Result { if (gate.isReady()) assets.run(); return Result.success() }
 }
 
 /** Keeps the rates fresh while the app is closed. */

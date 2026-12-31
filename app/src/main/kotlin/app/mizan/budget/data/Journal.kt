@@ -128,19 +128,19 @@ class Journal(private val db: MizanDatabase, private val now: () -> Long = Clock
             "accounts" to "Account changed", "categories" to "Category changed", "budgets" to "Limits changed", "goals" to "Goal changed", "goal_contributions" to "Money for a goal", "debts" to "Debt changed", "recurring" to "Bill changed", "installments" to "Installment plan changed",
             "savings_circles" to "Savings circle changed", "quick_shortcuts" to "Shortcut changed", "ious" to "Shared bill changed", "rules" to "Rule changed", "trips" to "Trip changed", "invoices" to "Invoice changed", "planned_purchases" to "Wait-first list changed",
             "shopping_lists" to "Shopping list changed", "shopping_items" to "Shopping list changed", "category_allocations" to "Buckets changed", "holdings" to "Investment changed", "split_groups" to "Group changed", "split_costs" to "Group cost changed", "outings" to "Outing changed",
-            "loyalty_gift_cards" to "Card changed", "gift_card_uses" to "Card changed", "tags" to "Tag changed", "budget_adjustments" to "Limits changed", "subscriptions" to "Subscription changed",
+            "loyalty_gift_cards" to "Card changed", "gift_card_uses" to "Card changed", "tags" to "Tag changed", "budget_adjustments" to "Limits changed", "subscriptions" to "Subscription changed", "asset_trades" to "Investment changed", "asset_watch" to "Watchlist changed",
         )
         /** The sentence, the column that points to the owner, and where the name of the owner stands. */
         private val OWNERS = run {
             val entry = "COALESCE(NULLIF(payee, ''), note)" to "transactions"
             mapOf(
                 "splits" to Triple("Entry changed", "transactionId", entry), "transaction_tags" to Triple("Entry changed", "transactionId", entry), "entry_links" to Triple("Entry changed", "transactionId", entry),
-                "recurring_prices" to Triple("Bill changed", "recurringId", "name" to "recurring"),
+                "recurring_prices" to Triple("Bill changed", "recurringId", "name" to "recurring"), "debt_payments" to Triple("Debt changed", "debtId", "name" to "debts"),
                 "outing_items" to Triple("Outing changed", "outingId", "name" to "outings"), "outing_participants" to Triple("Outing changed", "outingId", "name" to "outings"), "outing_payments" to Triple("Outing changed", "outingId", "name" to "outings"),
             )
         }
         /** Everything a person can change, and what belongs to it. */
-        private val WATCHED = NAMES.keys.toList() + listOf("transactions", "splits", "transaction_tags", "entry_links", "recurring_prices", "outing_items", "outing_participants", "outing_payments")
-        private val KEYS = mapOf("transaction_tags" to listOf("transactionId", "tagId"), "entry_links" to listOf("transactionId"), "category_allocations" to listOf("categoryId", "periodStart"), "subscriptions" to listOf("recurringId"))
+        private val WATCHED = NAMES.keys.toList() + listOf("transactions", "splits", "transaction_tags", "entry_links", "recurring_prices", "debt_payments", "outing_items", "outing_participants", "outing_payments")
+        private val KEYS = mapOf("transaction_tags" to listOf("transactionId", "tagId"), "entry_links" to listOf("transactionId"), "category_allocations" to listOf("categoryId", "periodStart"), "subscriptions" to listOf("recurringId"), "asset_watch" to listOf("kind", "symbol"))
     }
 }

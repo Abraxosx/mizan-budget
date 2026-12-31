@@ -23,6 +23,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         InstallmentEntity::class, SavingsCircleEntity::class, OutingEntity::class, OutingItemEntity::class, OutingParticipantEntity::class, OutingPaymentEntity::class,
         SubscriptionEntity::class, RecurringPriceEntity::class, ReceiptTextEntity::class, GiftUseEntity::class, IdItemEntity::class, SharedSpaceEntity::class, SharedValueEntity::class,
         CustomThemeEntity::class, ItemStyleEntity::class, EntryLinkEntity::class, AttachmentEntity::class, OcrWordEntity::class, UndoStepEntity::class,
+        DebtPaymentEntity::class, AssetTradeEntity::class, AssetMarketEntity::class, AssetPriceEntity::class, AssetWatchEntity::class,
     ],
 )
 @TypeConverters(Converters::class)
@@ -39,14 +40,14 @@ abstract class MizanDatabase : RoomDatabase() {
     abstract fun documents(): app.mizan.budget.vault.IdDao
 
     companion object {
-        const val VERSION = 13
+        const val VERSION = 14
         const val FILE = "mizan.db"
 
         /**
          * One entry per schema step. MigrationTest fails the build when [VERSION] goes up without a
          * matching migration, and there is deliberately no destructive fallback.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(ModulesMigration, WealthMigration, SavingsMigration, DebtMigration, ShortcutsMigration, TogetherMigration, ShareMigration, PagesMigration, VaultMigration, LooksMigration, LinksMigration, AccountsAndFood)
+        val MIGRATIONS: Array<Migration> = arrayOf(ModulesMigration, WealthMigration, SavingsMigration, DebtMigration, ShortcutsMigration, TogetherMigration, ShareMigration, PagesMigration, VaultMigration, LooksMigration, LinksMigration, AccountsAndFood, LoansAndCoins)
 
         /** Parents first, so a restore never trips a foreign key. */
         val TABLES = listOf(
@@ -59,6 +60,7 @@ abstract class MizanDatabase : RoomDatabase() {
             "installments", "savings_circles", "outings", "outing_items", "outing_participants", "outing_payments",
             "subscriptions", "recurring_prices", "receipt_ocr_index", "id_vault_items", "shared_spaces", "shared_values",
             "custom_themes", "item_styles", "entry_links", "attachments", "ocr_words", "undo_log",
+            "debt_payments", "asset_trades", "asset_market", "asset_prices", "asset_watch",
         )
 
         /** Names that tables had in older backups. */

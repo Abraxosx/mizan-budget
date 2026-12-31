@@ -31,12 +31,24 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
 /** Investments, shared costs and shop cards. */
-class WealthViewModel(private val wealth: RoomWealthRepository, private val assets: AssetUpdater, private val ledger: RoomLedgerRepository, private val settings: SettingsStore, private val fx: FxRepository, private val share: ShareRepository, private val scanner: app.mizan.budget.scan.ReceiptScannerManager) : MizanViewModel() {
+class WealthViewModel(private val wealth: RoomWealthRepository, private val assets: AssetUpdater, private val ledger: RoomLedgerRepository, private val settings: SettingsStore, private val fx: FxRepository, private val share: ShareRepository, private val scanner: app.mizan.budget.scan.ReceiptScannerManager, private val context: android.content.Context) : MizanViewModel() {
     val groups: StateFlow<List<SplitGroup>?> = wealth.groups().keepOrNull()
     val costs: StateFlow<List<SplitCost>?> = wealth.costs().keepOrNull()
     val cards: StateFlow<List<LoyaltyCardEntity>?> = wealth.cards().keepOrNull()
 
     private fun <T> kotlinx.coroutines.flow.Flow<T>.keepOrNull(): StateFlow<T?> = (this as kotlinx.coroutines.flow.Flow<T?>).keep(null)
+
+    val trades: StateFlow<List<app.mizan.core.domain.AssetTrade>> = wealth.trades().keep(emptyList())
+    val market: StateFlow<Map<Pair<app.mizan.core.domain.AssetKind, String>, app.mizan.core.domain.MarketInfo>> = wealth.market().keep(emptyMap())
+    val history: StateFlow<Map<Pair<app.mizan.core.domain.AssetKind, String>, List<Pair<CalendarDate, Long>>>> = wealth.prices().keep(emptyMap())
+    val watched: StateFlow<List<app.mizan.core.domain.AssetWatch>> = wealth.watched().keep(emptyList())
+    fun watch(x: app.mizan.core.domain.AssetWatch, done: () -> Unit) = busyWork(done) { wealth.watch(x.copy(told = "")); assets.run(); schedule() }
+    fun unwatch(x: app.mizan.core.domain.AssetWatch) = work { wealth.unwatch(x); schedule(); Messages.show("Removed", undo = { wealth.watch(x); schedule() }) }
+    private suspend fun schedule() = app.mizan.budget.platform.Schedule.prices(context, wealth.watchedNow().any { it.above != null || it.below != null })
+    fun shift(h: Holding, side: app.mizan.core.domain.TradeSide, quantity: Long, worth: Long, day: CalendarDate, note: String, done: () -> Unit) = busyWork(done) { wealth.shift(h, side, quantity, worth, day, note); assets.remember() }
+    fun forget(x: app.mizan.core.domain.AssetTrade) = work { wealth.forgetTrade(x.id); Messages.show("Removed", undo = { wealth.restoreTrade(x) }) }
+    /** A year of prices for the coins that are here. The list then learns which ones, so it is asked first. */
+    fun coinHistory(on: Boolean) = busyWork { settings.update { it.copy(coinHistory = on) }; if (on) assets.run() }
 
     private val working = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = working
@@ -55,7 +67,7 @@ class WealthViewModel(private val wealth: RoomWealthRepository, private val asse
 
     fun buy(h: Holding, quantity: Long, cost: Long, from: Long?, paid: Long, day: CalendarDate, done: () -> Unit) = busyWork(done) { wealth.trade(h, quantity, cost, from, paid, day); assets.run() }
     fun sell(h: Holding, quantity: Long, amount: Long, to: Long?, received: Long, day: CalendarDate, done: () -> Unit) = busyWork(done) { wealth.trade(h, -quantity, amount, to, received, day); assets.remember() }
-    fun save(h: Holding, done: () -> Unit) = busyWork(done) { wealth.save(h); assets.run() }
+    fun save(h: Holding, done: () -> Unit) = busyWork(done) { wealth.start(h, Clock.today()); assets.run() }
     fun delete(h: Holding) = work { if (h.linked) assets.unlink(h.source) else wealth.delete(h.id); assets.remember(); if (!h.linked) Messages.show("Removed", undo = { wealth.save(h.copy(id = 0)) }) }
     fun linkAddress(account: Long, chain: Chain, address: String, done: () -> Unit) = busyWork(done) { assets.linkAddress(account, chain, address); Messages.show("Linked") }
     fun linkExchange(account: Long, x: Exchange, key: ExchangeKey, done: () -> Unit) = busyWork(done) { assets.linkExchange(account, x, key); Messages.show("Linked") }

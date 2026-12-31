@@ -143,7 +143,7 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go
     var editing by remember { mutableStateOf<RecurringItem?>(null) }
     var generator by rememberSaveable { mutableStateOf(false) }
     var pricing by remember { mutableStateOf<RecurringItem?>(null) }
-    pricing?.let { r -> NumberSheet(r.name, r.amount, s.account(r.accountId)?.currency ?: s.settings.baseCurrency, { pricing = null }) { v -> plan.saveRecurring(r.copy(amount = v)) {} } }
+    pricing?.let { r -> NumberSheet(r.name, r.foreign?.amount ?: r.typed ?: r.amount, r.foreign?.currency ?: s.account(r.accountId)?.currency ?: s.settings.baseCurrency, { pricing = null }) { v -> plan.saveRecurring(if (r.foreign != null) r.copy(foreign = r.foreign!!.copy(amount = v), typed = null, amount = s.convert(v, r.foreign!!.currency, s.account(r.accountId)?.currency ?: "") ?: r.amount) else r.copy(amount = v, typed = null)) {} } }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var paying by rememberSaveable { mutableStateOf(payday) }
     val account = s.activeAccounts.firstOrNull()
@@ -157,8 +157,11 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go
     val bills = s.context.recurring.filter { it.id > 0 && !it.subscription }
     val active = bills.filter { it.active }
     val monthly = active.filter { it.type == TxType.EXPENSE }.sumOf { s.context.toBase(it.accountId, it.recurrence.monthlyEquivalent(it.amount)) }
-    Screen(t("Bills and income"), onBack, help = HelpPage.BILLS, add = AddAction("Add bill") { choosing = true }) { inner ->
+    val drafts = org.koin.compose.koinInject<app.mizan.budget.data.FormDrafts>()
+    fun add() { if (drafts.read("bill:0") != null) editing = fresh() else choosing = true }
+    Screen(t("Bills and income"), onBack, help = HelpPage.BILLS, add = AddAction("Add bill") { add() }) { inner ->
         ScreenList(inner) {
+            if (editing == null) item(key = "draft") { app.mizan.budget.ui.DraftCard("bill:0") { editing = fresh() } }
             if (bills.isEmpty()) item { EmptyState(Icons.Rounded.EventRepeat, t("No bills yet"), t("Tap what you pay regularly. It counts in Safe to spend before it is due.")) }
             else item { SectionCard { Hint(t("Bills cost about")); app.mizan.budget.ui.BigMoney(monthly, style = MaterialTheme.typography.headlineMedium); Hint(t("a month · %1 a year", f.money(monthly * 12))) } }
             if (bills.isEmpty()) item(key = "presets") { PresetPicker(app.mizan.core.domain.BillPresets.bills, onOwn = { pick(null) }) { pick(it) } }
@@ -167,7 +170,7 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go
             bills.forEach { r ->
                 item(key = r.id) {
                     SectionCard(onClick = { if (r.id == s.settings.generatorItem) generator = true else editing = r }) {
-                        ListRow(r.name, subtitle = listOfNotNull(f.t(frequencyName(r.recurrence.frequency, r.recurrence.interval), f.digits("${r.recurrence.interval}")), if (r.active) t("next %1", f.date(r.nextDate)) else t("Paused"), if (r.autoPost) t("added automatically") else t("asks first")).joinToString(" · "), trailing = { MoneyText(if (r.type == TxType.INCOME) r.amount else -r.amount, Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = f.t("Change the amount")) { pricing = r }.padding(6.dp).testTag("bill_amount_${r.name}"), currency = s.account(r.accountId)?.currency ?: s.settings.baseCurrency, signed = true) })
+                        ListRow(r.name, subtitle = listOfNotNull(f.t(frequencyName(r.recurrence.frequency, r.recurrence.interval), f.digits("${r.recurrence.interval}")), if (r.active) t("next %1", f.date(r.nextDate)) else t("Paused"), if (r.autoPost) t("added automatically") else t("asks first")).joinToString(" · "), trailing = { MoneyText((r.foreign?.amount ?: r.amount).let { if (r.type == TxType.INCOME) it else -it }, Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = f.t("Change the amount")) { pricing = r }.padding(6.dp).testTag("bill_amount_${r.name}"), currency = r.foreign?.currency ?: s.account(r.accountId)?.currency ?: s.settings.baseCurrency, signed = true) })
                         HikeText(s, r.id, s.account(r.accountId)?.currency ?: s.settings.baseCurrency)
                     }
                 }
@@ -177,34 +180,38 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go
     if (paying) PaydaySheet(s, plan) { paying = false }
     if (choosing) FormSheet(t("Add bill"), { choosing = false }) { PresetPicker(app.mizan.core.domain.BillPresets.bills, onOwn = { pick(null) }) { pick(it) } }
     if (generator) GeneratorForm(s, plan) { generator = false }
-    editing?.let { r ->
+    editing?.let { r -> app.mizan.budget.ui.DraftForm("bill:${r.id}") { draft ->
         var name by rememberSaveable { mutableStateOf(r.name) }
         var type by rememberSaveable { mutableStateOf(r.type) }
-        var amount by rememberSaveable { mutableStateOf<Long?>(r.amount) }
+        var amount by rememberSaveable { mutableStateOf<Long?>(r.foreign?.amount ?: r.typed ?: r.amount) }
+        var own by rememberSaveable { mutableStateOf(r.foreign?.currency) }
         var accountId by rememberSaveable { mutableStateOf(r.accountId) }
         var toId by rememberSaveable { mutableStateOf(r.toAccountId) }
         var categoryId by rememberSaveable { mutableStateOf(r.categoryId) }
         var frequency by rememberSaveable { mutableStateOf(r.recurrence.frequency) }
         var interval by rememberSaveable { mutableStateOf(r.recurrence.interval) }
-        var next by remember { mutableStateOf(r.nextDate) }
-        var until by remember { mutableStateOf(r.recurrence.until) }
+        var next by rememberSaveable(stateSaver = app.mizan.budget.ui.DateSaver) { mutableStateOf(r.nextDate) }
+        var until by rememberSaveable(stateSaver = app.mizan.budget.ui.DaySaver) { mutableStateOf(r.recurrence.until) }
         var auto by rememberSaveable { mutableStateOf(r.autoPost) }
         var subscription by rememberSaveable { mutableStateOf(r.subscription) }
         var on by rememberSaveable { mutableStateOf(r.active) }
         var average by rememberSaveable { mutableStateOf(r.averaging) }
         var note by rememberSaveable { mutableStateOf(r.note) }
+        val here = s.account(accountId)?.currency ?: s.settings.baseCurrency
+        val currency = own ?: here
         FormSheet(
-            if (r.id == 0L) t("Add bill") else t("Edit bill"), { editing = null }, t("Save"), name.isNotBlank() && (amount ?: 0) > 0 && (type != TxType.TRANSFER || (toId != null && toId != accountId)),
+            if (r.id == 0L) t("Add bill") else t("Edit bill"), { draft.leave { editing = null } }, t("Save"), name.isNotBlank() && (amount ?: 0) > 0 && (type != TxType.TRANSFER || (toId != null && toId != accountId)),
             {
                 // Moving the next date re-anchors the schedule; otherwise the original day of the month is kept.
                 val anchor = if (next == r.nextDate && r.id != 0L && frequency == r.recurrence.frequency && interval == r.recurrence.interval) r.recurrence.anchor else next
-                plan.saveRecurring(r.copy(averaging = if (type == TxType.EXPENSE) average else app.mizan.core.domain.Averaging.FIXED, name = name.trim(), type = type, amount = amount ?: 0, accountId = accountId, toAccountId = toId.takeIf { type == TxType.TRANSFER }, categoryId = categoryId, recurrence = Recurrence(frequency, interval, anchor, until), nextDate = next, autoPost = auto, subscription = subscription, active = on, note = note)) { editing = null }
+                plan.saveRecurring(r.copy(averaging = if (type == TxType.EXPENSE) average else app.mizan.core.domain.Averaging.FIXED, name = name.trim(), type = type, amount = own?.let { s.convert(amount ?: 0, it, here) } ?: amount ?: 0, typed = null, foreign = own?.takeIf { it != here }?.let { app.mizan.core.domain.Foreign(amount ?: 0, it) }, accountId = accountId, toAccountId = toId.takeIf { type == TxType.TRANSFER }, categoryId = categoryId, recurrence = Recurrence(frequency, interval, anchor, until), nextDate = next, autoPost = auto, subscription = subscription, active = on, note = note)) { draft.done { editing = null } }
             },
-            if (r.id == 0L) null else ({ plan.deleteRecurring(r); editing = null }),
+            if (r.id == 0L) null else ({ plan.deleteRecurring(r); draft.done { editing = null } }),
         ) {
             ChoiceChips(listOf(TxType.EXPENSE, TxType.INCOME, TxType.TRANSFER), type, { f.t(f.typeName(it)) }) { type = it; categoryId = null }
             TextBox(name, { name = it }, t("Name"))
-            AmountBox(amount, { amount = it }, t("Amount"), s.account(accountId)?.currency ?: s.settings.baseCurrency)
+            AmountBox(amount, { amount = it }, t("Amount"), currency, Modifier.testTag("bill_amount"))
+            app.mizan.budget.ui.CurrencyChips(currency, s, here) { own = it.takeIf { c -> c != here } }
             if (type == TxType.EXPENSE) {
                 Text(t("Does it cost the same every time?"), style = MaterialTheme.typography.titleSmall)
                 ChoiceChips(app.mizan.core.domain.Averaging.entries.toList(), average, { x -> f.t(when (x) { app.mizan.core.domain.Averaging.FIXED -> "Always the same"; app.mizan.core.domain.Averaging.LAST_THREE -> "Average of the last 3"; else -> "Like a year ago" }) }) { average = it }
@@ -223,7 +230,7 @@ fun RecurringScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit, go
             SwitchRow(t("This is a subscription"), subscription) { subscription = it }
             if (r.id != 0L) SwitchRow(t("Active"), on) { on = it }
         }
-    }
+    } }
 }
 
 fun frequencyName(x: Frequency, n: Int) = when (x) {
@@ -231,69 +238,6 @@ fun frequencyName(x: Frequency, n: Int) = when (x) {
     Frequency.WEEKLY -> if (n == 1) "Every week" else "Every %1 weeks"
     Frequency.MONTHLY -> if (n == 1) "Every month" else "Every %1 months"
     Frequency.YEARLY -> if (n == 1) "Every year" else "Every %1 years"
-}
-
-@Composable
-fun DebtsScreen(s: FinanceState, plan: PlanViewModel, onBack: () -> Unit) {
-    val f = fmt
-    val debts = s.context.debts
-    var editing by remember { mutableStateOf<Debt?>(null) }
-    var paying by remember { mutableStateOf<Debt?>(null) }
-    var chosen by rememberSaveable { mutableStateOf(false) }
-    var extra by rememberSaveable { mutableStateOf<Long?>(0) }
-    val fresh = Debt(name = "", balance = 0, aprBps = 0, minimum = 0)
-    Screen(t("Debts"), onBack, help = HelpPage.DEBTS, add = AddAction("Add debt") { editing = fresh }) { inner ->
-        ScreenList(inner) {
-            if (debts.isNotEmpty()) item(key = "pay") { Button({ paying = debts.maxByOrNull { it.aprBps } }, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("pay_debt")) { Text(t("Pay something off")) } }
-            if (debts.isEmpty()) { item { EmptyState(Icons.Rounded.MoneyOff, t("No debts recorded"), t("Add what you owe to compare two ways to pay it off.")) }; item(key = "loan") { LoanCalculator(s) }; return@ScreenList }
-            item(key = "owed") { app.mizan.budget.ui.HeroCard { app.mizan.budget.ui.HeroText(t("Owed in all"), style = MaterialTheme.typography.titleMedium); app.mizan.budget.ui.BigMoney(debts.sumOf { it.balance }, color = androidx.compose.material3.LocalContentColor.current); app.mizan.budget.ui.HeroText(t("%1 a month at least, %2 of it interest now", f.money(debts.sumOf { it.minimum }), f.money(debts.sumOf { DebtMath.monthlyInterest(it.balance, it.aprBps) }))) } }
-            items(debts.size, key = { debts[it].id }) { i -> debts[i].let { d -> SectionCard(onClick = { editing = d }) { ListRow(d.name, subtitle = t("%1 interest a year · minimum %2", f.percent(d.aprBps), f.money(d.minimum)), trailing = { MoneyText(d.balance) }); DebtBar(d) } } }
-            item { SectionCard { CardTitle(t("Extra payment each month")); AmountBox(extra, { extra = it }, t("Amount"), s.settings.baseCurrency) } }
-            val input = debts.map { DebtInput(it.id, it.name, it.balance, it.aprBps, it.minimum) }
-            val plans = PayoffStrategy.entries.associateWith { DebtMath.plan(input, extra ?: 0, it) }
-            PayoffStrategy.entries.forEach { strategy ->
-                item(key = strategy.name) {
-                    val p = plans.getValue(strategy)
-                    SectionCard {
-                        CardTitle(if (strategy == PayoffStrategy.SNOWBALL) t("Snowball: smallest debt first") else t("Avalanche: highest rate first"))
-                        if (p == null) Text(t("These payments are too small to pay off the debts. Raise the monthly amount."), color = moneyColors.expense)
-                        else {
-                            Text(t("Debt-free in %1", f.month(s.today.plusMonths(maxOf(0, p.months - 1)))), style = MaterialTheme.typography.headlineSmall)
-                            Hint(t("%1 months · %2 interest", f.digits("${p.months}"), f.money(p.totalInterest)))
-                            TrendChart(p.balances.toImmutableList(), t("Now"), f.month(s.today.plusMonths(maxOf(0, p.months - 1))), Modifier.padding(vertical = 10.dp), 110.dp)
-                            p.payoffMonths.forEach { (id, month) -> ListRow(debts.first { it.id == id }.name, trailing = { Text(f.month(s.today.plusMonths(month - 1))) }) }
-                        }
-                    }
-                }
-            }
-            val snow = plans[PayoffStrategy.SNOWBALL]
-            val ava = plans[PayoffStrategy.AVALANCHE]
-            if (snow != null && ava != null) item { Hint(if (snow.totalInterest > ava.totalInterest) t("Avalanche costs %1 less in interest. Snowball clears the first debt sooner, which some people find easier to stick with.", f.money(snow.totalInterest - ava.totalInterest)) else t("Both plans cost the same here, so pick the one you like."), Modifier.padding(8.dp)) }
-            item(key = "loan") { LoanCalculator(s) }
-        }
-    }
-    paying?.let { d ->
-        if (debts.size > 1 && !chosen) FormSheet(t("Which debt?"), { paying = null }) { debts.forEach { x -> ListRow(x.name, onClick = { paying = x; chosen = true }, trailing = { MoneyText(x.balance) }) } }
-        else MoneyMoveSheet(s, t("Pay %1", d.name), minOf(d.balance, d.minimum.takeIf { it > 0 } ?: d.balance), s.settings.baseCurrency, into = false, max = d.balance, onDismiss = { paying = null; chosen = false }) { amount, account -> plan.payDebt(d, amount, account); paying = null; chosen = false }
-    }
-    editing?.let { d ->
-        var name by rememberSaveable { mutableStateOf(d.name) }
-        var balance by rememberSaveable { mutableStateOf<Long?>(d.balance) }
-        var rate by rememberSaveable { mutableStateOf(if (d.aprBps == 0L) "" else AmountParser.toPlain(d.aprBps, 2)) }
-        var minimum by rememberSaveable { mutableStateOf<Long?>(d.minimum) }
-        var account by rememberSaveable { mutableStateOf(d.accountId) }
-        var original by rememberSaveable { mutableStateOf<Long?>(d.original) }
-        val linked = s.balances.firstOrNull { it.account.id == account }
-        FormSheet(if (d.id == 0L) t("Add debt") else t("Edit debt"), { editing = null }, t("Save"), name.isNotBlank() && (linked != null || (balance ?: 0) > 0), { plan.saveDebt(d.copy(name = name.trim(), accountId = account, original = original ?: 0, balance = linked?.let { maxOf(0, -it.base) } ?: balance ?: 0, aprBps = AmountParser.parse(rate, 2) ?: 0, minimum = minimum ?: 0)) { editing = null } }, if (d.id == 0L) null else ({ plan.deleteDebt(d); editing = null })) {
-            TextBox(name, { name = it }, t("Name"))
-            val loans = s.activeAccounts.filter { it.type.liability || it.type == AccountType.CARD }
-            if (loans.isNotEmpty()) app.mizan.budget.ui.Picker(t("Follow the balance of an account"), loans, s.account(account), { it.name }, none = t("No, I enter it myself")) { account = it?.id }
-            if (linked == null) AmountBox(balance, { balance = it }, t("Amount owed"), s.settings.baseCurrency) else Hint(t("Owed now: %1", f.money(maxOf(0, -linked.base))))
-            AmountBox(original, { original = it }, t("Owed at the start (optional)"), s.settings.baseCurrency)
-            TextBox(rate, { rate = it }, t("Interest per year, %"), keyboard = androidx.compose.ui.text.input.KeyboardType.Decimal)
-            AmountBox(minimum, { minimum = it }, t("Minimum monthly payment"), s.settings.baseCurrency)
-        }
-    }
 }
 
 /** How far a debt has come down. Without a payment yet there is nothing to show. */
@@ -307,7 +251,7 @@ internal fun DebtBar(d: Debt) {
 
 /** What a loan would cost, before anybody signs it. */
 @Composable
-private fun LoanCalculator(s: FinanceState) {
+internal fun LoanCalculator(s: FinanceState) {
     val f = fmt
     var amount by rememberSaveable { mutableStateOf<Long?>(null) }
     var rate by rememberSaveable { mutableStateOf("") }

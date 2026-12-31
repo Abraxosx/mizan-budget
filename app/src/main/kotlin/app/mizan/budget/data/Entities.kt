@@ -265,6 +265,8 @@ data class GoalEntity(
     val color: Int,
     val accountId: Long? = null,
     val deletedAt: Long? = null,
+    /** What was agreed on, in another currency than the one it is counted in. The amount beside it is what that was worth last. */
+    val foreignAmount: Long? = null, @ColumnInfo(defaultValue = "") val foreignCurrency: String = "",
 )
 
 @Entity(
@@ -288,7 +290,16 @@ data class DebtEntity(
     val minimum: Long,
     val accountId: Long?,
     @ColumnInfo(defaultValue = "0") val original: Long = 0,
+    /** Others owe it to the owner of the phone. */
+    @ColumnInfo(defaultValue = "0") val lent: Boolean = false,
+    /** Of all amounts of this row. Empty is the main currency. */
+    @ColumnInfo(defaultValue = "") val currency: String = "",
+    val openedOn: CalendarDate? = null, val nextDue: CalendarDate? = null, @ColumnInfo(defaultValue = "0") val dueDay: Int = 0, val payAccountId: Long? = null, @ColumnInfo(defaultValue = "") val note: String = "",
 )
+
+/** A payment of a debt that was only noted and moved no money. The others are entries, tied to the debt by [EntryLinkEntity]. */
+@Entity(tableName = "debt_payments", indices = [Index("debtId")], foreignKeys = [ForeignKey(entity = DebtEntity::class, parentColumns = ["id"], childColumns = ["debtId"], onDelete = ForeignKey.CASCADE)])
+data class DebtPaymentEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val debtId: Long, val amount: Long, val date: CalendarDate, @ColumnInfo(defaultValue = "0") val due: Boolean = false)
 
 @Entity(tableName = "recurring", indices = [Index("nextDate")])
 data class RecurringEntity(
@@ -310,6 +321,8 @@ data class RecurringEntity(
     @ColumnInfo(defaultValue = "") val note: String = "",
     /** 0 the amount as it is, 1 the average of the last three, 2 what it was in the same month a year ago. */
     @ColumnInfo(defaultValue = "0") val averaging: Int = 0,
+    /** What was agreed on, in another currency than the one it is counted in. The amount beside it is what that was worth last. */
+    val foreignAmount: Long? = null, @ColumnInfo(defaultValue = "") val foreignCurrency: String = "",
 )
 
 /** What one tap writes. [suggested] rows came from a habit; [dismissed] ones only remember that a guess was not wanted. */
@@ -578,6 +591,28 @@ data class HoldingEntity(
 )
 data class AssetDayEntity(val accountId: Long, val day: CalendarDate, val value: Long)
 
+/** Something bought, sold, moved or earned. [amount] is in [currency], [realized] is what a sale earned or lost against its cost. */
+@Entity(
+    tableName = "asset_trades", indices = [Index("accountId")],
+    foreignKeys = [ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["accountId"], onDelete = ForeignKey.CASCADE)],
+)
+data class AssetTradeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0, val accountId: Long, val kind: AssetKind, val symbol: String, val name: String, val side: app.mizan.core.domain.TradeSide, val quantity: Long, val amount: Long, val currency: String,
+    val realized: Long?, val date: CalendarDate, val note: String, val transactionId: Long?, val createdAt: Long,
+)
+
+/** What the price lists say about a coin, a share or a metal: earlier prices and its size. Worked out again on every phone. */
+@Entity(tableName = "asset_market", primaryKeys = ["kind", "symbol"])
+data class AssetMarketEntity(val kind: AssetKind, val symbol: String, val price: Long, val currency: String, val day: Long, val week: Long, val month: Long, val year: Long, val high: Long, val cap: Long, val rank: Int, val at: Long)
+
+/** One price of one day. */
+@Entity(tableName = "asset_prices", primaryKeys = ["kind", "symbol", "day"])
+data class AssetPriceEntity(val kind: AssetKind, val symbol: String, val day: CalendarDate, val price: Long, val currency: String)
+
+/** Something to keep an eye on, and the prices at which to say so. [told] is the side that was reported already. */
+@Entity(tableName = "asset_watch", primaryKeys = ["kind", "symbol"])
+data class AssetWatchEntity(val kind: AssetKind, val symbol: String, val name: String, val above: Long?, val below: Long?, val told: String, val createdAt: Long)
+
 /** [members] is a JSON list of names; the owner of the phone comes first. */
 @Entity(tableName = "split_groups")
 data class SplitGroupEntity(
@@ -620,12 +655,16 @@ data class ItemStyleEntity(val kind: String, val refId: Long, val style: String)
 data class InstallmentEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val total: Long, val count: Int, val paid: Int, val frequency: Frequency, val every: Int, val firstDue: CalendarDate, val accountId: Long, val categoryId: Long?,
     val note: String, val remind: Boolean,
+    /** What was agreed on, in another currency than the one it is counted in. The amount beside it is what that was worth last. */
+    val foreignAmount: Long? = null, @ColumnInfo(defaultValue = "") val foreignCurrency: String = "",
 )
 
 @Entity(tableName = "savings_circles")
 data class SavingsCircleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val share: Long, val members: Int, val turn: Int, val paid: Int, val received: Boolean, val frequency: Frequency, val every: Int, val firstDue: CalendarDate,
     val accountId: Long, val note: String, val remind: Boolean,
+    /** What was agreed on, in another currency than the one it is counted in. The amount beside it is what that was worth last. */
+    val foreignAmount: Long? = null, @ColumnInfo(defaultValue = "") val foreignCurrency: String = "",
 )
 
 @Entity(tableName = "outings", indices = [Index("date")])

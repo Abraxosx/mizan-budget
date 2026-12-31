@@ -223,3 +223,37 @@ object AccountsAndFood : Migration(12, 13) {
         "UPDATE categories SET color = (SELECT color FROM categories WHERE id = ($FOOD LIMIT 1)), sortOrder = 90, parentId = ($FOOD LIMIT 1) WHERE id IN ($SNACKS)",
     )
 }
+
+/**
+ * Version 14: prices in any currency, debts in both directions with their payments, and everything the page of investments keeps.
+ * Subscriptions that were switched off only because their end stood before the next payment run again until that end.
+ */
+object LoansAndCoins : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) = STATEMENTS.forEach(db::execSQL)
+
+    private val STATEMENTS = listOf(
+        "ALTER TABLE `recurring` ADD COLUMN `foreignAmount` INTEGER",
+        "ALTER TABLE `recurring` ADD COLUMN `foreignCurrency` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `installments` ADD COLUMN `foreignAmount` INTEGER",
+        "ALTER TABLE `installments` ADD COLUMN `foreignCurrency` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `savings_circles` ADD COLUMN `foreignAmount` INTEGER",
+        "ALTER TABLE `savings_circles` ADD COLUMN `foreignCurrency` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `goals` ADD COLUMN `foreignAmount` INTEGER",
+        "ALTER TABLE `goals` ADD COLUMN `foreignCurrency` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `debts` ADD COLUMN `lent` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `debts` ADD COLUMN `currency` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `debts` ADD COLUMN `openedOn` TEXT",
+        "ALTER TABLE `debts` ADD COLUMN `nextDue` TEXT",
+        "ALTER TABLE `debts` ADD COLUMN `dueDay` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `debts` ADD COLUMN `payAccountId` INTEGER",
+        "ALTER TABLE `debts` ADD COLUMN `note` TEXT NOT NULL DEFAULT ''",
+        "CREATE TABLE IF NOT EXISTS `debt_payments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `debtId` INTEGER NOT NULL, `amount` INTEGER NOT NULL, `date` TEXT NOT NULL, `due` INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(`debtId`) REFERENCES `debts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_debt_payments_debtId` ON `debt_payments` (`debtId`)",
+        "CREATE TABLE IF NOT EXISTS `asset_trades` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `accountId` INTEGER NOT NULL, `kind` TEXT NOT NULL, `symbol` TEXT NOT NULL, `name` TEXT NOT NULL, `side` TEXT NOT NULL, `quantity` INTEGER NOT NULL, `amount` INTEGER NOT NULL, `currency` TEXT NOT NULL, `realized` INTEGER, `date` TEXT NOT NULL, `note` TEXT NOT NULL, `transactionId` INTEGER, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_asset_trades_accountId` ON `asset_trades` (`accountId`)",
+        "CREATE TABLE IF NOT EXISTS `asset_market` (`kind` TEXT NOT NULL, `symbol` TEXT NOT NULL, `price` INTEGER NOT NULL, `currency` TEXT NOT NULL, `day` INTEGER NOT NULL, `week` INTEGER NOT NULL, `month` INTEGER NOT NULL, `year` INTEGER NOT NULL, `high` INTEGER NOT NULL, `cap` INTEGER NOT NULL, `rank` INTEGER NOT NULL, `at` INTEGER NOT NULL, PRIMARY KEY(`kind`, `symbol`))",
+        "CREATE TABLE IF NOT EXISTS `asset_prices` (`kind` TEXT NOT NULL, `symbol` TEXT NOT NULL, `day` TEXT NOT NULL, `price` INTEGER NOT NULL, `currency` TEXT NOT NULL, PRIMARY KEY(`kind`, `symbol`, `day`))",
+        "CREATE TABLE IF NOT EXISTS `asset_watch` (`kind` TEXT NOT NULL, `symbol` TEXT NOT NULL, `name` TEXT NOT NULL, `above` INTEGER, `below` INTEGER, `told` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`kind`, `symbol`))",
+        "UPDATE recurring SET active = 1 WHERE active = 0 AND subscription = 1 AND id IN (SELECT recurringId FROM subscriptions WHERE pausedOn IS NULL AND endsOn > date('now', 'localtime'))",
+    )
+}

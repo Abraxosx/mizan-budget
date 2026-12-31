@@ -10,6 +10,7 @@ import app.mizan.core.domain.FamilyContribution
 import app.mizan.core.domain.FamilyEntry
 import app.mizan.core.domain.FamilyGoal
 import app.mizan.core.domain.FamilyMember
+import app.mizan.core.domain.Foreign
 import app.mizan.core.domain.Goal
 import app.mizan.core.domain.Invoice
 import app.mizan.core.domain.Iou
@@ -49,14 +50,15 @@ fun TransactionWithParts.toDomain() = Transaction(
 fun BudgetEntity.toDomain() = Budget(id, name, categoryIds.split(',').mapNotNull { it.toLongOrNull() }, limitAmount, rollover, startDate, shareBps)
 fun Budget.toEntity() = BudgetEntity(id, name, categoryIds.joinToString(","), limit, rollover, startDate, shareBps = shareBps)
 
-fun GoalEntity.toDomain() = Goal(id, name, kind, target, saved, monthly, due, color, accountId)
-fun Goal.toEntity() = GoalEntity(id, name, kind, target, saved, monthly, due, color, accountId)
+fun GoalEntity.toDomain() = Goal(id, name, kind, target, saved, monthly, due, color, accountId, foreign(foreignAmount, foreignCurrency))
+fun Goal.toEntity() = GoalEntity(id, name, kind, target, saved, monthly, due, color, accountId, foreignAmount = foreign?.amount, foreignCurrency = foreign?.currency.orEmpty())
 
-fun DebtEntity.toDomain() = Debt(id, name, balance, aprBps, minimum, accountId, original)
-fun Debt.toEntity() = DebtEntity(id, name, balance, aprBps, minimum, accountId, maxOf(original, balance))
+fun DebtEntity.toDomain() = Debt(id, name, balance, aprBps, minimum, accountId, original, lent, currency, openedOn, nextDue, dueDay, payAccountId, note)
+fun Debt.toEntity(): DebtEntity = stored().run { DebtEntity(id, name.trim(), balance, aprBps, minimum, accountId, maxOf(original, balance), lent, currency, openedOn, nextDue, if (nextDue == null) 0 else dueDay.takeIf { it > 0 } ?: nextDue!!.day, payAccountId, note.trim()) }
+internal fun foreign(amount: Long?, currency: String): Foreign? = amount?.takeIf { it > 0 && currency.isNotEmpty() }?.let { Foreign(it, currency) }
 
-fun RecurringEntity.toDomain() = RecurringItem(id, name, type, amount, accountId, toAccountId, categoryId, Recurrence(frequency, intervalCount, anchor, until), nextDate, autoPost, subscription, active, note, Averaging.entries.getOrElse(averaging) { Averaging.FIXED })
-fun RecurringItem.toEntity() = RecurringEntity(id, name, type, amount, accountId, toAccountId, categoryId, recurrence.frequency, recurrence.interval, recurrence.anchor, recurrence.until, nextDate, autoPost, subscription, active, note, averaging.ordinal)
+fun RecurringEntity.toDomain() = RecurringItem(id, name, type, amount, accountId, toAccountId, categoryId, Recurrence(frequency, intervalCount, anchor, until), nextDate, autoPost, subscription, active, note, Averaging.entries.getOrElse(averaging) { Averaging.FIXED }, foreign(foreignAmount, foreignCurrency))
+fun RecurringItem.toEntity() = RecurringEntity(id, name, type, typed ?: amount, accountId, toAccountId, categoryId, recurrence.frequency, recurrence.interval, recurrence.anchor, recurrence.until, nextDate, autoPost, subscription, active, note, averaging.ordinal, foreign?.amount, foreign?.currency.orEmpty())
 
 fun QuickShortcutEntity.toDomain() = QuickShortcut(id, name, type, amount, accountId, categoryId, payee, pinned, note, currency, toAccountId, goalId, suggested, dismissed, uses, lastUsedAt, sortOrder)
 fun QuickShortcut.toEntity() = QuickShortcutEntity(id, name.trim(), type, amount, currency, accountId, toAccountId, goalId, categoryId, payee.trim(), note.trim(), pinned, suggested, dismissed, uses, lastUsedAt, sortOrder)

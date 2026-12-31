@@ -107,6 +107,9 @@ data class QuickAddUi(
     val taxDeductible: Boolean = false,
     val excludeFromStats: Boolean = false,
     val rate: String = "",
+    /** The currency the amount is typed in, when it is another one than that of the account, with what one of it is worth there. */
+    val currency: String? = null,
+    val worth: Map<String, Long> = emptyMap(),
     /** Number of people the bill is shared between, including me. */
     val shareWays: Int = 1,
     val sharePeople: String = "",
@@ -715,7 +718,22 @@ class QuickAddViewModel(
 
     fun notTwice() = state.update { it.copy(twice = null) }
 
-    fun amount(ui: QuickAddUi, currency: String): Long? = Calculator.evaluate(ui.expression, Currencies.of(currency).decimals)?.takeIf { it > 0 }
+    /** What was typed, in the currency [currency] of the account. Dollars from a wallet of dinars are worth what they cost today. */
+    fun amount(ui: QuickAddUi, currency: String): Long? {
+        val own = ui.currency?.takeIf { it != currency } ?: return Calculator.evaluate(ui.expression, Currencies.of(currency).decimals)?.takeIf { it > 0 }
+        val said = said(ui, own) ?: return null
+        return ui.worth[currency]?.let { Fx.convert(said, Currencies.of(own), Currencies.of(currency), it) }?.takeIf { it > 0 }
+    }
+    fun said(ui: QuickAddUi, currency: String): Long? = Calculator.evaluate(ui.expression, Currencies.of(currency).decimals)?.takeIf { it > 0 }
+
+    /** The amount is typed in [code] from now on. Nothing else of the app changes. */
+    fun typeIn(code: String) = work {
+        val s = store.current()
+        if (code == currencyOf(s, state.value.accountId)) { state.update { it.copy(currency = null, worth = emptyMap()) }; return@work }
+        val worth = (s.activeAccounts.map { it.currency } + s.settings.baseCurrency).distinct().mapNotNull { c -> (if (c == code) Fx.SCALE else fx.rate(code, c))?.let { c to it } }.toMap()
+        if (currencyOf(s, state.value.accountId) !in worth) throw LedgerException("Add an exchange rate for this currency first.")
+        state.update { it.copy(currency = code, worth = worth, rate = "") }
+    }
 
     fun remaining(ui: QuickAddUi, currency: String): Long = LedgerMath.remainingToAllocate(amount(ui, currency) ?: 0, ui.splits.map { it.amount })
 
@@ -777,6 +795,13 @@ class QuickAddViewModel(
 
     private suspend fun roundUp(id: Long, s: FinanceState) { if (s.settings.roundUp > 0 && s.settings.roundUpGoal > 0) planning.roundUp(id, s.settings.roundUpGoal, s.settings.roundUp) }
 
+    /** What was really paid stays readable: "20.00 USD". */
+    private fun noted(u: QuickAddUi, account: String): String {
+        val own = u.currency?.takeIf { it != account } ?: return u.note
+        val said = said(u, own) ?: return u.note
+        return listOf(u.note.trim(), AmountParser.toPlain(said, Currencies.of(own).decimals) + " " + own).filter { it.isNotEmpty() }.joinToString(" · ")
+    }
+
     private suspend fun store(u: QuickAddUi) {
         val s = store.current()
         val account = s.account(u.accountId) ?: throw LedgerException("Choose an account.")
@@ -794,7 +819,7 @@ class QuickAddViewModel(
             id = u.editId, type = u.type, accountId = account.id, toAccountId = u.toAccountId, toAmount = u.toAmount, amount = amount, date = u.date,
             // Keeps the time of day and moves the instant with the chosen date.
             utcMillis = old?.let { it.utcMillis + (u.date.epochDay - it.date.epochDay) * DAY } ?: (now - (s.today.epochDay - u.date.epochDay) * DAY),
-            categoryId = u.categoryId, payee = u.payee, note = u.note, status = if (u.pending) TxStatus.PENDING else TxStatus.CLEARED, splits = splits, tagIds = u.tagIds,
+            categoryId = u.categoryId, payee = u.payee, note = noted(u, account.currency), status = if (u.pending) TxStatus.PENDING else TxStatus.CLEARED, splits = splits, tagIds = u.tagIds,
             scope = if (u.business) TxScope.BUSINESS else TxScope.PERSONAL, taxDeductible = u.taxDeductible, excludeFromStats = u.excludeFromStats, fxRateNanos = rate, source = u.source,
         )
         val ious = shares.drop(1).mapIndexed { i, share -> Iou(person = people.getOrNull(i) ?: "?", amount = share, currency = account.currency, date = u.date, note = u.payee) }

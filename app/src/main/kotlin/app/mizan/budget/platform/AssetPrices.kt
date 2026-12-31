@@ -15,6 +15,11 @@ import app.mizan.core.domain.AssetKind
 import app.mizan.core.domain.Chain
 import app.mizan.core.domain.Coins
 import app.mizan.core.domain.Holding
+import app.mizan.core.domain.MarketInfo
+import app.mizan.core.domain.Portfolio
+import app.mizan.core.domain.PriceAlert
+import app.mizan.core.math.CalendarDate
+import app.mizan.budget.data.AssetPriceEntity
 import app.mizan.core.domain.Wealth
 import java.io.File
 import java.io.IOException
@@ -45,7 +50,8 @@ fun interface Web {
     }
 }
 
-data class Quote(val price: Long, val currency: String, val before: Long, val name: String = "")
+/** [earlier] holds the prices of a week, a month and a year ago, when the list knows them. [days] are closing prices, oldest first. */
+data class Quote(val price: Long, val currency: String, val before: Long, val name: String = "", val earlier: MarketInfo? = null, val days: List<Pair<CalendarDate, Long>> = emptyList())
 
 /** Free public price lists. The list of coins is always the same one, so nobody learns which of them you own. */
 class PriceSource(private val web: Web = Web.SECURE) {
@@ -59,12 +65,34 @@ class PriceSource(private val web: Web = Web.SECURE) {
         val out = HashMap<String, Quote>()
         // Two sources: the first also knows yesterday, the second knows more coins and steps in when the first is busy.
         runCatching {
-            val o = JSONObject(get("https://api.coingecko.com/api/v3/simple/price?ids=" + Coins.all.joinToString(",") { it.id } + "&vs_currencies=usd&include_24hr_change=true"))
-            for (c in Coins.all) o.optJSONObject(c.id)?.let { x -> if (x.has("usd")) nanos(x.get("usd").toString()).let { p -> if (p > 0) out[c.symbol] = Quote(p, "USD", x.optString("usd_24h_change").toBigDecimalOrNull()?.takeIf { it > BigDecimal(-99) }?.let { before(p, it) } ?: 0) } }
+            val l = JSONArray(get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&per_page=250&price_change_percentage=24h,7d,30d,1y&ids=" + Coins.all.joinToString(",") { it.id }))
+            val byId = Coins.all.associateBy { it.id }
+            for (i in 0 until l.length()) l.getJSONObject(i).let { x ->
+                val c = byId[x.optString("id")] ?: return@let
+                val p = x.optString("current_price").toBigDecimalOrNull()?.let { nanos(it.toPlainString()) }?.takeIf { it > 0 } ?: return@let
+                fun ago(key: String) = x.optString("price_change_percentage_$key").toBigDecimalOrNull()?.takeIf { it > BigDecimal(-99) }?.let { before(p, it) } ?: 0
+                val day = ago("24h_in_currency").takeIf { it > 0 } ?: ago("24h")
+                out[c.symbol] = Quote(p, "USD", day, x.optString("name"), MarketInfo(AssetKind.CRYPTO, c.symbol, p, "USD", day, ago("7d_in_currency"), ago("30d_in_currency"), ago("1y_in_currency"), x.optString("ath").toBigDecimalOrNull()?.let { nanos(it.toPlainString()) } ?: 0, x.optString("market_cap").toBigDecimalOrNull()?.toLong() ?: 0, x.optInt("market_cap_rank", 0)))
+            }
         }.onFailure { if (it !is IOException && it !is org.json.JSONException) throw it }
         val rates = runCatching { JSONObject(get("https://api.coinbase.com/v2/exchange-rates?currency=USD")).getJSONObject("data").getJSONObject("rates") }.getOrElse { e -> if (out.isEmpty()) throw IOException(e) else null }
         rates?.keys()?.forEach { s -> if (s !in out) rates.optString(s).toBigDecimalOrNull()?.takeIf { it.signum() > 0 }?.let { r -> runCatching { nanos(BigDecimal.ONE.divide(r, 18, RoundingMode.HALF_EVEN).toPlainString()) }.getOrNull()?.takeIf { it > 0 }?.let { out[s] = Quote(it, "USD", 0) } } }
         return out
+    }
+
+    /** A year of one coin, day by day. This asks for that coin by its name, so it is only done for somebody who wants it. */
+    fun coinYear(id: String): List<Pair<CalendarDate, Long>> = JSONObject(get("https://api.coingecko.com/api/v3/coins/$id/market_chart?vs_currency=usd&days=365&interval=daily")).getJSONArray("prices").let { a ->
+        (0 until a.length()).map { i -> a.getJSONArray(i).let { CalendarDate.fromUtcMillis(it.getLong(0), 0) to nanos(BigDecimal(it.get(1).toString()).toPlainString()) } }.filter { it.second > 0 }.distinctBy { it.first }
+    }
+
+    /** A year of the metal, from its futures. Only the way it moved is used; the price itself comes from [metal]. */
+    fun metalYear(symbol: String): List<Pair<CalendarDate, Long>> = chart(if (symbol == "XAU") "GC=F" else "SI=F")?.let(::closes).orEmpty().map { (d, p) -> d to Holding.perGram(p) }
+
+    private fun chart(symbol: String): JSONObject? = JSONObject(get("https://query1.finance.yahoo.com/v8/finance/chart/$symbol?range=1y&interval=1d")).getJSONObject("chart").optJSONArray("result")?.optJSONObject(0)
+    private fun closes(o: JSONObject): List<Pair<CalendarDate, Long>> {
+        val at = o.optJSONArray("timestamp") ?: return emptyList()
+        val c = o.optJSONObject("indicators")?.optJSONArray("quote")?.optJSONObject(0)?.optJSONArray("close") ?: return emptyList()
+        return (0 until minOf(at.length(), c.length())).mapNotNull { i -> c.optString(i).toBigDecimalOrNull()?.let { CalendarDate.fromUtcMillis(at.getLong(i) * 1_000, 0) to nanos(it.toPlainString()) } }.filter { it.second > 0 }.distinctBy { it.first }
     }
 
     /** One gram of the pure metal. [symbol] is XAU or XAG. */
@@ -72,14 +100,21 @@ class PriceSource(private val web: Web = Web.SECURE) {
 
     fun stock(symbol: String): Quote? {
         if (!STOCK.matches(symbol)) return null
-        val meta = JSONObject(get("https://query1.finance.yahoo.com/v8/finance/chart/$symbol?range=1d&interval=1d")).getJSONObject("chart").optJSONArray("result")?.optJSONObject(0)?.optJSONObject("meta") ?: return null
+        val result = chart(symbol) ?: return null
+        val meta = result.optJSONObject("meta") ?: return null
         // London quotes in pence.
         val pence = meta.optString("currency") == "GBp"
         val price = nanos(meta.get("regularMarketPrice").toString()).let { if (pence) it / 100 else it }
-        return Quote(price, if (pence) "GBP" else meta.getString("currency"), meta.optString("regularMarketChangePercent").toBigDecimalOrNull()?.takeIf { it > BigDecimal(-99) }?.let { before(price, it) } ?: 0, meta.optString("longName").ifEmpty { meta.optString("shortName") })
+        return Quote(price, if (pence) "GBP" else meta.getString("currency"), meta.optString("regularMarketChangePercent").toBigDecimalOrNull()?.takeIf { it > BigDecimal(-99) }?.let { before(price, it) } ?: closes(result).dropLast(1).lastOrNull()?.second?.let { if (pence) it / 100 else it } ?: 0, meta.optString("longName").ifEmpty { meta.optString("shortName") },
+            days = closes(result).map { (d, p) -> d to if (pence) p / 100 else p })
     }
 
-    companion object { val STOCK = Regex("[A-Z0-9][A-Z0-9.^=-]{0,14}") }
+    companion object {
+        /** The price on the last day that is at least [ago] days before the newest one. */
+        fun ago(days: List<Pair<CalendarDate, Long>>, today: CalendarDate, ago: Int): Long = today.plusDays(-ago).let { d -> if (days.isEmpty() || days.first().first > d.plusDays(4)) 0 else (days.lastOrNull { it.first <= d } ?: days.first()).second }
+        fun info(kind: AssetKind, symbol: String, q: Quote, today: CalendarDate): MarketInfo = q.earlier ?: MarketInfo(kind, symbol, q.price, q.currency, q.before, ago(q.days, today, 7), ago(q.days, today, 30), ago(q.days, today, 365).takeIf { it > 0 } ?: ago(q.days, today, 362), q.days.maxOfOrNull { it.second } ?: 0)
+        val STOCK = Regex("[A-Z0-9][A-Z0-9.^=-]{0,14}")
+    }
 }
 
 /** Reads what a public address holds. The address goes to a public explorer of that network and nowhere else. */
@@ -168,6 +203,8 @@ class AssetUpdater(
     private val settings: SettingsStore,
     web: Web = Web.SECURE,
     private val cipher: Sealer = KeystoreCipher(KeystoreCipher.FILES),
+    /** Says that a price was crossed. */
+    private val tell: suspend (List<PriceAlert>) -> Unit = {},
 ) {
     private val prices = PriceSource(web)
     private val chains = ChainReader(web)
@@ -181,15 +218,34 @@ class AssetUpdater(
     /** Fresh quantities and prices. Returns false when nothing could be reached. */
     suspend fun run(): Boolean = one.withLock { withContext(Dispatchers.IO) {
         val before = wealth.holdingsNow()
-        if (before.isEmpty()) return@withContext true
+        val watched = wealth.watchedNow()
+        if (before.isEmpty() && watched.isEmpty()) return@withContext true
         var reached = false
         for ((source, l) in before.filter { it.linked }.groupBy { it.source }) if (attempt { wealth.sync(l[0].accountId, source, balances(source), ::coinName) }) reached = true
         val l = wealth.holdingsNow()
         val now = Clock.now()
+        val today = Clock.today()
+        val seen = HashMap<Pair<AssetKind, String>, Quote>()
         suspend fun put(h: Holding, q: Quote) = wealth.setPrice(h.id, q.price, q.currency, now, q.before)
-        if (l.any { it.kind == AssetKind.CRYPTO }) if (attempt { val q = prices.coins(); for (h in l) if (h.kind == AssetKind.CRYPTO) q[h.symbol]?.let { put(h, it) } }) reached = true
-        for ((kind, symbol) in listOf(AssetKind.GOLD to "XAU", AssetKind.SILVER to "XAG")) if (l.any { it.kind == kind }) if (attempt { val q = prices.metal(symbol); for (h in l) if (h.kind == kind) put(h, q.copy(before = yesterday(h, q.price))) }) reached = true
-        for ((symbol, same) in l.filter { it.kind == AssetKind.STOCK }.groupBy { it.symbol }) if (attempt { prices.stock(symbol)?.let { q -> same.forEach { put(it, q) } } }) reached = true
+        fun wanted(kind: AssetKind) = (l.filter { it.kind == kind }.map { it.symbol } + watched.filter { it.kind == kind }.map { it.symbol }).distinct()
+        val coins = wanted(AssetKind.CRYPTO)
+        if (coins.isNotEmpty()) if (attempt { val q = prices.coins(); for (h in l) if (h.kind == AssetKind.CRYPTO) q[h.symbol]?.let { put(h, it) }; coins.forEach { s -> q[s]?.let { seen[AssetKind.CRYPTO to s] = it } } }) reached = true
+        for ((kind, symbol) in listOf(AssetKind.GOLD to "XAU", AssetKind.SILVER to "XAG")) if (wanted(kind).isNotEmpty()) if (attempt {
+            val q = prices.metal(symbol)
+            for (h in l) if (h.kind == kind) put(h, q.copy(before = yesterday(h, q.price)))
+            // Once a day is enough for the past.
+            val year = if (wealth.knownDays(kind, symbol, today.plusDays(-365)) < 200 || wealth.knownDays(kind, symbol, today) == 0) runCatching { prices.metalYear(symbol) }.getOrDefault(emptyList()) else emptyList()
+            seen[kind to symbol] = q.copy(before = l.firstOrNull { it.kind == kind }?.let { yesterday(it, q.price) }?.takeIf { it > 0 } ?: year.dropLast(1).lastOrNull()?.second ?: 0, days = year)
+        }) reached = true
+        for (symbol in wanted(AssetKind.STOCK)) if (attempt { prices.stock(symbol)?.let { q -> l.filter { it.kind == AssetKind.STOCK && it.symbol == symbol }.forEach { put(it, q) }; seen[AssetKind.STOCK to symbol] = q } }) reached = true
+        if (settings.now().coinHistory) for (s in coins) if (wealth.knownDays(AssetKind.CRYPTO, s, today.plusDays(-365)) < 200) Coins.find(s)?.let { c -> attempt { seen[AssetKind.CRYPTO to s]?.let { q -> seen[AssetKind.CRYPTO to s] = q.copy(days = prices.coinYear(c.id)) } } }
+        val known = wealth.market().first()
+        wealth.keepMarket(seen.map { (k, q) -> PriceSource.info(k.first, k.second, q, today).copy(at = now).let { m -> known[k]?.let { old -> m.copy(week = m.week.takeIf { it > 0 } ?: old.week, month = m.month.takeIf { it > 0 } ?: old.month, year = m.year.takeIf { it > 0 } ?: old.year, high = maxOf(m.high, old.high)) } ?: m } })
+        wealth.keepPrices(seen.flatMap { (k, q) -> (q.days.filter { it.first < today } + (today to q.price)).map { (d, p) -> AssetPriceEntity(k.first, k.second, d, p, q.currency) } })
+        wealth.forgetPrices(today.plusDays(-800))
+        val (alerts, changed) = Portfolio.alerts(watched) { w -> seen[w.kind to w.symbol]?.let { it.price to it.currency } }
+        changed.forEach { wealth.watch(it) }
+        if (alerts.isNotEmpty()) tell(alerts)
         if (reached) { settings.update { it.copy(lastAssetsAt = now) }; remember() }
         reached
     } }

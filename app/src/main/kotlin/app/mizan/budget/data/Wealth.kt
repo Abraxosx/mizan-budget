@@ -12,6 +12,11 @@ import app.mizan.core.domain.Holding
 import app.mizan.core.domain.SplitCost
 import app.mizan.core.domain.SplitGroup
 import app.mizan.core.domain.SplitMath
+import app.mizan.core.domain.AssetTrade
+import app.mizan.core.domain.AssetWatch
+import app.mizan.core.domain.MarketInfo
+import app.mizan.core.domain.Portfolio
+import app.mizan.core.domain.TradeSide
 import app.mizan.core.domain.TxType
 import app.mizan.core.math.CalendarDate
 import app.mizan.core.math.MoneyMath
@@ -32,6 +37,20 @@ interface WealthDao {
 
     /** Only the price moves, so a quantity typed at the same moment is not lost. */
     @Query("UPDATE holdings SET price = :price, priceCurrency = :currency, priceAt = :at, priceBefore = :before WHERE id = :id") suspend fun setPrice(id: Long, price: Long, currency: String, at: Long, before: Long)
+
+    @Query("SELECT * FROM asset_trades ORDER BY date DESC, id DESC") fun trades(): Flow<List<AssetTradeEntity>>
+    @Upsert suspend fun upsertTrade(x: AssetTradeEntity): Long
+    @Query("DELETE FROM asset_trades WHERE id = :id") suspend fun deleteTrade(id: Long)
+    @Query("SELECT * FROM asset_market") fun market(): Flow<List<AssetMarketEntity>>
+    @Upsert suspend fun upsertMarket(l: List<AssetMarketEntity>)
+    @Query("SELECT * FROM asset_prices ORDER BY day") fun assetPrices(): Flow<List<AssetPriceEntity>>
+    @Query("SELECT COUNT(*) FROM asset_prices WHERE kind = :kind AND symbol = :symbol AND day >= :since") suspend fun pricesSince(kind: AssetKind, symbol: String, since: CalendarDate): Int
+    @Upsert suspend fun upsertPrices(l: List<AssetPriceEntity>)
+    @Query("DELETE FROM asset_prices WHERE day < :before") suspend fun forgetPrices(before: CalendarDate)
+    @Query("SELECT * FROM asset_watch ORDER BY createdAt") fun watched(): Flow<List<AssetWatchEntity>>
+    @Query("SELECT * FROM asset_watch") suspend fun watchedNow(): List<AssetWatchEntity>
+    @Upsert suspend fun upsertWatch(x: AssetWatchEntity)
+    @Query("DELETE FROM asset_watch WHERE kind = :kind AND symbol = :symbol") suspend fun unwatch(kind: AssetKind, symbol: String)
 
     @Query("SELECT * FROM asset_days ORDER BY day") fun days(): Flow<List<AssetDayEntity>>
     @Upsert suspend fun upsertDays(l: List<AssetDayEntity>)
@@ -58,6 +77,11 @@ interface WealthDao {
 
 fun HoldingEntity.toDomain() = Holding(id, accountId, kind, symbol, name, quantity, cost, booked, price, priceCurrency, priceAt, priceBefore, karat, source, checkedAt)
 fun Holding.toEntity() = HoldingEntity(id, accountId, kind, symbol, name, quantity, cost, booked, price, priceCurrency, priceAt, priceBefore, karat, source, checkedAt)
+fun AssetTradeEntity.toDomain() = AssetTrade(id, accountId, kind, symbol, name, side, quantity, amount, currency, realized, date, note, transactionId, createdAt)
+fun AssetTrade.toEntity() = AssetTradeEntity(id, accountId, kind, symbol, name, side, quantity, amount, currency, realized, date, note.trim(), transactionId, if (createdAt == 0L) Clock.now() else createdAt)
+fun AssetMarketEntity.toDomain() = MarketInfo(kind, symbol, price, currency, day, week, month, year, high, cap, rank, at)
+fun MarketInfo.toEntity() = AssetMarketEntity(kind, symbol, price, currency, day, week, month, year, high, cap, rank, at)
+fun AssetWatchEntity.toDomain() = AssetWatch(kind, symbol, name, above, below, told)
 fun SplitGroupEntity.toDomain() = SplitGroup(id, name, currency, JSONArray(members).let { a -> List(a.length(), a::getString) }, archived, createdAt, ratios.split(',').mapNotNull { it.toLongOrNull() }, cap, uids.split(',').filter { it.isNotEmpty() }, spaceId)
 fun SplitCostEntity.toDomain() = SplitCost(id, groupId, title, amount, paidBy, shares.split(',').map { it.toLong() }, exact, date, settlement, transactionId, foreignAmount, foreignCurrency, uid)
 private fun SplitCost.toEntity() = SplitCostEntity(id, groupId, title.trim(), amount, paidBy, shares.joinToString(","), exact, date, settlement, transactionId, foreign, foreignCurrency, uid.ifEmpty { Uid.new() })
@@ -71,6 +95,41 @@ class RoomWealthRepository(private val db: MizanDatabase, private val ledger: Ro
     fun groups(): Flow<List<SplitGroup>> = dao.groups().map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.IO)
     fun costs(): Flow<List<SplitCost>> = dao.costs().map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.IO)
     fun cards(): Flow<List<LoyaltyCardEntity>> = dao.cards()
+
+    fun trades(): Flow<List<AssetTrade>> = dao.trades().map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.IO)
+    fun market(): Flow<Map<Pair<AssetKind, String>, MarketInfo>> = dao.market().map { l -> l.associate { (it.kind to it.symbol) to it.toDomain() } }.flowOn(Dispatchers.IO)
+    fun prices(): Flow<Map<Pair<AssetKind, String>, List<Pair<CalendarDate, Long>>>> = dao.assetPrices().map { l -> l.groupBy { it.kind to it.symbol }.mapValues { (_, x) -> x.map { it.day to it.price } } }.flowOn(Dispatchers.IO)
+    fun watched(): Flow<List<AssetWatch>> = dao.watched().map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.IO)
+    suspend fun watchedNow(): List<AssetWatch> = dao.watchedNow().map { it.toDomain() }
+    suspend fun watch(x: AssetWatch) = dao.upsertWatch(AssetWatchEntity(x.kind, x.symbol.trim().uppercase(), x.name.trim(), x.above, x.below, x.told, dao.watchedNow().firstOrNull { it.kind == x.kind && it.symbol == x.symbol }?.createdAt ?: Clock.now()))
+    suspend fun unwatch(x: AssetWatch) = dao.unwatch(x.kind, x.symbol)
+    suspend fun keepMarket(l: List<MarketInfo>) = dao.upsertMarket(l.map { it.toEntity() })
+    suspend fun keepPrices(l: List<AssetPriceEntity>) = dao.upsertPrices(l)
+    suspend fun forgetPrices(before: CalendarDate) = dao.forgetPrices(before)
+    suspend fun knownDays(kind: AssetKind, symbol: String, since: CalendarDate): Int = dao.pricesSince(kind, symbol, since)
+
+    /** Something new that was written down with its price is the first purchase of the log. */
+    suspend fun start(h: Holding, day: CalendarDate): Long = db.withTransaction {
+        val id = save(h)
+        if (h.id == 0L) dao.holding(id)?.toDomain()?.let { x -> log(x, TradeSide.BUY, x.quantity, x.cost ?: 0, null, day, "", null) }
+        id
+    }
+    private suspend fun log(h: Holding, side: TradeSide, quantity: Long, amount: Long, realized: Long?, day: CalendarDate, note: String, entry: Long?): Long =
+        dao.upsertTrade(AssetTrade(accountId = h.accountId, kind = h.kind, symbol = h.symbol, name = h.name, side = side, quantity = quantity, amount = amount, currency = db.ledger().account(h.accountId)?.currency.orEmpty(), realized = realized, date = day, note = note, transactionId = entry).toEntity())
+    suspend fun forgetTrade(id: Long) = dao.deleteTrade(id)
+    suspend fun restoreTrade(x: AssetTrade) { dao.upsertTrade(x.toEntity()) }
+
+    /** Moved in from elsewhere, moved out, or earned. No account of money changes. [worth] is what it had cost, for what comes in. */
+    suspend fun shift(h: Holding, side: TradeSide, quantity: Long, worth: Long, day: CalendarDate, note: String): Unit = db.withTransaction {
+        val old = dao.holding(h.id)?.toDomain() ?: throw LedgerException("This entry no longer exists.")
+        if (quantity <= 0 || worth < 0) throw LedgerException("Enter an amount above zero.")
+        if (!side.adds && quantity > old.quantity) throw LedgerException("You cannot sell more than you have.")
+        val part = if (side.adds) 0L else Portfolio.sale(old, quantity, 0).second
+        val next = old.copy(quantity = if (side.adds) MoneyMath.add(old.quantity, quantity) else MoneyMath.sub(old.quantity, quantity), cost = old.cost?.let { if (side.adds) MoneyMath.add(it, if (side == TradeSide.IN) worth else 0) else MoneyMath.sub(it, part) })
+        if (next.quantity == 0L && next.booked == 0L) dao.deleteHolding(old.id) else dao.upsertHolding(next.toEntity())
+        log(old, side, quantity, worth, null, day, note, null)
+        Unit
+    }
 
     suspend fun save(h: Holding): Long {
         if (h.symbol.isBlank() && h.name.isBlank()) throw LedgerException("Give it a name.")
@@ -92,11 +151,12 @@ class RoomWealthRepository(private val db: MizanDatabase, private val ledger: Ro
         if (quantity == 0L || amount < 0) throw LedgerException("Enter an amount above zero.")
         if (old.quantity + quantity < 0) throw LedgerException("You cannot sell more than you have.")
         val buying = quantity > 0
-        if (moneyAccount != null && moneyAccount != h.accountId && amount > 0) ledger.save(
+        val entry = if (moneyAccount == null || moneyAccount == h.accountId || amount <= 0) null else ledger.save(
             if (buying) EntryDraft(type = TxType.TRANSFER, accountId = moneyAccount, toAccountId = h.accountId, amount = moneyAmount, toAmount = amount, date = day, utcMillis = Clock.now(), note = h.name.ifBlank { h.symbol })
             else EntryDraft(type = TxType.TRANSFER, accountId = h.accountId, toAccountId = moneyAccount, amount = amount, toAmount = moneyAmount, date = day, utcMillis = Clock.now(), note = h.name.ifBlank { h.symbol }),
         )
         val through = moneyAccount != null
+        log(old, if (buying) TradeSide.BUY else TradeSide.SELL, kotlin.math.abs(quantity), amount, if (buying) null else Portfolio.sale(old, -quantity, amount).first, day, "", entry)
         // Selling takes the same share of the cost with it as of the quantity.
         val cost = old.cost?.let { if (buying) MoneyMath.add(it, amount) else MoneyMath.sub(it, MoneyMath.mulDiv(it, -quantity, old.quantity)) }
         val next = old.copy(quantity = old.quantity + quantity, cost = cost, booked = if (through) (if (buying) MoneyMath.add(old.booked, amount) else MoneyMath.sub(old.booked, amount)) else old.booked)
