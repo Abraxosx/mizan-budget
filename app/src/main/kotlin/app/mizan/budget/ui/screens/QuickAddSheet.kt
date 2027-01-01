@@ -333,7 +333,7 @@ private fun SavingsPlace(ui: QuickAddUi, s: FinanceState, vm: QuickAddViewModel,
     if (s.planIncome > 0) {
         val goal = s.limitOf(s.savingsCategory?.id)
         // The usual shares fit side by side; what the monthly goal still asks for stands behind them.
-        val rest = goal?.limit?.let { MoneyMath.sub(it, maxOf(0L, s.moved(s.context.period))) }?.takeIf { it > 0 }
+        val rest = goal?.limit?.let { MoneyMath.sub(it, maxOf(0L, s.saved(s.context.period))) }?.takeIf { it > 0 }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(t("Share of your income"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             typed?.let { a -> MoneyMath.ratioBps(a, s.planIncome) }?.let { Text(t("%1 of income", f.percent(it)), Modifier.testTag("save_share_now"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }

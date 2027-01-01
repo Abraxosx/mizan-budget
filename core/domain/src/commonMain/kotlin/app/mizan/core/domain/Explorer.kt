@@ -93,7 +93,8 @@ internal class Explorer(private val book: Copilot) {
         val month = when {
             subject != null -> finished.map { a.spendIn(it.month, listOf(subject.id)) }
             about -> finished.map { a.spend(it.month) }
-            else -> finished.map { a.kept(it.month) }
+            worth || !a.savesAnything || has(q, listOf("left over", "kept"), false) -> finished.map { a.kept(it.month) }
+            else -> finished.map { a.saved(it.month) }
         }
         val points = Projection.of(month, months, c.today, if (worth) c.netWorth else 0, if (about || subject != null) 0 else null)!!
         val end = points.last()

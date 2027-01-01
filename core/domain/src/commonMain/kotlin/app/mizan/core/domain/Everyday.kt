@@ -116,16 +116,16 @@ data class YearReview(
             var longest = 0
             for (d in lived) { run = if ((perDay[d] ?: 0L) == 0L) run + 1 else 0; longest = maxOf(longest, run) }
             val income = a.income(whole)
-            val spend = a.spend(whole)
-            val categories = a.byCategory(whole)
+            val spend = a.expenses(whole)
+            val categories = a.spentBy(whole)
             // The year before is only compared over the same days, or half a year would always look thrifty.
             val before = CalendarDate.of(year - 1, last.month, minOf(last.day, 28)).let { end -> Period(CalendarDate.of(year - 1, 1, 1), if (last == whole.end) CalendarDate.of(year - 1, 12, 31) else end) }
             val full = a.earliest?.let { it <= before.start } == true
-            val months = (1..12).map { m -> Period(CalendarDate.of(year, m, 1), CalendarDate.of(year, m, 1).plusMonths(1).plusDays(-1)) }.filter { it.start <= last }.map { MonthTotals(it, a.income(it), a.spend(it), emptyMap()) }
+            val months = (1..12).map { m -> Period(CalendarDate.of(year, m, 1), CalendarDate.of(year, m, 1).plusMonths(1).plusDays(-1)) }.filter { it.start <= last }.map { MonthTotals(it, a.income(it), a.expenses(it), emptyMap()) }
             // The running month is cheap only because it is not over.
             val finished = months.filter { it.month.end <= last && it.spend > 0 }
             return YearReview(
-                year, whole, transactions.count { it.date in whole }, income, spend, a.kept(whole), a.savingsRateBps(whole), if (full) MoneyMath.deltaBps(spend, a.spend(before)) else null,
+                year, whole, transactions.count { it.date in whole }, income, spend, a.saved(whole), a.savingsRateBps(whole), if (full) MoneyMath.deltaBps(spend, a.expenses(before)) else null,
                 categories.firstOrNull(), categories.firstOrNull()?.let { MoneyMath.ratioBps(it.total, spend) } ?: 0L, a.merchants(whole).firstOrNull(), perDay.maxByOrNull { it.value }?.let { it.key to it.value },
                 lived.count { (perDay[it] ?: 0L) == 0L }, longest, if (finished.size > 1) finished.minBy { it.spend } else null, if (finished.size > 1) finished.maxBy { it.spend } else null, months,
             )

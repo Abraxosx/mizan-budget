@@ -294,7 +294,7 @@ private class Replay(private val script: List<String>) {
         val income = a.income(p)
         out("$k.income", income)
         out("$k.spend", a.spend(p))
-        out("$k.savingsrate", a.savingsRateBps(p))
+        out("$k.savingsrate", MoneyMath.ratioBps(a.income(p) - a.spend(p) + (a.byBucket(p)[Bucket.SAVINGS] ?: 0L), a.income(p)))
         if (compared) {
             out("$k.income.change", MoneyMath.deltaBps(income, a.income(before)))
             out("$k.spend.change", MoneyMath.deltaBps(a.spend(p), a.spend(before)))
@@ -310,7 +310,7 @@ private class Replay(private val script: List<String>) {
         val a = analytics()
         out("year.income", a.income(p))
         out("year.spend", a.spend(p))
-        out("year.savingsrate", a.savingsRateBps(p))
+        out("year.savingsrate", MoneyMath.ratioBps(a.income(p) - a.spend(p) + (a.byBucket(p)[Bucket.SAVINGS] ?: 0L), a.income(p)))
         for (t in a.byCategory(p)) out("year.category.${a.category(t.categoryId)?.name ?: "none"}", t.total)
         val extra = 150_000L
         for ((name, strategy) in listOf("snowball" to PayoffStrategy.SNOWBALL, "avalanche" to PayoffStrategy.AVALANCHE)) {

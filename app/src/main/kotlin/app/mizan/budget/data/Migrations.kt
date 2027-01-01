@@ -272,3 +272,12 @@ object FamiliesAndReports : Migration(14, 15) {
         "CREATE TABLE IF NOT EXISTS `outbox` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `body` TEXT NOT NULL, `at` INTEGER NOT NULL, `tries` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
     )
 }
+
+/** Version 16: a payment remembers what it was worth in the currency of its plan, and at which rate. */
+object OtherCurrencies : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `entry_links` ADD COLUMN `currency` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `entry_links` ADD COLUMN `rateNanos` INTEGER")
+        db.execSQL("ALTER TABLE `entry_links` ADD COLUMN `rateUnit` TEXT NOT NULL DEFAULT ''")
+    }
+}

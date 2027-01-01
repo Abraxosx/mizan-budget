@@ -1267,6 +1267,8 @@ class ScreensTest {
         waitFor(hasTestTag("pay_Phone"))
         inBothThemes("commitments")
         rule.onNodeWithTag("pay_Phone").performScrollTo().performClick()
+        waitFor(hasTestTag("pay_line")); rule.saveScreenshot("installment_pay_light")
+        rule.onNodeWithTag("form_save").performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.installments.single().paid == 3 }
         rule.onNodeWithTag("receive_Work").performScrollTo().performClick()
         rule.waitUntil(WAIT) { rule.waitForIdle(); app.ui.value!!.finance!!.circles.single().received }
@@ -1515,8 +1517,8 @@ class ScreensTest {
         rule.onNode(hasText("Business")).performClick()
         sees("77,000", substring = true)
         rule.saveScreenshot("insights_business_light")
-        scrollTo("Difference")
-        rule.onNode(hasText("Difference")).performClick()
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("insights_left"))
+        rule.onNodeWithTag("insights_left").performClick()
         rule.waitUntil(WAIT) { opened.endsWith("&scope=BUSINESS") }
     }
 

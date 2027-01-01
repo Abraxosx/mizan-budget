@@ -125,7 +125,8 @@ class TogetherViewModel(private val together: RoomTogetherRepository, private va
 
     fun save(x: Installment, done: () -> Unit) = work(done) { together.saveInstallment(x) }
     fun delete(x: Installment, done: () -> Unit) = work(done) { together.deleteInstallment(x.id); Messages.show("Deleted", undo = { together.saveInstallment(x) }) }
-    fun pay(x: Installment) = work { val e = together.payInstallment(x.id, Clock.today(), Clock.now()); Messages.show("Payment saved", undo = { together.unpayInstallment(x.id, e) }) }
+    suspend fun rate(from: String, to: String): app.mizan.core.math.CrossRate? = together.rate(from, to)
+    fun pay(x: Installment, from: Long? = null, rate: app.mizan.core.math.CrossRate? = null) = work { val e = together.payInstallment(x.id, Clock.today(), Clock.now(), from, rate); Messages.show("Payment saved", undo = { together.unpayInstallment(x.id, e) }) }
 
     fun save(x: SavingsCircle, done: () -> Unit) = work(done) { together.saveCircle(x) }
     fun delete(x: SavingsCircle, done: () -> Unit) = work(done) { together.deleteCircle(x.id); Messages.show("Deleted", undo = { together.saveCircle(x) }) }
@@ -200,6 +201,7 @@ fun CommitmentsScreen(s: FinanceState, vm: TogetherViewModel, onBack: () -> Unit
     val f = fmt
     var part by remember { mutableStateOf<Installment?>(null) }
     var circle by remember { mutableStateOf<SavingsCircle?>(null) }
+    var paying by rememberSaveable { mutableStateOf<Long?>(null) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     val account = s.activeAccounts.firstOrNull { !it.savings }?.id
     val month = TimeRanges.monthOf(s.today)
@@ -235,7 +237,7 @@ fun CommitmentsScreen(s: FinanceState, vm: TogetherViewModel, onBack: () -> Unit
                         BudgetBar(p.paid * 10_000L / p.count, null, BudgetLevel.OK)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Hint(t("%1 of %2 paid", f.digits("${p.paid}"), f.digits("${p.count}")) + if (p.overdue(s.today)) " · " + t("late") else "", Modifier.weight(1f))
-                            if (!p.done) LinkButton({ vm.pay(x) }, Modifier.padding(start = 12.dp).testTag("pay_${x.name}")) { Text(t("Paid")) }
+                            if (!p.done) LinkButton({ paying = x.id }, Modifier.padding(start = 12.dp).testTag("pay_${x.name}")) { Text(t("Pay")) }
                         }
                     }
                 }
@@ -267,6 +269,7 @@ fun CommitmentsScreen(s: FinanceState, vm: TogetherViewModel, onBack: () -> Unit
         PresetPicker(app.mizan.core.domain.BillPresets.installments, onOwn = { pick(null) }) { pick(it) }
         app.mizan.budget.ui.NavRow(t("A savings circle"), Icons.Rounded.Groups, t("Everybody pays in each month, and one after the other gets the pot")) { choosing = false; account?.let { circle = SavingsCircle(name = "", share = 0, members = 10, turn = 1, every = Recurrence(Frequency.MONTHLY, 1, s.today), accountId = it) } ?: go("accounts") }
     }
+    paying?.let { id -> s.installments.firstOrNull { it.id == id }?.let { InstallmentPaySheet(it, s, vm) { paying = null } } }
     part?.let { x -> app.mizan.budget.ui.DraftForm("installment:${x.id}") { d -> InstallmentForm(x, s, vm, { d.done { part = null } }) { d.leave { part = null } } } }
     circle?.let { x -> app.mizan.budget.ui.DraftForm("circle:${x.id}") { d -> CircleForm(x, s, vm, { d.done { circle = null } }) { d.leave { circle = null } } } }
 }
@@ -315,6 +318,7 @@ private fun InstallmentForm(x: Installment, s: FinanceState, vm: TogetherViewMod
         CategoryBox(s, QuickAddViewModel.categoriesFor(s.activeCategories, TxType.EXPENSE), s.category(category), none = t("Uncategorized")) { category = it?.id }
         TextBox(note, { note = it.take(500) }, t("Note for every entry (optional)"), singleLine = false)
         SwitchRow(t("Remind me two days before"), remind) { remind = it }
+        if (x.id != 0L) PartPayments(x, s)
         if (x.id != 0L) { Text(t("Contract and papers"), style = MaterialTheme.typography.titleSmall); Files(FileOf.INSTALLMENT, x.id) }
     }
 }

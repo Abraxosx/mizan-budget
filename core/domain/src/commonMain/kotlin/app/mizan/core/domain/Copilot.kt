@@ -69,10 +69,19 @@ data class AnswerChart(
     val kind: Kind, val points: List<ChartPoint>, val unit: Unit = Unit.MONEY, val names: List<String> = emptyList(), val colors: List<Int> = emptyList(),
     /** The categories behind [names], when they are categories. */
     val keys: List<Long> = emptyList(),
-    val target: Long = 0, val days: Int = 0,
+    val target: Long = 0, val days: Int = 0, val sankey: Sankey? = null,
 ) {
-    enum class Kind { LINE, BARS, FLOW, RING, RANKED, COMPARE, BAND, PACE }
+    enum class Kind { LINE, BARS, FLOW, RING, RANKED, COMPARE, BAND, PACE, /** Bars of several things beside each other. */ GROUPED, TABLE, /** Where the income went, see [sankey]. */ SANKEY }
+
+    /** Other ways to draw the same figures, this one included. One alone means that only this picture makes sense. */
+    val options: List<Kind> get() = when {
+        kind !in SWITCHABLE || points.isEmpty() || points.any { it.planned } -> listOf(kind)
+        points.any { it.parts.isNotEmpty() } -> listOfNotNull(Kind.GROUPED, Kind.BARS.takeIf { points.all { p -> p.parts.all { it >= 0 } } }, Kind.TABLE)
+        else -> listOfNotNull(Kind.BARS.takeIf { points.all { it.value >= 0 } }, Kind.RING.takeIf { points.size in 2..12 && points.all { it.value >= 0 } && points.count { it.value > 0 } > 1 }, Kind.LINE.takeIf { points.size > 1 }, Kind.RANKED.takeIf { points.size <= 31 }, Kind.TABLE)
+    }
+    fun view(to: Kind): AnswerChart = if (to in options) copy(kind = to) else this
     enum class Unit { MONEY, COUNT }
+    companion object { private val SWITCHABLE = setOf(Kind.LINE, Kind.BARS, Kind.RING, Kind.RANKED, Kind.GROUPED, Kind.TABLE) }
 }
 
 data class CopilotAnswer(
@@ -95,7 +104,12 @@ data class CopilotAnswer(
     val go: String? = null,
     /** The first line is the answer itself and is shown large. */
     val lead: Boolean = false,
-)
+    /** The answers to several questions that came in one sentence, each under its own title. */
+    val parts: List<AnswerPart> = emptyList(),
+) {
+    /** Everything that is said, for reading it aloud. */
+    val said: List<Msg> get() = messages + parts.flatMap { it.answer.said }
+}
 
 /** Everything the assistant may look at, already computed. */
 data class FinanceContext(
@@ -121,6 +135,11 @@ data class FinanceContext(
     val assets: Map<Long, AssetSum> = emptyMap(),
     /** The clock of this phone against UTC, for questions about the time of day. */
     val offsetMillis: Long = 0,
+    /** What others owe, in the main currency. */
+    val lent: List<Debt> = emptyList(),
+    val installments: List<Installment> = emptyList(),
+    /** Payments of debts and installments, with or without an entry. Loans that were given are not among them. */
+    val paidBack: List<PaidBack> = emptyList(),
 ) {
     val liquid: Long get() = balances.filter { it.account.type.liquid && !it.account.archived }.sumOf { it.base }
     val netWorth: Long get() = balances.filter { it.account.includeInNetWorth }.sumOf { it.base }
@@ -224,6 +243,11 @@ class Copilot(knowledge: KnowledgeBase) {
 
     private val charts = ChartMaker(this)
     private val explorer = Explorer(this)
+    private val planner = Planner(this)
+
+    /** What is owed in all, by debts, installments and friends, and what others owe. */
+    fun owedInAll(c: FinanceContext): Long = planner.owed(c).sumOf { it.amount }
+    fun lentInAll(c: FinanceContext): Long = planner.lent(c)
 
     /** Understands requests to change something. */
     val commands = Commands(this)
@@ -232,7 +256,7 @@ class Copilot(knowledge: KnowledgeBase) {
     private var vocabulary: Set<String> = words(knowledge)
 
     private fun words(book: KnowledgeBase): Set<String> = book.vocabulary + words.flatMap { (_, w) -> w.flatMap { it.split(' ') } } + aliases.flatMap { it.first } +
-        ChartMaker.WORDS + Explorer.WORDS + listOf("today", "yesterday", "week", "month", "year", "last", "what", "much", "many", "where", "when", "which", "should", "would", "there", "their", "about") + MONTHS
+        ChartMaker.WORDS + Explorer.WORDS + Planner.Topic.entries.flatMap { t -> t.words.flatMap { it.split(' ') } } + listOf("today", "yesterday", "week", "month", "year", "last", "what", "much", "many", "where", "when", "which", "should", "would", "there", "their", "about") + MONTHS
 
     fun classify(question: String, categories: List<Category> = emptyList(), payees: Collection<String> = emptyList()): Intent {
         val q = question.lowercase().trim()
@@ -248,7 +272,7 @@ class Copilot(knowledge: KnowledgeBase) {
     /** Replaces a misspelt word with the closest known one, for matching only. Names from the ledger are left alone. */
     private fun corrected(q: String, c: FinanceContext, payees: Collection<String>): String {
         val known = vocabulary + (c.categories.map { it.name } + payees).flatMap { it.lowercase().split(' ') }
-        return Regex("[a-z]{5,}").replace(q) { m ->
+        return Regex("[a-z]{5,}").replace(Shorthand.expand(q) { it in known && it !in SHORT || it.length > 4 && KnowledgeBase.tokenize(it).any { x -> x in knowledge.vocabulary } }) { m ->
             val w = m.value
             if (w in known || KnowledgeBase.tokenize(w).any { it in knowledge.vocabulary }) w else {
                 val allowed = if (w.length >= 9) 2 else 1
@@ -290,9 +314,23 @@ class Copilot(knowledge: KnowledgeBase) {
         defined(question)?.let { return CopilotAnswer(emptyList(), articles = listOf(it)) }
         // An order that no tool understood is never answered with averages.
         if (ordered(question)) return CopilotAnswer(listOf(Msg("I can do that when you name the thing, and the amount if there is one. For example:")), open = true)
+        // "… as a table" after any chart draws the same figures in that way.
+        AS.find(question.trim())?.let { m ->
+            val a = answer(question.trim().removeRange(m.range), c, amount, before, records)
+            val kind = ChartMaker.kind(m.value.lowercase())
+            if (a.chart != null && kind != null && kind in a.chart.options) return a.copy(chart = a.chart.view(kind), made = true)
+        }
         val payees = payeesOf(c)
         val q = corrected(resolve(question, before, c).lowercase(), c, payees)
+        val pieces = Planner.pieces(q)
+        if (pieces.size > 1) pieces.map { it to answer(it, c, null, null, records) }.let { l ->
+            // Help pages beside figures would only be noise, so then the sentence is read as one.
+            if (l.none { (_, a) -> a.open || a.go != null || a.chart == null && a.messages.isEmpty() && a.articles.isEmpty() }) return CopilotAnswer(emptyList(), parts = l.map { (x, a) -> AnswerPart(x.replaceFirstChar { it.uppercase() }, a.copy(next = emptyList(), lead = false)) })
+        }
+        if (Explorer.PROJECT.none { hits(q, it) } && planner.topics(q).size > 1) planner.answer(q, c)?.let { return withRates(c, it) }
         explorer.answer(q, c, records)?.let { return it }
+        if (SANKEY.any { hits(q, it) }) return withRates(c, sankey(q, c))
+        planner.answer(q, c)?.let { return withRates(c, it) }
         if (charts.wanted(q, c)) return withRates(c, charts.make(q, c))
         return when (classify(q, c.categories, payees)) {
             Intent.HELLO -> CopilotAnswer(listOf(Msg("Hi! Ask me anything about your money or the app, or have me draw a chart: spending by weekday, a pie of my shops, groceries and fuel per month. I also do jokes.")), next = listOf("How much can I spend today?", "Chart of my spending by weekday", "Tell me a joke"))
@@ -336,8 +374,10 @@ class Copilot(knowledge: KnowledgeBase) {
             Intent.RUNWAY -> runway(c)
             Intent.FORECAST -> withRates(c, forecast(q, c))
             Intent.SAVINGS -> horizon(q)?.let { projection(it, c) } ?: rangeOf(q, c).let { p ->
-                val rate = c.analytics.savingsRateBps(p)
-                if (rate == null) CopilotAnswer(listOf(Msg("No income recorded for this period yet, so there is no savings rate."), span(p)))
+                val saved = c.analytics.saved(p)
+                val rate = if (c.analytics.savesAnything) c.analytics.savingsRateBps(p) else c.analytics.income(p).let { i -> if (i <= 0) null else MoneyMath.ratioBps(c.analytics.kept(p), i) }
+                if (c.analytics.savesAnything) CopilotAnswer(planner.words(Planner.Topic.SAVINGS, p, c) + listOfNotNull(rate?.takeIf { saved > 0 }?.let { Msg("That is %1 of your income.", Arg.Percent(it)) }, c.analytics.unspent(p).takeIf { it > 0 }?.let { Msg("Another %1 is left over, neither spent nor saved.", Arg.Money(it)) }), proposals = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term("Savings")), "savings")))
+                else if (rate == null) CopilotAnswer(listOf(Msg("No income recorded for this period yet, so there is no savings rate."), span(p)))
                 else if (rate < 0) CopilotAnswer(listOf(Msg("You spent %1 more than you received.", Arg.Money(-c.analytics.kept(p))), span(p)))
                 else CopilotAnswer(listOf(Msg("You kept %1 of your income: %2 out of %3.", Arg.Percent(rate), Arg.Money(c.analytics.kept(p)), Arg.Money(c.analytics.income(p))), span(p)))
             }
@@ -362,7 +402,7 @@ class Copilot(knowledge: KnowledgeBase) {
     }
 
     private fun projection(months: Int, c: FinanceContext): CopilotAnswer {
-        val finished = c.analytics.months(c.today, 4).dropLast(1).map { SavingsMonth(it.month.start, it.income, c.analytics.kept(it.month)) }
+        val finished = c.analytics.months(c.today, 4).dropLast(1).map { SavingsMonth(it.month.start, it.income, if (c.analytics.savesAnything) c.analytics.saved(it.month) else c.analytics.kept(it.month)) }
         val pace = SavingsMath.averageMonthly(finished, 3)
         val open = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term("Savings")), "savings"))
         if (finished.all { it.income == 0L && it.saved == 0L }) return CopilotAnswer(listOf(Msg("I need one finished month of entries to project your savings.")), proposals = open)
@@ -370,7 +410,7 @@ class Copilot(knowledge: KnowledgeBase) {
         val band = Projection.of(finished.dropWhile { it.income == 0L && it.saved == 0L }.map { it.saved }, months, c.today)
         return CopilotAnswer(
             listOfNotNull(
-                Msg("In the last 3 months you kept %1 a month on average.", Arg.Money(pace)),
+                Msg(if (c.analytics.savesAnything) "In the last 3 months you saved %1 a month on average." else "In the last 3 months you kept %1 a month on average.", Arg.Money(pace)),
                 if (months % 12 == 0) Msg("At this pace that is %1 in %2 years.", Arg.Money(p.saved), Arg.Count(months / 12L)) else Msg("At this pace that is %1 in %2 months.", Arg.Money(p.saved), Arg.Count(months.toLong())),
                 band?.let { Msg("It could also be between %1 and %2.", Arg.Money(it.last().low), Arg.Money(it.last().high)) },
                 Msg("This is simple arithmetic without interest, not a promise."),
@@ -413,7 +453,7 @@ class Copilot(knowledge: KnowledgeBase) {
         if (found.isNotEmpty()) return Subject(Arg.Term(found[0].name), false, { Look(it, found.map { x -> x.id }, type = TxType.EXPENSE) }) { p -> c.analytics.spendIn(p, found.map { it.id }) }
         findPayee(q, payees)?.let { name -> return Subject(Arg.Text(c.analytics.lines.first { it.payee.trim().lowercase() == name }.payee.trim()), false, { Look(it, payee = name, type = TxType.EXPENSE) }) { p -> c.analytics.linesIn(p).filter { !it.isIncome && it.payee.trim().lowercase() == name }.sumOf { it.spend } } }
         if (listOf("income", "earn", "salary", "دخل", "راتب").any { hits(q, it) }) return Subject(null, true, { Look(it, type = TxType.INCOME) }) { p -> c.analytics.income(p) }
-        return Subject(null, false, { Look(it, type = TxType.EXPENSE) }) { p -> c.analytics.spend(p) }
+        return Subject(null, false, { Look(it, type = TxType.EXPENSE) }) { p -> c.analytics.expenses(p) }
     }
 
     internal fun monthsAsked(q: String, usual: Int): Int = Regex("""(\d{1,2})\s+month""").find(q)?.groupValues?.get(1)?.toInt()?.coerceIn(3, 24) ?: if (hits(q, "year") || hits(q, "سنة")) 12 else usual
@@ -513,11 +553,11 @@ class Copilot(knowledge: KnowledgeBase) {
 
     private fun report(q: String, c: FinanceContext): CopilotAnswer {
         val p = rangeOf(q, c)
-        val rows = c.analytics.byCategory(p, c.cycle.previous(p))
+        val rows = c.analytics.spentBy(p, c.cycle.previous(p))
         if (rows.isEmpty()) return nothing(p)
         val income = c.analytics.income(p)
         return CopilotAnswer(
-            listOfNotNull(Msg("You spent %1 in %2 categories.", Arg.Money(c.analytics.spend(p)), Arg.Count(rows.size.toLong())), if (income > 0) Msg("You received %1.", Arg.Money(income)) else null, span(p)),
+            listOfNotNull(Msg("You spent %1 in %2 categories.", Arg.Money(c.analytics.expenses(p)), Arg.Count(rows.size.toLong())), if (income > 0) Msg("You received %1.", Arg.Money(income)) else null, span(p)),
             rows.map { Breakdown(it.name, it.total, it.color, look(it, p)) }, chart = ring(rows, p), proposals = listOf(ActionProposal.Open(Msg("Open %1", Arg.Term("Reports")), "reports")), next = listOf("And last month?", "Show my cash flow"),
         )
     }
@@ -701,7 +741,14 @@ class Copilot(knowledge: KnowledgeBase) {
     }
 
     private fun debt(c: FinanceContext): CopilotAnswer {
-        if (c.debts.isEmpty()) return CopilotAnswer(listOf(Msg("No debts are recorded.")), proposals = listOf(ActionProposal.Open(Msg("Add a debt"), "debts")))
+        if (c.debts.none { it.balance > 0 }) {
+            // Somebody without an entry in the list of debts may still pay installments, owe a friend, or have paid everything back.
+            val all = Period(TimeRanges.monthOf(c.today).start.plusMonths(-11), c.today)
+            val rows = planner.owed(c)
+            val open = ActionProposal.Open(Msg(if (rows.isEmpty()) "Add a debt" else "Open %1", Arg.Term("Debts and loans")), "debts")
+            if (rows.isEmpty() && planner.paidBack(all, c) == 0L && planner.lent(c) == 0L) return CopilotAnswer(listOf(Msg("No debts are recorded.")), proposals = listOf(open))
+            return CopilotAnswer(planner.words(Planner.Topic.DEBT, all, c), rows.take(8), proposals = listOfNotNull(open, if (c.installments.any { !it.plan.done }) ActionProposal.Open(Msg("Open %1", Arg.Term("Installments and circles")), "commitments") else null))
+        }
         val input = c.debts.map { DebtInput(it.id, it.name, it.balance, it.aprBps, it.minimum) }
         val snow = DebtMath.plan(input, 0, PayoffStrategy.SNOWBALL)
         val ava = DebtMath.plan(input, 0, PayoffStrategy.AVALANCHE)
@@ -713,6 +760,15 @@ class Copilot(knowledge: KnowledgeBase) {
             if (snow.totalInterest > ava.totalInterest) messages += Msg("Avalanche saves %1 in interest in this estimate.", Arg.Money(snow.totalInterest - ava.totalInterest))
         }
         return CopilotAnswer(messages, c.debts.map { Breakdown(it.name, it.balance) }, ava?.balances.orEmpty(), listOf(ActionProposal.Open(Msg("Compare payoff plans"), "debts")))
+    }
+
+    /** Income on one side, and everything it became on the other. */
+    private fun sankey(q: String, c: FinanceContext): CopilotAnswer {
+        val p = if (rangeSaid(q)) rangeOf(q, c) else if (c.analytics.linesIn(c.period).isNotEmpty()) c.period else Period(TimeRanges.monthOf(c.today).start.plusMonths(-1), c.today)
+        val s = c.analytics.sankey(p)
+        if (s.total == 0L) return nothing(p)
+        return CopilotAnswer(listOf(Msg("You received %1.", Arg.Money(c.analytics.income(p))), Msg("You spent %1, saved %2, and %3 is left over.", Arg.Money(c.analytics.expenses(p)), Arg.Money(c.analytics.saved(p)), Arg.Money(c.analytics.unspent(p))), span(p)),
+            chart = AnswerChart(AnswerChart.Kind.SANKEY, s.targets.map { x -> ChartPoint(x.amount, label = x.to, color = x.color, look = x.categoryId?.let { Look(p, listOf(it), type = TxType.EXPENSE) }) }, sankey = s), made = true)
     }
 
     private fun runway(c: FinanceContext): CopilotAnswer {
@@ -763,8 +819,8 @@ class Copilot(knowledge: KnowledgeBase) {
         val b = Period(before.start, minOf(before.end, before.start.plusDays(days - 1)))
         // "Compare my groceries with last month" is about that category and what belongs to it.
         val one = findCategories(withoutShop(q, c), c.categories).firstOrNull()
-        val now = if (one == null) c.analytics.spend(a) else c.analytics.spendIn(a, listOf(one.id))
-        val then = if (one == null) c.analytics.spend(b) else c.analytics.spendIn(b, listOf(one.id))
+        val now = if (one == null) c.analytics.expenses(a) else c.analytics.spendIn(a, listOf(one.id))
+        val then = if (one == null) c.analytics.expenses(b) else c.analytics.spendIn(b, listOf(one.id))
         val change = MoneyMath.deltaBps(now, then) ?: return CopilotAnswer(listOf(Msg("You spent %1 so far. There is no earlier period to compare with.", Arg.Money(now))))
         val rows: List<Triple<Pair<String, Int>, Long?, Pair<Long, Long>>> = if (one == null) {
             val l = c.analytics.byCategory(a, b)
@@ -813,10 +869,10 @@ class Copilot(knowledge: KnowledgeBase) {
         Regex("""\b(?:on|at)\s+([a-z]{3,})""").findAll(q).map { it.groupValues[1] }.firstOrNull { it !in TIME_WORDS }?.let {
             return CopilotAnswer(listOf(Msg("I found no category or shop called %1 in your entries.", Arg.Text(it))))
         }
-        val rows = c.analytics.byCategory(p)
+        val rows = c.analytics.spentBy(p)
         if (rows.isEmpty()) return nothing(p)
         return CopilotAnswer(
-            listOf(Msg("You spent %1. The biggest category was %2 at %3.", Arg.Money(c.analytics.spend(p)), Arg.Term(rows[0].name), Arg.Money(rows[0].total)), span(p)),
+            listOf(Msg("You spent %1. The biggest category was %2 at %3.", Arg.Money(c.analytics.expenses(p)), Arg.Term(rows[0].name), Arg.Money(rows[0].total)), span(p)),
             rows.take(8).map { Breakdown(it.name, it.total, it.color, look(it, p)) },
             chart = ring(rows, p), next = listOf("Month by month", "And last month?", "Compare with last month"),
         )
@@ -902,6 +958,8 @@ class Copilot(knowledge: KnowledgeBase) {
     }
 
     internal companion object {
+        /** Short words of the help that nobody means when they type them in a question about money. */
+        private val SHORT = setOf("n", "r", "u", "exp", "sub", "inc", "acc", "bal", "mo")
         private val ORDERED = Regex("""^(?:please |can you |could you |i want(?: you)? to |من فضلك )*(?:make|create|add|set up|setup|set|delete|remove|cancel|edit|change|update|rename|pause|resume|reactivate|deduct|take|transfer|schedule|automate|register|always|whenever|when i|every (?:month|week|day|year)|أضف|اضف|أنشئ|انشئ|احذف|امسح|غيّر|غير|عدّل|عدل|اجعل|سوي|كل ما|كلما)(?![\p{L}])(?=.*\b(?:debts?|loans?|installments?|mortgage|rules?|subscriptions?|bills?|expenses?|incomes?|entry|entries|accounts?|categor(?:y|ies)|goals?|limits?|shortcuts?|monthly|months|reminders?|circles?|theme|toolbar|home)\b|.*(?:دين|قرض|قسط|أقساط|قاعدة|اشتراك|فاتورة|مصروف|حساب|فئة|هدف|حد|شهر))""")
         private val WORLD = Regex("""^(?:who|what|when|where|why|how|which|is|are|was|were|does|did|can|tell me|من|ما|متى|أين|اين|لماذا|كيف|كم|هل)(?![\p{L}])""")
         private val OWN = Regex("""\b(?:my|mine|me|i|i'm|we|our|mizan|app|today|spend|spent|budget|limit|account|entry|entries)\b|ميزان|راتبي|حسابي|صرفت|عندي""")
@@ -928,6 +986,9 @@ class Copilot(knowledge: KnowledgeBase) {
         private val TIME_WORDS = setOf("average", "the", "this", "that", "last", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "weekends", "everything", "all", "things", "stuff", "least", "most", "what", "my")
         /** Payees with these names would match nearly every question. */
         private val COMMON = setOf("the", "money", "today", "month", "week", "year", "spend", "spent", "much", "how", "and", "for", "shop", "last", "this")
+
+        private val SANKEY = listOf("sankey", "money flow", "flow of my money", "flow chart", "flow of money", "where the money went", "مخطط التدفق", "تدفق المال")
+        internal val AS = Regex("""\s+as (?:an? )?(?:pie|donut|table|list|line|bars|grouped bars|stacked bars|ring)(?: chart)?[.?!]?$""", RegexOption.IGNORE_CASE)
 
         /** Latin words must begin at a word start, and end at one too when [whole]. Arabic and Kurdish take prefixes, so they match anywhere. */
         fun hits(question: String, word: String, whole: Boolean = false): Boolean {

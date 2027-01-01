@@ -2,6 +2,7 @@ package app.mizan.budget
 
 import android.app.Application
 import app.mizan.budget.data.MizanDatabase
+import app.mizan.budget.data.OtherCurrencies
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.junit.After
@@ -147,6 +148,18 @@ class MigrationTest {
         helper.runMigrationsAndValidate("migration-fifteen", 15, true, *MizanDatabase.MIGRATIONS).use { new ->
             new.query("SELECT archived FROM categories ORDER BY id").use { c -> assertEquals(listOf("0", "0", "1", "1"), buildList { while (c.moveToNext()) add(c.getString(0)) }) }
             new.query("SELECT COUNT(*) FROM outbox").use { c -> c.moveToNext(); assertEquals(0, c.getInt(0)) }
+        }
+    }
+
+    @Test
+    fun paymentsGetACurrencyOfTheirOwn() {
+        val helper = androidx.room.testing.MigrationTestHelper(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(), MizanDatabase::class.java)
+        helper.createDatabase("migration-sixteen", 15).use { old ->
+            old.execSQL("PRAGMA foreign_keys = OFF")
+            old.execSQL("INSERT INTO entry_links (transactionId, kind, refId, amount) VALUES (7, 'INSTALLMENT', 1, 5000)")
+        }
+        helper.runMigrationsAndValidate("migration-sixteen", 16, true, OtherCurrencies).use { new ->
+            new.query("SELECT amount, currency, rateNanos, rateUnit FROM entry_links").use { c -> c.moveToNext(); assertEquals(listOf("5000", "", null, ""), List(4, c::getString)) }
         }
     }
 

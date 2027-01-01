@@ -3,6 +3,11 @@ package app.mizan.budget
 import android.app.Application
 import androidx.work.Configuration
 import androidx.work.WorkManager
+import app.mizan.core.data.FxRepository
+import app.mizan.core.domain.Foreign
+import app.mizan.core.math.Currencies
+import app.mizan.core.math.CrossRate
+import app.mizan.core.math.Fx
 import app.mizan.budget.data.AppSettings
 import app.mizan.budget.data.Clock
 import app.mizan.budget.data.DemoHousehold
@@ -73,6 +78,51 @@ class TogetherTest {
 
     private fun monthly(first: CalendarDate) = Recurrence(Frequency.MONTHLY, 1, first)
     private suspend fun balance(id: Long): Long = db.ledger().allRaw().filter { it.accountId == id && it.deletedAt == null }.sumOf { it.amount }
+
+    /** A phone for 1,200 dollars, paid in dinars: 150,000 leave the pocket, 100 dollars leave the plan, and neither ever changes again. */
+    @Test
+    fun aDollarPlanIsPaidInDinars() = runBlocking<Unit> {
+        val fx = app.koin.get<FxRepository>()
+        fx.setManual("USD", "IQD", 1_310 * Fx.SCALE, today)
+        val cash = ledger.saveAccount(Account(name = "Cash", type = AccountType.CASH, currency = "IQD"))
+        val id = together.saveInstallment(Installment(name = "Phone", total = 1, count = 12, paid = 0, every = monthly(today), accountId = cash, foreign = Foreign(1_200_00, "USD")))
+        suspend fun left() = together.installments.first().single().agreed.remaining
+        val dollar = Currencies.of("USD"); val dinar = Currencies.of("IQD")
+        val own = CrossRate(dollar, dinar, 1_500 * Fx.SCALE)
+        val first = together.payInstallment(id, today, Clock.now(), cash, own)
+        assertEquals(-150_000L, balance(cash)); assertEquals(1_100_00L, left())
+        val second = together.payInstallment(id, today, Clock.now(), cash)
+        assertEquals(-150_000L - 131_000L, balance(cash)); assertEquals(1_000_00L, left())
+        // The rate of one payment belongs to it alone, whatever the market or the table of rates does later.
+        fx.setManual("USD", "IQD", 2_000 * Fx.SCALE, today)
+        val paid = together.payments.first().associateBy { it.transactionId }
+        assertEquals(listOf(100_00L, "USD", 1_500 * Fx.SCALE, "USD"), paid.getValue(first).let { listOf(it.amount, it.currency, it.rateNanos, it.rateUnit) })
+        assertEquals(1_310 * Fx.SCALE, paid.getValue(second).rateNanos)
+        assertEquals(-150_000L - 131_000L, balance(cash))
+        assertEquals(150_000L, -ledger.transaction(first)!!.baseAmount); assertTrue("100.00 USD" in ledger.transaction(first)!!.note)
+        // The entry is corrected: the plan still knows a hundred dollars.
+        together.unpayInstallment(id, first); assertEquals(-131_000L, balance(cash)); assertEquals(1_100_00L, left())
+        ledger.restoreTransactions(setOf(first)); assertEquals(-281_000L, balance(cash)); assertEquals(1_000_00L, left())
+    }
+
+    /** The other way round: a price in dinars, paid from a dollar account. */
+    @Test
+    fun aDinarPlanIsPaidInDollars() = runBlocking<Unit> {
+        val cash = ledger.saveAccount(Account(name = "Cash", type = AccountType.CASH, currency = "IQD"))
+        val bank = ledger.saveAccount(Account(name = "Bank", type = AccountType.BANK, currency = "USD"))
+        app.koin.get<FxRepository>().setManual("USD", "IQD", 1_310 * Fx.SCALE, today)
+        val id = together.saveInstallment(Installment(name = "Sofa", total = 1_800_000, count = 12, paid = 0, every = monthly(today), accountId = cash))
+        val own = CrossRate(Currencies.of("USD"), Currencies.of("IQD"), 1_500 * Fx.SCALE)
+        val entry = together.payInstallment(id, today, Clock.now(), bank, own)
+        assertEquals(0L, balance(cash)); assertEquals(-100_00L, balance(bank)); assertEquals(1_650_000L, together.installments.first().single().agreed.remaining)
+        // The whole price was 150,000 dinars, so that is what counts as spent, not what the market says.
+        assertEquals(-150_000L, ledger.transaction(entry)!!.baseAmount)
+        assertEquals("IQD" to 150_000L, together.payments.first().single().let { it.currency to it.amount })
+        assertEquals(1_310 * Fx.SCALE, together.rate("IQD", "USD")!!.nanos)
+        // Without an own rate nothing is lost on the way through 1/1310 either.
+        val live = together.payInstallment(id, today, Clock.now(), bank)
+        assertEquals(-114_50L, ledger.transaction(live)!!.amount)
+    }
 
     @Test
     fun installmentsAndCirclesCountTheirRounds() = runBlocking {

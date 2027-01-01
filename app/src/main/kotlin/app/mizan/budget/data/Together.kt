@@ -19,10 +19,12 @@ import app.mizan.core.domain.SavingsAnalytics
 import app.mizan.core.domain.SavingsCircle
 import app.mizan.core.domain.TxSplit
 import app.mizan.core.domain.TxType
+import app.mizan.core.parsing.AmountParser
 import app.mizan.core.math.BillItem
 import app.mizan.core.math.SplitMode
 import app.mizan.core.math.Bucket
 import app.mizan.core.math.CalendarDate
+import app.mizan.core.math.CrossRate
 import app.mizan.core.math.Currencies
 import app.mizan.core.math.Fx
 import app.mizan.core.math.MoneyMath
@@ -30,6 +32,7 @@ import app.mizan.core.math.Recurrence
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
@@ -85,7 +88,7 @@ fun OutingEntity.toDomain(people: List<OutingParticipantEntity>, items: List<Out
 )
 
 /** Installments, savings circles and shared bills. Whatever costs money here is an ordinary entry of the ledger. */
-class RoomTogetherRepository(private val db: MizanDatabase, private val ledger: RoomLedgerRepository, private val fx: app.mizan.core.data.FxRepository) {
+class RoomTogetherRepository(private val db: MizanDatabase, private val ledger: RoomLedgerRepository, private val fx: app.mizan.core.data.FxRepository, private val base: Flow<String>) {
     private val dao = db.together()
 
     val installments: Flow<List<Installment>> = dao.installments().map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.IO)
@@ -110,13 +113,30 @@ class RoomTogetherRepository(private val db: MizanDatabase, private val ledger: 
     }
     suspend fun deleteInstallment(id: Long) = dao.deleteInstallment(id)
 
-    /** Books the next part and counts it, both or neither. Returns the entry. */
-    suspend fun payInstallment(id: Long, today: CalendarDate, now: Long, from: Long? = null): Long = db.withTransaction {
+    /** What was paid of each plan, the newest first. */
+    val payments: Flow<List<EntryLinkEntity>> = db.links().installmentLinks()
+
+    /** What one of [from] is in [to] right now, the way people say it. Null without any rate. */
+    suspend fun rate(from: String, to: String): CrossRate? = if (from == to) null else (fx.rate(from, to) ?: fx.rough(from, to))?.let { CrossRate.of(Currencies.of(from), Currencies.of(to), it) }
+
+    /**
+     * Books the next part and counts it, both or neither. Returns the entry. The plan goes down by the agreed part in its own currency,
+     * the account by what that is at [rate], or at today's rate without one. A rate that is given counts for this payment alone.
+     */
+    suspend fun payInstallment(id: Long, today: CalendarDate, now: Long, from: Long? = null, rate: CrossRate? = null): Long = db.withTransaction {
         val x = dao.installment(id)?.toDomain() ?: throw LedgerException("This no longer exists.")
         val part = x.agreed.nextAmount ?: throw LedgerException("Everything is paid already.")
         val account = from ?: x.accountId
-        val amount = inAccount(part, x.foreign?.currency ?: db.ledger().openAccount(x.accountId)?.currency, account)
-        ledger.saveLinked(EntryDraft(type = TxType.EXPENSE, accountId = account, amount = amount, date = today, utcMillis = now, categoryId = x.categoryId, payee = x.name, note = x.note.ifBlank { "${x.paid + 1}/${x.count}" }), LinkKind.INSTALLMENT, id)
+        val pays = db.ledger().openAccount(account)?.currency ?: throw LedgerException("Choose an account.")
+        val own = x.foreign?.currency ?: db.ledger().account(x.accountId)?.currency ?: pays
+        val used = if (own == pays) null else rate ?: rate(own, pays) ?: throw LedgerException("Add an exchange rate for this currency first.")
+        val amount = used?.convert(part, Currencies.of(pays)) ?: part
+        if (amount <= 0) throw LedgerException("Enter an amount above zero.")
+        val count = "${x.paid + 1}/${x.count}"
+        val note = if (used == null) x.note.ifBlank { count } else listOf(x.note.ifBlank { count }, "${AmountParser.toPlain(part, Currencies.of(own).decimals)} $own", "1 ${used.unit.code} = ${Fx.formatRate(used.nanos)} ${used.quote.code}").joinToString(" · ")
+        // The entry of a dollar account counts in the main currency at the same rate, not at the one of the day.
+        val counted = used?.takeIf { rate != null && own == base.first() && it.unit.code == pays }?.nanos
+        ledger.saveLinked(EntryDraft(type = TxType.EXPENSE, accountId = account, amount = amount, date = today, utcMillis = now, categoryId = x.categoryId, payee = x.name, note = note, fxRateNanos = counted), LinkKind.INSTALLMENT, id, part, own, used)
     }
     /** [amount] of [currency] at today's rate, in the currency of the account that pays. */
     private suspend fun inAccount(amount: Long, currency: String?, account: Long): Long {

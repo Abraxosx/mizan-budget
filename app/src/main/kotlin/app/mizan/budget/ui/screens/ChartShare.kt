@@ -83,6 +83,7 @@ internal fun csv(rows: List<List<String>>): String = rows.joinToString("\r\n") {
 
 /** The figures of a chart as rows. Amounts are plain numbers, so that a spreadsheet can go on with them. */
 fun AnswerChart.table(f: Formatter): List<List<String>> {
+    sankey?.let { x -> return listOf(listOf(f.t("From"), f.t("To"), f.t("Amount"))) + (x.sources + x.targets).map { listOf(f.t(it.from), f.t(it.to), AmountParser.toPlain(it.amount, Currencies.of(f.baseCurrency).decimals)) } }
     val decimals = Currencies.of(f.baseCurrency).decimals
     fun figure(v: Long) = if (unit == AnswerChart.Unit.COUNT) "$v" else AmountParser.toPlain(v, decimals)
     val stacked = names.isNotEmpty() && points.any { it.parts.isNotEmpty() }

@@ -110,7 +110,9 @@ interface LedgerDao {
         AND (:weekday IS NULL OR CAST(strftime('%w', date) AS INTEGER) = :weekday)
         AND (:hours IS NULL OR ((utcMillis + :offset) / 10800000) % 8 = :hours)
         AND (:bucket IS NULL OR (type = 'EXPENSE' AND (EXISTS (SELECT 1 FROM categories c WHERE c.id = transactions.categoryId AND c.bucket = :bucket)
-             OR EXISTS (SELECT 1 FROM splits s JOIN categories c ON c.id = s.categoryId WHERE s.transactionId = transactions.id AND c.bucket = :bucket))))
+             OR EXISTS (SELECT 1 FROM splits s JOIN categories c ON c.id = s.categoryId WHERE s.transactionId = transactions.id AND c.bucket = :bucket)))
+             OR (:bucket = 'SAVINGS' AND type = 'TRANSFER' AND accountId IN (SELECT id FROM accounts WHERE savings = 1)))
+        AND (:spent = 0 OR categoryId IS NULL OR NOT EXISTS (SELECT 1 FROM categories c WHERE c.id = transactions.categoryId AND c.kind = 'EXPENSE' AND c.bucket = 'SAVINGS' AND c.name NOT LIKE '%debt%' AND c.name NOT LIKE '%loan%'))
         AND (:uncategorized = 0 OR (categoryId IS NULL AND type IN ('EXPENSE', 'INCOME')))
         AND (:categoryId IS NULL
              OR categoryId IN (SELECT id FROM categories WHERE id = :categoryId OR parentId = :categoryId)
@@ -124,7 +126,7 @@ interface LedgerDao {
     )
     fun page(
         text: String, accountId: Long?, type: TxType?, status: TxStatus?, from: CalendarDate?, to: CalendarDate?, payee: String?,
-        taxOnly: Boolean, scope: TxScope?, billsOnly: Boolean, tagId: Long?, uncategorized: Boolean, categoryId: Long?,
+        taxOnly: Boolean, scope: TxScope?, billsOnly: Boolean, /** Leaves out what was put aside. */ spent: Boolean, tagId: Long?, uncategorized: Boolean, categoryId: Long?,
         /** 0 is Sunday, as in SQLite. */
         weekday: Int?, hours: Int?, offset: Long, bucket: Bucket?, several: Boolean, anyOf: List<Long>,
         /** Entries a more forgiving search found as well. With [only] they are the whole answer. */

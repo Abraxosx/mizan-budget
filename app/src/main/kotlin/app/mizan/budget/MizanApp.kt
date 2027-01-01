@@ -131,7 +131,7 @@ val appModule: Module = module {
             l.forEach { a -> app.mizan.budget.platform.Notices(context).nudge(9_000 + (a.watch.symbol.hashCode() and 511), a.watch.name.ifBlank { a.watch.symbol }, f.get(if (a.above) "The price is above the one you set." else "The price is below the one you set."), "assets") }
         }
     }
-    single { RoomTogetherRepository(get(), get(), get()) }
+    single { RoomTogetherRepository(get(), get(), get(), get<SettingsStore>().baseCurrency) }
     single { app.mizan.budget.data.DebtRepository(get(), get(), get(), get<SettingsStore>().baseCurrency) }
     single { app.mizan.budget.data.PaydayRepository(get(), get(), get(), get(), get()) }
     single { FinanceStore(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }

@@ -52,7 +52,7 @@ import org.json.JSONObject
 internal fun desktopFigures(s: FinanceState, f: Formatter): ByteArray {
     val p = s.context.period; val a = s.analytics
     fun list(l: List<Any>) = JSONArray(l)
-    val income = a.income(p); val spent = a.spend(p)
+    val income = a.income(p); val spent = a.expenses(p)
     return JSONObject().put("rtl", f.strings.rtl).put("lang", f.strings.language).put("period", f.date(p.start) + " – " + f.date(p.end))
         .put("words", JSONObject().put("readonly", f.t("Only for looking. Nothing can be changed here.")).put("months", f.t("Month by month")).put("categories", f.t("Where the money goes")).put("accounts", f.t("Accounts")).put("entries", f.t("Entries")).put("search", f.t("Search"))
             .put("head", list(listOf(f.t("Date"), f.t("Description"), f.t("Category"), f.t("Account"), f.t("Amount")))))

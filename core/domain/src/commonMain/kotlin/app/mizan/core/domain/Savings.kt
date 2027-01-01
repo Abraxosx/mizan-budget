@@ -9,7 +9,7 @@ import app.mizan.core.math.TimeRanges
 
 /** What counts as "saved" in a month. */
 enum class SavingsBasis {
-    /** Money that went into savings accounts and goals, less what was taken out. */
+    /** Money that went into savings accounts, goals and savings categories, less what was taken out. */
     MOVED,
     /** Income that was not spent. */
     KEPT,
@@ -60,14 +60,8 @@ object SavingsAnalytics {
         val saved: (Period) -> Long = when (basis) {
             SavingsBasis.KEPT -> analytics::kept
             SavingsBasis.MOVED -> {
-                val ids = accounts.filter { it.savings }.map { it.id }.toSet()
-                val counted = countedGoals(goals, accounts).map { it.id }.toSet()
-                val perMonth = HashMap<Int, Long>()
-                fun add(d: CalendarDate, amount: Long) { val k = d.year * 12 + d.month; perMonth[k] = MoneyMath.add(perMonth[k] ?: 0, amount) }
-                // A corrected balance is not money saved in that month.
-                for (t in transactions) if (t.accountId in ids && t.type != TxType.ADJUSTMENT && t.status == TxStatus.CLEARED) add(t.date, t.baseAmount)
-                for (c in contributions) if (c.goalId in counted) add(c.date, c.amount);
-                { p -> perMonth[p.start.year * 12 + p.start.month] ?: 0 }
+                val moved = movedPerDay(accounts, transactions, goals, contributions);
+                { p -> MoneyMath.add(analytics.savedEntries(p), MoneyMath.sum(moved.entries.filter { it.key in p }.map { it.value })) }
             }
         }
         return periods.map { SavingsMonth(it.start, analytics.income(it), saved(it)) }

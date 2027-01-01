@@ -1,5 +1,6 @@
 package app.mizan.budget.ui
 
+import app.mizan.core.math.MoneyMath
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -570,5 +571,33 @@ fun ShareBar(parts: ImmutableList<Pair<Color, Long>>, modifier: Modifier = Modif
     if (whole <= 0) return
     Row(modifier.fillMaxWidth().height(height).clip(androidx.compose.foundation.shape.CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         parts.filter { it.second > 0 }.forEach { (color, v) -> Box(Modifier.weight(ratio(v, whole).coerceAtLeast(0.01f)).fillMaxSize().background(color)) }
+    }
+}
+
+/** Several things beside each other for every month, each in its own color. */
+@Composable
+fun GroupedBars(columns: ImmutableList<BarColumn>, modifier: Modifier = Modifier, height: Dp = 150.dp, onTap: (Int) -> Unit = {}) {
+    val shown = reveal(columns)
+    val max = columns.maxOfOrNull { c -> c.segments.maxOfOrNull { MoneyMath.abs(it.amount) } ?: 0L } ?: 0L
+    val track = moneyColors.track
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+        columns.forEachIndexed { index, c ->
+            Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable { onTap(index) }.semantics { contentDescription = c.spoken }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Canvas(Modifier.fillMaxWidth().height(height)) {
+                    val n = c.segments.size
+                    val gap = 2.dp.toPx()
+                    val w = minOf((size.width - gap * (n - 1)) / n, 22.dp.toPx())
+                    val left = (size.width - (w * n + gap * (n - 1))) / 2
+                    c.segments.forEachIndexed { i, s ->
+                        val x = left + i * (w + gap)
+                        drawRoundRect(track.copy(alpha = 0.5f), Offset(x, size.height - 3.dp.toPx()), Size(w, 3.dp.toPx()), CornerRadius(2.dp.toPx()))
+                        val h = size.height * ratio(MoneyMath.abs(s.amount), max) * shown.value
+                        // What was taken out instead of put in is there, but pale.
+                        drawRoundRect(if (s.amount < 0) s.color.copy(alpha = 0.35f) else s.color, Offset(x, size.height - h), Size(w, h), CornerRadius(minOf(5.dp.toPx(), w / 2)))
+                    }
+                }
+                Text(c.label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Clip)
+            }
+        }
     }
 }

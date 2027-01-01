@@ -172,8 +172,8 @@ internal fun PromptCard(title: String, text: String, action: String, onClick: ()
 internal fun SavingsWidget(s: FinanceState, quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
     val f = fmt
     val total = remember(s) { SavingsAnalytics.total(s.balances, s.context.goals) }
-    if (total == 0L && s.movedDays.isEmpty()) return PromptCard(t("Savings"), t("Nothing put aside yet. Even a small amount counts."), t("Put in savings")) { quick.openSavings() }
-    val now = s.moved(s.context.period)
+    if (total == 0L && !s.analytics.savesAnything) return PromptCard(t("Savings"), t("Nothing put aside yet. Even a small amount counts."), t("Put in savings")) { quick.openSavings() }
+    val now = s.saved(s.context.period)
     val plan = s.limitOf(s.savingsCategory?.id)?.limit
     SectionCard(onClick = { go("savings") }) {
         CardTitle(t("Savings"), action = t("Put in savings"), onAction = { quick.openSavings() })
@@ -257,10 +257,9 @@ internal fun RuleWidget(s: FinanceState, compact: Boolean, go: (String) -> Unit)
     val names = mapOf(Bucket.NEEDS to "Needs", Bucket.WANTS to "Wants", Bucket.SAVINGS to "Savings")
     val colors = mapOf(Bucket.NEEDS to chartColor(0xFF4B6FA5.toInt(), 0), Bucket.WANTS to chartColor(0xFFC4683C.toInt(), 1), Bucket.SAVINGS to moneyColors.income)
     val income = remember(s) { s.analytics.income(p) }
-    // As on the insights page, whatever was not spent counts as saved.
-    val values = remember(s) { val spend = s.analytics.spend(p); FiftyThirtyTwenty.evaluate(income, s.analytics.byBucket(p)).map { it to if (it.bucket == Bucket.SAVINGS) it.actual + maxOf(0L, income - spend) else it.actual } }
+    val values = remember(s) { FiftyThirtyTwenty.evaluate(income, s.analytics.shares(p)).map { it to it.actual } }
     if (values.all { it.second <= 0 }) return PromptCard(t("Needs, wants, savings"), t("Add an income or an expense, and see how your month compares with 50/30/20."), t("Insights")) { go("insights") }
-    fun open(b: Bucket) = go("transactions?bucket=${b.name}&from=${p.start}&to=${p.end}")
+    fun open(b: Bucket) = go(if (b == Bucket.SAVINGS) "savings" else "transactions?bucket=${b.name}&from=${p.start}&to=${p.end}")
     SectionCard(onClick = { go("insights") }) {
         CardTitle(t("Needs, wants, savings"))
         VSpace(8.dp)
@@ -372,7 +371,7 @@ internal fun DiscoverCard(s: FinanceState, app: AppViewModel, go: (String) -> Un
 internal fun tipFor(s: FinanceState, f: app.mizan.budget.ui.Formatter): Pair<String, String> {
     s.context.budgets.firstOrNull { it.status.level == BudgetLevel.OVER }?.let { return f.t("%1 is over its limit by %2. Move the limit, or take it easy there until the month ends.", f.t(it.budget.name), f.money(-it.status.remaining)) to "categories" }
     ScheduleBuilder.upcoming(s.context.recurring, Period(s.today, s.today.plusDays(2)), s.context.toBase).firstOrNull { it.amount < 0 }?.let { return f.t("%1 is due soon: %2.", it.label, f.money(-it.amount)) to "recurring" }
-    s.limitOf(s.savingsCategory?.id)?.limit?.let { plan -> val left = plan - s.moved(s.context.period); if (left > 0) return f.t("%1 more, and this month's savings are complete.", f.money(left)) to "savings" }
+    s.limitOf(s.savingsCategory?.id)?.limit?.let { plan -> val left = plan - s.saved(s.context.period); if (left > 0) return f.t("%1 more, and this month's savings are complete.", f.money(left)) to "savings" }
     if (s.context.budgets.isEmpty()) return f.t("Give one category a monthly limit. One is enough to begin.") to "budgets"
     return general[Math.floorMod(s.today.epochDay, general.size.toLong()).toInt()].let { (text, route) -> f.t(text) to route }
 }

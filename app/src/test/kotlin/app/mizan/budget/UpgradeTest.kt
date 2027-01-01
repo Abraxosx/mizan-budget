@@ -112,7 +112,7 @@ class UpgradeTest {
         val db = inMemoryDatabase().also(open::add)
         val fx = RoomFxRepository(db) { Clock.today() }
         val ledger = RoomLedgerRepository(db, fx, kotlinx.coroutines.flow.flowOf("IQD"))
-        val together = RoomTogetherRepository(db, ledger, fx); val wealth = RoomWealthRepository(db, ledger)
+        val together = RoomTogetherRepository(db, ledger, fx, kotlinx.coroutines.flow.flowOf("IQD")); val wealth = RoomWealthRepository(db, ledger)
         var offline = false
         val share = ShareRepository(db, together, wealth, AccountHttp { m, u, h, b -> if (offline) throw java.io.IOException("no network"); if (real) plain(m, u, h, b) else fake.send(m, u, h, b) }, { address })
         suspend fun bill() = together.outings.first().single()

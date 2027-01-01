@@ -77,7 +77,7 @@ fun YearScreen(s: FinanceState, onBack: () -> Unit, onHome: (String) -> Unit = {
     val milestones = remember(s, year) {
         // A goal counts for the year in which its last part arrived.
         val full = s.context.goals.filter { it.target > 0 && it.saved >= it.target }.map { it.id }.toSet()
-        Milestones(s.goalContributions.filter { it.goalId in full && it.amount > 0 }.groupBy { it.goalId }.count { (_, l) -> l.maxOf { it.date }.year == year }, s.moved(r.period))
+        Milestones(s.goalContributions.filter { it.goalId in full && it.amount > 0 }.groupBy { it.goalId }.count { (_, l) -> l.maxOf { it.date }.year == year }, r.saved)
     }
     Screen(t("Year in review"), onBack, help = HelpPage.YEAR) { inner ->
         ScreenList(inner) {

@@ -65,6 +65,8 @@ class Analytics(
     accounts: List<Account>,
     categories: List<Category>,
     transactions: List<Transaction>,
+    /** Money put aside or taken back by transfers and goals on each day, see [SavingsAnalytics.movedPerDay]. */
+    private val moved: Map<CalendarDate, Long> = emptyMap(),
     toBase: (Long, Long) -> Long = { _, amount -> amount },
 ) {
     private val accountById = accounts.associateBy { it.id }
@@ -148,15 +150,39 @@ class Analytics(
 
     fun spend(p: Period): Long = total(p) { it.spend }
     fun income(p: Period): Long = total(p) { it.income }
-    /** Income that was not used up. Money booked under a savings category is saved, not spent. */
-    fun kept(p: Period): Long = income(p) - spend(p) + (byBucket(p)[Bucket.SAVINGS] ?: 0L)
-    fun savingsRateBps(p: Period): Long? = income(p).let { i -> if (i <= 0) null else MoneyMath.ratioBps(kept(p), i) }
+
+    /** An entry here puts money aside. Paying a debt faster belongs to the same share of a plan, but nothing is saved by it. */
+    fun isSaving(categoryId: Long?): Boolean = category(categoryId)?.let { c -> c.kind == CategoryKind.EXPENSE && c.bucket == Bucket.SAVINGS && listOfNotNull(c, category(topLevel(categoryId))).none { DEBT.containsMatchIn(it.name) } } == true
+    fun savedEntries(p: Period): Long = total(p) { if (isSaving(it.categoryId)) it.spend else 0L }
+
+    /**
+     * What was saved in [p], and the only place that says so: transfers into savings accounts, what was given to goals, and entries
+     * of savings categories, less what was taken out again. Income that is merely not spent yet is [unspent].
+     */
+    fun saved(p: Period): Long = MoneyMath.add(savedEntries(p), MoneyMath.sum(moved.entries.filter { it.key in p }.map { it.value }))
+    /** Spending without what was put aside. */
+    fun expenses(p: Period): Long = MoneyMath.sub(spend(p), savedEntries(p))
+    /** Income that was neither spent nor saved. Below zero, money from before was used. */
+    fun unspent(p: Period): Long = income(p) - expenses(p) - saved(p)
+    /** Everything that is not used up, whether it was put aside or not. */
+    fun kept(p: Period): Long = income(p) - expenses(p)
+    fun savingsRateBps(p: Period): Long? = income(p).let { i -> if (i <= 0) null else MoneyMath.ratioBps(saved(p), i) }
+    val savesAnything: Boolean by lazy { moved.isNotEmpty() || lines.any { isSaving(it.categoryId) } }
+
+    /** Needs, wants and the share for later, which is what was saved and what went into debts faster than it had to. */
+    fun shares(p: Period): Map<Bucket, Long> = byBucket(p).let { b -> b + (Bucket.SAVINGS to maxOf(0L, saved(p)) + extraDebt(p)) }
+    fun extraDebt(p: Period): Long = maxOf(0L, (byBucket(p)[Bucket.SAVINGS] ?: 0L) - savedEntries(p))
+    private fun isDebt(categoryId: Long?): Boolean = category(categoryId)?.kind == CategoryKind.EXPENSE && listOfNotNull(category(categoryId), category(topLevel(categoryId))).any { DEBT.containsMatchIn(it.name) }
+    /** Entries that paid something back, by the entry they belong to. */
+    fun debtEntries(p: Period): Map<Long, Long> = linesIn(p).filter { !it.isIncome && isDebt(it.categoryId) }.groupBy { it.transactionId }.mapValues { (_, l) -> l.sumOf { it.spend } }
 
     fun spendIn(p: Period, categoryIds: Collection<Long>): Long {
         val wanted = categoryIds.toSet()
         return total(p) { if (wanted.isEmpty() || it.categoryId in wanted || topLevel(it.categoryId) in wanted) it.spend else 0L }
     }
 
+    /** Spending by category, without what was put aside. Together it is [expenses]. */
+    fun spentBy(p: Period, previous: Period? = null): List<CategoryTotal> = byCategory(p, previous).filter { !isSaving(it.categoryId) }
     fun byCategory(p: Period, previous: Period? = null, income: Boolean = false): List<CategoryTotal> {
         val before = previous?.let { x -> totals(x, income) { topLevel(it.categoryId) } }.orEmpty()
         return totals(p, income) { topLevel(it.categoryId) }.filterValues { it != 0L }.map { (id, total) ->
@@ -236,22 +262,23 @@ class Analytics(
 
     private fun isTax(categoryId: Long?): Boolean = listOfNotNull(category(categoryId), category(topLevel(categoryId))).any { TAX.containsMatchIn(it.name) }
 
-    /** Income sources to taxes, bills, the largest categories and what was saved. Every amount appears in one place only. */
+    /** Income sources to taxes, bills, the largest categories, what was saved and what is left. Every amount appears in one place only. */
     fun sankey(p: Period, maxTargets: Int = 6): Sankey {
         val income = byCategory(p, income = true).map { Flow(it.name, "", it.total, it.color, it.categoryId) }
         // Taxes win over bills: a scheduled tax payment is still a tax.
-        val groups = totals(p, income = false) { if (isTax(it.categoryId)) TAXES to null else if (it.bill) BILLS to null else "" to topLevel(it.categoryId) }.filterValues { it > 0 }
+        val groups = totals(p, income = false) { if (isSaving(it.categoryId)) SAVED to null else if (isTax(it.categoryId)) TAXES to null else if (it.bill) BILLS to null else "" to topLevel(it.categoryId) }.filter { (k, v) -> v > 0 && k.first != SAVED }
         val fixed = listOf(TAXES, BILLS).mapNotNull { name -> groups[name to null]?.let { Flow("", name, it, 0) } }
         val spend = groups.filterKeys { it.first.isEmpty() }.map { (k, total) -> category(k.second).let { Flow("", it?.name ?: UNCATEGORIZED, total, it?.color ?: 0, k.second ?: 0L) } }.sortedByDescending { it.amount }
         val rest = spend.drop(maxTargets).sumOf { it.amount }
         val totalIn = income.sumOf { it.amount }
-        val totalOut = groups.values.sum()
+        val saved = saved(p)
+        val left = totalIn - groups.values.sum() - saved
         val targets = ArrayList(fixed + spend.take(maxTargets))
         if (rest > 0) targets += Flow("", OTHER, rest, 0)
         val sources = ArrayList(income)
-        if (totalIn > totalOut) targets += Flow("", SAVED, totalIn - totalOut, 0)
-        if (totalOut > totalIn) sources += Flow(FROM_SAVINGS, "", totalOut - totalIn, 0)
-        return Sankey(sources, targets, maxOf(totalIn, totalOut))
+        if (saved > 0) targets += Flow("", SAVED, saved, 0) else if (saved < 0) sources += Flow(FROM_SAVINGS, "", -saved, 0)
+        if (left > 0) targets += Flow("", LEFT, left, 0) else if (left < 0) sources += Flow(FROM_BEFORE, "", -left, 0)
+        return Sankey(sources, targets, targets.sumOf { it.amount })
     }
 
     /** Average monthly spending on needs over the last [months] full months that have data. */
@@ -288,6 +315,10 @@ class Analytics(
         const val OTHER = "Other"
         const val SAVED = "Saved"
         const val FROM_SAVINGS = "From savings"
+        /** Income that is still there. */
+        const val LEFT = "Left over"
+        const val FROM_BEFORE = "Money from before"
+        private val DEBT = Regex("\\b(?:debts?|loans?)\\b|\\bدين|ديون|قرض|قروض|قەرز", RegexOption.IGNORE_CASE)
         const val TAXES = "Taxes"
         const val BILLS = "Bills"
         private val TAX = Regex("\\btax(es)?\\b|ضريبة|ضرائب", RegexOption.IGNORE_CASE)

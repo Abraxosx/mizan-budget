@@ -20,7 +20,13 @@ enum class LinkKind { INSTALLMENT, CIRCLE, POT, DEBT, /** A payment that was due
     tableName = "entry_links", indices = [Index("kind", "refId")],
     foreignKeys = [ForeignKey(entity = TransactionEntity::class, parentColumns = ["id"], childColumns = ["transactionId"], onDelete = ForeignKey.CASCADE)],
 )
-data class EntryLinkEntity(@PrimaryKey val transactionId: Long, val kind: String, val refId: Long, val amount: Long)
+data class EntryLinkEntity(
+    @PrimaryKey val transactionId: Long, val kind: String, val refId: Long, val amount: Long,
+    /** What [amount] is in, when that is not the currency of the entry or the main one. */
+    @ColumnInfo(defaultValue = "") val currency: String = "",
+    /** The rate this one payment was made at: so many of the other currency for one [rateUnit]. Later rates never change it. */
+    val rateNanos: Long? = null, @ColumnInfo(defaultValue = "") val rateUnit: String = "",
+)
 
 /** A contract, an invoice or a voice memo. The file itself lies sealed in the vault for receipts. [kind] and [refId] say what it belongs to. */
 @Entity(tableName = "attachments", indices = [Index("kind", "refId")])
@@ -40,6 +46,7 @@ interface LinksDao {
     @Query("SELECT * FROM entry_links") fun links(): Flow<List<EntryLinkEntity>>
     @Query("SELECT * FROM entry_links WHERE transactionId = :id") suspend fun linkOf(id: Long): EntryLinkEntity?
     @Query("SELECT l.* FROM entry_links l JOIN transactions t ON t.id = l.transactionId WHERE l.kind IN ('DEBT', 'DEBT_DUE', 'LOAN') AND t.deletedAt IS NULL") fun debtLinks(): Flow<List<EntryLinkEntity>>
+    @Query("SELECT l.* FROM entry_links l JOIN transactions t ON t.id = l.transactionId WHERE l.kind = 'INSTALLMENT' AND t.deletedAt IS NULL ORDER BY t.date DESC, t.id DESC") fun installmentLinks(): Flow<List<EntryLinkEntity>>
     @Query("SELECT id FROM transactions WHERE id IN (:ids) AND deletedAt IS NOT NULL") suspend fun deleted(ids: List<Long>): List<Long>
     @Query("UPDATE invoices SET paidOn = :on WHERE id = :id") suspend fun payInvoice(id: Long, on: String?)
     @Query("UPDATE ious SET settledOn = :on WHERE id = :id") suspend fun settleIou(id: Long, on: String?)
@@ -93,6 +100,8 @@ internal suspend fun MizanDatabase.followLinks(ids: Collection<Long>, back: Bool
 /** An entry was corrected from [before] to [now], both in the main currency: the debt it paid follows, in its own currency. */
 internal suspend fun MizanDatabase.linkChanged(id: Long, before: Long, now: Long) {
     val x = links().linkOf(id) ?: return
+    // A part of a price in another currency was agreed on and stays what it is.
+    if (x.currency.isNotEmpty()) return
     val amount = if (x.amount == before || before <= 0) now else MoneyMath.mulDiv(x.amount, now, before)
     // What was rounded up once stays as it was.
     if (x.amount == amount || x.kind == LinkKind.LOAN.name || x.kind == LinkKind.ROUNDUP.name || x.kind == LinkKind.SWEEP.name) return

@@ -58,6 +58,8 @@ data class TransactionFilter(
     val scope: TxScope? = null,
     /** Only entries made by a scheduled bill or income. */
     val billsOnly: Boolean = false,
+    /** Without entries of savings categories, which are saved and not spent. */
+    val spent: Boolean = false,
     val uncategorized: Boolean = false,
     val weekday: Weekday? = null,
     /** Three-hour block of the day, 0 to 7. */
@@ -66,7 +68,7 @@ data class TransactionFilter(
 ) {
     val activeCount: Int
         get() = listOf(accountId, categoryId, type, status, period, payee, tagId, weekday, hours, bucket, scope).count { it != null } +
-            listOf(taxOnly, billsOnly, uncategorized, categoryIds.isNotEmpty()).count { it }
+            listOf(taxOnly, billsOnly, spent, uncategorized, categoryIds.isNotEmpty()).count { it }
 }
 
 /** What Quick Add stores next to an entry. [shares] null means "leave the IOUs alone". */
@@ -114,7 +116,7 @@ class RoomLedgerRepository(
 
     fun page(f: TransactionFilter, found: List<Long> = emptyList(), only: Boolean = false): PagingSource<Int, TransactionWithParts> = dao.page(
         // Percent signs and underscores are ordinary letters for a person who searches.
-        f.text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"), f.accountId, f.type, f.status, f.period?.start, f.period?.end, f.payee, f.taxOnly, f.scope, f.billsOnly, f.tagId, f.uncategorized, f.categoryId,
+        f.text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"), f.accountId, f.type, f.status, f.period?.start, f.period?.end, f.payee, f.taxOnly, f.scope, f.billsOnly, f.spent, f.tagId, f.uncategorized, f.categoryId,
         f.weekday?.let { (it.ordinal + 1) % 7 }, f.hours, Clock.offset(), f.bucket, f.categoryIds.isNotEmpty(), f.categoryIds.toList(), found.take(MOST_FOUND), only,
     )
 
@@ -434,9 +436,9 @@ class RoomLedgerRepository(
     }
 
     /** An entry that pays for something a tool keeps track of. Both change together, also when the entry is deleted or corrected later. */
-    suspend fun saveLinked(draft: EntryDraft, kind: LinkKind, ref: Long, amount: Long? = null): Long = db.withTransaction {
+    suspend fun saveLinked(draft: EntryDraft, kind: LinkKind, ref: Long, amount: Long? = null, currency: String = "", rate: app.mizan.core.math.CrossRate? = null): Long = db.withTransaction {
         val id = save(draft)
-        db.links().link(EntryLinkEntity(id, kind.name, ref, amount ?: MoneyMath.abs(dao.transaction(id)!!.tx.baseAmount)))
+        db.links().link(EntryLinkEntity(id, kind.name, ref, amount ?: MoneyMath.abs(dao.transaction(id)!!.tx.baseAmount), currency, rate?.nanos, rate?.unit?.code.orEmpty()))
         db.followLinks(listOf(id), back = true)
         id
     }

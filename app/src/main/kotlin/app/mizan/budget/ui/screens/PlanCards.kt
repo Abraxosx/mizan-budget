@@ -124,8 +124,8 @@ fun YourPlanCard(s: FinanceState, plan: PlanViewModel, go: (String) -> Unit) {
         if (income <= 0) Hint(t("Add your salary, and the parts of this plan appear here."))
         else {
             val period = s.context.period
-            val spent = remember(s) { s.analytics.byBucket(period) }
-            val aside = maxOf(0L, spent[Bucket.SAVINGS] ?: 0L) + maxOf(0L, s.moved(period))
+            val spent = remember(s) { s.analytics.shares(period) }
+            val aside = spent[Bucket.SAVINGS] ?: 0L
             val target = p.split(income)
             when (p.kind) {
                 PlanKind.PAY_FIRST -> { Part(t("Save first"), aside, target.getValue(Bucket.SAVINGS), true); Part(t("Left to live on"), (spent[Bucket.NEEDS] ?: 0) + (spent[Bucket.WANTS] ?: 0), income - target.getValue(Bucket.SAVINGS), false) }

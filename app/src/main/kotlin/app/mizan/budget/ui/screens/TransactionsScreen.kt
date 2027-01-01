@@ -288,16 +288,17 @@ private fun PeriodSums(f: TransactionFilter, s: FinanceState) {
     val x = fmt
     val first = s.analytics.earliest ?: return
     val span = f.period ?: Period(first, maxOf(s.today, first))
-    val (income, spend) = remember(s.analytics, span) { s.analytics.income(span) to s.analytics.spend(span) }
-    if (income == 0L && spend == 0L) return
+    val (income, spend, saved) = remember(s.analytics, span) { Triple(s.analytics.income(span), s.analytics.expenses(span), s.saved(span)) }
+    val left = income - spend - saved
+    if (income == 0L && spend == 0L && saved == 0L) return
     Row(
         Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 4.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 14.dp, vertical = 10.dp).testTag("sums"),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        listOf(Triple("Income", income, moneyColors.income), Triple("Spent", spend, MaterialTheme.colorScheme.onSurface), Triple("Difference", income - spend, if (income < spend) moneyColors.expense else MaterialTheme.colorScheme.onSurface)).forEach { (label, value, color) ->
+        listOfNotNull(Triple("Income", income, moneyColors.income), Triple("Spent", spend, MaterialTheme.colorScheme.onSurface), if (saved != 0L) Triple("Saved", saved, moneyColors.savings) else null, Triple("Left over", left, if (left < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface)).forEach { (label, value, color) ->
             Column(Modifier.weight(1f)) {
                 Hint(x.t(label))
-                androidx.compose.foundation.text.BasicText(x.money(value, signed = label == "Difference"), style = MaterialTheme.typography.titleSmall.copy(color = color), maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, 14.sp, 0.5.sp))
+                androidx.compose.foundation.text.BasicText(x.money(value, signed = label == "Left over"), style = MaterialTheme.typography.titleSmall.copy(color = color), maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, 14.sp, 0.5.sp))
             }
         }
     }
@@ -320,6 +321,7 @@ private fun ActiveFilters(f: TransactionFilter, s: FinanceState, vm: Transaction
         f.tagId?.let { id -> chip(s.tags.firstOrNull { it.id == id }?.name.orEmpty()) { it.copy(tagId = null) } }
         if (f.taxOnly) chip(x.t("Tax-deductible")) { it.copy(taxOnly = false) }
         f.scope?.let { v -> chip(x.t(scopeName(v))) { it.copy(scope = null) } }
+        if (f.spent) chip(x.t("Without savings")) { it.copy(spent = false) }
         if (f.billsOnly) chip(x.t("Bills")) { it.copy(billsOnly = false) }
         f.weekday?.let { d -> chip(x.t(x.weekdayName(d))) { it.copy(weekday = null) } }
         f.hours?.let { h -> chip(x.digits("${h * 3}:00 – ${h * 3 + 3}:00")) { it.copy(hours = null) } }

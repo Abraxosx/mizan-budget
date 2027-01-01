@@ -234,7 +234,7 @@ class BackupTest {
         family.add(FamilyOp.BUDGET, mapOf("name" to "طعام", "category" to "", "limit" to "10000", "warn" to "8000"))
         family.add(FamilyOp.GOAL, mapOf("name" to "رحلة", "target" to "10000"))
         shopping.saveItem(ShoppingItem(listId = shopping.saveList(ShoppingList(name = "بازار 🧺", categoryId = food)), name = "خبز", quantity = 1_500, price = 250))
-        val together = app.mizan.budget.data.RoomTogetherRepository(db, ledger, fx)
+        val together = app.mizan.budget.data.RoomTogetherRepository(db, ledger, fx, kotlinx.coroutines.flow.flowOf("IQD"))
         together.saveInstallment(app.mizan.core.domain.Installment(name = "هاتف 📱", total = 960_000, count = 12, paid = 3, every = Recurrence(Frequency.MONTHLY, 1, day), accountId = cash, note = "قسط \"المحل\""))
         together.saveCircle(app.mizan.core.domain.SavingsCircle(name = "جمعية", share = 100_000, members = 10, turn = 4, paid = 2, every = Recurrence(Frequency.MONTHLY, 1, day), accountId = cash))
         together.saveOuting(app.mizan.core.domain.Outing(name = "عشاء 🍽️", date = day, currency = "IQD", people = listOf("أنا", "سارة").map { app.mizan.core.domain.OutingPerson(it) }, items = listOf(app.mizan.core.math.BillItem("كباب", 2, 8_000, setOf(0, 1))), service = 1_000, createdAt = 4))

@@ -1297,6 +1297,8 @@ def together():
     paid = next((int(m.group(1)) for n in nodes() if (m := re.match(r"(\d+) of 12 paid", plain(n.get("text", ""))))), -1)
     tap("#pay_Phone", scroll=2)
     time.sleep(1.5)
+    tap("#form_save")
+    time.sleep(1.5)
     expect(f"{paid + 1} of 12 paid", "the installment was not counted")
     tool("My outings", "outings")
     shot("demo_outings")
@@ -2750,6 +2752,92 @@ def apart():
     shell("cmd connectivity airplane-mode disable; svc wifi enable; svc data enable")
 
 
+def figures():
+    """1,100,000 came in, 200,000 was put aside, 667,000 was spent: every page says 200,000 saved and 233,000 left, and a dollar plan is paid in dinars."""
+    add("1100000", "Salary", income=True)
+    add("300000", "Groceries")
+    add("267000", "Food > Dining")
+    add("100000", "Debt payments")
+    add("200000", "Savings")
+
+    def see(*texts):
+        for x in texts:
+            expect(x, f"{x} is missing")
+        if find("433,000", exact=False) is not None:
+            problems.append("433,000 is called something")
+
+    home()
+    tap("#tab_insights")
+    time.sleep(1.5)
+    shot("figures_insights")
+    for want, name in (("Where the money went", "figures_sankey"), ("#needs_card", "figures_needs"), ("#needs_left", "figures_needs_all")):
+        for _ in range(10):
+            if (n := find(want)) is not None and box(n)[1] < (700 if name != "figures_needs_all" else 1900):
+                break
+            shell("input swipe 540 1500 540 1000 300")
+            time.sleep(0.6)
+        shot(name)
+    see("200,000", "233,000")
+    tool("Savings", "savings")
+    shot("figures_savings")
+    see("200,000")
+    if find("No savings", exact=False) is not None:
+        problems.append("the savings page knows nothing of the savings")
+
+    tool("Ask Mizan", "copilot")
+    for i, q in enumerate(("How much are my savings and debts", "hw mch svngs n dbts i got", "Chart of savings and debt")):
+        ask(q)
+        time.sleep(1.5)
+        shot(f"figures_ask_{i}")
+        see("You saved", "You paid back")
+    for kind in ("RING", "TABLE"):
+        tap(f"#chart_as_{kind}")
+        time.sleep(1)
+        shot("figures_ask_" + kind.lower())
+    see("200,000", "100,000")
+    ask("chart of savings and debt per month")
+    shot("figures_ask_months")
+    ask("sankey of this month")
+    shot("figures_ask_sankey")
+    ask("add 5000 for taxi and show my balance")
+    time.sleep(1.5)
+    shot("figures_ask_mixed")
+    see("You have")
+
+    # A phone for 1,200 dollars, a part of it paid in dinars at a rate of its own.
+    ask("add an installment Phone $1200 in 12 months")
+    time.sleep(1.5)
+    shot("figures_plan")
+    if find("#change_apply") is not None:
+        tap("#change_apply")
+        time.sleep(1.5)
+    tool("Installments and circles", "commitments")
+    shot("figures_commitments")
+    tap("#pay_Phone", scroll=3)
+    time.sleep(2)
+    shot("figures_pay_live")
+    tap("#pay_rate")
+    time.sleep(0.5)
+    shell("input keycombination 113 29; input keyevent 67; input text '1500'")
+    time.sleep(1)
+    keyboard_down()
+    see("150,000", "rate 1,500")
+    shot("figures_pay")
+    tap("#form_save")
+    time.sleep(2)
+    expect("1,100.00", "the plan did not go down by a hundred dollars")
+    shot("figures_paid")
+    tap("Phone")
+    time.sleep(1.5)
+    for _ in range(8):
+        if find("#part_payment") is not None:
+            break
+        shell("input swipe 540 1500 540 800 300")
+        time.sleep(0.6)
+    shot("figures_payments")
+    see("150,000", "100.00")
+
+
 def read_code(name, kind="family"):
     """Takes a picture of the screen and reads the QR code in it the way another phone would."""
     import cv2
@@ -3251,6 +3339,8 @@ if "looks" in PARTS:
     looks()
 if "apart" in PARTS:
     apart()
+if "figures" in PARTS:
+    figures()
 if "upgrade" in PARTS:
     upgrade()
 if "family" in PARTS:

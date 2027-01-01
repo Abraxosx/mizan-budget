@@ -67,7 +67,7 @@ private const val CUSTOM = 0
 @Composable
 fun SavingsScreen(s: FinanceState, onBack: () -> Unit, onAdd: () -> Unit = {}, onGoal: (share: Long?, amount: Long) -> Unit = { _, _ -> }, plan: PlanViewModel? = null, go: (String) -> Unit) {
     val f = fmt
-    val marked = s.accounts.any { it.savings } || s.context.goals.isNotEmpty()
+    val marked = s.accounts.any { it.savings } || s.context.goals.isNotEmpty() || s.analytics.savesAnything
     var basis by rememberSaveable { mutableStateOf(if (marked) SavingsBasis.MOVED else SavingsBasis.KEPT) }
     var window by rememberSaveable { mutableStateOf(3) }
     var custom by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -232,7 +232,7 @@ private fun PartOf(amount: Long, total: Long, text: String) {
 private fun RateCard(s: FinanceState, finished: List<app.mizan.core.math.SavingsMonth>, onGoal: (Long?, Long) -> Unit) {
     val f = fmt
     val income = s.analytics.income(s.context.period)
-    val moved = s.moved(s.context.period)
+    val moved = s.saved(s.context.period)
     val now = if (income > 0) MoneyMath.ratioBps(moved, income) else null
     val goal = s.limitOf(s.savingsCategory?.id)
     var editing by rememberSaveable { mutableStateOf(false) }

@@ -191,12 +191,16 @@ internal class ChartMaker(private val book: Copilot) {
             Measure.KEPT to listOf("left over", "leftover", "saved", "savings", "i keep", "i kept", "وفرت", "ادخار"),
             Measure.INCOME to listOf("income", "salary", "earn", "earned", "earnings", "دخل", "راتب"),
         )
+        private val VIEWS = listOf(AnswerChart.Kind.TABLE to listOf("table", "جدول"), AnswerChart.Kind.GROUPED to listOf("grouped", "side by side"), AnswerChart.Kind.RING to listOf("pie", "donut", "doughnut", "ring", "دائري", "دائرة"), AnswerChart.Kind.LINE to listOf("line", "curve", "خطي", "منحنى"),
+            AnswerChart.Kind.RANKED to listOf("horizontal", "as a list", "ranked", "أفقي"), AnswerChart.Kind.BARS to listOf("bar", "bars", "columns", "stacked", "أعمدة", "اعمدة"))
+        /** The way of drawing that the words name. */
+        fun kind(q: String): AnswerChart.Kind? = VIEWS.firstOrNull { (_, w) -> w.any { Copilot.hits(q, it, whole = true) } }?.first
         private val VIEW = Regex("""^(?:and\s+|now\s+|make it\s+|show it\s+|draw it\s+|show that\s+|change it to\s+)*(?:as\s+|in\s+|by\s+|per\s+|كـ?|حسب\s+|بشكل\s+)?(?:an?\s+)?""")
 
         private fun without(text: String, words: List<String>) = words.sortedByDescending { it.length }.fold(text) { t, w -> t.replace(Regex("(?<![a-z])" + Regex.escape(w) + "(?![a-z])"), " ") }
 
         /** True when the words ask for a picture. */
-        fun drawing(q: String): Boolean = DRAW.any { Copilot.hits(q, it, whole = it.length < 5) } || SHAPES.any { (_, w) -> w.any { Copilot.hits(q, it, whole = true) } }
+        fun drawing(q: String): Boolean = kind(q) == AnswerChart.Kind.TABLE || DRAW.any { Copilot.hits(q, it, whole = it.length < 5) } || SHAPES.any { (_, w) -> w.any { Copilot.hits(q, it, whole = true) } }
 
         /** True when the words name a way to divide the figures. */
         fun divided(q: String): Boolean = BY.any { (_, w) -> w.any { Copilot.hits(q, it) } }

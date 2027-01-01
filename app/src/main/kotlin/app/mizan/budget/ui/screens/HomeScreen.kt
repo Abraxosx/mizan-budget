@@ -416,12 +416,12 @@ private fun RowScope.ActionPill(icon: androidx.compose.ui.graphics.vector.ImageV
 @Composable
 private fun MonthCard(s: FinanceState, p: Period, quick: QuickAddViewModel, compact: Boolean, go: (String) -> Unit) {
     val range = "from=${p.start}&to=${p.end}"
-    val now = remember(s, p) { listOf(s.analytics.income(p), s.analytics.spend(p), s.moved(p)) }
+    val now = remember(s, p) { listOf(s.analytics.income(p), s.analytics.expenses(p), s.saved(p)) }
     val before = remember(s, p) {
         val b = s.context.cycle.previous(p)
         val days = Period(p.start, maxOf(p.start, minOf(p.end, s.today))).days
         val same = if (p.end <= s.today) b else Period(b.start, minOf(b.end, b.start.plusDays(days - 1)))
-        if (s.analytics.earliest?.let { it <= same.end } == true) listOf(s.analytics.income(same), s.analytics.spend(same), s.moved(same)) else null
+        if (s.analytics.earliest?.let { it <= same.end } == true) listOf(s.analytics.income(same), s.analytics.expenses(same), s.saved(same)) else null
     }
     fun change(i: Int) = before?.let { MoneyMath.deltaBps(now[i], it[i]) }
     val (income, spent, saved) = now
@@ -430,7 +430,7 @@ private fun MonthCard(s: FinanceState, p: Period, quick: QuickAddViewModel, comp
     fun part(v: Long) = if (income > 0) MoneyMath.ratioBps(v, income) else null
     val cells: List<@Composable RowScope.() -> Unit> = listOf(
         { Figure(t("Income"), Icons.Rounded.SouthWest, MonthBox.INCOME, income, null, change(0), true, compact, "pill_income") { if (income == 0L) quick.openSalary() else if (s.analytics.opened(p) == income) go("accounts") else go("transactions?type=INCOME&$range") } },
-        { Figure(t("Expenses"), Icons.Rounded.NorthEast, MonthBox.EXPENSES, spent, part(spent), change(1), false, compact, "pill_expenses") { if (spent == 0L) quick.openNew() else go("transactions?type=EXPENSE&$range") } },
+        { Figure(t("Expenses"), Icons.Rounded.NorthEast, MonthBox.EXPENSES, spent, part(spent), change(1), false, compact, "pill_expenses") { if (spent == 0L) quick.openNew() else go("transactions?type=EXPENSE&spent=1&$range") } },
         { Figure(t("Savings"), Icons.Rounded.Savings, MonthBox.SAVINGS, saved, part(saved), change(2), true, compact, "pill_savings") { if (saved == 0L) quick.openSavings() else go("savings") } },
         { Figure(t("Remaining"), Icons.Rounded.AccountBalanceWallet, MonthBox.REMAINING, left, null, null, true, compact, "pill_remaining") { go("transactions?$range") } },
     )

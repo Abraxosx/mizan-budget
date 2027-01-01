@@ -62,7 +62,7 @@ class AnalyticsTest {
         )
         assertEquals(50_000L, a.spend(december))
         assertEquals(1_000_000L, a.income(december))
-        assertEquals(9_500L, a.savingsRateBps(december))
+        assertEquals(950_000L, a.unspent(december)); assertEquals(0L, a.saved(december)); assertEquals(0L, a.savingsRateBps(december))
     }
 
     @Test fun sharedDinnerOnlyCountsMyShare() {
@@ -98,7 +98,7 @@ class AnalyticsTest {
         val categories = listOf(Category(1, null, "Food", CategoryKind.EXPENSE), Category(2, null, "Taxes", CategoryKind.EXPENSE), Category(3, 2, "Road", CategoryKind.EXPENSE), Category(4, null, "Salary", CategoryKind.INCOME), Category(5, null, "Taxi", CategoryKind.EXPENSE))
         fun at(amount: Long, category: Long, bill: Long? = null) = tx("2026-12-02", amount, category).copy(recurringId = bill)
         val s = Analytics(listOf(Account(1, "Cash", AccountType.CASH, "IQD")), categories, listOf(at(1_000, 4), at(-100, 1), at(-50, 1, bill = 9), at(-30, 2, bill = 8), at(-20, 3), at(-10, 5))).sankey(december)
-        assertEquals(listOf("Taxes" to 50L, "Bills" to 50L, "Food" to 100L, "Taxi" to 10L, "Saved" to 790L), s.targets.map { it.to to it.amount })
+        assertEquals(listOf("Taxes" to 50L, "Bills" to 50L, "Food" to 100L, "Taxi" to 10L, "Left over" to 790L), s.targets.map { it.to to it.amount })
         assertEquals(s.total, s.targets.sumOf { it.amount })
     }
 
@@ -678,7 +678,7 @@ class EverydayTest {
     @Test fun aYearInReview() {
         val t = listOf(tx("2025-03-01", -200, 1), tx("2026-01-05", -100, 1, "Shop"), tx("2026-02-01", 1_000, 4), tx("2026-02-10", -300, 2, "Grill"), tx("2026-12-20", -10, 1))
         val r = YearReview.of(2026, analytics(*t.toTypedArray()), t, today)
-        assertEquals(4, r.entries); assertEquals(1_000L, r.income); assertEquals(410L, r.spend); assertEquals(590L, r.saved); assertEquals(5_900L, r.savedBps)
+        assertEquals(4, r.entries); assertEquals(1_000L, r.income); assertEquals(410L, r.spend); assertEquals(0L, r.saved); assertEquals(0L, r.savedBps)
         assertEquals("Dining", r.topCategory?.name); assertEquals("grill", r.topMerchant?.name?.lowercase())
         assertEquals(d("2026-02-10") to 300L, r.dearestDay)
         // 11 February to 19 December.

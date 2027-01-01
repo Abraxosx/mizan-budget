@@ -333,7 +333,12 @@ Open Settings, Language and formats, Main currency. Your history is converted wi
 ## savings-rate | Savings rate
 tags: savings rate, percent saved, kept
 open: insights | Insights
-Savings rate = (take-home income − spending) ÷ take-home income. Money you put in a savings category or move to a savings account counts as saved, not spent. One month can mislead, so look at several.
+Savings rate = what you put aside ÷ income. Put aside means: moved to a savings account, given to a goal, or written under a savings category. Income you have merely not spent yet is not saved; it stands as Left over. One month can mislead, so look at several.
+
+## saved-or-left | Saved or left over?
+tags: left over, leftover, unspent, remaining income, what is left, why is my saving so low, saved or left over, not spent
+open: insights | Insights
+Income is divided three ways: spent, saved and left over. Saved is only what you really put aside: money moved to a savings account, given to a goal, or written under a savings category. Left over is income you have neither spent nor saved. With 1,100,000 of income, 667,000 spent and 200,000 moved to savings, 200,000 is saved and 233,000 is left over. Home, Insights, Savings and Ask Mizan use the same figures. Move the rest to savings when you want it to count as saved.
 
 ## percentages | Save or limit by percentage
 tags: percent, percentage, share of income, save 10%, save 20%, part of my income, limit in percent, savings goal, how much should i save
@@ -512,7 +517,12 @@ Tap Split a bill, say where you were and who was there. Photograph the bill: Miz
 ## installments | Installment plans
 tags: installment, installments, pay in parts, phone plan, car payments, remaining payments, payment plan
 open: commitments | Open Installments and circles
-Type the total, the number of payments, how many are paid and when the first one was. Mizan works out each part, shows what is left and when the next one is due, and keeps the money out of Safe to spend. Tap Paid when you pay, or Pay in Entries: it writes the entry and counts down. You are reminded two days before. The price can be in any currency, and a form you leave halfway is still there when you come back.
+Type the total, the number of payments, how many are paid and when the first one was. Mizan works out each part, shows what is left and when the next one is due, and keeps the money out of Safe to spend. Tap Pay when you pay, or Pay in Entries: it writes the entry and counts down. You are reminded two days before. The price can be in any currency, and a form you leave halfway is still there when you come back.
+
+## pay-other-currency | Pay an installment in another currency
+tags: installment in dollars, pay in dinars, pay in another currency, installment rate, custom rate, dollar installment, payment rate
+open: commitments | Open Installments and circles
+Tap Pay on the plan and choose the currency under Pay in. Today's rate is filled in; type over it if you paid at another one. Before you confirm you see both amounts, for example paying 150,000 IQD ≈ $100.00 at rate 1,500. The account goes down by the dinars, the plan by the dollars. The rate is kept with this payment only, so older payments never change. Open the plan to see every payment with both amounts and its rate.
 
 ## circles | Savings circles
 tags: savings circle, gameya, gam'eya, jamiya, rosca, money circle, committee, payout, my turn

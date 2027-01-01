@@ -446,7 +446,7 @@ private fun startSteps(s: FinanceState): List<Step> = listOf(
     Step("Add your salary", "So Mizan knows what you have for the month", "salary", s.context.recurring.isNotEmpty() || s.transactions.any { it.type == TxType.INCOME }),
     Step("Set your monthly limits", "One category is enough to begin", "budgets", s.context.budgets.isNotEmpty() || s.buckets.isNotEmpty()),
     Step("Add your first expense", "Tap + and type what you spent", "add", s.transactions.any { it.type == TxType.EXPENSE }),
-    Step("Put something in savings", "Even a small amount counts", "savings", s.movedDays.isNotEmpty() || s.accounts.any { it.savings }),
+    Step("Put something in savings", "Even a small amount counts", "savings", s.analytics.savesAnything || s.accounts.any { it.savings }),
     Step("Make a backup", "So nothing is lost with the phone", "backup", s.settings.lastBackupAt > 0 || s.settings.lastDriveBackupAt > 0 || s.settings.lastAccountBackupAt > 0),
 )
 

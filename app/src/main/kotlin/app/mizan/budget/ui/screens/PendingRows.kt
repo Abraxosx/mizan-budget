@@ -61,10 +61,10 @@ fun PendingCard(s: FinanceState, plan: PlanViewModel, go: (String) -> Unit) {
             Text(t("Waiting to be paid"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             Text(f.money(-shown.sumOf { s.context.toBase(it.accountId, it.amount) }), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        shown.forEach { b -> androidx.compose.runtime.key(b.key) { PendingRow(b, s, { open = b }) { plan.payPending(b) } } }
+        shown.forEach { b -> androidx.compose.runtime.key(b.key) { PendingRow(b, s, { open = b }) { if (s.plan(b)?.let { s.currencyOf(it) != s.account(b.accountId)?.currency } == true) open = b else plan.payPending(b) } } }
         if (month.size > shown.size || all) LinkButton({ all = !all }, Modifier.testTag("pending_all")) { Text(if (all) t("Show less") else t("Show the whole month (%1)", f.digits("${month.size}"))) }
     }
-    open?.let { b -> PendingSheet(b, s, { open = null; go(b.route) }, { open = null }) { account, amount -> plan.payPending(b, account, amount); open = null } }
+    open?.let { b -> s.plan(b)?.let { InstallmentPaySheet(it, s, org.koin.androidx.compose.koinViewModel()) { open = null } } ?: PendingSheet(b, s, { open = null; go(b.route) }, { open = null }) { account, amount -> plan.payPending(b, account, amount); open = null } }
 }
 
 @Composable
@@ -83,6 +83,8 @@ private fun PendingRow(b: DueBill, s: FinanceState, onOpen: () -> Unit, onPay: (
         },
     )
 }
+
+private fun FinanceState.plan(b: DueBill) = if (b.key[0] == 'i') installments.firstOrNull { "i${it.id}" == b.key } else null
 
 /** The same payment with another account or another amount. */
 @Composable

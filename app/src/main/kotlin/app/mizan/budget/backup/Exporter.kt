@@ -118,7 +118,7 @@ class Exporter(private val state: FinanceState, private val f: Formatter) {
         cell(f.t("Mizan report"), MARGIN, 400f, title); line(24f)
         cell("${f.date(period.start)} – ${f.date(period.end)}", MARGIN, 400f, muted); line(22f)
         val a = state.analytics
-        for ((label, value) in listOf("Income" to a.income(period), "Spent" to a.spend(period), "Difference" to a.income(period) - a.spend(period))) {
+        for ((label, value) in listOf("Income" to a.income(period), "Spent" to a.expenses(period), "Saved" to a.saved(period), "Left over" to a.unspent(period))) {
             cell(f.t(label), MARGIN, 200f, body); cell(f.money(value, reveal = true), 300f, WIDTH - MARGIN - 300f, bold, end = true); line(15f)
         }
         line(8f)

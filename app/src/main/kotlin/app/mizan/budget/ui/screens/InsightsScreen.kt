@@ -106,15 +106,19 @@ import org.koin.compose.koinInject
 /** Every figure for the chosen range, computed off the main thread in one go. */
 private class Report(s: FinanceState, val period: Period, kind: RangeKind, val scope: TxScope?) {
     /** Personal or business alone is worked out from its own entries, not by subtracting. */
-    private val a = if (scope == null) s.analytics else Analytics(s.accounts.map { it.copy(openedOn = null) }, s.categories, s.transactions.filter { it.scope == scope })
+    private val a = if (scope == null) s.analytics else s.transactions.filter { it.scope == scope }.let { l -> Analytics(s.accounts.map { it.copy(openedOn = null) }, s.categories, l, app.mizan.core.domain.SavingsAnalytics.movedPerDay(s.accounts, l, emptyList(), emptyList()), s.context.toBase) }
     val previous: Period = TimeRanges.previous(kind, period, s.context.cycle)
     val income = a.income(period)
-    val spend = a.spend(period)
+    /** Entries of savings categories are saved, not spent. */
+    val spend = a.expenses(period)
+    val saved = a.saved(period)
+    val left = a.unspent(period)
+    val extraDebt = a.extraDebt(period)
     val incomeDelta = MoneyMath.deltaBps(income, a.income(previous))
-    val spendDelta = MoneyMath.deltaBps(spend, a.spend(previous))
+    val spendDelta = MoneyMath.deltaBps(spend, a.expenses(previous))
     val savings = a.savingsRateBps(period)
     val savingsDelta = savings?.let { x -> a.savingsRateBps(previous)?.let { x - it } }
-    val categories: List<CategoryTotal> = a.byCategory(period, previous)
+    val categories: List<CategoryTotal> = a.byCategory(period, previous).filter { !a.isSaving(it.categoryId) }
     val inside: Map<Long, List<CategoryTotal>> = a.bySubcategory(period, previous)
     val merchants: List<MerchantTotal> = a.merchants(period)
     val perDay = a.perDay(period)
@@ -122,7 +126,7 @@ private class Report(s: FinanceState, val period: Period, kind: RangeKind, val s
     val pace: ImmutableList<Long> = StatsMath.cumulative(perDay, period, s.today).toImmutableList()
     val weekdays: Map<Weekday, Long> = a.byWeekday(period)
     val hours: List<Long> = a.byTimeOfDay(period, Clock.offset())
-    val buckets = FiftyThirtyTwenty.evaluate(income, a.byBucket(period))
+    val buckets = FiftyThirtyTwenty.evaluate(income, a.shares(period))
     val sankey: Sankey = a.sankey(period)
     val months: List<MonthTotals> = a.months(s.today, 12).dropWhile { it.spend == 0L && it.income == 0L }.takeLast(12)
     private val elapsed: List<CalendarDate> = period.dates().filter { it <= s.today && (a.earliest == null || it >= a.earliest!!) }
@@ -135,8 +139,8 @@ private class Report(s: FinanceState, val period: Period, kind: RangeKind, val s
     private val current = TimeRanges.monthOf(s.today)
     /** This month so far against the same number of days of the month before. */
     val monthDelta: Long? = TimeRanges.monthOf(current.start.plusDays(-1)).let { b -> MoneyMath.deltaBps(a.spend(Period(current.start, s.today)), a.spend(Period(b.start, minOf(b.end, b.start.plusDays(current.start.daysUntil(s.today)))))) }
-    private val bucketsBefore = a.byBucket(previous)
-    fun bucketDelta(b: Bucket): Long? = MoneyMath.deltaBps(a.byBucket(period)[b] ?: 0L, bucketsBefore[b] ?: 0L)
+    private val bucketsBefore = a.shares(previous)
+    fun bucketDelta(b: Bucket): Long? = MoneyMath.deltaBps(a.shares(period)[b] ?: 0L, bucketsBefore[b] ?: 0L)
     val quietDays = elapsed.count { it !in perDay.keys }
     val essential = a.averageEssential(s.today)
     val runway = EmergencyFund.runway(s.context.liquid, essential, s.settings.runwayMonths)
@@ -209,10 +213,11 @@ fun InsightsScreen(s: FinanceState, padding: PaddingValues, onBack: (() -> Unit)
                         x.to == Analytics.BILLS -> entries("&type=EXPENSE&bills=1")
                         x.to == Analytics.TAXES -> s.categories.firstOrNull { it.name == Analytics.TAXES }?.let { entries("&category=${it.id}") }
                         x.to == Analytics.SAVED && scope == null -> go("savings")
+                        x.to == Analytics.LEFT -> entries()
                     }
                 } }
             }
-            if (overview && r.income > 0) item(key = "needs", contentType = "needs") { NeedsRing(r, f) { b -> entries("&bucket=${b.name}") } }
+            if (overview && r.income > 0) item(key = "needs", contentType = "needs") { NeedsRing(r, f) { b -> if (b == null) entries() else if (b == Bucket.SAVINGS && scope == null && r.extraDebt == 0L) go("savings") else entries("&bucket=${b.name}") } }
             if (trends && s.context.debts.any { it.balance > 0 }) item(key = "debts", contentType = "link") { SectionCard(onClick = { go("debts") }) { ListRow(t("Debts"), subtitle = t("%1 a month at least", f.money(s.context.debts.sumOf { it.minimum })), trailing = { Text(f.money(s.context.debts.sumOf { it.balance }), style = MaterialTheme.typography.titleMedium) }) } }
             // One item for both: an item without a card would still leave its gap.
             if (trends) item(key = "months", contentType = "months") { Column(verticalArrangement = Arrangement.spacedBy(app.mizan.budget.ui.LocalDensityMode.current.gap)) { CategoryTrend(s, f, go); Months(r, f) { p, id -> go("transactions?from=${p.start}&to=${p.end}" + (id?.let { "&category=$it" } ?: "") + (scope?.let { "&scope=${it.name}" } ?: "")) } } }
@@ -343,7 +348,8 @@ private fun Totals(r: Report, f: Formatter, open: (String) -> Unit) {
             Column(Modifier.weight(1f)) { Hint(t("Spent")); BigMoney(r.spend, style = MaterialTheme.typography.headlineMedium); DeltaChip(r.spendDelta, goodWhenUp = false, Modifier.padding(top = 4.dp)) }
         }
         VSpace(8.dp)
-        ListRow(t("Difference"), onClick = { open("") }, trailing = { Text(f.money(r.income - r.spend, signed = true), style = MaterialTheme.typography.titleMedium) })
+        ListRow(t("Saved"), Modifier.testTag("insights_saved"), trailing = { Text(f.money(r.saved), style = MaterialTheme.typography.titleMedium, color = moneyColors.savings) })
+        ListRow(t("Left over"), Modifier.testTag("insights_left"), onClick = { open("") }, trailing = { Text(f.money(r.left, signed = true), style = MaterialTheme.typography.titleMedium) })
         Hint(t("Compared with %1 to %2", f.date(r.previous.start), f.date(r.previous.end)))
     }
 }
@@ -391,23 +397,27 @@ private fun CategoriesRing(r: Report, f: Formatter, onAll: () -> Unit, open: (Lo
 }
 
 @Composable
-private fun NeedsRing(r: Report, f: Formatter, open: (Bucket) -> Unit) {
-    val names = mapOf(Bucket.NEEDS to "Needs", Bucket.WANTS to "Wants", Bucket.SAVINGS to "Savings and debt")
-    val colors = mapOf(Bucket.NEEDS to chartColor(0xFF4B6FA5.toInt(), 0), Bucket.WANTS to chartColor(0xFFC4683C.toInt(), 1), Bucket.SAVINGS to moneyColors.income)
-    // Whatever was not spent also counts as saved.
-    val kept = maxOf(0L, r.income - r.spend)
-    val values = r.buckets.map { b -> b to if (b.bucket == Bucket.SAVINGS) b.actual + kept else b.actual }
-    SectionCard {
+private fun NeedsRing(r: Report, f: Formatter, open: (Bucket?) -> Unit) {
+    val names = mapOf(Bucket.NEEDS to "Needs", Bucket.WANTS to "Wants", Bucket.SAVINGS to if (r.extraDebt > 0) "Savings and debt" else "Savings")
+    val colors = mapOf(Bucket.NEEDS to chartColor(0xFF4B6FA5.toInt(), 0), Bucket.WANTS to chartColor(0xFFC4683C.toInt(), 1), Bucket.SAVINGS to moneyColors.savings)
+    val rest = moneyColors.left
+    // What is merely not spent yet has a slice of its own. It is not saved.
+    val left = maxOf(0L, r.left)
+    SectionCard(Modifier.testTag("needs_card")) {
         CardTitle(t("Needs, wants, savings"))
         Hint(t("Guideline: 50% needs, 30% wants, 20% savings"))
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            RingChart(values.filter { it.second > 0 }.map { (b, v) -> RingSlice(b.bucket.ordinal.toLong(), f.t(names.getValue(b.bucket)), v, colors.getValue(b.bucket)) }.toImmutableList(), size = 170.dp, onTap = { open(Bucket.entries[it.key!!.toInt()]) }) { Text(f.percent(r.savings ?: 0), style = MaterialTheme.typography.titleLarge); Hint(t("kept")) }
+            val slices = r.buckets.filter { it.actual > 0 }.map { b -> RingSlice(b.bucket.ordinal.toLong(), f.t(names.getValue(b.bucket)), b.actual, colors.getValue(b.bucket)) } + if (left > 0) listOf(RingSlice(LEFT, f.t(Analytics.LEFT), left, rest)) else emptyList()
+            RingChart(slices.toImmutableList(), size = 170.dp, onTap = { open(Bucket.entries.getOrNull(it.key!!.toInt())) }) { Text(f.percent(r.savings ?: 0), Modifier.testTag("needs_rate"), style = MaterialTheme.typography.titleLarge); Hint(t("saved")) }
         }
-        values.forEach { (b, v) ->
-            ListRow(f.t(names.getValue(b.bucket)), onClick = { open(b.bucket) }, leading = { LegendDot(colors.getValue(b.bucket)) }, subtitle = t("Target %1", f.money(b.target)), trailing = { Column(horizontalAlignment = Alignment.End) { Text(f.money(v) + "  " + f.percent(MoneyMath.ratioBps(v, r.income) ?: 0), style = MaterialTheme.typography.titleSmall); DeltaChip(r.bucketDelta(b.bucket), goodWhenUp = b.bucket == Bucket.SAVINGS) } })
+        r.buckets.forEach { b ->
+            ListRow(f.t(names.getValue(b.bucket)), Modifier.testTag("needs_${b.bucket.name.lowercase()}"), onClick = { open(b.bucket) }, leading = { LegendDot(colors.getValue(b.bucket)) }, subtitle = t("Target %1", f.money(b.target)), trailing = { Column(horizontalAlignment = Alignment.End) { Text(f.money(b.actual) + "  " + f.percent(MoneyMath.ratioBps(b.actual, r.income) ?: 0), style = MaterialTheme.typography.titleSmall); DeltaChip(r.bucketDelta(b.bucket), goodWhenUp = b.bucket == Bucket.SAVINGS) } })
         }
+        if (left > 0) ListRow(t(Analytics.LEFT), Modifier.testTag("needs_left"), onClick = { open(null) }, leading = { LegendDot(rest) }, subtitle = t("Not spent and not saved yet"), trailing = { Text(f.money(left) + "  " + f.percent(MoneyMath.ratioBps(left, r.income) ?: 0), style = MaterialTheme.typography.titleSmall) })
     }
 }
+/** The slice of what is left, after the three of a plan. */
+private val LEFT = Bucket.entries.size.toLong()
 
 @Composable
 private fun Months(r: Report, f: Formatter, open: (Period, Long?) -> Unit) {
@@ -468,6 +478,6 @@ private fun SavingsAndRunway(r: Report, s: FinanceState, f: Formatter) {
             }
         }
     }
-    if (math == 1) MathDialog(t("Savings rate"), listOf(MathLine(t("Income"), f.money(r.income)), MathLine(t("Spent"), f.money(-r.spend)), MathLine(t("Kept"), f.money(r.income - r.spend)), MathLine(t("Savings rate"), r.savings?.let { f.percent(it) } ?: "–", strong = true)), t("Kept divided by income.")) { math = 0 }
+    if (math == 1) MathDialog(t("Savings rate"), listOf(MathLine(t("Income"), f.money(r.income)), MathLine(t("Saved"), f.money(r.saved)), MathLine(t("Savings rate"), r.savings?.let { f.percent(it) } ?: "–", strong = true)), t("What you put aside, divided by income.")) { math = 0 }
     if (math == 2) MathDialog(t("Money lasts"), listOf(MathLine(t("Money available now"), f.money(r.runway.liquid)), MathLine(t("Essential spending a month"), f.money(r.essential)), MathLine(t("Money lasts"), t("%1 months", f.digits("${r.runway.centiMonths / 100}.${r.runway.centiMonths % 100 / 10}")), strong = true)), t("Only categories marked as Needs count as essential, averaged over up to three full months.")) { math = 0 }
 }
