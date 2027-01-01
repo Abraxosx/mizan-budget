@@ -558,6 +558,8 @@ def screens():
             shot("screen_" + re.sub(r"\W+", "_", row).lower())
             back()
     swipe_up(3)
+    shell("input swipe 540 900 540 1200 400")  # the first of the rows would be half under the title
+    time.sleep(0.8)
     shot("settings_end")
     labels = [n.get("text") for n in nodes() if n.get("text")]
     print("settings end:", labels)
