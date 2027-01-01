@@ -49,7 +49,7 @@ fun Shareable(title: String, table: () -> List<List<String>>, onHome: (() -> Uni
     val paper = MaterialTheme.colorScheme.surface
     Column {
         // The layer draws the same thing twice: on the screen and, when asked for, into a picture.
-        Column(Modifier.drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }.background(paper).padding(4.dp)) { content() }
+        Column(Modifier.drawWithContent { layer.record { drawRect(paper); this@drawWithContent.drawContent() }; drawContent() }.padding(4.dp)) { content() }
         VSpace(8.dp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip(t("Share as image"), icon = Icons.Rounded.Image, modifier = Modifier.testTag("chart_image")) {

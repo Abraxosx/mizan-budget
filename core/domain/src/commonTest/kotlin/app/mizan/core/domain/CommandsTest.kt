@@ -229,6 +229,7 @@ class CommandsTest {
     }
 
     @Test fun settingsButNoLocks() {
+        for (q in listOf("show my balance", "show me my balances")) assertTrue(ask(q).let { it == null || it.changes.isEmpty() }, q)
         assertEquals(Change.Setting(AppSetting.THEME, "SYSTEM", "DARK"), one("switch to dark mode")); assertEquals(Change.Setting(AppSetting.HIDE_BALANCES, "false", "true"), one("hide my balances"))
         assertEquals(Change.Setting(AppSetting.LANGUAGE, "en", "ar"), one("change the language to Arabic")); assertEquals(Change.Setting(AppSetting.SUMMARY, "WEEKLY", "OFF"), one("turn off the summary"))
         val p = ask("turn off the app lock")!!; assertEquals(emptyList(), p.changes); assertTrue(p.problems.single().key.startsWith("For your safety"))

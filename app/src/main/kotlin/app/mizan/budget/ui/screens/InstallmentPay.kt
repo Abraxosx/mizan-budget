@@ -76,12 +76,12 @@ fun InstallmentPaySheet(x: Installment, s: FinanceState, vm: TogetherViewModel, 
         if (own != pays) {
             TextBox(typed ?: today?.let { Fx.formatRate(it.nanos) }.orEmpty(), { typed = it }, t("1 %1 in %2", unit.code, quote.code), Modifier.testTag("pay_rate"), keyboard = KeyboardType.Decimal)
             if (live is Live.Found && today == null && typed.isNullOrBlank()) Hint(t("There is no live rate yet. Enter the one you paid at."))
-            else if (typed != null && today != null) LinkButton({ typed = null }, Modifier.testTag("pay_live")) { Text(t("Use today's rate, %1", f.digits(Fx.formatRate(today.nanos)))) }
+            else if (typed != null && today != null) LinkButton({ typed = null }, Modifier.testTag("pay_live")) { Text(t("Use today's rate, %1", f.rate(today.nanos))) }
             Hint(t("Only for this payment. Other payments and your rates stay as they are."))
         }
         if (paid != null) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                if (rate == null) t("Paying %1", f.money(paid, pays)) else t("Paying %1 ≈ %2 at rate %3", f.money(paid, pays), f.money(part, own), f.digits(Fx.formatRate(rate.nanos))),
+                if (rate == null) t("Paying %1", f.money(paid, pays)) else t("Paying %1 ≈ %2 at rate %3", f.money(paid, pays), f.money(part, own), f.rate(rate.nanos)),
                 Modifier.testTag("pay_line"), style = MaterialTheme.typography.titleMedium,
             )
             Hint(t("Left on the plan after this: %1", f.money(MoneyMath.sub(x.agreed.remaining, part), own)))
@@ -102,6 +102,6 @@ internal fun PartPayments(x: Installment, s: FinanceState) {
     }
 }
 
-private fun rateLine(p: EntryLinkEntity, paid: String, f: Formatter): String? = p.rateNanos?.let { f.t("1 %1 = %2 %3", p.rateUnit, f.digits(Fx.formatRate(it)), if (p.rateUnit == paid) p.currency else paid) }
+private fun rateLine(p: EntryLinkEntity, paid: String, f: Formatter): String? = p.rateNanos?.let { f.t("1 %1 = %2 %3", p.rateUnit, f.rate(it), if (p.rateUnit == paid) p.currency else paid) }
 
 private const val SHOWN = 12

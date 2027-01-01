@@ -131,7 +131,7 @@ class SeveralTest {
 
     @Test fun aChartCanBeDrawnInOtherWays() {
         val c = copilot.answer("Chart of savings and debt", context(Way.ENTRY)).chart!!
-        assertEquals(setOf(AnswerChart.Kind.BARS, AnswerChart.Kind.RING, AnswerChart.Kind.LINE, AnswerChart.Kind.RANKED, AnswerChart.Kind.TABLE), c.options.toSet())
+        assertEquals(setOf(AnswerChart.Kind.BARS, AnswerChart.Kind.RING, AnswerChart.Kind.RANKED, AnswerChart.Kind.TABLE), c.options.toSet())
         assertEquals(AnswerChart.Kind.RING, copilot.answer("Chart of savings and debt as a pie", context(Way.ENTRY)).chart!!.kind)
         assertEquals(AnswerChart.Kind.TABLE, copilot.answer("Chart of savings and debt as a table", context(Way.ENTRY)).chart!!.kind)
         val s = copilot.answer("sankey of last month", context(Way.ENTRY)).chart!!

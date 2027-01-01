@@ -89,6 +89,9 @@ class Formatter(val strings: Strings, val settings: AppSettings) {
         return digits(whole + fraction)
     }
 
+    /** 1500 as "1,500" and 1686.5 as "1,686.5". */
+    fun rate(nanos: Long): String = app.mizan.core.math.Fx.formatRate(nanos).split('.').let { digits(it[0].reversed().chunked(3).joinToString(s.thousandSeparator.reversed()).reversed() + it.getOrNull(1)?.let { x -> s.decimalSeparator + x }.orEmpty()) }
+
     fun money(minor: Long, currency: String = s.baseCurrency, signed: Boolean = false, reveal: Boolean = false): String {
         val c = Currencies.of(currency)
         val body = if (s.hideBalances && !reveal) "••••" else number(minor, c.decimals)

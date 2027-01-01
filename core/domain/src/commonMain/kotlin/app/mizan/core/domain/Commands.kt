@@ -453,6 +453,8 @@ class Commands(private val book: Copilot) {
                 has("light", "فاتح") -> return put(AppSetting.THEME, if (op == Op.OFF) "DARK" else "LIGHT")
                 has("system", "automatic", "النظام") -> return put(AppSetting.THEME, "SYSTEM")
             }
+            // "Show my balance" asks for the figure as long as nothing is hidden.
+            if (op == Op.SHOW && has("balance", "balances", "amounts", "الأرصدة", "المبالغ") && r.settings[AppSetting.HIDE_BALANCES] != "true") return false
             if (has("balances", "balance", "amounts", "الأرصدة", "المبالغ") && (op == Op.HIDE || op == Op.SHOW || has("hide", "hidden", "إخفاء"))) return put(AppSetting.HIDE_BALANCES, "${op == Op.HIDE || op != Op.SHOW && op != Op.OFF}")
             if (has("simple mode", "الوضع البسيط")) return put(AppSetting.SIMPLE, "${op != Op.OFF && op != Op.HIDE}")
             if (has("compact", "مضغوط") && !has("widget")) return put(AppSetting.COMPACT, "${op != Op.OFF}")

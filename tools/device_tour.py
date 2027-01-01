@@ -224,7 +224,7 @@ def add(amount, category, income=False):
         tap("#category_box")
         time.sleep(0.8)
         for name in parents:
-            tap(f"#pick_{name}", scroll=4)
+            tap(f"#pick_{name}", scroll=7)
             time.sleep(0.8)
         shot("quick_add_" + parents[0].lower())
         tap(f"#pick_{last}", scroll=4)
@@ -2758,7 +2758,7 @@ def figures():
     add("1100000", "Salary", income=True)
     add("300000", "Groceries")
     add("267000", "Food")
-    add("100000", "Debt payments")
+    add("100000", "Debt payments > Bank loan")
     add("200000", "Savings")
 
     def see(*texts):

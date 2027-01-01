@@ -77,7 +77,7 @@ data class AnswerChart(
     val options: List<Kind> get() = when {
         kind !in SWITCHABLE || points.isEmpty() || points.any { it.planned } -> listOf(kind)
         points.any { it.parts.isNotEmpty() } -> listOfNotNull(Kind.GROUPED, Kind.BARS.takeIf { points.all { p -> p.parts.all { it >= 0 } } }, Kind.TABLE)
-        else -> listOfNotNull(Kind.BARS.takeIf { points.all { it.value >= 0 } }, Kind.RING.takeIf { points.size in 2..12 && points.all { it.value >= 0 } && points.count { it.value > 0 } > 1 }, Kind.LINE.takeIf { points.size > 1 }, Kind.RANKED.takeIf { points.size <= 31 }, Kind.TABLE)
+        else -> listOfNotNull(Kind.BARS.takeIf { points.all { it.value >= 0 } }, Kind.RING.takeIf { points.size in 2..12 && points.all { it.value >= 0 } && points.count { it.value > 0 } > 1 }, Kind.LINE.takeIf { points.size > 1 && points.all { it.month != null || it.day != null } }, Kind.RANKED.takeIf { points.size <= 31 }, Kind.TABLE)
     }
     fun view(to: Kind): AnswerChart = if (to in options) copy(kind = to) else this
     enum class Unit { MONEY, COUNT }
