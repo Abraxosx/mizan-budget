@@ -740,8 +740,8 @@ def home():
 TOOLS = {  # in the order of the page, so that one way down passes all of them
     "Shopping lists": "lists", "Savings": "savings", "Family budget": "family", "Accounts": "accounts", "Subscriptions": "subscriptions", "Bills and income": "recurring", "Installments and circles": "commitments", "Debts": "debts", "Goals and saving for bills": "goals",
     "Outlook": "outlook", "What a month costs": "monthcost", "Wait-first list": "planned", "1-tap shortcuts": "shortcuts", "Compare futures": "scenarios", "Cash check": "cash",
-    "Report a bug": "report", "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Investments": "assets", "Zakat": "zakat", "Exchange rates": "rates",
-    "My outings": "outings", "Group costs": "groups", "Shared bills and IOUs": "ious", "Expense claim": "claims", "Business and tax": "business", "Loyalty & gift cards": "cards", "IDs Vault": "vault", "Files and voice notes": "attachments", "Undo history": "undo", "On your computer": "desktop", "Ask Mizan": "copilot",
+    "Reports": "reports", "Year in review": "year", "Receipts and warranties": "receipts", "Investments": "assets", "Zakat": "zakat", "Exchange rates": "rates",
+    "My outings": "outings", "Group costs": "groups", "Shared bills and IOUs": "ious", "Expense claim": "claims", "Business and tax": "business", "Loyalty & gift cards": "cards", "IDs Vault": "vault", "Files and voice notes": "attachments", "Undo history": "undo", "On your computer": "desktop", "Ask Mizan": "copilot", "Report a bug": "report",
 }
 
 
