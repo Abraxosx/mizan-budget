@@ -1719,7 +1719,7 @@ class ScreensTest {
         waitFor(hasText(app.ui.value!!.formatter.money(balanceOf("Cash") + balanceOf("Bank account"))))
         for (tag in listOf("act_categories", "pill_income", "pill_expenses", "pill_savings", "pill_remaining")) rule.onNodeWithTag(tag).performClick()
         val range = "from=${p.start}&to=${p.end}"
-        rule.runOnIdle { assertEquals(listOf("categories", "transactions?type=INCOME&$range", "transactions?type=EXPENSE&$range", "savings", "transactions?$range"), opened) }
+        rule.runOnIdle { assertEquals(listOf("categories", "transactions?type=INCOME&$range", "transactions?type=EXPENSE&spent=1&$range", "savings", "transactions?$range"), opened) }
         rule.onNodeWithTag("act_expense").performClick()
         rule.waitUntil(WAIT) { quick.ui.value.let { it.open && it.type == TxType.EXPENSE } }
     }

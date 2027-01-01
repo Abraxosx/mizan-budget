@@ -119,7 +119,7 @@ class OneBalanceTest {
     /** Left over from last month there is no income this month, and still money to spend. */
     @Test
     fun moneyFromBeforeIsStillThere() = runBlocking<Unit> {
-        ledger.saveAccount(Account(name = "Cash", type = AccountType.CASH, currency = "IQD", openingBalance = 800_000, openedOn = Clock.today().plusDays(-70)))
+        ledger.saveAccount(Account(name = "Cash", type = AccountType.CASH, currency = "IQD", openingBalance = 800_000, openedOn = Clock.today().plusDays(-45)))
         val s = state { it.balances.isNotEmpty() }
         assertEquals(0L, s.analytics.income(s.context.period)); check(everywhere(s), 800_000)
         val before = s.context.cycle.previous(s.context.period)

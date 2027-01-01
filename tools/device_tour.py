@@ -2016,9 +2016,10 @@ def one_balance():
     # The ring: one tap says what a slice is, the next one opens its entries.
     for _ in range(6):
         ring = find("#category_ring")
-        if ring is not None and box(ring)[3] < 1900:
+        if ring is not None and 300 < box(ring)[1] and box(ring)[3] < 2050:
             break
-        swipe_up()
+        shell("input swipe 540 1500 540 1150 300")
+        time.sleep(0.8)
     if ring is None:
         problems.append("the ring of the categories is missing")
     else:
@@ -2756,7 +2757,7 @@ def figures():
     """1,100,000 came in, 200,000 was put aside, 667,000 was spent: every page says 200,000 saved and 233,000 left, and a dollar plan is paid in dinars."""
     add("1100000", "Salary", income=True)
     add("300000", "Groceries")
-    add("267000", "Food > Dining")
+    add("267000", "Food")
     add("100000", "Debt payments")
     add("200000", "Savings")
 

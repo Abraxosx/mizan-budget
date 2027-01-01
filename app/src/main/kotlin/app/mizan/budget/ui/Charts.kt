@@ -371,9 +371,9 @@ fun SankeyChart(data: Sankey, modifier: Modifier = Modifier, height: Dp = 300.dp
     val label = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurface)
     val small = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val hub = MaterialTheme.colorScheme.onSurfaceVariant
-    val green = moneyColors.income
+    val green = moneyColors.income; val savings = moneyColors.savings; val left = moneyColors.left
     val sources = data.sources.map { Triple(f.t(it.from), it.amount, green) }
-    val targets = data.targets.mapIndexed { i, t -> Triple(f.t(t.to), t.amount, if (t.to == app.mizan.core.domain.Analytics.SAVED) green else chartColor(t.color, i)) }
+    val targets = data.targets.mapIndexed { i, t -> Triple(f.t(t.to), t.amount, when (t.to) { app.mizan.core.domain.Analytics.SAVED -> savings; app.mizan.core.domain.Analytics.LEFT -> left; else -> chartColor(t.color, i) }) }
     val spoken = targets.joinToString { "${it.first} ${f.money(it.second)}" }
     Canvas(
         modifier.fillMaxWidth().height(height).semantics { contentDescription = spoken }.pointerInput(data) {
