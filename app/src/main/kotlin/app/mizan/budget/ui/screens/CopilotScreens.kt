@@ -213,7 +213,14 @@ class CopilotViewModel(private val copilot: Copilot, private val store: FinanceS
         val pieces = Sentence.turns(question.trim())
         state.update { l -> l + pieces.mapIndexed { i, x -> ChatTurn(at + i, x) } }
         Diagnostics.event(TelemetryEvent.ASSISTANT_ASKED)
-        work({ answered(pieces.indices.map { at + it }, f) }) { pieces.forEachIndexed { i, x -> reply(at + i, x, f) } }
+        work({ answered(pieces.indices.map { at + it }, f) }) {
+            pieces.forEachIndexed { i, x ->
+                val old = store.current()
+                reply(at + i, x, f)
+                // What comes next is answered with what was just written down, not with the figures from before it.
+                if (i < pieces.lastIndex && state.value.firstOrNull { it.id == at + i }?.done != null) { kotlinx.coroutines.withTimeoutOrNull(3_000) { store.state.first { it != null && it !== old } }; kotlinx.coroutines.delay(200) }
+            }
+        }
     }
 
     private suspend fun reply(id: Int, question: String, f: Formatter) {

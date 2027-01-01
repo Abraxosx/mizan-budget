@@ -2803,7 +2803,7 @@ def figures():
     ask("add 5000 for taxi and show my balance")
     time.sleep(1.5)
     shot("figures_ask_mixed")
-    see("You have")
+    expect("228,000", "the balance does not know the taxi that was just added")
 
     # A phone for 1,200 dollars, a part of it paid in dinars at a rate of its own.
     ask("add an installment Phone $1200 in 12 months")
